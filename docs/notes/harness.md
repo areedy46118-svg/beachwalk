@@ -638,3 +638,20 @@ main.js for ten minutes (a duplicate `const TAV_BORE` — the name was already t
 must use that (`jpt`, `jperf`, `jnow` in main.js do). `&w_<name>=1` in `jragblow.js`, `jproptumble.js`, `bodysweep.js`, `jwalkin.js`
 sets `window.<name>` — the off-switches for a with/without run (`__jhfOff`, `__jragRestOff`, `__jcapOff`, `__jragSeedOld`, `__jseenOld`,
 `__jidleStep`, `__jwarmOff`, `__jtriSlow`, `__jgatherOld`). A probe that discards stdout loses the result: read `chrome.err`'s `[PB]` lines.
+
+## 2026-11-28 — THE SUITE: `python3 tools/suite.py` (the owner: "Build the suite")
+One command runs the game's own probes one after another (never two headless Chromes at once; each on a random port 4900-5800),
+judges each by a rule on its `[PB]` lines, and prints PASS / FAIL / KNOWN (written-down issue, not worse) / BROKE (the probe never
+finished). Exit code = FAILs + BROKEs. `--quick` skips the frame timings and the music (~2 min instead of ~15); names run only those
+(`python3 tools/suite.py keys doors`); `--list` says what each asks. Output in `/tmp/bw-suite-<time>/` (`SUITE_OUT=` to choose),
+`summary.txt` and each probe's `<name>.txt`. Run it after any change that touches what it covers; add a check when a new thing is
+fixed (a probe that prints one judgeable line, a rule in `CHECKS`).
+What it covers: loading tips (title has none, checkpoint has "Tip:"), keys with a full pack (`tools/keysfull.js`, all 8 key items
+and the pickup shapes), a second blow on a Jolt body, bodies resting on the beach sand, throws at the sewer walls, a body into props,
+the keep's sea floating a body, pavilion wall kicks, the tavern doors, stones on sand, dojo walls (KNOWN, about 2 in 10), the walk-in
+places' Jolt cost, frame timings (idle, beach, tavern, keep, fort), and the music (`tools/musictest.sh`).
+PROBE TRAPS it found in its own checks: (1) the world's key pickups don't exist until their places are built — a check of
+`interactables` at the start tests nothing (it "passed" with 0/0); (2) a stone's lowest BOX corner against the sand under its MIDDLE
+reads a stone on a slope as 6 cm sunk — test each vertex against the sand under it (`jproptumble.js` `sinkOf`); (3) a teleport makes
+a place draw for the first time in one frame: judge Jolt's share (`moreTick`, `roomSlab`), not the whole frame; (4) a farmer can
+block the probe's killing blow — strike until `struck`. `tools/sandfit.js`: Jolt's sand (field or mesh) equals `jbsSandAt` exactly.

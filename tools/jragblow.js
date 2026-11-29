@@ -27,7 +27,7 @@ if (+(Q.get('men') || 0) > 0) {
     const u = b.mutSpawnTest(x, z, 'farmer1', f);
     for (let i = 0; i < 900 && !(u.model && u.mixer); i++) { hold(); w.__adv(1); await sleep(8); }
     for (let i = 0; i < 20; i++) { hold(); w.__adv(1); }
-    u.st.awake = false; u.st.hp = 1; b.hurtMutantS(u, 99, 0.3 + (k % 3) * 0.35);   // (killed, and the game's own death throws him: a kick on top of a dying man is two bodies, one after the other)
+    u.st.awake = false; u.st.hp = 1; for (let t = 0; t < 4 && u.st.alive && !u.st.struck; t++) { b.hurtMutantS(u, 99, 0.3 + (k % 3) * 0.35); if (!u.st.struck) for (let i = 0; i < 20; i++) { hold(); w.__adv(1); } }   // (a blow he blocks is not a kill: again, up to four)   // (killed, and the game's own death throws him: a kick on top of a dying man is two bodies, one after the other)
     let born = -1; for (let i = 0; i < 400 && !u.rag; i++) { hold(); w.__adv(1); born = i; }
     let slept = -1, p0 = null, went = 0, deep = 9, jolt = false, gone = -1, seen = false; let rag0 = null, bodies = 0;
     for (let i = 0; i < 360; i++) { hold(); w.__adv(1); const r = u.rag;
@@ -35,7 +35,7 @@ if (+(Q.get('men') || 0) > 0) {
       seen = true; if (!p0) p0 = r.byName.Character1_Hips.p.clone(); if (r.jr && !r.jr.frozen) jolt = true;
       if (slept < 0 && i > 10 && r.asleep) slept = i;
       if (r !== rag0) { rag0 = r; bodies++; } went = r.byName.Character1_Hips.p.distanceTo(p0); deep = 9; for (const q of r.parts) deep = Math.min(deep, q.p.y - b.groundUnderS(q.p.x, q.p.z)); }
-    out.push(!seen ? 'no body' : `${slept < 0 ? 'never slept' : (slept / 60).toFixed(1) + ' s'}, went ${went.toFixed(1)} m, lowest joint ${deep.toFixed(2)}${jolt ? '' : ' (not Jolt)'}${gone >= 0 ? ', body let go at ' + (gone / 60).toFixed(1) + ' s' : ''}${bodies > 1 ? ', ' + bodies + ' bodies' : ''}, down ${((born + 1) / 60).toFixed(1)} s after the blow`);
+    out.push(!seen ? `no body (alive ${u.st.alive}, struck ${!!u.st.struck}, hp ${u.st.hp}, drawn ${u.g.visible}, clip ${u.st.deathClip || u.st.dieClip || '?'}, down at ${born} frames)` : `${slept < 0 ? 'never slept' : (slept / 60).toFixed(1) + ' s'}, went ${went.toFixed(1)} m, lowest joint ${deep.toFixed(2)}${jolt ? '' : ' (not Jolt)'}${gone >= 0 ? ', body let go at ' + (gone / 60).toFixed(1) + ' s' : ''}${bodies > 1 ? ', ' + bodies + ' bodies' : ''}, down ${((born + 1) / 60).toFixed(1)} s after the blow`);
     const r = u.rag || { parts: [] };
     u.g.visible = false; for (const q of r.parts) { q.p.y -= 300; q.pp.y -= 300; } u.st.alive = false; for (let i = 0; i < 20; i++) { hold(); w.__adv(1); }
   }
