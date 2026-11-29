@@ -2331,23 +2331,28 @@ export function makeShipwreck(opts = {}) {
       HULL.add(slab(0.05, (DECK_Y - HOLD_Y) / n, wz - 0.16, M.plank,
         x - run / n * 0.46, y - (DECK_Y - HOLD_Y) / n / 2, zc));
     }
+    /* (THE RIDGE OUT, THE RAILS IN — 2026-11-28, the owner: "take this ridge out where you can drop from the ship down to the steps make
+     * that poissible to walk down", then, the well opened on every side: "i shouldnt clip through this still i only wanted to be able to
+     * walk down". The low planks round the well are gone; its handrails are back down the treads, and a guard rail at waist height runs
+     * round its two long sides and its foot on the deck — what holds you out of it (`updateShip`'s lip) is a rail you can see. Its head,
+     * where the top tread meets the deck, is open: the way down.) */
     for (const sg of [-1, 1]) {
       const z = zc + sg * (wz / 2 - 0.06);
       HULL.add(strut([STAIR_X0, HOLD_Y - 0.10, z], [STAIR_X1, DECK_Y - 0.10, z], 0.055, M.wood));
       HULL.add(strut([STAIR_X0, HOLD_Y + 0.92, z], [STAIR_X1, DECK_Y + 0.92, z], 0.035, M.steel, 4));
       for (let i = 0; i < 4; i++) {
         const t = (i + 0.5) / 4;
-        HULL.add(slab(0.05, 1.02, 0.05, M.steel,
-          STAIR_X0 + t * run, HOLD_Y + t * (DECK_Y - HOLD_Y) + 0.51, z));
+        HULL.add(slab(0.05, 1.02, 0.05, M.steel, STAIR_X0 + t * run, HOLD_Y + t * (DECK_Y - HOLD_Y) + 0.51, z));
       }
-      HULL.add(slab(0.05, 0.95, 0.05, M.steel, STAIR_X1 - 0.10, DECK_Y + 0.47, z));
+      // the guard rail on the deck along this side, from the foot to a stride short of the head
+      const zr = zc + sg * (wz / 2 + 0.04), xe = STAIR_X1 - 0.42;
+      HULL.add(strut([STAIR_X0 - 0.04, DECK_Y + 0.92, zr], [xe, DECK_Y + 0.92, zr], 0.035, M.steel, 4));
+      HULL.add(strut([STAIR_X0 - 0.04, DECK_Y + 0.50, zr], [xe, DECK_Y + 0.50, zr], 0.025, M.steel, 4));
+      for (const x of [STAIR_X0 - 0.04, (STAIR_X0 + xe) / 2, xe]) HULL.add(slab(0.05, 0.94, 0.05, M.steel, x, DECK_Y + 0.47, zr));
     }
-    /* A low lip round the well: you have to walk INTO this one, so it is
-     * not in the collision, and anything taller is a kerb you pass
-     * visibly through. */
-    for (const sg of [-1, 1])
-      HULL.add(slab(run + 0.2, 0.12, 0.10, M.plank, STAIR_X0 + run / 2, DECK_Y + 0.06, zc + sg * wz / 2));
-    HULL.add(slab(0.10, 0.12, wz, M.plank, STAIR_X0 - 0.05, DECK_Y + 0.06, zc));
+    // and across its foot
+    HULL.add(strut([STAIR_X0 - 0.04, DECK_Y + 0.92, zc - wz / 2 - 0.04], [STAIR_X0 - 0.04, DECK_Y + 0.92, zc + wz / 2 + 0.04], 0.035, M.steel, 4));
+    HULL.add(strut([STAIR_X0 - 0.04, DECK_Y + 0.50, zc - wz / 2 - 0.04], [STAIR_X0 - 0.04, DECK_Y + 0.50, zc + wz / 2 + 0.04], 0.025, M.steel, 4));
     /* And DECK, hung under the planking at the foot of the ladder on two
      * short irons, facing the hold — read from the hold floor as you come
      * to the treads, 2.4 m up and clear of your head as you go under it. */

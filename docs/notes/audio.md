@@ -1031,3 +1031,15 @@ knock), the sewer's steel door (was a metal tap), the cell. The mushroom house's
 `assets/erasing.m4a`, `ERASE_LEVEL` 0.9 (the file is -10.2 dB whole against the whale's leaving -13.4 at 1.35), `ERASE.vol` on
 `musicGuard`/`applySettings`, out under a section-changing black (`cutMusicTick`). Starts at the crow's grab and fades with your
 distance from the temple; the lightning reads its clock (`eraseTime`). Details and traps in temple.md. musictest 'erasing'.
+
+- (2026-11-27) **A body's landing and its wall hit by surface** (`ragSurf`, `sfxBodyLand`, `sfxBodySlam`): metal in the bunker, water
+  in the deep or in the sea, flesh in the whale, wood in the tavern/dojo or over 0.55 m on the beach (the pier, the wreck's deck),
+  stone in every castle and room, else sand. Landing: `sandHit` / `woodImpactHard`+`fleshHit` / `metalHeavy`+`fleshHit` /
+  `splash` / `fleshHit` / `kickHit`(0.62)+`fleshHit`, all `playSampleAt` at the body, over `sfxKillThud` (now placed, `sfxAt`). Up
+  to three softer knocks as limbs come down after (`r.flops`, a part falling over 2 m/s, 140 ms apart, the first 4 s). A wall hit
+  outside the bunker is the stone's (`kickHit` 0.55) or timber's knock with the thud, not the bunker's ringing plate. Measured in
+  the castle (`tools/bodysurf.js`): kickHit, fleshHit on the landing, one flop. `window.__psaLog` lists every `playSampleAt` asked
+  for (the probes; `sampleLog` only has `playSample`).
+
+## 2026-11-28 — Skrim's voice down a quarter, placed better
+"skrims voice is a little loud blend it better in the scene and directionally better too": every `SKRIM_VOX` gain ×0.75; `farmVoxPlace` (only `track` voices — Skrim) darkens the line as he goes behind you (lowpass × (1 − 0.6·behind)), a touch quieter to the side (−12 %) and behind (−18 %), and the gut's wet ×1.3.

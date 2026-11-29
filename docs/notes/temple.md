@@ -784,3 +784,71 @@ the screen going all whiter as you pass through. it needs to be a smooth cinemat
 - Compiled at `startTempleFlight` (`compileAsync` of the group). Hidden in `tmpFinish` and `tmpReset`.
 - `cloudPass` (probes.js): a still every 0.35 s from climb − 2.6 to R 4.6, with the CSS fill painted over the canvas as the
   player sees it.
+
+## The Scourger's song (2026-11-27)
+
+The owner, with `~/Downloads/26.11.22 SCORE 1 idea Benpay.mp3`: "add this to the final boss fight when the fight starts".
+- `assets/scourger-fight.m4a`: the mp3 (160 s, −19.8 LUFS, peaks −2.5) cut to 155.5 s (it has 5 s of silence after its last
+  hit at ~154 s; a 0.3 s fade on the cut) and raised 1.5 dB (−18.4 LUFS, peaks −1.1). It is looped whole: it ends and starts
+  again from its quiet opening.
+- `LOOP_SONGS.scourger` (level 1.5, which puts it level with the marauder's; max 2.2; in over 1 s; out over 2.5 s) through
+  `updateLoopSongs`. It is on while `inTemple && kingDown && !KING.dead` and `KING.mode` is past the descent, i.e. not
+  wait / descend / ready / dying / gone. So it starts at `kingFightOn` (the descent ending, Enter skipping it, or a
+  checkpoint's `ready` once you walk up), and the death's 2.5 s fade clears it before the burst's stats song.
+- `KING` is declared ~110,000 lines below `updateLoopSongs`, and frames run before the module is read that far. It is read
+  inside a `try`: `typeof` does not get past a const's dead zone.
+- musictest `scourger`: the temple, walked into the ring, silent during the descent (checked), Enter, heard from
+  `startScourgerFight`.
+
+## His death without the stall (2026-11-27, the VFX pass)
+
+`tools/kinghitch.js &death=1` now kills him after the fight and steps his fall and burst on the real loop. Any frame that
+compiles a program logs its name and flags (`NEW …`).
+- The burst frame was 71-73 ms with +1 program: **"scourger_attire" without skinning**. `bakeLimb` draws a cut-off piece as a
+  plain `Mesh` in his own skinned material, which is the un-skinned variant of that program. `kingDeath` now compiles it
+  while he falls, along with every skinned material of his on a one-triangle plain mesh and his gibs' flat-shaded meat
+  (`mutGibMat`). The light ball is made there too (`kingBallMake`). Burst frame: +0 programs, 60 ms.
+- What is left of the 60 ms is the work itself: ten `bakeLimb` skin bakes, 46 gibs and 11 geometry uploads on one frame
+  as the white comes up. Spreading them over frames would change how the explosion reads, so it was left.
+- The descent and 4-24 s of the fight: no frame over 25 ms.
+
+## 2026-11-28 (night) — the Scourger: catches a runner, reads, lands with the axe, less of one blow
+The owner: "the final boss couldnt even catch me with the speed ring on make him way more smart and agressive he also spams the backhand
+swing too much fix this. give him more diverse animations. make sure his hits line up too they are impossible to read right now he
+swings so fast". Measured with `tools/kingstudy.js` (`&fleeAll=1` new: the flee runs through his hunt too, as a player would — it used to
+stand still while he hunted, which hid all of this).
+- **The chase.** Your sprint with the wedding ring full is 5.71 × 1.32 = 7.5 m/s. His hunt walked at his walk's 1.14 m/s under 7 m and
+  flew at most 8.6: 0 health taken in a minute of running. Now: his wings at ≥ 1.2× (≤ 1.3×) your top speed (`speedK`), he takes to
+  them from 4.5 m or after 0.5 s / 0.2 m of losing ground (`KING_SWOOP.from/lose/loseBy`), the hunt starts at 4.4 m (`KING_HUNT.from`),
+  his mark is brought in by how fast you are going away (`KING.vAway`, from the camera's own movement), and caught up with a runner on
+  his wings he strikes AS HE PASSES (`kingHuntStep`: a blow, a shove along his flight, back into the fight; 2.5 s apart). Fleeing at
+  7.54: 13 health in a minute (was 0). No dash out of a chase has a held wind-up any more, and its lunge is 4.5.
+- **Hits line up** (`kingLands`): an axe-arm blow lands only where the axe passes your face (`KING_FACE_R`) — the general `blowLands`
+  (facing and distance) answered first and his string took health with its axe 0.7–1.0 m off you. The tail keeps the general rule.
+- **Readable**: the string's first contact (0.087 of its clip — no wind-up at all) is out (`SCOURGE_HIT.sCombo` 0.41, 0.537); every cut
+  held at the top of its wind-up longer (`natHold` overhead 0.3, cuts 0.26–0.28, string 0.24, plunge 0.2) and swung at 0.85–0.9.
+- **Variety**: `use` plunge 0.24, overhead 0.26, quick cut 0.16, low cut 0.12, tail 0.08, string 0.04, dash 0 (only out of his run —
+  drawn in the fight it was thrown from 4 m and missed every time; from its stand-off the string's blade passes ~1 m off, so it is rare).
+  No chain leads into a cut twice: plunge → overhead, overhead → quick cut, quick cut → plunge, low cut → overhead, string → plunge,
+  dash → low cut. `aggr` 8.6, `press` 1.8.
+- Standing a minute after: 7 blows drawn, the overhead 0.34–0.41 m off your face, low cut 0.11–0.25, plunge 0.05. `kingfight.js` end to
+  end 0 errors.
+
+## 2026-11-29 — the Scourger: through you, a tell, a breath; his death quieter
+"the final boss fight has 0 flow or connectivity i barely am able to block hits they just miss me its a bad fight … more readable more
+engaging and better hit boxes … his wind ups should be better. the explosion is so loud when he dies i cant here the start of the stats
+music". `tools/kingstudy.js` (`&w___kingFaceOld=1`, `&guard=1`; logs tells, breaths and their times now).
+- **Through you, not your face** (`kingLands`, `KING_BODY_R` 0.5): the axe arm's line against your body from a shin over your feet to your
+  eyes. The face rule (0.38 m of a point before your eye, on screen) made every cut across the chest a miss, and a guard had nothing to meet.
+- **The window a beat early** (`kind.landEarly` 0.08, in the general strike test): the axe passed closest 0.01-0.2 s BEFORE his window
+  opened (the dash 0.45-0.54 m off, the string 0.07 m then 1 m off by the window).
+- Standing still: 8 health of 14 swings (old) → 15 of 15. Guarding: 16-18 blocked of 16-18, none through, stamina ≥ 0.54.
+- **The tell** (`kingTell`, `KING_TELL_LEAD` 0.28): at the top of every axe wind-up a glint swells on the axe's head (`kingTellS`, the
+  glow sprite, 0.34 s) and the steel rings (`metalHit` at 1.75×) — once a blow, a quarter second apart at least (chained blows with a
+  short wind-up told twice in a frame).
+- **A breath every third blow** (`KING_BREATH` 1 s, as `st.cool` and `st.openT`): counted by the tells (a chain starts the next blow
+  without the swing ending); `kingBackToFight` keeps it (it cleared any opening to come straight at you). By the tells' times his blows
+  come 2-4 s apart and 4-4.6 s after a breath. TRAP: the study's "swing %" counts his long wind-up, hold and recovery — 82 % is not a
+  spammed fight; read the blows' times.
+- **His death quieter**: the thunder's `loud` set it PAST the sliders (at effects 15 % many times the bus's own level) over the stats
+  song's first bars; it follows the effects slider now (`sfxThunder(0.3, 0, 0)`), the two hits ~4 dB lower again.

@@ -16,7 +16,7 @@ basement and the wood pillars in the way … close that door to the left of the 
    held stay.
  - THE LANDING'S END WALL OPEN (x 1200, the stairwell's width): the game builds the bulkhead there — three concrete steps
    up under the slanted cellar doors you came in by.
- - THE KITCHEN DOOR, OPEN (shut 2026-11-21, open again 2026-11-22): `Cube.211`, the leaf standing open into the kitchen to the
+ - THE KITCHEN DOOR, SHUT (shut 2026-11-21, open 2026-11-22, shut again with the ground floor gone 2026-11-28; what follows was the open): `Cube.211`, the leaf standing open into the kitchen to the
    left at the top of the stairs as the file has it, kept whole (its own part, `kitchenDoor`). And the blue door at the stairs' foot
    (`Cube.217`) the same turn the other way round: open flat against the laundry side's wall, out of its doorway.
  - METRES: x·S, (y + 900)·S, z·S with S = 0.0034 — set by the doors, 620 of the file's units to 2.1 m: the cellar floor at 0,
@@ -37,7 +37,9 @@ SRC, DST = sys.argv[1], sys.argv[2]
 S = 0.0034
 Y0 = -900.0
 CUT_Y = -40.0
-WELL = (-2300.0, 1200.5, -1140.0, 770.0, 815.0)          # x0 x1 z0 z1 ytop: the stairwell — and the whole ground floor round it
+# (THE STAIRWELL ONLY AGAIN — 2026-11-28, the owner, a still of the dark rooms upstairs: "close this top part of the cellar and delete it
+# like it was in the first versions we had". The first box: the flight and its landing, nothing of the ground floor round it.)
+WELL = (-380.0, 1200.5, -1125.0, -525.0, 815.0)           # x0 x1 z0 z1 ytop: the stairwell up to the landing and its ceiling
 # (THE GROUND FLOOR BACK — 2026-11-22, the owner: "build the kitchen again my bad", after the kitchen door was opened again: the
 # box was the stairwell alone (x -380..1200, z -1125..-525) and the door opened on nothing. Now the house's whole ground floor up
 # to its ceiling: the living room behind the door, the kitchen and its table past it, the bathroom; the upper floor stays cut.)
@@ -114,7 +116,9 @@ def walk(ni, parent):
                 hx_, hz_ = sum(p[0] for p in hn) / len(hn), sum(p[2] for p in hn) / len(hn)
                 fx_, fz_ = sum(p[0] for p in fr) / len(fr), sum(p[2] for p in fr) / len(fr)
                 sg = -1.0 if fx_ > hx_ else 1.0
-                P = turn_to(P, (hx_, hz_), (fx_, fz_), (sg * math.sin(math.radians(18)), math.cos(math.radians(18))), 'the kitchen door, opened wide')
+                # (SHUT AGAIN, 2026-11-28 — the ground floor is gone: the leaf turned about its hinge into the wall's line, as the first
+                # version had it, so the doorway at the top of the stairs is a shut door)
+                P = turn_leaf(P, (hx_, hz_), (fx_, fz_), 'the kitchen door, shut')
             # (OPEN AGAIN — 2026-11-22, the owner: "make the door i said to close in the cellar open i might do something up there":
             # the kitchen door stands as the file has it, 55° into the kitchen, kept whole though it reaches past the stairwell's box)
             if name.startswith('Cube.217'):

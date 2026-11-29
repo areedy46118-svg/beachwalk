@@ -606,3 +606,52 @@ work it wants profiled with `console.profile(title)` / `console.profileEnd(title
   function:line). `--min 0` prints every profile.
 - Its stdout is block-buffered into a file: run it in the foreground, or read the file only once it exits.
 - Example: `tools/tavlag.js &still=1&prof=1` (300 still frames at the tavern window, profiled one by one).
+
+## 2026-11-27 — sweeps of every area: tools/clipsweep.js, tools/bodysweep.js
+- `sh tools/clipsweep.sh <out> [legs] [rooms…]`: one area per headless Chrome (`&room=`), a random walk by the real keys (run, slide,
+  jump legs), every frame the body's move laid against what is drawn (`worldDrawnHit`) at knee, chest and eye. Reported: CLIP (an
+  upright face crossed — floors under the knee on stairs and leaves are filtered), SINK (the drawn floor more than 0.12 m over your
+  feet, by a ray down from the eye), FELL, legs that went nowhere.
+- TRAPS: the beach's `sand` strip is under every shore castle (texture `sand-diff.jpg`), exclude it; `&s=` clashes with probe.html's
+  own `s=evalFile` — never name a probe parameter `s`; the bunker does not enter from the harness this way (frozen in the hatch's
+  cut; walked 0 m — not swept).
+- Areas swept 2026-11-27 (player): beach, pavilion, undercroft, Castle XIII, dungeon, sewer, temple, whale — clean. The dojo's
+  entrance stairs read as clips and SINK up to 1 m (the drawn steps over the walk's floor near its spawn: not fixed — look at it);
+  the throne room has a SINK of ~1 m by a table near (16996, 17013) (stood inside furniture? not fixed — look at it).
+
+## burntest's `__adv` is not 60 fps (2026-11-27)
+
+`__clockOn()` gives `performance.now` a creep of 0.01 ms PER CALL, and a frame reads it a few hundred times, so `__adv(1)` is
+really ~18 ms of game time, not 16.7. Everything measured "at 60" through it is at ~55 fps (the jump: 0.60 s in the air there,
+0.65 s on a true 60 fps clock). For a rate-exact number, use `tools/movefeel.js`'s `&fps=` override, which has no creep
+(`&fps=60.0001` for 60 itself).
+
+## 2026-11-28 — `syn.jxa` exits 0 on a syntax error
+`osascript -l JavaScript $S/syn.jxa $S/syn.js` prints "SYNTAX ERROR …" and still exits 0, so `syncheck && probe` ran a probe on a broken
+main.js for ten minutes (a duplicate `const TAV_BORE` — the name was already the bore's walk station). Chain on the text:
+`… | grep -q "SYNTAX OK" && …`. Before adding a `const`, grep the name.
+- A probe on a port another probe just used can come back with nothing but Chrome's updater lines in `chrome.err` (it never loaded the
+  page): run it again on a fresh `PB_PORT`.
+
+## 2026-11-28 (late) — timing under the probe's fixed clock
+`burntest.js` replaces `performance.now` with a fixed clock; it leaves the true one at `window.__realNow`. Anything that judges a COST
+must use that (`jpt`, `jperf`, `jnow` in main.js do). `&w_<name>=1` in `jragblow.js`, `jproptumble.js`, `bodysweep.js`, `jwalkin.js`
+sets `window.<name>` — the off-switches for a with/without run (`__jhfOff`, `__jragRestOff`, `__jcapOff`, `__jragSeedOld`, `__jseenOld`,
+`__jidleStep`, `__jwarmOff`, `__jtriSlow`, `__jgatherOld`). A probe that discards stdout loses the result: read `chrome.err`'s `[PB]` lines.
+
+## 2026-11-28 — THE SUITE: `python3 tools/suite.py` (the owner: "Build the suite")
+One command runs the game's own probes one after another (never two headless Chromes at once; each on a random port 4900-5800),
+judges each by a rule on its `[PB]` lines, and prints PASS / FAIL / KNOWN (written-down issue, not worse) / BROKE (the probe never
+finished). Exit code = FAILs + BROKEs. `--quick` skips the frame timings and the music (~2 min instead of ~15); names run only those
+(`python3 tools/suite.py keys doors`); `--list` says what each asks. Output in `/tmp/bw-suite-<time>/` (`SUITE_OUT=` to choose),
+`summary.txt` and each probe's `<name>.txt`. Run it after any change that touches what it covers; add a check when a new thing is
+fixed (a probe that prints one judgeable line, a rule in `CHECKS`).
+What it covers: loading tips (title has none, checkpoint has "Tip:"), keys with a full pack (`tools/keysfull.js`, all 8 key items
+and the pickup shapes), a second blow on a Jolt body, bodies resting on the beach sand, throws at the sewer walls, a body into props,
+the keep's sea floating a body, pavilion wall kicks, the tavern doors, stones on sand, dojo walls (KNOWN, about 2 in 10), the walk-in
+places' Jolt cost, frame timings (idle, beach, tavern, keep, fort), and the music (`tools/musictest.sh`).
+PROBE TRAPS it found in its own checks: (1) the world's key pickups don't exist until their places are built — a check of
+`interactables` at the start tests nothing (it "passed" with 0/0); (2) a stone's lowest BOX corner against the sand under its MIDDLE
+reads a stone on a slope as 6 cm sunk — test each vertex against the sand under it (`jproptumble.js` `sinkOf`); (3) a teleport makes
+a place draw for the first time in one frame: judge Jolt's share (`moreTick`, `roomSlab`), not the whole frame; (4) a farmer can
+block the probe's killing blow — strike until `struck`. `tools/sandfit.js`: Jolt's sand (field or mesh) equals `jbsSandAt` exactly.

@@ -4152,8 +4152,11 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
     const b = S.benches[n]; const w = S.church && S.church.walk;
     if (!b || !b.box || !w) return;
     const [x0, , z0, x1, , z1] = b.box;
-    const i0 = Math.floor((x0 - 0.1 - w.x0) / w.cell), i1 = Math.floor((x1 + 0.1 - w.x0) / w.cell);
-    const j0 = Math.floor((z0 - 0.1 - w.z0) / w.cell), j1 = Math.floor((z1 + 0.1 - w.z0) / w.cell);
+    // (the box is in the undercroft's frame and the grid in the church's, `w.off` apart — 94 m: without it a broken pew's cells were
+    // never cleared and its footprint stood in the nave, 2026-11-28)
+    const ox = (w.off && w.off.x) || 0, oz = (w.off && w.off.z) || 0;
+    const i0 = Math.floor((x0 - ox - 0.1 - w.x0) / w.cell), i1 = Math.floor((x1 - ox + 0.1 - w.x0) / w.cell);
+    const j0 = Math.floor((z0 - oz - 0.1 - w.z0) / w.cell), j1 = Math.floor((z1 - oz + 0.1 - w.z0) / w.cell);
     for (let j = Math.max(0, j0); j <= Math.min(w.gh - 1, j1); j++) {
       for (let i = Math.max(0, i0); i <= Math.min(w.gw - 1, i1); i++) {
         w.floor[j][i] = w.floor0[j][i];

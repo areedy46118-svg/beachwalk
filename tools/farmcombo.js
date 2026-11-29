@@ -28,6 +28,12 @@ else {
     const fr = S.map((p) => p.z - Math.abs(p.x) * 0.6), pass = [];
     for (let i = 1; i < N; i++) { const ok = sp[i] > 5 && fr[i] > 0.15 && S[i].y > 1.05 && S[i].y < 2.3; if (ok) { const l = pass[pass.length - 1]; if (l && i - l.e <= 2) { l.e = i; if (fr[i] > fr[l.b2]) l.b2 = i; } else pass.push({ s: i, e: i, b2: i }); } }
     log('   PASSES', nm, pass.map((q) => `${(q.b2 / N).toFixed(3)} (${(q.s / N).toFixed(2)}-${(q.e / N).toFixed(2)}, ${sp[q.b2].toFixed(0)} m/s, ${fr[q.b2].toFixed(2)} in front at y ${S[q.b2].y.toFixed(2)})`).join(' ; '));
+    // (the DOWNSWINGS, 2026-11-28 — the owner: "HIS HIT HITS WHEN HES SPINNIG NOT ON THE ACTUAL SWING. THE ACTUAL DOWNSWING WHERE THE HIT
+    // SHOULD BE": the head coming DOWN in front of him, fast; per run of them, the frame it is lowest while still over 0.8 m and in front)
+    const vy = S.map((p, i) => (i ? (p.y - S[i - 1].y) * N / dur : 0)), down = [];
+    for (let i = 1; i < N; i++) { const ok = vy[i] < -3.5 && fr[i] > 0.2 && S[i].y > 0.7 && S[i].y < 2.4; if (ok) { const l = down[down.length - 1]; if (l && i - l.e <= 2) { l.e = i; if (-vy[i] > -vy[l.b]) l.b = i; } else down.push({ s: i, e: i, b: i }); } }
+    log('   DOWNSWINGS', nm, down.map((q) => `${(q.b / N).toFixed(3)} (${(q.s / N).toFixed(2)}-${(q.e / N).toFixed(2)}, down ${(-vy[q.b]).toFixed(0)} m/s, speed ${sp[q.b].toFixed(0)}, ${fr[q.b].toFixed(2)} in front at y ${S[q.b].y.toFixed(2)}, x ${S[q.b].x.toFixed(2)})`).join(' ; ') || 'none');
+    { const W = (Q.get('trace_' + nm) || '').split(',').map(Number); if (W.length === 2) { const rows = []; for (let i = Math.round(W[0] * N); i <= Math.round(W[1] * N); i++) rows.push(`${(i / N).toFixed(3)}:y${S[i].y.toFixed(2)} x${S[i].x.toFixed(2)} z${S[i].z.toFixed(2)} vy${vy[i].toFixed(0)}`); log('   TRACE', nm, rows.join(' | ')); } }
     const peaks = [];
     for (let i = 2; i < N - 1; i++) if (sp[i] > 3.0 && sp[i] >= sp[i - 1] && sp[i] >= sp[i + 1] && sp[i] >= sp[i - 2] && sp[i] >= sp[i + 2] && S[i].z > 0.25 && S[i].y > 0.9 && S[i].y < 2.3) peaks.push([i / N, sp[i], S[i]]);
     // merge peaks closer than 0.08 of the clip (keep the faster)

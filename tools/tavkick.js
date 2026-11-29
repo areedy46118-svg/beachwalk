@@ -4,7 +4,7 @@
  * off), &case=side (beside him at the rail, kicking across), &case=far (2.1 m back, the reach's edge).
  *   python3 -I tools/cpuprof.py 'evalFile&f=/tools/tavkick.js' --q '&case=behind&prof=1'   (the slow frames' own profiles)
  *   PB_PORT=4245 PB_WAIT=600 PB_Q='&case=angle' sh tools/probe.sh 'evalFile&f=/tools/tavkick.js' <out> */
-w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
+w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text()); w.__psaLog = [];
 for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
 const RB = b.ROOM_BACK.tav; RB.load(); for (let i = 0; i < 400 && !RB.ready(); i++) { b.frame(2); await sleep(50); }
 b.clearRoomFlags(); RB.place(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(20); }
@@ -57,4 +57,5 @@ log('  LANDING: slid', land.slid.toFixed(2), 'm after he died | drawn back INSID
 log('  BIG frames / new shader programs', big.join(' | '));
 log('  kick dbg', JSON.stringify(w.__kickDbg.slice(0, 6)));
 log('RESULT', cs, '| ragdoll at', ragAt, '| out at', out, '| lowest hips', low.toFixed(1), '| dead at', dead, '| bays down', b.tavRailS().bays.map((B) => B.dead).join(','), '| now awake', u.st.awake, 'alive', u.st.alive, 'g', (P.x - X).toFixed(2), (P.z - Z).toFixed(2));
+log('PLACED SOUNDS', JSON.stringify((w.__psaLog || []).slice(-24)));
 log('DONE');

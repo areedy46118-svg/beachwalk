@@ -4178,3 +4178,135 @@ more detailed water that doesn't look as plastic and triangle."
   where it was about 1 m. Every other caller keeps 1.
 - Probes: `beachLook` and `breakers`, as before. Side by side with the old flat normal (patched into the served copy only), the
   near water now has no facet edges.
+
+## The burning man's smoke, torn (2026-11-27, the VFX pass)
+
+`elvSmokePuff` / `elvSmokeTick`: the 40 puffs were `glowTex` (the soft radial disc) tinted 0x141210, a round grey ball on
+each. They are the game's torn clot of smoke now (`smokeTex`, the one the other smoke uses). Each puff:
+- is turned its own way (`material.rotation`) and turns at ±0.3 rad/s;
+- is lit by the fire (0x5c2c12) as it leaves and soot (0x141210) a third of its life on (`ELV_SMOKE_LIT` / `ELV_SMOKE_SOOT`);
+- grows by ease-out (0.3 + (1 − (1 − a)²)·1.4-2.0) and loses its lift as it climbs (`v.y · exp(−0.45 dt)`, from 0.7-1.1 m/s);
+- fades in over its first seventh, out as (1 − a)^1.4, peaking at 0.62·k (the torn sheet is thinner than the disc was).
+
+## 2026-11-28 — "Q to kick/jump kick" as the three crabs come out
+The owner: "when the 3 crabs come out for the cutscene make it say 'Q to kick/jump kick'". `updatePack`, as the cut starts:
+`flashPrompt('<b>Q</b> to kick/jump kick', (PACK_SWIM + PACK_HOLD + 2) s)`. `tools/crabprompt.js` (walked to `PACK_Z` with dev mode off):
+on screen, opacity 1, from 0.5 s to 5 s of the swim-in.
+
+## 2026-11-28 — stones after a load; the swing seen
+- A checkpoint load fetched `rocks.glb` in the far rest, so every throwing stone (`dressStone`) was the old grey dodecahedron until it came — and could be picked up so. It is in `BW_FROM.first` on every load now, and an undressed stone is hidden and not offered (`prop.undressed`, `updateHover`).
+- Elvédor's swing was built and hung right (`tools/swingcheck.js`: seat 0.55 over the drawn grass) but unreadable at night: 2.6 cm ropes are under a pixel at the game's resolution, the seat a 4 cm near-black plank. 5.2 cm ropes, a 7 cm seat, its own lifted wood (`swRope`, `swSeat`).
+
+## 2026-11-28 — the beach's rocks on Jolt (`JBEACH`, `jbeachTick`, `jcharBeachStep`)
+"yes do the beach do everything". The beach's solids are columns (`rockColliders`: a circle or box with a top). The standing rock masses (`placeMass`, top > 0.42 — 11 on Jolt after the filter, ~750 vertices each) are each a Jolt body of their own DRAWN shape, steep faces both ways, one built a frame once `rocks.glb` is in; their columns carry `rock: m` and are skipped for the player's own walk while `_colSkipJ` (and `rockGroundAt` likewise). On the open beach (not a room, castle, the ship within 22 m, the tower, the drain, the island, Elvédor's land, the deep) Jolt's character takes the move against them (stairs `ROCK_STEP`), and hands back the floor it stands on (`JBEACH.g`, raised into `groundY`). The sand, its mounds, the surf line and the sand wall stay the game's. `JBEACH`/`jcharBeachOn` are a `var` / function: the frame can run before their lines.
+- `tools/jbeachwalk.js` (every mass from 8 sides, straight and glancing, same seed both ways): eye through drawn rock 1 → 0; dead stops on glancing walks 200 → 73; feet sunk into rock 29 → 0; floating 0 → 9 (a capsule's rim on a ledge's edge); cost 0.012 ms.
+- A "sunk/float" test needs the whole footprint (five rays), not the point under the eye: on a slope the capsule rests on its rim.
+
+## 2026-11-28 — the well man, shorter and fairer
+"the zoom on the well guy is too long he should hit sooner too. make his hits better and balance his fight more he seems annoying to fight this early": the stare (and its held 34° lens) 3.6-7.0 s → 1.3-2.1 s; the mid-fight freeze 0.9-2.8 s every 2.5-7.5 s → 0.6-1.5 s every 5-10 s; `windK` 0.84, `aggr` 3.9, `press` 0.95, `chainMax` 2, `hp` 29 → 22; the hold needs 4 presses (was 6); `wellLands` scores his hand/forearm at your FACE on screen (0.45 m round the point 0.25 ahead of the lens) or on your body within 0.5 m while he is on you (it was 0.75 m of the column under your eye — a swipe past your shins). `tools/wellfight.js`: awake by 3 s, 8 swings in 20 s stood still.
+
+## 2026-11-28 — the cellar stays on the grid walk (`CEL_JOLT`)
+- Tried on Jolt's character with a body as tall as the grid's roof allows (`celCrown`, `jcharMoveCore`'s `topMax`), its own moving list
+  (`jroomBuild`'s `moving`: the kitchen door is a wall that never opens, the washer that hops is out) and the old walk's sweep added:
+  every variant measured worse than the old walk, which is clean here (`jroomwalk.js&room=cel`: old through 0, close 0, stops 426; Jolt
+  through 2, close 5, stops 527–557). `CEL_JOLT` false: its Jolt mesh is not built.
+
+## 2026-11-28 (later) — the cellar's ground floor gone again; the head under its ceiling; the swing's NaN guard
+- "close this top part of the cellar and delete it like it was in the first versions we had": `tools/kelley_pack.py` `WELL` back to the
+  stairwell's box (x −380..1200.5, z −1125..−525, under 815) and `Cube.211` turned shut in its wall (`turn_leaf`, 55°) — `kelley.glb`
+  0.96 → 0.58 MB, 4,645 triangles. `CEL_UPSTAIRS` false: the kitchen's and bathroom's bulbs are not lit, the bath's puppet not made; the
+  fridge and the TV find no meshes and stand down on their own. The old one is in the scratchpad (`kelley.before.glb`) for this session only.
+- "fix my head clipping through too": the walk's roof cap `st.c − 0.12` → `− 0.22` (the near plane's corners at 105° reach 0.13); and with
+  the house cut away the laundry corner's grid cells read no roof, so a jump put the eye through the drawn `ceiling` (7 times in 3,500
+  frames): `celHeadRoof()` casts up from the eye against the room's meshes while in the air, the eye no nearer than 0.22.
+- The swing gone again (owner's still of the yard, the tree there, no swing): in a fresh game it is built and drawn (`tools/swingcheck.js`,
+  still); nothing hides it but its own pendulum going NaN (a frame with no time, `h` NaN, or a shove's NaN) — a group turned by NaN
+  draws nowhere for the rest of the game. `updateElvDressing` now steps only with `h > 0`, resets a non-finite angle/speed, and never
+  throws it past 1.2 rad. Not reproduced: the cause is the likeliest one, not a measured one.
+- The third farmer at the pavilion (`GATE_FARM.lines[2]`, `still`): farmer2 (the elder, `farmer-elder.glb` ranked 441 with the pair's),
+  at ease on the yard wall's ring (`r` 6.0, `ang` −0.95 from the gate round the column — it lands NORTH of the gate, at (11.8, −475.7), by
+  the pair), facing out, `mHappy` at 0.8. He glares within 11 m, may be the one who asks, and comes with the others.
+
+## 2026-11-28 — the rare achievement "Find the fishing spot" (`fishSpotFound`, `landFloat`)
+The owner: "When cast into fishing spot give Xbox acheivment 'Find the fishing spot'". The first time the float comes down in the X's
+water — wet, not in a room, within `FISH_GLOW.r * 0.85` of the glow (the water the bite counts from, `deepHookTick`, and the inverse of
+"Nothing bites here") — `showAchievement('Rare achievement unlocked', '50 - Find the fishing spot')`, never on a replay or a restore.
+Saved as `fishSpot` beside `crustyLight`; the ninth entry of `RARE_ACHIEVEMENTS` (the end screen's x/9). `tools/fishach.js`, in the suite.
+
+## 2026-11-28 (night) — Elvédor's idle; the swing again
+- "make this elvedors new idle stance" (`~/Downloads/Neutral Idle.fbx`): packed into the Wong set (`NTAR_ONLY=neutralIdle blender -b -P
+  tools/ntar_moves.py -- wong`, 8.3 s, no travel) and retargeted with `ELV_MOCAP` as `mElvIdle`. His alone: `cmar` and `cpup` copy his
+  kind, so his `alias`/`gaits`/`anim` get NEW tables with it after they are made (theirs stay `mOldIdle`/`mHIdle`). `tools/elvidle.js`.
+- "once again no swing when i show up to elvedors": not reproduced — built and drawn in a fresh game (`swingcheck.js`) AND after a
+  checkpoint load by his house (`tools/swingload.js`: 9/9 meshes, the chain shown, the pendulum a number). Nothing in the game hides or
+  removes it. The NaN guard is from the evening; a game left open since before it still runs the old code.
+
+## Holes that stay dug (2026-11-29, the owner: "try the holes you dig staying dug")
+
+- The 32-instance pool WAS the marks: the 33rd strike took the oldest away wherever it lay, and the shader faded a mark to a
+  quarter between 150 and 420 s. Now every mark is a record in `digRecs` (x, ground y, z, quaternion, born, length,
+  half-width, seed, spoil scale: 14 numbers), the last `DIG_KEEP` (300) kept, and the pool (`DIG_POOL`, 48) only DRAWS the
+  nearest to the eye: `digShow()` sorts and writes the instances on each strike and again once you are 6 m from where it last
+  picked (`digShowTick`, in the update list beside `crateLiftTick`; a no-op while there are no more records than slots).
+- The age fade is 0.1 now (was 0.75). At 0.3 a ten-minute mark beside a fresh one read as a smudge in a brightened still;
+  the fresh one is darker anyway for its first half minute (the damp floor, `exp(-age / 30)`).
+- The save carries them as `digs` (in the flags beside `fishSpot`, ~4.7 KB for 70), born written as an AGE (≤ 900 s),
+  because the sea's clock (`oceanUniforms.uTime`) restarts at every load; `digLoad` puts born = now − age and refuses any
+  record that is not 14 finite numbers. An old save has no `digs`: `digLoad(undefined)` just clears.
+- Test: `tools/digkeep.js` (70 marks, the nearest 48 drawn at both ends of a 130 m walk, a checkpoint and a load put every
+  one back, junk refused). Test hook `__bw.digS()`.
+
+## 2026-11-29 — the swing, found: the fog cull let go of it hidden (`rebuildCullUnits`)
+- "the swing at elevedors doesnt spawn even on a fresh game i just tested it". Every earlier check ran in DEV MODE and teleported.
+  `tools/swingreal.js` is a game: dev off, down the beach in 8 m steps, up the gully at a walk. The swing was built, hung right,
+  9 meshes shown — and its group hidden: `chain Group(HIDDEN)<elvLand<Scene`, `userData.bwCulled` true, 15 m from the eye.
+- `cullBeyondFog` had culled it as a unit of its own (his land is wider than `SKYLINE_R`, so it is split into its children) while it
+  was far; `elvFieldShow` then puts the land in `farProps`, and `rebuildCullUnits` drops everything under a far-managed root from its
+  list — so nothing ever un-culled the swing. (A visibility trap set from the probe never fired: the hide was the cull's own, before.)
+- Now `rebuildCullUnits` shows again any unit it let go of that it had culled (`bwCulled`); the new keeper decides from there. In the
+  suite as `swing` (`SWING SHOWN: yes`).
+- LESSON: a "not reproduced" from a dev-mode probe is not a not-reproduced. Run the owner's case as a game, walking, dev off.
+
+## 2026-11-29 — the house's ceiling fans keep their motors (`loadHouse`'s small-things list)
+- "the fans are just floating propellers fix this" (his still on the house's ground floor, feet 37.37, 4.19, −712.34). The four fans are
+  `name1.002`-`.005` in `puppet-house.glb` (gzipped on disk — read it with `gzip.decompress` before the GLB header): blades `_0`, the
+  down-rod `_1` (y 3.85-4.38, 0.2 m across) and the motor's housing `_2` (3.74-3.87). three's loader SANITIZES node names (the dot goes:
+  `name1003_1`), which the "small things out" regex reads as `name1` + three digits — so the rod and housing were stripped as clutter
+  and the blades hung from nothing. `!/^name100[2-5]_/` keeps the four whole. (The house merges by material afterwards, so the names
+  are gone in the scene: check by a still — `tools/fanmount.js`.)
+
+## 2026-11-29 — the house TV's second channel: the day beach (`hpTvTape`, `celTapeTick(dt, V)`)
+- "have the beach scene with elvedor and his puppets if you interact with the tv with him at his show a second time". E on the house's
+  set: his stage show (`tvShowOn`, as before); E while the show is on: "Change the channel" — the cellar tape's day out front
+  (`buildCelTape`, him in the deck chair, three in the shallows with the ball) on THIS set through the tape's own tube (`TAPE_FS`,
+  a material of its own, `V.crt`), snow and a roll as it catches; E again: off; the next E starts on his show.
+- `celTapeTick` and `celTapeAudioTick` take the set as `V` (default `celTv`); a set may give its world place as `V.wx`/`V.wz` for the
+  tape's hiss. The house's walk-off now turns the set fully off (`hpTvToggle(true)`), never on to the next channel.
+- `tools/housetv2.js` WALKS in (the gully, the porch, the door — a teleport into the house is not on his land, and the set switches
+  itself off): states 10 → 11 → 00 → 10 (on, tape), the tape's picture mean (198, 192, 166) with him and the four puppets, a still of
+  the set. In the suite as `house-tv` (not in --quick).
+
+## 2026-11-29 — the cellar: its puppets' song, the kitchen door's dark, the whale's gold
+- **The song** (`LOOP_SONGS.cellar`, `assets/cellar-puppets.m4a`, `celPupMusic`, `startCellarSong`): the owner's "cellar puppet scene.mp3",
+  "right as you turn and see the puppets down here have this music start faintly playing and loop until you inject the puppet or
+  leave". Seen = in the cellar, before the injection, a puppet (`cpUnits`) within 12 m in the lens with no room face between (a ray
+  against the room's non-skinned meshes, five times a second); then held until `cpInj`/`celPupFight` or you leave (seen again before
+  the injection, again). Faint: level 0.2, up a 3 s curve. Musictest scenario `cellar` (entered the cellar's own way — the
+  `ROOM_BACK.cel` load from nowhere never readied: `elvLandSet`, by the house, `startCellar(1)`; quiet facing away, heard turned on one).
+- **Its loop** ("the cellar song doesnt loop right trim the end silience"): the file's first 0.55 s fade in from −42 dB and its last
+  0.35 s fade out — every wrap dipped for most of a second. `tools/tavern_music_pack.py` takes `TRIM_IN`/`TRIM_OUT`/`XF` (env) now:
+  packed `TRIM_IN=0.55 TRIM_OUT=0.35 XF=0.15`, +23.7 dB, loop [1.0, 11.518]; the seam −12.5 dB in, −13.1 out, nothing under −22.
+- **The kitchen door you could see through** ("the door as soon as you step in the cellar and look left … i peaked through it and saw to
+  the basement"): `kitchenDoor_`, shut in the stairwell's wall just behind you on your left as you arrive, IS drawn — but behind its
+  leaf there is nothing (the house cut away), so an eye at it looked down into the cellar. `celKitchenBack`: a closed dark box behind it,
+  `BackSide` (its near face never hides the door), ghost to rays and the walk. The walk keeps the eye 0.26 m off the leaf (`celdoor.js`).
+  (First read as the 2.3 m opening between the stair foot and the workshop — the plan in `tools/celdoor.js` maps it — and a door was
+  begun there; undone: the screenshot was the owner's, the words were the kitchen door's.)
+- **Puppets in walls** ("make sure no puppets are clipping through walls"): `tools/pupwalls.js` — the injection, the whole fight
+  circled and kicked at the walls, 3000 frames: hips off the floor 0, a limb through a wall 0. Nothing changed.
+- **The whale's gold** ("the whale artifact should light up the box around it yellow like the other artifacts have colors"): the
+  preview box's glow (`pvGlowCss`, the shop's and the pack's detail picture) was the pale 0xcfe0ff at 0.45 for any other artifact; the
+  whale's is 0xffd46a at 0.9 now, as its hotbar square.
+- **The waves "very loud near elvedors"**: measured (`tools/wavewalk.js`): the wave bus is 0.120 everywhere on the beach (by the
+  water, by Elvédor, the gully mouth) and falls on his land (0.086, 0.05 at the yard gate, 0.013 in the house). Nothing else plays the
+  sea there. Not changed — asked the owner where.

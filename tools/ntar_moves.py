@@ -133,6 +133,8 @@ WONG_CLIPS = [
     ('Stand Up-2',            'mStandB',   'up off the floor, another way', ''),
     ('Standing Up',           'mStandC',   'up off the floor, a third way', ''),
     ('Standing Up-2',         'mStandD',   'up off the floor, a fourth way', ''),
+    # (2026-11-27, the owner: "give this idle stance to the guy looking out the window in the tavern" — `tavLookout`)
+    ('Happy Idle',            'mHappy',    'the man at the tavern window, at ease', ''),
     # ---- (2026-11-22, the owner: "give the marionette this look around when he comes out of the washer": he wears this pack,
     # `celMarMocap`, so it rides here)
     ('Nervously Look Around', 'lookAround', 'the marionette out of the washer, looking round him', ''),
@@ -144,6 +146,8 @@ WONG_CLIPS = [
     ('Sleeping Idle',         'sleep',      'the workshop puppet lying on the workbench', ''),
     # ("make this a marionettes idle stance")
     ('Old Man Idle',          'oldIdle',    'the marionette standing: an old man\'s stoop', ''),
+    # (2026-11-28, the owner: "make this elvedors new idle stance" — Mixamo "Neutral Idle", loose in ~/Downloads; `mElvIdle`, his alone)
+    ('Neutral Idle',          'neutralIdle', 'Elvédor standing: his idle', ''),
 ]
 DRUNK_CLIPS = [
     ('drunk idle',                'idle',     'swaying', 'Male Drunk Pack'),
@@ -503,7 +507,7 @@ if SET in ('wong', 'drunk'):
     # fight wants — the last second, which travels 0.88 m SIDEWAYS and is the
     # au itself. That is a dodge: it leaves the line rather than stepping
     # back down it.
-    WINDOW = {'wFlyC': (0, 30), 'ginga': (84, 118), 'mc1': (24, 142)}   # (mc1: its first 0.8 s is a settle before the raise — a man standing about before the first blow, 2026-11-23)
+    WINDOW = {'wFlyC': (0, 30), 'ginga': (84, 118), 'mc1': (24, 142), 'mHappy': (0, 100000)}   # (mHappy: an idle loops on its whole take, 2026-11-27)   # (mc1: its first 0.8 s is a settle before the raise — a man standing about before the first blow, 2026-11-23)
     # (the unarmed blows of 2026-11-26: their contact is the frame the striking end moves fastest, either hand or either foot)
     for _c in ('wUpper', 'wCres', 'wKickF', 'dUpper', 'dHay', 'dSwipe2'):
         CONTACT[_c] = ('LeftHand', 'RightHand', 'LeftToeBase', 'RightToeBase')

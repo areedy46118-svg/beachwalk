@@ -769,3 +769,108 @@ Lower the hoist", `pullKeepLever`) is on the hand's reach (`HG_USE` 'hoist'); it
 (`sfxKeepLever`), the creaks on the way (`sfxKeepCreak`) and the thud at the stop (`sfxKeepThud`) are no longer called —
 `doorPick()` (his pickup sound) once, on the use, as every door and lift. `tools/keephoist.js`: hand out, the hoist going at
 0.3 s, the only recording over the ride `pickup`.
+
+## The pier's barrels and crates are the castle's (2026-11-28, `KEEP_STORES`, `extractKeepStores`, `keepStandIn`, `smashKeepStore`)
+The owner: "change every crate and barrel … the ones outside the tavern to the ones from the castle and make them breakable with the same sounds".
+- Found in the merged `Fortress` mesh by middle + triangle count (`tools/keepstores.js &pier=25`: barrels are 270-triangle islands, crates 108). Size alone is useless there: 580 "crate-sized" islands, nearly all masonry and roofing high up.
+- Each is lifted out (`tavPiece`) and kept INVISIBLE in `keepWorld`: `buildKeepWalls` reads every mesh drawn or not, so the walls and storeys stay. A castle kind (`barrel2` / `crate`, `CP.kinds`, loaded here by `loadCastleProps`) stands in, sized to the box. The spliff crate (`keepCrate`) gets the castle crate too; its `prop.mesh` MUST be the stand-in, or a kick meets the visible stand-in as a plain wall and never breaks it.
+- Break: `keepStandInBreak` (`shatterStore` with the castle prop's own skins + `cpBreakSound`), then the keep crate's grid work (`clearKeepStoreys` / `deckKeepStoreys`, walls rebuilt); a store stacked on it goes too. Saved as `keepStores` ids.
+- `tools/keepstoretest.js`, `tools/keepkick2.js`: 8 lifted, 8 stood in, every one breaks to the real kick from an open side (70-180 boards each).
+- NOT done yet: the beach crate (`buildCrate`), the wreck's stores (already break, own sounds), the lighthouse isle's, the sewer's, the drain room's, and the tavern's own crates (climb rungs to the gallery: replacing them breaks the route).
+
+## The keep and the tavern on Jolt (2026-11-28, `JROOM`, `jroomBuild`, `jcharMoveCore`, `jcharSync`)
+"The tavern and keep" (after the first castle and the beach). Each room's drawn model is a Jolt body the first time you are in it (`jroomBuild(key, root, skip)`: slabs on a timer, the fort's way) less what moves or breaks (`JROOM_MOVING`: door/gate/pivot/leaf/hatch/boat/lift/hoist/keepStore/keepCrate/hitProxy/shutter/window, by any ancestor's name; `bwGhost`; the site's `skip` materials). The tavern's door back to the keep (`tavKeepDoor`, in the scene, not the hall) is added as its own body. The keep's stores stand as a Jolt box each while they stand (`keepStoreBox`, removed in `smashKeepStore` / `smashKeepCrate`). Jolt's character takes the move (`jcharMoveCore(dt, stepUp)`); the walk's GRID still says where a body may stand — storey height, wet (the pier's edge into the sea is a wall by design), the hoist car's underside, block lines, the drop — keeping whichever axis it allows, else back (`jcharSync`). Riding the hoist is the old walk. Keep: keep a returned storey, not a boolean (`ok` in the tavern returned `true` and `groundY` went undefined: you fell through the floor).
+- `jphMeshTris` rules learned the hard way: skip a mesh under a HIDDEN group (not only `o.visible`); make a face two-sided only if its material is not `FrontSide` (a one-sided face seen from behind is not drawn, and doubled it was a wall of nothing on the pier). The castle still passes `bodysweep` with that rule (0/9).
+- `tools/jroomwalk.js &room=tav|keep [&at=door] [&only=jolt]` (needs `fallbackLook`; the tavern is entered by `tavdrink.js`'s `__tavSetup`, `ROOM_BACK.tav` dropped the probe from the sky): tavern eye-on-a-face 10 → 0, dead stops 860 → 656; keep pier 34 m → 115 m walked, eye-on-a-face 60 → 0; keep terrace by the tavern door dead stops 932 → 627, through 1 → 0, TRAPPED (no way out in 8 directions) 0 either way. Pier stops are almost all `wet` (by design).
+- `tools/keepstorewalk.js`: the broken stores' footprints walked across; a probe ray that counts back faces (`jphRayStill` collides with backfaces) reports one-sided faces your movement ignores — not a wall.
+
+## The rooms on Jolt so far (2026-11-28) — and the modes
+- On Jolt: the first castle (`jcharStep`, Jolt's floor), the beach's rock masses (`JBEACH`), the keep (`lift` 0, Jolt's stairs at `KEEP_STEP`), the tavern, Castle XIII, the throne room, the catacombs, the dungeon (`lift` `JROOM_LIFT` 0.62: the grid owns every step). Each: `jroomBuild` once, `jcharMoveCore(dt, stepUp, lift)`, the room's own `ok` (the grid + its doors/bars/passes/outline), axis slides, `jcharSync`, its own `…LastFloor`/`…LastSpot`/`groundY`; its `…ClampPlayer` (a shove) runs the same step.
+- Not yet: the cellar (its joists and stairwell ceiling lower the EYE — a capsule to the crown would bump them: give it a shorter capsule first), the lighthouse island and Elvédor's land (their own slope/steep/flank rules), the undercroft, bunker, dojo, whale, sewer, temple, drain, the wreck (its own Jolt eye guard), the dock.
+- `tools/jroomwalk.js &room=…` (same seed old vs Jolt; THROUGH / eye-on-a-face / dead stops / TRAPPED in 8 ways): throne 2/12/301/2 → 0/0/170/0; catacombs 0/0/497/0 → 0/0/226/0; dungeon dead stops 293 → 204; keep terrace 1/0/932 → 0/0/606; tavern 0/10/493 → 0/0/473; Castle XIII 7/97/153 → 0/0/121.
+- The owner's "going inside the tavern is just a black screen" and "im stuck again" came from a page loaded mid-edit (the tavern's `ok` returning a boolean → `groundY` undefined → under the floor; the stand-in crate in the keep's mesh; hidden groups' meshes; one-sided faces doubled). `tools/tavdoor.js` walks in through the door: black for ~1 s, then the hall.
+
+## Closer to the sand wall; the well's zoom (2026-11-28)
+- `playerCliffX`: the player's own clamp goes past `CLIFF_BLOCK_X` (kept for 50-odd other users) to the drawn face less 0.3-0.4 m at knee/chest/eye (`cliffFaceX`), `cliffTalusY` lifts `groundY` up the sand slope. `tools/cliffwalk.js`: x 14.7-15.4 (was 14.2), feet 0.3-0.48 up the slope, the eye never within 0.13 m of the face.
+- A `cineWalkAway` zoom (the well man's stare) lets go on any movement key once you can move, not only after 0.7 m (`tools/wellwalkoff.js`; the reveal itself freezes you).
+
+## 2026-11-28 (late) — falls on the pier and by the tavern's door
+- "i fall through the ground here" (under the pier where barrel b2 stood) and "i still fall through the walls near the tavern door"
+  (14 m down in the rock). A fresh load's floor round the stores was right (`tools/keephole.js &quiet=1` maps it before and after a
+  load-style break); what was wrong:
+  - beside b2 the pier's edge had grid cells with NO storey that the barrel stood in front of: `keepFillHoles` gives cells within 0.35 m
+    of a broken store's box a storey at its floor ONLY where they have none (widening `deckKeepStoreys` itself laid a second floor into
+    cells that had their own and trapped the walk 128 times of 133);
+  - a push after the walk's step (`pushOutOfKeep`, `keepWallPush`, `roomEyeGuard`) could end over no storey, which sets the ground to
+    `KEEP_WADE`: undone now (out of the water) in `updateKeep`, and `roomEyeGuard` keeps a push only over the room's own floor within 0.5 m;
+  - `dropBad` held a step off a ledge only on the ground and only over 12 m: now in the air too, against the floor last STOOD on
+    (`keepStoodF`), over 5.5 m (the terrace's lower levels by the door are at ~11).
+  - Tried and dropped: refusing any push into the water (the walk trapped 24 of 50 at the pier).
+- `tools/jroomwalk.js` gained `&at=pierend` (stores broken, at b2), a fall count (1.5 m in half a second) with the frames before it.
+  Its trapped-spot test teleports the body round and puts it back with `camBaseY` only — the remaining "falls" it logs at the door
+  begin in the air and may be that test's own; not settled.
+- (2026-11-28, later) "BREAKING THESE CRATES AND WALKING IS GLITCHING ME OUT" (a still of the pier's end in boards): each store's break
+  rebuilt every wall of the island (`buildKeepWalls`, 30-60 ms, more for a stack) and left ~80 loose boards (640 for the eight). Now the
+  index keeps each lifted store's triangle ids by name (`byPiece`) and a break strikes them (`keepWallsStrike`: out of every height band),
+  the keep crate's too; and the pier's stores break into four in ten of their pieces, each broken less (`shatterStore`'s `share`).
+  `tools/keeplag.js`: all eight broken in 18 ms (was 259), 250 boards (was 640), walking through them worst 4 ms.
+  `tools/keepcell.js` dumps the storeys where b2 stood before and after: deck height throughout; the only floorless cells are the pier's
+  raised edge at x −2.0, as before.
+- (later still) "I THINK ITS THE COLLIDERS OF THE PEICES OF THE BOXES …": nothing of the boards ever stopped the walk (only `updateDebris` reads `shBoards`), but walking through them kicked every one; the pier's stores' boards are `noKick` now — they fall where they fall and lie there.
+
+## The hoist's jetty measured on the walls, not by raycast (2026-11-28)
+
+`buildKeepLift`'s `jetTop` (the landing's highest plank under the car) was 280 `THREE.Raycaster` rays against every island mesh: 2.3 s
+of the sail's cut frame. It is `keepDrawnFloor(x, z, landY − 1.05, landY + 0.75)` now, the same grid of points — the walls index is
+built before the lift (and the car is 12 m over that band anyway), and its steep faces are left out, so the guide posts' sides never
+count. Measured the same, 802.6923. The weld (`rep`) is cached per position attribute inside the call. `tools/keepsail.js`.
+
+## 2026-11-28 — the keep's sea holds up what falls in (`jphFloatStep`, `JFLOAT`, `jphFloatFx`)
+"DO 3". Before each Jolt step out of the castle (`jbsStep`), in the keep, every Jolt ragdoll part of a keep body and every room board
+within 0.6 m of the water (`keepWaterAt`, the swell as drawn) gets Jolt's own `Body.ApplyBuoyancyImpulse` (a man 1.15, a board 2.0;
+drag 0.9 / 0.12): `jr.wet` / `d.jWet`, and `jroomCatch` / the board catch never take one the water is holding. A splash and ripples where
+a body goes in (over 1.5 m/s), a smaller one for a board. `tools/joltuse.js &room=keep&part=float` (`__jflOff`): kicked off the pier's
+end — old, sank to 1.72 m under and was let go; now 0.36-0.41 m under while down, never let go. The beach's surf is still the old
+ragdoll's and the gibs' floating (`jbsHere` keeps Jolt off wet sand).
+
+## 2026-11-28 (night) — the pier's stores, all of it (`tools/keepstoresall.js`)
+"THE NEW CRATES AND BARRELS OUTSIDE THE TAVERN HAVE BEEN CUASING ENDLESS ISSUES FIX EVERYTHING IVE SAID ABOUT THEM". One probe for all he
+said: per store CLIMB (walk-up and run-up jumps from up to 3 sides), BUMP (a run into it), KICK (the real kick until it breaks); then the
+boards 4 s on and a walk across every footprint both ways. Found and fixed:
+- Boards hanging up to 0.66 m over the deck: a store's Jolt box (`keepStoreBox`) is the solid while it stands; boards of the store broken
+  beside it slept on it, and its removal woke nothing. `keepWakeNear(box)` wakes every Jolt board and ragdoll part within 0.6 m as a
+  store's or the spliff crate's box goes. (The stand-ins themselves were already out of Jolt's keep mesh — `keepStoreCP_*`, `keepCrateCP`
+  match `JROOM_MOVING`; the group is also named `cpropKeepStandIn` from birth now.)
+- The spliff crate broke when jumped onto or beside: `stompBreakables` skips `noStomp`, which the eight stores had and it did not.
+- Climbing the barrels: `KEEP_AIR` (0.35) catches a floor that near the feet in the air, and a barrel's top is 1.1-1.25 m over the deck.
+  `storeUp(x, z)` in `updateKeep`: over a standing store, in the air, its top is caught from `KEEP_STORE_AIR` 0.75 under it — and every ask
+  AFTER the step uses it too (the push-out checks with the plain reach put you straight back off the top: the first try changed nothing).
+  b0 0 → 4 of 18 tries, b2 3 → 7; b4's sides only reach 1.04 of its 1.4 (the floor round it), c0's 0 is the probe's run carrying past it.
+- The first break was a 113 ms frame: `keepStoreSkins(kind)` works a kind's board skins out once, and `keepStoresPlace` queues
+  `'keep stores <kind>'` warm steps that `debWarm` their boards' programs. Kick frames now worst ~22 ms.
+- Not the stores: the stops and drops logged round b0 are a raised rock beside it (0.6-0.8 m over the deck, walk and drawn agree:
+  `tools/keepfootprint.js &id=b0` maps the walk's floor against the drawn one before and after a break — the footprint is deck either way).
+
+## 2026-11-28 (night) — out of the sea onto the pier is a climb, not a pop
+"FROM RIGHT HERE WALK FORWARD AND SEE HOW IT GLITCHES" — wading west of the pier (feet −0.51 → the shelf at −1.95). `KEEP_OUT` lets you out of
+the water onto a bank up to 2.4 m, and the frame's ease of a rise (`camBaseY` toward `floorLimit`) covered only rises under 1.0 m in the
+keep: the pier's deck is 1.71 over the shelf, so the eye snapped up in one frame. In the keep the ease now covers up to `KEEP_OUT`, a
+rise over a metre at `max(d·7·dt, 3.2·dt)` — about a third of a second, walking on. `tools/keepwalkfwd.js` (`&x&z&yaw`, `&fy` the feet,
+`&run`, `&whole`): straight at the pier's side, 0.10-0.21 m a frame over ~15 frames, then on across the deck. `tools/keeppiermap.js`
+maps the walk's storeys against the drawn floor (`#` agree, `o` drawn with no storey near, `~` sea, `^` storey with nothing drawn).
+
+## 2026-11-29 — "you glitch into crouch and go through the peri" (the pier's west edge; `headOk` in `updateKeep`'s `legal`)
+- His still at the pier's end (readout feet −4.57, −0.05, 11.70, look −2.79). `tools/keeppierend.js` (a fan or `&full=1` circle of
+  headings from his feet, `&modes=walk,run,jump,slide`, every frame checked for the eye squashed or the feet under the deck): walking
+  or running back-left to x ≈ −10, z ≈ 11.2, the feet went to −0.38 … −0.83 with the walk's own floor 0.09 the whole time (a debug hook,
+  `window.__kgDbg`, at the end of `updateKeep`, says what the step stood you on).
+- The cause: the model is drawn 1.0-1.4 m over the boards there (rays down: faces at 1.12-1.53 over the deck, the grid's storey roofs
+  1.17-1.72) — an overhang whose underside is flat, so `hits` (steep faces at three heights) never met it and the walk let you in
+  standing; then the frame's roof duck (`if (inKeep && keepWalk)` beside the undercroft's) put the eye at the roof less 0.22, 1.2 m
+  over the deck. Your eye was in the boards and looked like a crouch.
+- Now `legal` also asks `headOk`: the storey's own height (roof less its FLOOR, not your feet, so a jump through a doorway is never
+  refused) must be at least `playerEye() − 0.03`, or at least the room you have now (so you always walk out from under one). Crouched,
+  the eye is 0.85, so you can still crawl in. `__keepHeadOff` the old rule.
+- Measured: from his spot 0 of 48 runs under (was 3; the one left is a jump down into the moored boat, whose floor is under the deck);
+  `tools/jroomwalk.js &room=keep&only=old` with `&headoff=1` against without: falls 0 → 0, through a face 1 → 1 (the Boat, both),
+  dead stops 459 → 421, walked 161 → 168 m, trapped 0 → 0.

@@ -1460,3 +1460,16 @@ pixels and particle effects".
   frame — swimming under, a low hump over it (kind 1 with a negative depth: the water held UP) that the field turns into its V;
   stood up in it, its waist holds the water round it.
 - Probe `sewWake`: a body swept down the channel at its pace with its rings, stills from the walk, the field's max read back.
+
+## The sewer's flash dies like light (2026-11-27, the VFX pass)
+
+`sewFlashTick` is exponential now (`exp(-5.2 dt)`, half gone in 0.13 s, cut to 0 under 0.004), not the straight 3.2/s ramp.
+The arc light carries `lpSnap` (items.md).
+
+## 2026-11-28 — a thrown stone stops at the outfall's brick front (`drainPropWall`)
+"i threw a rock at this and it clipped through" (a still of the headwall): a thrown thing's walls on the beach were the solids, the cliff
+(`cliffFaceX`) and the castles'/island's drawn faces (`worldPropWall`) — the headwall stands ~1 m out in front of the cliff and nothing
+knew it. `drainPropWall` (called from `worldPropWall`, which now takes the body's `vel`) holds a body coming from the sea side to the
+face (x −0.06 in the drain's frame, ±3.7, to the coping's 4.43) or the stepped wings (fronts +0.04, 3.3/2.3/1.35 high over 1.0/0.9/0.9
+m), never across the bore's hole (`BORE_R` on `PIPE_CY`), turns it back off at 0.3 and knocks (`sfxPropHit` 'rock'). `tools/drainrock.js`:
+face beside and over the hole, both wings — stopped at −0.13..−0.01; into the bore — in, 9 m down the pipe.

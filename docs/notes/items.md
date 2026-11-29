@@ -1481,3 +1481,91 @@ the pack filled.
 - **The Artifact of the Flame is the owner's coal (2026-11-27)**: "Coal" by EDUROCK, CC-BY-4.0, `assets/coal.glb`
   (`tools/coal_pack.py`, 8.9 MB, 200,000 triangles). `makeFlameArtifact()` returns a group the scan is put in when it lands
   (`coalWaiting`, declared `var` and filled lazily: the tavern builds its copy early). Nothing added to it (the Sea's lesson).
+
+## The VFX pass on the rings and the gold (2026-11-27)
+
+The owner: "tuning every cutscene and artifact effects so they are way better … the vfx must look like they were human designed
+not just ai generated … match the style of our game". The game-vfx skill was installed for it (`~/.claude/skills/game-vfx`).
+- **The Shock Ring's bolts strike, they don't flicker.** `zapArc` gives each bolt its strokes (`Z.st`): one for a short arc;
+  a long one (life > 0.12 s) strikes again 40-65 ms on, and again 50-80 ms after that if it lives past 0.18 s. Each stroke is
+  full light dying over 30 ms (`exp(-since / 0.03)`, a re-strike at 0.8), over a faint tail that fades with the bolt's life.
+  The path is redrawn only at a stroke, not every 25-55 ms. Its light: the burst falls as sqrt of the window left, and
+  `zapLightK` bleeds 6/s so a re-stroke's 0.7 lifts it visibly. No random opacity anywhere.
+- **Flashes are their own envelope in the light pool.** `userData.lpSnap` (`zapLight`, `deflectLamp`, the sewer's
+  `arcLight`) takes its slot at full weight the frame it ranks. Eased in over `LP_FADE` (0.6 s), the zap's 0.34 s burst
+  reached ~60 % and the deflect's 0.12 s spark ~20 % before they were gone.
+
+## 2026-11-28 — thrown things: what they hit, where, and how it sounds
+- **`hitProps` used `o.mesh.position`** — a room's props (the keep's barrels and crates, its spliff crate) are children of the room's group, so their numbers are in the ROOM's frame; six kilometres off, they lay on the beach by the start, and a stone thrown through that spot broke a keep barrel you could not hear coming ("i heard something break … mid air") — and the save kept it broken. World position now (`getWorldPosition`, `_hpWp`), and nothing under a hidden group. `tools/ghosthit.js`: 8 of 8 keep stores stand after stones through every spot.
+- **The sand wall where it is drawn** (`cliffFaceX`: one ray along +x at the thing's height against `cliff`, from `CLIFF_BLOCK_X - 0.5`): a thrown thing was turned back at the line that keeps YOU off it, 1.8 m short. `tools/throwwall.js`: reaches x 15.8 (was 14.2).
+- **`propHitFx`** replaces the bare `sfxPropHit` on a landing: sand → the recorded `sandHit` and a sand puff by speed; stone/wood/concrete/iron → its knock and chips of it, sparks from a hard stone/iron hit. A landing inside `propSettling()` (2.5 s after a load) stays silent by design — a probe throwing right after boot hears nothing.
+- `tools/firstrock.js` logs a stone's own hits (`window.__propHitLog`) and every breakable's `onImpact`; the 0.2 m/s "impacts" are resting props settling, not breaks.
+
+## 2026-11-28 — the first crate is the castle's
+`crateCPSwap` (1.5 s after boot, polling `CP.ready`): the beach crate's boards hidden, `CP.kinds.crate` stood in its group sized to `W`/`CRATE_H`; `breakCrate` with `c.cp` → `shatterStore` with the castle crate's skins + `cpBreakSound`, glowstick as before. The castle-props files are ranked 105-107 now (just past `BOOT_NEAR`). `tools/firstcrate.js`: swapped at ~12 s headless, 97 boards.
+
+## 2026-11-28 — glass that looks like glass (`glassShardGeo`, `glassShardMat`, `glassShardMesh`)
+- The owner, a still of a broken float on the sand: "improve these glass shards as well they just look like shapes" — flat tetrahedra in one
+  glowing green. Now every glass break (`shatterGlass`, the tripod's lens, Elvédor's panes — flat, the drinker's bottle) throws pieces of
+  the WALL: a pool of 12 shared outlines per kind (one long point, one shorter opposite, the rest short), bent with a bottle's round
+  (panes flat), 5 % thick, the face and the edge strip as vertex colours 0.6 / 2.6. The material keeps the broken thing's own glow ×1.9
+  (the night is lit by glow: lit only by the moon the pieces were black but their edges, measured in a still), opacity 0.8, roughness 0.12,
+  and its glow is scaled by the vertex colour and lifted at a grazing look (`glassShardObc`, one program: `customProgramCacheKey`
+  'glassShard', warmed by `GLASS_WARM`, one piece culled 900 m under the beach). They rest a few degrees off flat each (`g.tilt`), on the
+  drawn sand (`restAt` `beachGroundAt` + 0.04; at the bare zero flat pieces lay under it). Four big pieces of 16 for a bottle.
+- `tools/glassshard.js`: the first float broken on dry sand, stills in the air, landed, close and from the side.
+
+## 2026-11-28 — keys never fill the pack, and "Key broke with use"
+"KEYS SHOULD NOT TAKE UP INVENTORY SPACE … IT SHOULD NEVER SAY INVENTORY FULL WHEN PICKING UP A KEY. HAVE A 'KEY BROKE WITH USE' SHOW UP".
+- The hole: `addInteractable` marked a pickup `isKey` only when it had NO `gives` and its label said "key". The castle door key the
+  gargoyles drop (`gargKeyItem`) is laid with `gives: gargKeyItem`, so `pickupNeedsSlot` read it as a new slot and a full pack said
+  "Inventory Full". `pickupIsKey(it)` now asks every way: `isKey`, a label (string or function) with "key" on an inventory pickup, or a
+  `gives` that is a key; `packFullFor` asks it.
+- `keyUsed` (every lock that eats its key: the captain's chest, the skull door, the gate's two, the storeroom, the castle door, the steel
+  door, Henry's cell) shows "Key broke with use" in `#keyused` (was "<name> Used"); the lock's sound is unchanged.
+
+## 2026-11-28 — a thrown thing swept against Jolt's copy of the drawn (`jphPropSweep`)
+"DO 1" of "how can we use jolt". `PhysProp.step` keeps every rule it had (floors, rooms, `confine`, `inside`, the cliff); after its own
+sub-stepped walls, the frame's whole move (`_j0` → now) plus the body's reach is a Jolt ray against the DRAWN only (`jphSolidIds`: the
+rooms' `JROOM` slabs, the first castle and its fixed props, the wreck, the beach's rock masses — never the keep's store stand-ins or the
+beach's sand patches; a stand-in met first is looked past, `jphRaySolid`). A face crossed or touched puts the body that far in front of it
+along the face's normal (its radius from a wall, `restH` from a floor), bounces it with its own `bounce` / `friction`, and a hit over
+1.1 m/s into the face is the game's own wall hit (`_wallHit`: the knock, glass breaking). Only for a body over 2 m/s: swept at rest, the
+tavern's props were lifted onto drawn floors every frame (10,996 corrections in 33 throws). A room's own props (a placed, unturned group)
+are swept in the world. `tools/joltuse.js &part=throw` (`__jpsOff` the old way): tavern 24 → 14 throws of 33 crossing a drawn face (the
+rest: the game's own floor rule lifting a landed stone up through a ledge); Castle XIII's 18/18 are `c13Plateau`, a ground mesh Jolt's
+copy does not hold.
+
+## 2026-11-28 (night) — loose things tumble on Jolt after they land (`jphPropTake`, `jphPropFollow`, `jphPropGive`, `JPROP`)
+"do 1 2 then 3" — 3: loose props tip, roll and stack. A `PhysProp`'s flight stays the game's (its hits on men and crabs, `jphPropSweep`,
+the splash). At its first hard landing (`struck`, incoming > 2.2, not while settling) where Jolt holds the place (`jphPropPlace`: the first
+castle within 160 m, a built `JROOM`, the beach's dry sand with `jbsEnsure`) it becomes a Jolt body of its own hull (`jphPropHull`: the
+`setShape` points, or its drawn meshes' boxes, scaled; a ball if degenerate) — tumbling, bouncing, against bodies, boards and its own kind.
+Each hard stop (Δv > 1.4 from over 1.1 m/s) is its knock (`propHitFx`) and its `onImpact`. A push the game gives it (a round, a kick, a
+body: `pr.vel` changed since written) goes to the body. Given back when Jolt sleeps it, in the beach's water, 6 m under where it began, at
+12 s, when picked up, when its room or sand patch is let go; not taken again for 1.5 s (`jbNo`: given back onto the game's floor it was
+re-taken 35 times in a pile). Sand drags and grips (mu 1.1, damping 0.6 / 2.4 — a stone rolled 29 m against the old 14), floors less
+(0.7, 0.2 / 0.9). Not: perched, `inside`, `confine`, own `settle`, floating, or in a room's own group. `__jpropOff`.
+`tools/jproptumble.js &room=beach|tav|keep [&yaw]`: beach — taken at its landing, ~560° of tumble, 17 m (old 14), rests 3 cm in the
+sand as before; five dropped on one spot lie on the sand. PROBE TRAP: a prop's box includes its invisible aim sphere — measure its meshes.
+
+## 2026-11-28 (night) — a knocked thing goes on Jolt at once (`jphPropStrike`)
+"do 5" (things that topple, roll, tumble). A round (`propShot`), the sawn-off, a body into it (`jragProps`) now take the thing onto Jolt
+with the push just given (or hand its body the push if it is on already) — it turned over a table's edge and broke on the floor rather
+than sliding on the old step. A PERCHED thing (`floorAt`, the tavern's mugs and bottles) goes too, only if Jolt holds the table under it
+(its floor within 0.12 of the thing's bottom), its perch put back when it is given back (`_jbPerch`). `tools/propknock.js &room=tav`: 6
+of 6 off the tables on Jolt, tumbling 60–180°, the bottles breaking where they land (a broken one leaves the scene; the probe's
+"floating" ones were dead things). `pr._giveWhy` records why one was given back.
+
+## 2026-11-28 (night) — props that broke as they were thrown; the beach crates lifted
+- "props keep breaking when picking them up and when throwing mid air they break": a castle prop's hard-stop test (`jphTick`, `P.jv`)
+  compared its speed the instant it was thrown with the speed it had in your hands and read the difference as a blow — 8 of 8 burst at
+  the throw (`tools/grabthrow.js &where=fort|beach`). On release `P.jv` is cleared and `P.jGrace` 0.1 s passes before it is judged
+  (`__jholdOld`). After: 0 at the throw; barrels and kegs break landing at 6-13 m/s, small boxes against a wall at ~4. Beach loose
+  things: 0 in hand or at the throw, 3 of 7 glass breaking where they land.
+- "why cant i pick up the first crate in the game and throw it to reveal the glow stick": a beach crate was a thing to break only.
+  `crateLiftable` makes each a `PhysProp` ("Pick up the crate", a `hitProxy` at its middle); `crateLiftTick` (in the frame's list) takes
+  its wall (`collider`) away once it is held and follows its place; `onImpact` over `CRATE_BREAK_V` 4.2 breaks it there the castle's way;
+  `breakCrate` reads a lifted crate's place off its group. `throwK` 0.45 (new on any prop: `throwHeld`'s 16 m/s × it) — at the full
+  throw the first crate landed in the sea 24 m off. Broken in the surf, its glowstick is washed up the beach to dry sand
+  (`dropGlowstick`). `tools/cratelift.js [&inland=1]`.

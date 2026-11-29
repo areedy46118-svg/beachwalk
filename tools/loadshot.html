@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>loading screen still</title>
+<!-- A STILL OF THE LOADING SCREEN (2026-11-27). Not part of the game. The game's page in a frame, put into a load before its
+     first paint: ?mode=title (the title), menu (the menu's restart: the black), died (the death card up), early (Restart already clicked).
+     Run headless with a screenshot and a short virtual-time budget, its own profile: see docs/notes/ui.md. -->
+<body style="margin:0;background:#000">
+<iframe id="g" style="width:1280px;height:720px;border:0"></iframe>
+<script>
+const M = new URLSearchParams(location.search).get('mode') || 'menu';
+for (const k of ['beachwalk.load', 'beachwalk.skipIntro', 'beachwalk.died', 'beachwalk.dcGo']) sessionStorage.removeItem(k);
+localStorage.setItem('beachwalk.save', localStorage.getItem('beachwalk.save') || '{}');
+if (M !== 'title') { sessionStorage.setItem('beachwalk.load', 'checkpoint'); sessionStorage.setItem('beachwalk.skipIntro', '1'); }
+if (M !== 'menu' && M !== 'title') sessionStorage.setItem('beachwalk.died', '1');
+if (M === 'early') sessionStorage.setItem('beachwalk.dcGo', '1');
+document.getElementById('g').src = '/index.html';
+</script>

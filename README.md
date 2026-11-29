@@ -962,11 +962,13 @@ you while it loads; the first click takes the mouse back.
 | `assets/skrim-spotting.m4a` | Skrim's, once, from the moment you first see him digging in the whale, slowly away as you talk to him (AAC 160 kbps, the owner's "skrim spotting" MP3 raised 16 dB to the minotaur's level) |
 | `assets/skrim-fight.m4a` | Skrim's fight, looped from his getting up to fight until he dies, a long fade then (AAC 160 kbps, the owner's "new skrim fight song" MP3, 38 s, lowered 1.2 dB to the old one's −14 LUFS; it replaced the first "skrim fight" on 2026-11-15) |
 | `assets/marauder-fight.m4a` | The marauder's fight in the throne room, looped on the bar from his standing up until he dies, a long fade then (AAC 160 kbps, 45 bars: the owner's "real boss battle 95 bpm", raised 11 dB, its trailing silence cut) |
+| `assets/scourger-fight.m4a` | The Scourger's fight in the desert temple, from the fight's first moment to his death, looped whole (AAC 160 kbps: the owner's "26.11.22 SCORE 1 idea Benpay", raised 1.5 dB, its trailing silence cut) |
 | `assets/farmers-fight.m4a` | The farmers' fight in the first castle, faded in as it starts and looped on the bar until it is won (AAC 160 kbps, 48 bars: the owner's "madeinabyss 130bpm") |
 | `assets/skrim-chain-*.m4a` | Skrim's chains: a crack, two lashes and two heavy crashes cut from the owner's "Chain Whip Rifle (Fantasy Weapon SFX Preview)" MP3, faded, mono, levelled (AAC 128 kbps). Supplied by the owner; check its licence before redistributing |
 | `assets/catacombs-fall.m4a` | The landing in the catacombs, played the moment you hit the stone (AAC, converted from the owner's WAV) |
 | `assets/well-rope.m4a` | The rope creaking as the man from the well climbs it: 13.8 s cut from the owner's "Rope Creaking Holding Weight" sound effect, normalised (+40 dB) and faded, AAC |
 | `vendor/three/` | three.js r160 (vendored, offline-safe) |
+| `vendor/jolt/` | Jolt Physics 1.1.1, the JS/WASM build (MIT, Jorrit Rouwe; licence in the folder) — the first castle's rigid bodies, loaded only there |
 | `serve.py` | Tiny static server |
 
 ## Tuning knobs (top of `main.js`)
@@ -1015,7 +1017,6 @@ castle, crab, `startDig`, `toggleEquip`, `openMenu`, `openInspect`, `showEnd`,
   view is ready for more examinable objects — add a model in `models/`)
 - Object–object physics collisions (currently ground + walls only)
 - Two-handed / nicer dig animation
-- Persistent dig holes (pool currently recycles after 20)
 
 ## Credits
 
@@ -1140,7 +1141,8 @@ This work is based on ["Carved Sperm Whale Tooth (VTSU3D-45-2)"](https://sketchf
 by [Vermont State Univ. Digital Archaeology Project](https://sketchfab.com/VTSU3D) licensed under
 [CC-BY-NC-ND-4.0](http://creativecommons.org/licenses/by-nc-nd/4.0/) — the Artifact of the Whale
 (`assets/whale-tooth/`, the download exactly as it came, its `license.txt` beside it: no
-derivatives, so it is never repacked; the game only turns, places and sizes it as it loads).
+derivatives, so it is never repacked; `scene.bin` is stored gzipped and inflated to the download's exact bytes before the game
+reads it; the game only turns, places and sizes it as it loads).
 
 The wreck's rusted iron (`assets/wreck-rust.jpg`, `assets/wreck-rust-n.jpg`) is composed by `tools/rust_pack.html`
 from six grayscale grunge scans carried in the owner's Substance smart materials "MS_Collection_metal_84" and

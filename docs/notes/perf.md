@@ -2000,3 +2000,260 @@ The owner: "it was super laggy during the whale cutscene. and other cutscenes fi
 - What is left: the 63 ms at t 2.67 is `wfPlaceOut` and its `renderer.compile`, under the black, where it is meant to be.
   There are single 30 ms frames at 8.9 s (a tribe unit's `hitLodWarm`/`measureGaits`) and 18.2 s (a buffer and texture upload).
 - `cpBuildSite` records a slice over 12 ms in `bwLag` as `cpBuild <id> <phase>`.
+
+## 2026-11-26 (night) — every checkpoint's load: what a black waits on that is not where you are
+The owner: "do an over all performance pass now with everything new. make load times as short as poissible all checkpoints".
+`tools/loadall.sh` (23 checkpoints) before and after, playable s (one run each, ±0.4 run to run): **c13 12.12 → 4.97**,
+**beach-900 8.42 → 4.31** (worst frame after 202 → 43), beach-300 4.76 → 3.85, beach-60 5.24 → 4.93, tav 6.52 → 6.89 (its
+256 ms first frame after the black → 40: the route grid, tavern.md), the rest unchanged within noise (bunker 6.9 — its black
+lifts ~4.2, then the Dealer's greeting; fort 7.1, keep 5.5). The gate's timeline now says WHY: `bootGateS()` gives `owedWhy`
+(which warm), `here` (the camera, each warm's distance, `warmOwedHere`'s answer) and `castWho` (who the cast gate waits on and
+for what: `nomodel`, `parLate`, `clipsN`); `tools/loadall.html` prints them in `&tl=1` timelines (`O[…]`, `cast[…]`).
+- **A CHECKPOINT WAITED ON WARMS A KILOMETRE AWAY.** `warmOwed()` holds the black until the drain's, the pavilion's, the bunker's
+  and the undercroft's warms are done — Castle XIII and the beach at -900 sat on the BUNKER's (its model ~100 files down the parse
+  queue). `warmOwedHere()` (checkpoint loads only, `instantStart`): each holds only within `WARM_NEAR_R` 280 m of you (the bunker
+  also when `inBunker`, the undercroft within 400 m of `UC_X/UC_Z`); a first load from the title still waits for all.
+- **THE CAST GATE WAITED ON THE FAR CHAIN.** `castBootOwed` holds the black (to `CAST_WAIT_MAX` 10 s) until everyone within 45 m is
+  whole; `castLoading`'s `bwSoon` moved their DOWNLOADS up but their PARSES stayed at the back of the far chain. `makeMutant`: a
+  body made within 60 m (a square, as the gate asks) of the save's spot (`BW_FROM.pos`, new) is `urgent` — parsed on the near
+  chain — and a farmer's five mocap packs (`FARM_MOCAP`) are `bwFetchSoon`'d. A unit made at one place and stood at another says
+  where it will stand: `mutMakeAt` (the gargoyles are made 60 m off for their save keys, then perched).
+- **Tried and backed out**: holding the far parse chain while the black counts its settled frames. The look round needs the
+  castles' files, which are ranked far while being in view — c13 went 8.2 → 13.3 s.
+- **Left**: the fort's last ~1.5 s is the castle props' site build (`CP.sites.fort.built` in `bootLeft`) after their near files
+  are in; the tavern's ~1 s is the drinkers' bodies (`tavCastOwed`).
+
+## 2026-11-27 — the Windows lag at Elvedor's: 500-600 draws a frame, the glass churning its program
+
+The owner, on a Windows PC: "there was some lag especially near the cellar walking from the swing at elevedors". Probes:
+`tools/elvwalk.js` (up the gully ON FOOT — the lot refuses a camera put into it: `elvInLand` clamps it back to the last spot,
+so a probe that teleports measures the beach under the cliff; `&prof=1` the JS profile; per stretch the median frame, the
+frame's REAL draw calls (`renderer.info.autoReset = false` and `reset()` before the frame — with autoReset the last render is the
+dither pass, "1 call"), triangles), `tools/drawwho.js` (what the calls are, by top-level group), `tools/housewhy.js` (what kept a
+house mesh out of the bake), `tools/matchurn.js` (materials whose `version` moves every frame, the stacks that move it, and every
+transparent double-sided material), `tools/housestill.js` (stills, walked in).
+- **Draws**: 500-600 a frame across the lot against ~95 on the beach; the house alone 376 (its GLB is hundreds of little NAMED meshes,
+  which `bakeStatic` skips by default). On Windows WebGL runs through ANGLE to Direct3D, where a draw costs the CPU several times
+  what it does on a Mac. Now `bakeStatic(root, keep, { named: true })` as a warm step after the doors/panes/props (kept out: glass,
+  the toilet `name0001`, the cupboard `name38`, the doors `name22`/`name56006`): the house's model 247 → 95 meshes. And the puppet on
+  the upstairs back bed (~120 parts, drawn through the walls) is skipped outside the house further than 6.5 m (his parts' `visible`,
+  never his root's, which is `elvStage`'s). The walk now: 130-320 calls (was 500-600).
+- **THE TWO-PASS TRAP**: three draws a material that is `transparent` and `DoubleSide` (and not `forceSinglePass`) TWICE, setting
+  `side` and `needsUpdate` around each pass — every draw re-derives the program (`getParameters`, `getProgram`). The house's window
+  glass did it 40 times a frame, its floor decal 30. Flat things look the same in one pass: the house's transparent double-sided
+  materials get `forceSinglePass`. Profile after: `setProgram` ~23 % → under 2 % of the frame, `getParameters` halved. 110 materials
+  in the whole game are in that trap (bottles, jars, syringes — closed volumes, where the two passes are wanted, drawn only near):
+  left as they are; `tools/matchurn.js` lists them.
+- **First-draw compiles**: the house and the bed puppet are shown only once their programs are in (`warmStep('house shown')` /
+  `'house puppet shown'` after their `warmCompileOwn`; 4 s at most). Headless Chrome compiles synchronously however it is asked, so
+  the 46 ms frame at the gully's foot where the puppet's GLB arrives (`dress puppet.glb` 18 ms + its 8 programs) still shows in a
+  probe; on Chrome with `KHR_parallel_shader_compile` (Windows ANGLE has it) `compileAsync` no longer blocks — not measurable here.
+- Frame on this Mac along the walk: median 8.0-8.3 ms either way (it is not CPU-bound here); the gain is what a weak CPU and ANGLE pay.
+- Low graphics stays opt-in (the owner, 2026-11-23); the dynamic resolution steps down on ANY slow GPU, not only a Mac's.
+
+## The VFX pass: first-trigger costs (2026-11-27)
+
+`tools/fxhitch.js` (`&only=` list) triggers each effect twice on the open beach in front of a farmer, with the loop frozen. It
+reports the trigger call's own time, the worst of the next 13 frames on the real clock, and programs / textures / geometries
+added. Headless frames run ~2 ms there, so anything over ~8 ms is a stutter.
+- **`renderer.compile` in r160 compiles HIDDEN objects too.** Its material loop is `scene.traverse`, not `traverseVisible`
+  (only the lights are gathered from visible objects). A warm that compiles a group while its effects are `visible = false`
+  is NOT wasted: the whale farewell's `renderer.compile(scene, camera)` and the temple's `renderer.compile(tmpWorld)` do cover
+  their hidden effects. What a compile does not do is upload geometry or textures (`renderer.initTexture`).
+- **A disposed material frees its program** when it was the program's last user. Immobilize made its three shell materials
+  per hold and disposed them on release, so EVERY cast compiled 6 programs (14-20 ms). They are pooled now (`artMatsFree` /
+  `artMatsTake`; `artWarm`'s warmed set is the first one handed out): the second cast adds 0. Anything made and thrown away
+  per use with a material of its own has the same trap.
+- `kickShatter` posed every triangle corner through `getVertexPosition` (a 4-bone skin each time), with 3 new vectors per
+  triangle and a string key. Now each vertex is posed once into a Float32Array and cells are keyed by number, counted from
+  the body's middle so far-off rooms don't overflow the key. The kick itself measures 6-10 ms. `glassWarmFor(u)` compiles the
+  shards' two-sided clones when the gold takes hold (held is the only way to be kicked to glass); +0 programs on the kick.
+- The king's light ball (canvas, texture, sprite material) is made in `kingDeath` while he falls (`kingBallMake`), with the
+  texture uploaded then, instead of on the burst's frame under ten severs and 46 gibs.
+- Everything else measured costs nothing (+0 programs, frames at baseline): sparks, SKSP, zaps (pool already present after
+  the first; its 48 meshes reuse one program), mace ring, trader flash, the CSS flashes.
+
+## The castle fight on the real loop, watched (2026-11-27, `tools/autoplay.js`)
+The owner, having played the first castle on Jolt: "its laggy as hell the bodies are flying all crazy … they glitched when immobilized it
+felt sloppy … tune this for way better performance". `tools/autoplay.js` plays the farmers' fight on the REAL loop in a tab of its own
+origin (`http://127.0.0.1:4173`: its own localStorage, so never the owner's save; muted). It runs at the nearest man, kicks, jump-kicks,
+swings if armed, puts one in the gold every 14 s and kicks him, and picks up and throws a prop every 15 s. A corner readout shows the
+frame; every frame over 33 ms goes in `__ap.log`.
+- **Booting it in a real tab:**
+  - `beginGame` may reload the page (into the game, with `beachwalk.skipIntro`), so it is offered once every 2 s.
+  - Placing yourself in the castle before the load has finished (`bootLeft().parsing` 0 and not `frozen()`) held the black for
+    good. The far parses never came. The autopilot waits for both.
+- **Before** (80 s, 8 kills): mean 10.2 ms, worst 321 ms, 7 frames over 33.
+  - 321 ms came 0.34 s after the gold on a farmer: his outline's programs on his own skinned meshes, plus his shards' two-sided
+    clones (`glassWarmFor`, `compileAsync`), compiled then. A browser without parallel compile (Safari?) blocks on it.
+  - 258 ms came when a thrown melon broke: its fracture cut (`cpFracture`, once a kind) plus its pieces' programs (a plain mesh in
+    the prop's own material is not the instanced program).
+- **Fixes:**
+  - `dressMutant` queues `warmStep('castle gold <kind>')` once per castle kind (`fxWarmedKinds`). `fxWarmUnit` builds his shells
+    (`artOutline`), compiles them and his glass synchronously (`glassWarmFor(u, true)`), and puts them back in the pool.
+  - `cpBuildSteps` queues `warmStep('castle breaks <site>')` → `cpBreakWarm`: every standing kind's fracture cut both ways, and a
+    plain mesh in each of its materials compiled.
+- **After** (80 s, 8 kills, 6 golds, 2 throws): mean 10.1 ms, worst 75 ms, 3 frames over 33. Two are at the fight's first 1.5 s
+  (the doors), the third is 40 ms. No stall on any gold or break.
+- `sh tools/loadtime.sh 1 <out>` with `LT_Q='&at=fort'`: playable at 6.50 s, the loading screen up from 0.23 s.
+
+## 2026-11-28 — the far rest held off the cutscene's first seconds (`introHoldUntil`)
+"fix the lag when pressing start game and the cutscene starts". Headless (`tools/startlag.js`, START pressed on the real loop the moment
+it lights): 0 frames over 33 ms in 8 s, worst 19-22 ms — the boot was done. His own tab's record (`lagTime`) showed the far rest's parses
+and warms (keep.glb 81 ms, driftwood 130, the wreck's physics mesh 167, a 358 ms frame) in the seconds START is pressed in. For 5 s after
+START (`INTRO_HOLD_MS`, not on a checkpoint's `skipIntro`) every far parse waits in `bwCastleHeld` (released by its 400 ms interval) and far
+warm steps wait in `warmRunStep`. Not measured on his machine.
+
+## The playthrough pass (2026-11-28, the owner: "PLAY THROUGH THE GAME AND ELIMINATE ALL LAG")
+
+- **Elvédor's trail at the pavilion (z −486), 276 ms → none over 37 ms.** `buildElvTrail` did its rays, its per-vertex floors and its
+  128×1024 mask in one frame. `queueElvTrail()` now queues them as warm steps: the mask (`elvTrailMaskStart` — the footprints;
+  `elvTrailMaskRows` four bands of 256 rows; `elvTrailMaskEnd` — the texture), the rows ten at a time (`elvTrailRows` into
+  `_elvTrailRow`), then `'elv trail build'`, which only makes the geometry, material and mesh. The mask draws the same seeded
+  `mulberry32(70221)` values in the same order (the noise's cells are drawn lazily in the pixel loop, row by row), so it is the same mask;
+  `elvTrailMaskWhole()` is the old one-frame path for a build that arrives without the queue. `tools/perfwalk.js&z1=-760`: max 36.8 ms,
+  2 frames over 33 in 11,633.
+- **The sail into the keep: the cut's frame 3.3 s → 0.87 s** (the black held ~4 s against its 1.6 s). `buildKeepLift` measured the jetty
+  under the car with 280 `Raycaster` rays against every mesh of the island, unaccelerated: 2.3 s. They are `keepDrawnFloor` on the walls'
+  own triangles now (the same drawn surface, steep faces left out) — the same jetty top to the micron (802.6923 both ways). And the weld
+  is cached per position buffer: the eight stores and the crate share Object_14's 63,536 vertices and each welded them all again
+  (~15 ms apiece). `tools/keepsail.js` (the real sail, frames against the black).
+- **The castle after a cut or a checkpoint: 40–75 ms frames in its first second.** Two causes. `cpScanSite` asked the clock once a ROW
+  (a thousand spots of wall queries across a castle) — now at every spot. And the props' batches went up the frame the job finished and
+  compiled four programs on first draw — now hidden, compiled by a warm step (`'castle props <id>'`, which holds the chain until the
+  driver has them), then shown by the next step, four seconds at most (`site.showBy`, `cpTick`). Two ~50 ms frames are left in the first
+  second, ~10 ms of script in them: the GPU. `tools/roomcut.js&room=<keep|dojo|bunker|whale|fort|sewer|deep>[&prof=1]` — every
+  `ROOM_BACK` room's cut on the real loop: the place's own ms, slow frames under the black and after it, new programs after it.
+  All the others: nothing slow after the black.
+- **The tavern's door: the black holds 2.65 s** for `buildTavern`'s ~0.95 s frame (torches' wall rays ~280 ms, the window's cut
+  ~270, the keep's outside ~180, the view's capture ~140). The rays' `seen` Set is a stamp on the index now (`wallStamp`) and the window
+  skips meshes whose box misses every region it asks about — both exact, and worth only ~80 ms: the cost is the triangle tests. It is
+  an ordered pipeline (each step reads what the one before rewrote), so it was not moved ahead of the door. Nothing slow after the black.
+  `tools/tavcut.js` (in and out, the real cut).
+- The castle draw warm (`'castle draw k'`, six scissor slices) and the units' texture warm (`'unittex <kind>'`) did not change the
+  dev-mode walk's z −858 hitch at the fort gate (819 ms, limbs.glb's programs): a real game reaches the gate by its cut.
+- The JS self-profiler's samples here come ~10 ms apart whatever `sampleInterval` asks: count samples × 10 for ms.
+
+## 2026-11-28 (night) — every place on Jolt, and what props rest on (`JROOM_MORE`, `jroomMoreTick`, `jroomRelease`, `jphPropFloor`)
+"DO 1 AND 2". 1: the dojo, the bunker, the sewer, the church (`uc`), the temple, the whale's belly, the puppeteer's house, the lighthouse
+island and the pavilion (`pav`, added for "FARMERS … CLIP THROUGH WHEN KICKED") build a `JROOM` the first time you are there
+(`jroomMoreTick` from `jphTick`), through `jroomBuild`'s new `meshKeep` (`jroomMoreKeep`: no shader/points/line/depth-less/see-through
+material, nothing named water/fluid/sea/sky/fog/mist/shaft/beam/glow/flame/fire/smoke/cloud/bubble/plank/halo/ray/dust/spark/drip), and let
+it go 8 s after you leave (`jroomRelease`: its ragdolls freed as they lie, its boards (`d.jbRoomKey`) off Jolt, the build cancelled if
+mid-way). Everything asking `JROOM` (`jphSolidIds` → the throw sweep, `magJoltSolid`) works there. Measured: cuts into the dojo (41k
+triangles, 82 ms), bunker (105k, 208), sewer (252k, 533), whale (355k, 678 ms) — all under the black, nothing slow after it
+(`tools/roomcut.js`); heap free after the whale 94.6 → 99.6 MB once let go (`&leave=1`). Throws through a drawn face
+(`tools/joltuse.js&part=throw&room=…`): sewer 29 → 2 of 29, dojo 5 → 2, bunker ~same (its cupboard doors). Bodies in those rooms are still
+the old ragdoll (`jroomHere` unchanged) — not measured yet. The pavilion's shut gate is a body of its own while shut (`jroomPavGate`).
+2: `PhysProp.step`'s room floor (`bunkerFloorAt`) defers to Jolt's drawn floor under the body (`jphPropFloor`, past steep faces): never
+lifted up through a ledge by a grid storey over it, and onto a drawn rug/board up to 0.3 over the grid. Tavern throws through a face
+11-13 of 32 either way (noise): its effect is on resting, not on those.
+
+## 2026-11-28 (night) — doors on Jolt, the bunker's cupboards, Castle XIII's ground (not needed)
+- `JDOORS` / `jdoorsTick`: the tavern's door and storeroom door, the dungeon's gate, the dungeon's door in the pavilion's yard (`pav`), the
+  island's door — each a body of its own from where its leaf stands, made after two still checks, dropped while it moves or is hidden,
+  in its room's `bodies` (so `jphSolidIds` and `jroomRelease` know it). `tools/jdoortest.js &room=tav|dun|pav [&off=1]` throws at each
+  door from 8 ways and counts crossings of the door's OWN faces (the first measure, "ended past its middle", counted glances and the
+  open doorway): 0 either way at the tavern's (it was already a hand-added body), 0 at the dungeon gate and the yard door.
+  The generic "anything named door/gate/pivot" search found a character's rig bone (`CC_Base_Pivot`) and missed the keep's door (drawn
+  in its model): doors are listed by the game's own names.
+- The bunker builds with its own `moving` (`JROOM_MORE.bunker.moving`): its cupboards' `DoorsVents` never open — throws through a face
+  15 → 10 of 36; what is left is stones creeping into cabinet bottoms at rest (under the sweep's 2 m/s).
+- Castle XIII's plateau is cut away by the fort mask exactly where its courts are, and the paving there is the castle model's, which
+  `JROOM.c13` holds: the "throws through the ground" there were the probe's ray meeting a plateau that is not drawn. Nothing added.
+- Bodies: bunker on Jolt, whole bodies through stone 0 (two flagged were a hand through another farmer and a foot through a blood jar);
+  the Dealer's opening line froze every kick until `endDialogS()` (`frozenWhyS()` names what holds the world). The temple's sweep finds
+  no wall from its open-desert spots and its one fighter is a boss (never on Jolt): not measured.
+
+## 2026-11-28 (late) — what Jolt costs, piece by piece, and what was cut (`tools/jperf.js`, `jpt`/`jperf`)
+The owner: "check all the jolt additions are working properly and to there full potential … optimize what we have so far i dont want
+frames dropping and lag." Every Jolt piece is timed when `window.__jperf = {}` is set (`jpt()` / `jperf(name, t0)`, on the REAL clock —
+`window.__realNow`, the probe's clock is fixed). `tools/jperf.js &scene=idle|beach|tav|keep|fort [&again=N]` prints frames (median, p95,
+worst), each piece's calls/total/worst, and the three longest frames with what of Jolt's was in each. What was found and done:
+- **Idle.** The tavern asked Jolt for the floor under 37 resting props every frame, and a store-room door's body that would not build was
+  retried every frame. Floor answers are cached per prop until it moves (`_jfC`); `jdoorsTick` runs every 4th frame and remembers a
+  failure until the leaf moves; `jphSolidIds` is keyed by a number (with `JPH.solidVer`); `jphFloatStep` asks the wave only for what is
+  near the sea and skips what is asleep and dry.
+- **The sand patch** (`jbsEnsure`) was 7.5-9 ms on the frame of the first kill or the first stone to land: a 6,272-triangle mesh, of which
+  Jolt's own weld-and-tree was 6-7 ms (`tools/jbstime.js`: heights 0.5, triangles 0.1). It is a Jolt HEIGHT FIELD now (`jbsField`, 64
+  samples a side over the same 28 m): 0.9 ms (2.5 the first). Checked once with five rays that it lies where the heights say; the mesh
+  stays as the fallback (`JPH.hfBad`, `__jhfOff`). Bodies settle the same on both (`tools/jragblow.js &men=7`).
+- **Triangles go straight into Jolt's heap** (`jphTriFill`: nine floats at a measured stride, 44 bytes; read back once through the
+  binding) instead of 13 binding calls a triangle. About 1 ms of a 6,000-triangle build — Jolt's own build dominates, so this is small.
+- **The first thrown body paid for the rest**: the step after the first kick was 12 ms, the same kick again 4 (`&again=3`) — the browser
+  readies wasm code the first time it runs. `jphWarmRag` (warm step `'wreck physics bodies'`, 9 ms under the load) throws a jointed
+  chain, two boards and a hull at a floor and a wall 700 m under the sea and removes them. First tavern step now 8.7; none of the three
+  longest frames is Jolt's.
+- **Steps on a slow frame**: at most 2.5 frames owed (`JPH_ACC_MAX`), and after a step over 5 ms (`JPH_STEP_SLOW`) the rest of what is
+  owed is dropped. With all 8 keep stores broken at once (257 boards) that cut 67 steps; no frame over 16.7.
+- **Nothing awake is nothing to step** (`jbsStep`: `GetNumActiveBodies`): the world was stepped every frame while one body lay anywhere.
+  Tavern scene: 759 steps → 385. And a body no part of which is over 12 cm/s for a second is put to sleep (`jragStep`, not in water):
+  1 man in 7 on sand never slept on his own in 6 s, and kept the world stepping.
+- **A body asleep is left as it lies** (`jragStep`'s `restN`): no bone posing, no joint writes. The part→joint lookup is cached (`q._jseg`).
+- **The fire's loop** (`fireLoopBuffer`, 336,000 stereo samples) was 25 ms in one frame at the first brazier or blade flame. It is a
+  generator (`fireLoopGen`) run 1 ms a frame from the intro's end (`fireLoopSlice`); longest slice 2.3 ms (`tools/fireloop.js`).
+- **The places with no cut** (`JROOM_MORE`'s `seen`: pav, house, isle; `tools/jwalkin.js`). Their mesh was made in sight as a room's is
+  behind black: pavilion = a 26 ms gather + 50,000-triangle slabs of up to 80 ms, AND let go 8 s after you left its 45 m, so made again
+  each time you walked back. Now: gather across frames at 3 ms (`jphMeshTrisG`, a generator; plain float positions read straight from the
+  array), slabs of 2,500 by even count a frame apart (`JROOM_SEEN`), kept once made (~5 MB of the 128 for all three). Pavilion: worst
+  frame 29.9 → 9.5 ms, slab 80 → 2.3. Rooms behind a cut still build big slabs under the black (sewer 193 ms hidden; shown frames 0 slow).
+- **Measured after** (headless, fixed clock, ms): beach fight median 3.9/1.9, worst Jolt step 4.9; tavern 6.4/3.5, worst step 9.0; keep
+  with 257 boards 9.1/1.6, worst step 10.6; fort 5.1/3.5. No frame over 33 anywhere; the only frames over 16.7 are each run's first
+  (not Jolt's). Idle: beach 1.6, keep 0.3, tavern 2.7.
+- Still open: the dojo — about 2 kicked bodies in 10 get a joint through a thin face for a few frames (`tools/bodysweep.js &room=dojo
+  &n=10`; the same with every change of this pass switched off, so not from it). Temple bodies not measured.
+
+## 2026-11-28 (night) — plants and flames not solid; the gather inside big meshes; the gait cache; the size check
+- `JROOM_PLANT` / `jroomPlant`: every place's Jolt copy leaves out a cut-out, two-sided material NAMED for a plant or a flame (the
+  catacombs' lilies and candle flames: 248,104 → 236,945 triangles; the island's leaves and the pavilion's pots were already out by their
+  skip lists). The blanket rule (`jroomLeaf`) is the dojo's only: the keep's and tavern's whole stone atlas and the tavern's chairs are
+  drawn that way (`tools/leafscan.js`).
+- `jphMeshTrisG` yields inside a mesh every 24,000 corners (the island's biggest was a 9 ms gather step).
+- The 18–20 ms first frame of every fight scene was `measureGaits` per man → `GAIT_CACHE` (creatures.md): ~4 ms.
+- Size (item 6): 389.9 MB; every asset is referenced; what is left to shrink is lossy (textures, audio) or the whale tooth's
+  `scene.bin` (29.8 MB raw → 18.5 gzipped, byte-identical when inflated — but the code there says "never gzip those files" for its
+  no-derivatives licence, so it is the owner's call).
+
+## 2026-11-28 (night) — "High memory usage 4.9 GB": the release in play, on a worker; downloads let go (`imgRelWorker`, `BW_BYTES_KEEP`)
+The owner's Chrome tab read "Beach Walk - High memory usage - 4.9 GB" on the title. `tools/memtitle.js` (`memReportS`: the JS heap,
+decoded audio, the scene's arrays, its textures by kind — released / uploaded-and-held / never uploaded / canvas — Jolt's heap; the
+renderer's RSS sampled from outside with `ps`): page 3.8-5.2 GB (the peak while parsing), of it 2.56 GB maps already on the card and
+held — the release (`imgRelTick`) only ran under a menu, the pack, a black or the title (`imgRelQuiet`), its main-thread resize costing
+25-48 ms a frame, and the probe page starts the game at once, so in play it never ran (575 queued, nothing done in a minute). JS heap
+1.17 GB, decoded audio 154 MB (every sample, `sampleBanks`), Jolt 134 MB, scene arrays 271 MB.
+- **The resize is a Worker's** (`imgRelWorker`, a blob worker: the ImageBitmap TRANSFERRED to it, `createImageBitmap` resize there, the
+  copy transferred back; the frame only posts). So it runs in play: two in flight every `IMG_REL_PLAY` 150 ms, 20 s after a map is up;
+  never under the call/intro (`introHoldNow`). `tools/relfps.js`: frames identical on and off (max 17 ms, 0 over 50 ms) with ~500
+  swaps in 40 s. `__imgRelMain` = the old main-thread way (quiet moments only).
+- **The copy kept is smaller**: `imgRelK` — half up to 1024, 512 on the long side above it (every reader draws a map into ≤ 512).
+- **Downloads let go**: `bwGlb` drops a parsed model's entry from `bwGot` (74 of 117 at the title) unless `BW_BYTES_KEEP` (the creatures',
+  parsed again; their loaders hold their own bytes anyway). A later ask downloads it again. `__bwKeepBytes` = the old way.
+- **The fireplace's map** (`firePlace_mat`) is uploaded again after it is up: added to `IMG_REL_KEEP` (`tools/memrel.js` now reports
+  `reupList` — which maps came back from their small copy; 2 → 0).
+- After: the page 3.9 → 1.66 GB in play (2.29 with the worker alone), JS heap 1.17 → 0.83 GB; every room (`memrel.js`): 827 released,
+  2.33 GB freed, reup 0, errors 0. The load's peak (parsing) is still ~3.2-3.9 GB: the release follows the uploads.
+- **The real-Chrome run** (`tools/chromerun.js`, loaded into a visible tab by the Claude in Chrome extension: `await import(...)`, then
+  `__crRun('start'|'walk'|'fight'|'tavern'|'keep'|'boss')`; calls time out at 45 s, so run the list inside the page and read
+  `__crRes`). The owner's display is 3440×1440 at 100 Hz. Title ready 13 s after the page opened. Every scene a steady 100 fps (median
+  10.0 ms): beach fight worst 11, tavern 11, keep with every store broken 30, the final boss's descent and fight 11 — 0 frames over 33 ms.
+  The hitches left: the first 20 s after Start (13 over 33 ms, worst 179) and running down the beach (2 over 50, worst 110 — things
+  loading as you go). Maps held fell 3.08 → 1.18 GB over the run as the worker released them.
+- **The start's hitch was the call's frame being remade every frame** (`tbSize` from `icFrame` while `TB.boxK` eases the picture into its
+  16:9 box over 1.6 s): every `setSize` threw away the canvas's buffer and both targets, the HalfFloat one ~2600×1080 on the owner's
+  3440×1440 — 37-146 ms frames there, none at 1280×720 (`tools/calljank.js` with `PB_WIN`/`&fw=&fh=`, `&prof=3` profiles the first
+  seconds: `tbSize` under `icFrame`). While settling, the buffers are remade only on a 6 % change (the page stretches the rest), exactly
+  once settled (`TB._sz`, `TB.resizes`). After at 3440×1440: the whole call 0 frames over 50 ms, 0 long callbacks (was 4 over 100).
+  `tools/chromehitch.js` (in a real tab: long-animation-frame entries with their script, the game's `bwSpan` log, new programs) found it.
+- **The glide made once** (same night, after the 6 % step still left a 231 ms and two 56 ms frames in real Chrome): while settling,
+  `tbSize` sizes the buffers to the box's FINAL size (`dims(Wb, Hb, 1)`) the moment START is pressed and the camera draws at the BOX's
+  current shape (`TB.cam.aspect = W / H`) into them — the page stretches it back to the box. `TB.resizes`: 2 in the whole call (the
+  title's, Start's). `calljank.js` at 3440×1440: 0 over 50 ms. `__tbSizeOld` = the 6 % way.
+- **The title's load** (`tools/titleload.js` with `PB_Q='&title=1'`, RSS from outside): START lit at ~14 s headless (main thread: frames
+  4.9 s, parses 1.0, warms 1.2); the owner's 35-40 s was with the suite running beside it. The page peaked at 5.8 GB at 12 s — every map
+  decoded before the release caught up. On the title or behind a black, with the worker, the release now takes six in flight every
+  30 ms, 0.3 s after a map is up (`cap`): peak 4.3 GB, all 616 released within 5 s of START lighting, the page ~1.6 GB after.
+- **The beach run in real Chrome** (`chromerun.js` walk, the tab visible — `__vis` records when Chrome hid it): 0 frames over 33 ms. A
+  hidden tab's rAF stops (a 30-40 s "frame"): read `visibilitychange` before trusting a real-tab run.
+- The whale tooth's `scene.bin` is stored gzipped (29.8 → 18.5 MB, the owner's call, byte-identical when inflated: `tools/toothload.js`).
+- `pavkick.js` at 180° (the gate) counts a body leaning on the bars as "inside" (its line is the wall's 5.55; the bars stand at 5.08-
+  5.16): one run of four showed 1/7 with the hips at 5.26 and the deepest joint outside the bars. A known flake of the check.
