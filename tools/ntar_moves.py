@@ -146,6 +146,8 @@ WONG_CLIPS = [
     ('Sleeping Idle',         'sleep',      'the workshop puppet lying on the workbench', ''),
     # ("make this a marionettes idle stance")
     ('Old Man Idle',          'oldIdle',    'the marionette standing: an old man\'s stoop', ''),
+    # (2026-11-28, the owner: "make this elvedors new idle stance" — Mixamo "Neutral Idle", loose in ~/Downloads; `mElvIdle`, his alone)
+    ('Neutral Idle',          'neutralIdle', 'Elvédor standing: his idle', ''),
 ]
 DRUNK_CLIPS = [
     ('drunk idle',                'idle',     'swaying', 'Male Drunk Pack'),

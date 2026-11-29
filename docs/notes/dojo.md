@@ -692,3 +692,14 @@ that file is in (`flushDojoRocks`, waiting on `onMossyRocks`). The file is ranke
 the dojo holds the beach's far files: measured (`tools/musictest.js` scenario `loadDojo`, not in the suite: `sh tools/musictest.sh <out>
 loadDojo`), 794 stones queued and never laid — the flight looked open and stopped you at nothing. `loadDojo` asks for the file to the front
 every time: laid. `dojoHeapS()` reports blocks / queued / rocks / laid. `tools/dojoflight.js` stands at the flight's foot and walks up it.
+
+## 2026-11-28 — "fix the dojo bodies going through walls": they were going through LEAVES (`jroomLeaf`, `tools/dojowall.js`)
+`tools/bodysweep.js &room=dojo` counted ~2 bodies in 10 "through a wall". Every crossing, named (`tools/dojowall.js &pts=`), was one of:
+the courtyard's ~800 overgrowth cards (`material`, `material_2`, `material_5`: alpha-tested, drawn both sides — ivy, grass, leaves over
+the stone); a severed limb or an earlier man's corpse (`garrison_hd`, the men's own material, a child of the scene); a loose stone.
+None was stone. And the overgrowth cards WERE solid in Jolt's copy, both ways round: a body, a stone or a round could stop on a sprig of
+ivy in the air. `JROOM_MORE.dojo.leaves`: the dojo's Jolt mesh leaves out any alpha-tested double-sided material (`jroomLeaf`), keeping
+the stone, timber and trunks (`__jleafOld` for the old). The probe now treats leaves, bodies, limbs and loose props as not-walls; 3 seeds,
+0 whole bodies through. What remains is a hand or foot 1-2 frames a few cm into a pillar or trunk at impact — contact give, never past.
+Also, every body part's spin is capped so its far end moves less than its thickness a step (`JRAG_SPIN`, `cs.mMaxAngularVelocity`;
+`LinearCast` sweeps only the middle in a line) — a small help (`__jspinOff`).

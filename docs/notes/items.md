@@ -1544,3 +1544,11 @@ re-taken 35 times in a pile). Sand drags and grips (mu 1.1, damping 0.6 / 2.4 �
 (0.7, 0.2 / 0.9). Not: perched, `inside`, `confine`, own `settle`, floating, or in a room's own group. `__jpropOff`.
 `tools/jproptumble.js &room=beach|tav|keep [&yaw]`: beach — taken at its landing, ~560° of tumble, 17 m (old 14), rests 3 cm in the
 sand as before; five dropped on one spot lie on the sand. PROBE TRAP: a prop's box includes its invisible aim sphere — measure its meshes.
+
+## 2026-11-28 (night) — a knocked thing goes on Jolt at once (`jphPropStrike`)
+"do 5" (things that topple, roll, tumble). A round (`propShot`), the sawn-off, a body into it (`jragProps`) now take the thing onto Jolt
+with the push just given (or hand its body the push if it is on already) — it turned over a table's edge and broke on the floor rather
+than sliding on the old step. A PERCHED thing (`floorAt`, the tavern's mugs and bottles) goes too, only if Jolt holds the table under it
+(its floor within 0.12 of the thing's bottom), its perch put back when it is given back (`_jbPerch`). `tools/propknock.js &room=tav`: 6
+of 6 off the tables on Jolt, tumbling 60–180°, the bottles breaking where they land (a broken one leaves the scene; the probe's
+"floating" ones were dead things). `pr._giveWhy` records why one was given back.

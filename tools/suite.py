@@ -98,9 +98,15 @@ def r_tumble(t):
 def r_dojo(t):
     m = re.search(r'thrown (\d+) \| whole body through a wall (\d+)', t)
     if not m: return 'FAIL', 'no result'
-    n = int(m.group(2))
-    if n == 0: return 'PASS', f'0/{m.group(1)} kicked bodies through a dojo wall'
-    return ('KNOWN' if n <= 2 else 'FAIL'), f'{n}/{m.group(1)} kicked bodies through a dojo wall (known: about 2 in 10)'
+    n, thrown = int(m.group(2)), int(m.group(1))
+    if thrown < 4: return 'FAIL', f'only {thrown} kicks found a wall to aim at'
+    return ('PASS' if n == 0 else 'FAIL'), f'{n}/{thrown} kicked bodies through a dojo wall (leaf cards are not walls, 2026-11-28)'
+
+
+def r_fish(t):
+    m = re.search(r'FISHING SPOT ACHIEVEMENT: (\w+)', t)
+    if not m: return 'FAIL', 'no result'
+    return ('PASS' if m.group(1) == 'ok' else 'FAIL'), ('"Find the fishing spot" pops up once, only in the X\'s water, and saves' if m.group(1) == 'ok' else re.search(r'\[PB\] dry sand.*', t).group(0)[5:200])
 
 
 def r_keys(t):
@@ -160,7 +166,8 @@ CHECKS = [
     ('pavilion', 'farmers kicked at the pavilion wall stay outside it', 'evalFile&f=/tools/pavkick.js', 900, r_pav, True),
     ('doors', 'things thrown at the tavern\'s shut doors stop', 'evalFile&f=/tools/jdoortest.js&room=tav', 900, r_doors, True),
     ('stones', 'stones roll and rest on the sand', 'evalFile&f=/tools/jproptumble.js&room=beach', 900, r_tumble, True),
-    ('dojo', 'kicked bodies stay out of the dojo\'s walls', 'evalFile&f=/tools/bodysweep.js&room=dojo&n=10', 900, r_dojo, True),
+    ('dojo', 'kicked bodies stay out of the dojo\'s walls', 'evalFile&f=/tools/bodysweep.js&room=dojo&n=16', 900, r_dojo, True),
+    ('fish-ach', '"Find the fishing spot" when the float lands in the X\'s water', 'evalFile&f=/tools/fishach.js', 300, r_fish, True),
     ('walk-in', 'walking up to the pavilion, house and island never stalls', 'evalFile&f=/tools/jwalkin.js', 900, r_walkin, True),
     ('frames-idle', 'standing on the beach, in the keep, in the tavern', 'evalFile&f=/tools/jperf.js&scene=idle', 900, r_frames, False),
     ('frames-beach', 'a fight on the beach: kills, kicks, a crate, throws, rounds', 'evalFile&f=/tools/jperf.js&scene=beach', 900, r_frames, False),
@@ -175,12 +182,25 @@ def headless_busy():
     return subprocess.run(['pgrep', '-qf', '--', '--headless=new']).returncode == 0
 
 
+def free_port():
+    """A port nothing is listening on. (A random one in 4900-5800 hit 5000 — macOS's AirPlay Receiver — and the probe's page never
+    loaded: 'blows' BROKE after 915 s, 2026-11-28.)"""
+    import socket
+    for _ in range(200):
+        p = random.randint(4300, 4899)
+        if p in (5000, 7000): continue
+        with socket.socket() as so:
+            try: so.bind(('127.0.0.1', p)); return p
+            except OSError: continue
+    return 4351
+
+
 def run_one(name, scen, wait, out):
     d = os.path.join(out, name); os.makedirs(d, exist_ok=True)
     if scen == 'music':
         p = subprocess.run(['sh', 'tools/musictest.sh', d], cwd=ROOT, capture_output=True, text=True, timeout=wait + 120)
         return p.stdout + p.stderr
-    env = dict(os.environ, PB_PORT=str(4900 + random.randint(0, 900)), PB_WAIT=str(wait))
+    env = dict(os.environ, PB_PORT=str(free_port()), PB_WAIT=str(wait))
     p = subprocess.run(['sh', 'tools/probe.sh', scen, d], cwd=ROOT, env=env, capture_output=True, text=True, timeout=wait + 120)
     return p.stdout + p.stderr
 

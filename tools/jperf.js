@@ -8,6 +8,7 @@
  * Each: frame times on a fixed clock (median, p95, worst, over 16.7 / 33 ms), and per piece the calls, the total, the worst single call,
  * and its share of the frames.   PB_PORT=4460 PB_WAIT=900 sh tools/probe.sh 'evalFile&f=/tools/jperf.js&scene=beach' <out> */
 const Q = new URLSearchParams(location.search), SC = Q.get('scene') || 'beach';
+for (const [k, v] of Q) if (k.startsWith('w_')) w[k.slice(2)] = +v;   // (`&w___jstrikeOff=1`: any switch of the page's)
 for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
 for (let k = 0; k < 300 && !b.state().introDone; k++) { try { if (!b.state().started) b.beginGame(); } catch (e) { } b.frame(3); await sleep(30); }
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
@@ -24,8 +25,8 @@ const report = (tag, ms) => {
   log(`   bodies: ragdolls ${b.JRAGS.list.length}, boards ${b.JBS.boards}, things on Jolt ${b.JPROPS ? b.JPROPS().length : '?'}, rooms ${Object.keys(b.JROOMS()).join(',')}`);
 };
 let FR = 0; const WORST = [];   // (the three longest frames of the page: which, how long, and what of Jolt's was in each)
-const run = (n, each) => { const ms = []; for (let i = 0; i < n; i++) { if (each) each(i); FR++; const P0 = {}; for (const k in w.__jperf) P0[k] = w.__jperf[k].ms; const t = performance.now(); w.__adv(1); const d = performance.now() - t; ms.push(d);
-  if (WORST.length < 3 || d > WORST[WORST.length - 1].d) { const parts = {}; let sum = 0; for (const k in w.__jperf) { const x = w.__jperf[k].ms - (P0[k] || 0); if (x > 0.15) { parts[k] = +x.toFixed(1); } if (k !== 'fireLoopWhole') sum += x; } WORST.push({ i: FR, d, parts, rest: +(d - sum).toFixed(1) }); WORST.sort((a, c) => c.d - a.d); WORST.length = Math.min(3, WORST.length); } }
+const run = (n, each) => { const ms = []; for (let i = 0; i < n; i++) { if (each) each(i); FR++; const P0 = {}; for (const k in w.__jperf) P0[k] = w.__jperf[k].ms; const RI = b.renderer.info, g0 = (RI.programs || []).length, x0 = RI.memory.textures, m0 = RI.memory.geometries; const t = performance.now(); w.__adv(1); const d = performance.now() - t; ms.push(d);
+  if (WORST.length < 3 || d > WORST[WORST.length - 1].d) { const parts = { newPrograms: (RI.programs || []).length - g0, newTextures: RI.memory.textures - x0, newGeometries: RI.memory.geometries - m0, calls: RI.render.calls }; let sum = 0; for (const k in w.__jperf) { const x = w.__jperf[k].ms - (P0[k] || 0); if (x > 0.15) { parts[k] = +x.toFixed(1); } if (k !== 'fireLoopWhole') sum += x; } WORST.push({ i: FR, d, parts, rest: +(d - sum).toFixed(1) }); WORST.sort((a, c) => c.d - a.d); WORST.length = Math.min(3, WORST.length); } }
   return ms; };
 const stonesOf = () => b.physPropsS().filter((p) => p.mesh && p.mesh.parent === b.scene && !p.dead && !p.onImpact && !p.drift && !p.room && !p.floorAt && !p.inside && p.radius < 0.3).slice(0, 5);
 const men = async (n, at, kind = 'farmer1') => { const out = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, x = at.x + Math.sin(a) * 1.8, z = at.z + Math.cos(a) * 1.8; const u = b.mutSpawnTest(x, z, kind, at.f); for (let k = 0; k < 600 && !(u.model && u.mixer); k++) { w.__adv(1); await sleep(8); } u.st.awake = false; out.push([u, Math.sin(a), Math.cos(a)]); } return out; };
@@ -48,6 +49,13 @@ if (SC === 'idle') {
   const eye = new T.Vector3(SC === 'tav' || SC === 'fort' ? C.position.x : at.x, at.f + 1.7, SC === 'tav' || SC === 'fort' ? C.position.z : at.z + 3);
   C.position.copy(eye); b.camBaseY = eye.y;
   const M = SC === 'fort' ? [] : await men(SC === 'tav' ? 4 : 3, at);
+  let PR = null; try { if (Q.get('prof')) PR = new w.Profiler({ sampleInterval: 1, maxBufferSize: 600000 }); } catch (e) { log('no profiler', e.message); }
+  if (PR) { const t = w.__realNow(); w.__adv(1); const d = w.__realNow() - t; const tr = await PR.stop(), nm = (fi) => { const f = tr.frames[fi]; return (f.name || '(anon)') + ':' + (f.line || 0); };
+    const self = new Map(), incl = new Map(); let n = 0;
+    for (const smp of tr.samples) { if (smp.stackId == null) continue; n++; const k = nm(tr.stacks[smp.stackId].frameId); self.set(k, (self.get(k) || 0) + 1);
+      const seen = new Set(); for (let id = smp.stackId; id != null; id = tr.stacks[id].parentId) { const kk = nm(tr.stacks[id].frameId); if (!seen.has(kk)) { seen.add(kk); incl.set(kk, (incl.get(kk) || 0) + 1); } } }
+    const top = (m, k) => [...m.entries()].sort((a, c) => c[1] - a[1]).slice(0, k).map(([q, v]) => q + ' ' + v).join(' | ');
+    log(`THE FIRST FRAME, PROFILED: ${d.toFixed(1)} ms, ${n} samples`); log('  SELF ' + top(self, 12)); log('  INCL ' + top(incl, 26)); }
   w.__jperf = {};
   // the scene: kicks and kills in the first second, breaks, then the throws and rounds through it
   const ms0 = run(60, (i) => { C.position.copy(eye);
@@ -68,5 +76,5 @@ if (SC === 'idle') {
 }
 log('   the longest frames: ' + WORST.map((W) => `frame ${W.i} ${W.d.toFixed(1)} ms = ${JSON.stringify(W.parts)} + ${W.rest} not Jolt's`).join(' | '));
 log('   frames with nothing awake, not stepped ' + (b.JPH.idle || 0));
-log('   slow steps cut short ' + (b.JPH.slow || 0) + ', the fire loop ' + (w.__jperf.fireLoopWhole ? w.__jperf.fireLoopWhole.ms.toFixed(1) + ' ms in slices' : 'not made'));
+log('   strikes onto Jolt ' + (b.JPH.strikes || 0) + ', takes ' + (b.JPH.propTakes || 0) + ' | slow steps cut short ' + (b.JPH.slow || 0) + ', the fire loop ' + (w.__jperf.fireLoopWhole ? w.__jperf.fireLoopWhole.ms.toFixed(1) + ' ms in slices' : 'not made'));
 log('DONE');

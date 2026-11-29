@@ -1790,3 +1790,7 @@ on a checkpoint's black (and Restart clicked early, `dcgo`) the tip sits right u
 block; on the death card it is 54 px up, clear of the wave's 38 px curl, and the card's own "Loading n%" steps up 34 px to stay above it.
 Every line was already centred across to the pixel (measured from stills: each within 0.5 px of the middle) — the "off" was the tip
 sitting apart at the foot. A DOM still: strip the module scripts from index.html, add the class to <html>, Chrome `--screenshot`.
+Later the same night: "make tips bigger. make loading and tip on the you died screen a little higher up": the tip's size
+clamp(1.02rem, 1.65vw, 1.35rem) (was 0.78/1.2vw/1rem); on the death card "Loading n%" `padding-bottom: calc(13vh + 46px)` and the tip
+`bottom: 13vh` (~50 px higher at 720).
+And then: "take out load percentage text on the you died screen" — `#loadpct` hidden on the card (`html.died:not(.dcgo)`); the tip and the bar stay; once Restart is clicked early the card is gone and "Loading n%" shows in the middle as before.

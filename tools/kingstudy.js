@@ -70,7 +70,8 @@ for (let f = 0; f < 60 * SECS; f++) {
   const p = u.g.position, st = u.st;
   if (WALK && (sideT -= 1 / 60) <= 0) { side = -side; sideT = 1.2 + Math.random(); }
   if (WALK) { const dx = C.position.x - p.x, dz = C.position.z - p.z, d = Math.hypot(dx, dz) || 1; C.position.x += (-dz / d) * side * 2.5 / 60; C.position.z += (dx / d) * side * 2.5 / 60; }
-  if (FLEE && b.kingS().mode === 'fight') { const ox = C.position.x - X, oz = C.position.z - Z, ol = Math.hypot(ox, oz) || 1; C.position.x += ox / ol * FLEE / 60; C.position.z += oz / ol * FLEE / 60; C.position.y = Y + b.tmpFloorAt(C.position.x - X, C.position.z - Z) + 1.7; if (f % 120 === 0) log('flee r', ol.toFixed(1), 'his dist', Math.hypot(C.position.x - p.x, C.position.z - p.z).toFixed(2), 'clip', u.cur && u.cur.getClip().name, 'hp', b.state().hp); }
+  if (FLEE && (b.kingS().mode === 'fight' || (new URLSearchParams(location.search).get('fleeAll') && b.kingS().mode === 'hunt'))) {   // (`&fleeAll=1`: running through his hunt too, as you would)
+  const ox = C.position.x - X, oz = C.position.z - Z, ol = Math.hypot(ox, oz) || 1; C.position.x += ox / ol * FLEE / 60; C.position.z += oz / ol * FLEE / 60; C.position.y = Y + b.tmpFloorAt(C.position.x - X, C.position.z - Z) + 1.7; if (f % 120 === 0) log('flee r', ol.toFixed(1), 'his dist', Math.hypot(C.position.x - p.x, C.position.z - p.z).toFixed(2), 'clip', u.cur && u.cur.getClip().name, 'hp', b.state().hp); }
   b.lookAt(p.x, p.y + 1.75, p.z);
   if (GUARD) { const A0 = st.atk >= 0 && u.atk ? u.atk[st.swing] : null; const inW = A0 && [A0.wind, ...(A0.moreT || [])].some((t0) => st.atk >= t0 - 0.3 && st.atk <= t0 + A0.strike + 0.05); if (inW && !b.blockingS()) b.setGuardTest(true, 0.4); else if (!inW && b.blockingS()) b.setGuardTest(false); }
   const stam0 = b.state().stamina;

@@ -4389,3 +4389,11 @@ blade 0.2, asleep again in 1-2 s. `__jragSeedOld` is the old way.
 PROBE TRAPS: `hurtMutantS(u, 99)` leaves him `struck` (dying, `alive` still true) with no body until his death clip ends; a
 `kickRagStartS` on top gives a kick body that is replaced by the death's own body ~1.3 s later — two bodies, and `u.rag` null between.
 `u.rag` is also dropped a few seconds after the body is done: keep what you measure while it exists.
+
+## 2026-11-28 (night) — the neck grab out; strides measured once a kind
+- "the mutants move where they put both hands up and shake their head has to go completely it looks like a bite": the bite (`rdBite`)
+  was already out; what they still drew was `rdNeck` (Mixamo "zombie neck bite", `zNeck`: both hands up to your neck, the head in). Out
+  of all eight mutants' `use`, and `rdBite`'s chain now goes to `rdRake`. The line stays.
+- **`GAIT_CACHE`** (`measureGaits`): every man scrubbed each gait clip through his mixer on his first update — 16 ms a farmer, three in a
+  fight's first frame (profiled: `jperf.js &prof=1`). Keyed by kind, model scale, toes and clip list, the first man measures and the rest
+  are handed his numbers (`__gaitCacheOff`). Men of one kind measuring themselves already differ 0.06–0.24 m/s (`tools/gaitcache.js`).

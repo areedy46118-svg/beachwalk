@@ -4075,3 +4075,17 @@ on screen, opacity 1, from 0.5 s to 5 s of the swim-in.
 - The third farmer at the pavilion (`GATE_FARM.lines[2]`, `still`): farmer2 (the elder, `farmer-elder.glb` ranked 441 with the pair's),
   at ease on the yard wall's ring (`r` 6.0, `ang` −0.95 from the gate round the column — it lands NORTH of the gate, at (11.8, −475.7), by
   the pair), facing out, `mHappy` at 0.8. He glares within 11 m, may be the one who asks, and comes with the others.
+
+## 2026-11-28 — the rare achievement "Find the fishing spot" (`fishSpotFound`, `landFloat`)
+The owner: "When cast into fishing spot give Xbox acheivment 'Find the fishing spot'". The first time the float comes down in the X's
+water — wet, not in a room, within `FISH_GLOW.r * 0.85` of the glow (the water the bite counts from, `deepHookTick`, and the inverse of
+"Nothing bites here") — `showAchievement('Rare achievement unlocked', '50 - Find the fishing spot')`, never on a replay or a restore.
+Saved as `fishSpot` beside `crustyLight`; the ninth entry of `RARE_ACHIEVEMENTS` (the end screen's x/9). `tools/fishach.js`, in the suite.
+
+## 2026-11-28 (night) — Elvédor's idle; the swing again
+- "make this elvedors new idle stance" (`~/Downloads/Neutral Idle.fbx`): packed into the Wong set (`NTAR_ONLY=neutralIdle blender -b -P
+  tools/ntar_moves.py -- wong`, 8.3 s, no travel) and retargeted with `ELV_MOCAP` as `mElvIdle`. His alone: `cmar` and `cpup` copy his
+  kind, so his `alias`/`gaits`/`anim` get NEW tables with it after they are made (theirs stay `mOldIdle`/`mHIdle`). `tools/elvidle.js`.
+- "once again no swing when i show up to elvedors": not reproduced — built and drawn in a fresh game (`swingcheck.js`) AND after a
+  checkpoint load by his house (`tools/swingload.js`: 9/9 meshes, the chain shown, the pendulum a number). Nothing in the game hides or
+  removes it. The NaN guard is from the evening; a game left open since before it still runs the old code.

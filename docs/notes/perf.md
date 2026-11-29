@@ -2122,3 +2122,14 @@ worst), each piece's calls/total/worst, and the three longest frames with what o
   (not Jolt's). Idle: beach 1.6, keep 0.3, tavern 2.7.
 - Still open: the dojo — about 2 kicked bodies in 10 get a joint through a thin face for a few frames (`tools/bodysweep.js &room=dojo
   &n=10`; the same with every change of this pass switched off, so not from it). Temple bodies not measured.
+
+## 2026-11-28 (night) — plants and flames not solid; the gather inside big meshes; the gait cache; the size check
+- `JROOM_PLANT` / `jroomPlant`: every place's Jolt copy leaves out a cut-out, two-sided material NAMED for a plant or a flame (the
+  catacombs' lilies and candle flames: 248,104 → 236,945 triangles; the island's leaves and the pavilion's pots were already out by their
+  skip lists). The blanket rule (`jroomLeaf`) is the dojo's only: the keep's and tavern's whole stone atlas and the tavern's chairs are
+  drawn that way (`tools/leafscan.js`).
+- `jphMeshTrisG` yields inside a mesh every 24,000 corners (the island's biggest was a 9 ms gather step).
+- The 18–20 ms first frame of every fight scene was `measureGaits` per man → `GAIT_CACHE` (creatures.md): ~4 ms.
+- Size (item 6): 389.9 MB; every asset is referenced; what is left to shrink is lossy (textures, audio) or the whale tooth's
+  `scene.bin` (29.8 MB raw → 18.5 gzipped, byte-identical when inflated — but the code there says "never gzip those files" for its
+  no-derivatives licence, so it is the owner's call).

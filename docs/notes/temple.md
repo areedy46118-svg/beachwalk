@@ -748,3 +748,25 @@ compiles a program logs its name and flags (`NEW …`).
 - What is left of the 60 ms is the work itself: ten `bakeLimb` skin bakes, 46 gibs and 11 geometry uploads on one frame
   as the white comes up. Spreading them over frames would change how the explosion reads, so it was left.
 - The descent and 4-24 s of the fight: no frame over 25 ms.
+
+## 2026-11-28 (night) — the Scourger: catches a runner, reads, lands with the axe, less of one blow
+The owner: "the final boss couldnt even catch me with the speed ring on make him way more smart and agressive he also spams the backhand
+swing too much fix this. give him more diverse animations. make sure his hits line up too they are impossible to read right now he
+swings so fast". Measured with `tools/kingstudy.js` (`&fleeAll=1` new: the flee runs through his hunt too, as a player would — it used to
+stand still while he hunted, which hid all of this).
+- **The chase.** Your sprint with the wedding ring full is 5.71 × 1.32 = 7.5 m/s. His hunt walked at his walk's 1.14 m/s under 7 m and
+  flew at most 8.6: 0 health taken in a minute of running. Now: his wings at ≥ 1.2× (≤ 1.3×) your top speed (`speedK`), he takes to
+  them from 4.5 m or after 0.5 s / 0.2 m of losing ground (`KING_SWOOP.from/lose/loseBy`), the hunt starts at 4.4 m (`KING_HUNT.from`),
+  his mark is brought in by how fast you are going away (`KING.vAway`, from the camera's own movement), and caught up with a runner on
+  his wings he strikes AS HE PASSES (`kingHuntStep`: a blow, a shove along his flight, back into the fight; 2.5 s apart). Fleeing at
+  7.54: 13 health in a minute (was 0). No dash out of a chase has a held wind-up any more, and its lunge is 4.5.
+- **Hits line up** (`kingLands`): an axe-arm blow lands only where the axe passes your face (`KING_FACE_R`) — the general `blowLands`
+  (facing and distance) answered first and his string took health with its axe 0.7–1.0 m off you. The tail keeps the general rule.
+- **Readable**: the string's first contact (0.087 of its clip — no wind-up at all) is out (`SCOURGE_HIT.sCombo` 0.41, 0.537); every cut
+  held at the top of its wind-up longer (`natHold` overhead 0.3, cuts 0.26–0.28, string 0.24, plunge 0.2) and swung at 0.85–0.9.
+- **Variety**: `use` plunge 0.24, overhead 0.26, quick cut 0.16, low cut 0.12, tail 0.08, string 0.04, dash 0 (only out of his run —
+  drawn in the fight it was thrown from 4 m and missed every time; from its stand-off the string's blade passes ~1 m off, so it is rare).
+  No chain leads into a cut twice: plunge → overhead, overhead → quick cut, quick cut → plunge, low cut → overhead, string → plunge,
+  dash → low cut. `aggr` 8.6, `press` 1.8.
+- Standing a minute after: 7 blows drawn, the overhead 0.34–0.41 m off your face, low cut 0.11–0.25, plunge 0.05. `kingfight.js` end to
+  end 0 errors.

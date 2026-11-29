@@ -2038,3 +2038,10 @@ regions within one frame, never across runs.
 - "the church tunnel just froze my game" / "is laggy": `tools/ucperf.js` crawls in by the real door on the real clock and walks
   the bore to the altar (1920×1080, `&hold=`): walk median 8.7–9.1 ms, worst 15.8, with nothing, the glowstick or the bottle;
   one 55–79 ms frame at the crawl's start (a program compiled), and not even that on a second run. Not reproduced.
+
+## 2026-11-28 — a broken pew left its footprint (`clearBench`, `w.off`)
+"i should be able to jump through the church benches": a run or a walk and a jump square at a pew already cleared it (`tools/pewjump.js`,
+16 of 16 from 0.6 m; from 1.6 m the run starts against the row behind). What WAS wrong: `clearBench` took the pew's box (in the
+undercroft's frame) straight into the church's grid (`w.off` 94.3 m away in x), so a broken pew's cells were never cleared — its
+footprint stood in the nave, invisible. Fixed in `models/undercroft.js`. (Lowering the pews' cells to seat height was tried and taken
+out: jumps did not need it and a plain walk then got over more of them, 8 of 12 against 5.)

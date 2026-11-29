@@ -14323,8 +14323,8 @@ class PhysProp {
       if (!this.held && !(this.wakeOK && this.wakeOK(this))) return;
       this.asleep = false;
     }
-    if (this.jb && this.held) jphPropGive(this);   // (picked up off Jolt: `jphPropTake`)
-    if (this.jb) { const _t = jpt(); try { jphPropFollow(this, dt); } catch (e) { jphPropGive(this); } jperf('propFollow', _t); if (this.jb || this.dead) return; }
+    if (this.jb && this.held) { this._giveWhy = 'held'; jphPropGive(this); }   // (picked up off Jolt: `jphPropTake`)
+    if (this.jb) { const _t = jpt(); try { jphPropFollow(this, dt); } catch (e) { this._giveWhy = 'threw ' + (e && e.message); jphPropGive(this); } jperf('propFollow', _t); if (this.jb || this.dead) return; }
     if (this.held) {
       this.slAwake = 0; this.slT = 0; this.slStill = 0;
       camera.getWorldPosition(_pv);
@@ -22746,6 +22746,7 @@ function isleGullsTick(dt) {
   }
 }
 const ISLE_NO_GULL = [[-9.0, 31.9, ez(-1180.3)], [-7.1, 0.1, ez(-1196.0)]];   // (measured centres, world)
+let fishSpotFound = false;   // "Find the fishing spot": the float first came down in the X's water (`landFloat`, 2026-11-28)
 let crustyLight = false;   // "Bring lil crusty to the lighthouse.": the marionette brought over the drawbridge onto the lighthouse's rock (`marCrustyCheck`)
 let isleBirdsDown = null, gullSlayer = false;   // a restore's fallen gulls (by index), waiting for the birds; the achievement, once a game
 function isleBirdsExtract() {
@@ -33021,6 +33022,7 @@ const RARE_ACHIEVEMENTS = [
   () => henryFree >= 1,                                   // Free Henry: his cell unlocked (2026-11-19)
   () => crustyLight,                                      // Bring lil crusty to the lighthouse.: the marionette over the drawbridge with you (2026-11-22)
   () => skDead,                                           // Existence is pain.: struck the thing you drew, on the island's pier (2026-11-23)
+  () => fishSpotFound,                                    // Find the fishing spot: the float cast into the X's water (2026-11-28)
 ];
 /* EVERY JAR THERE IS (2026-11-17, the owner: "add total amount of jars and rare achievements at the end it doesn't show the
  * total possible"). The jars out in the world and the ones bled out of every crab there is — what is FOUND, not what the
@@ -44254,6 +44256,7 @@ function mutGaitCap(u) {
  * on screen is the pose it was; it runs while the creature is still asleep,
  * and if the rig has not landed yet it simply tries again next frame. */
 const _mgA = new THREE.Vector3(), _mgB = new THREE.Vector3(), _mgI = new THREE.Matrix4();
+const GAIT_CACHE = new Map();   // (a kind's measured strides, by kind, model scale, toes and clips: `measureGaits`)
 function measureGaits(u, only) {
   if ((!only && u._gaitMeasured) || !u.mixer || !u.model || !u.clips) return;
   const T = u.kind.gaitToes, rt = T ? T[1] : ragBone(u, 'Character1_RightToeBase'), lt = T ? T[0] : ragBone(u, 'Character1_LeftToeBase');
@@ -44267,6 +44270,13 @@ function measureGaits(u, only) {
   for (const k of ['walk', 'run', 'strafeL', 'strafeR']) for (const n of (G[k] || [])) names.add(n);
   for (const k of ['walk', 'run', 'back']) if (N[k]) names.add(N[k]);
   if (only) { names.clear(); for (const n of only) names.add(n); }
+  /* (ONCE A KIND, NOT ONCE A MAN — 2026-11-28, the owner: "do 3", the 18-20 ms first frame of every fight scene: three farmers coming
+   * into being each scrubbed every gait clip through the mixer, 6 ms a man, all on the frame they first updated (profiled, `jperf.js
+   * &prof=1`). The stride is measured in the body's own frame, so it is the same for every man of a kind, rig and model scale: the
+   * first one measures, the rest are handed his numbers.) */
+  const gk = (u.kindName || (u.kind && u.kind.name) || '?') + '|' + (u.model.scale ? u.model.scale.x.toFixed(4) : '1') + '|' + (T ? T.join(',') : '') + '|' + [...names].join(',');
+  const gc = !window.__gaitCacheOff && GAIT_CACHE.get(gk);
+  if (gc) { for (const nm in gc) u.clipSpeed[nm] = gc[nm]; if (!only) u._gaitMeasured = true; GAIT_CACHE.hits = (GAIT_CACHE.hits || 0) + 1; return; }
   const saved = [];
   /* WHAT WAS ACTIVE, NOT WHAT WAS "RUNNING". `isRunning()` is false for a
    * PAUSED action, and a creature's swing is exactly that — the combat clock
@@ -44325,6 +44335,7 @@ function measureGaits(u, only) {
   for (const [a, t, en, pa, w, run] of saved) { if (run) { a.play(); } a.time = t; a.enabled = en; a.paused = pa; a.setEffectiveWeight(w); }
   u.mixer.update(0);
   if (!only) u._gaitMeasured = true;
+  { const rec = {}; for (const nm of names) if (u.clipSpeed[nm] !== undefined && u.clips[nm]) rec[nm] = u.clipSpeed[nm]; GAIT_CACHE.set(gk, rec); }
 }
 /* THE FEET GO WHERE THE BODY GOES (`kind.velGait`). Everything else here
  * picks a clip from what the fight ASKED for — circle, back off, close — and
@@ -49479,7 +49490,11 @@ function standFloorAt(site, x, z, y0) {
 }
 const unitSite = (u) => (u.kind.fortBody && fortWalls) ? FORT_SITE : (u.kind.c13Body && c13Walls) ? C13_SITE : (u.kind.thrBody && thrWalls) ? THR_SITE : (u.kind.celBody && celWalls) ? CEL_SITE : (u.kind.tav && inTavern && tavWalls) ? TAV_SITE : null;   // (as `mutRagdoll` picks a body's site)
 queueMicrotask(() => window.__bw && Object.assign(window.__bw, { kickRagStartS: (u, dx, dz, far) => kickRagStart(u, dx, dz, far), standFloorS: (u, x, z, y0) => standFloorAt(unitSite(u), x, z, y0),
-  jbsEnsureS: (x, z) => jbsEnsure(x, z), jbsRayS: (x, z) => { const f = jphRayStill(x, 40, z, 0, -80, 0); return f === null ? null : 40 - 80 * f; }, jbsSandAtS: (x, z) => jbsSandAt(x, z), jbsDropAllS: () => { if (JBS.body) { jphRemove(JBS.body); JBS.body = null; } while (JBS.old.length) jbsDrop(JBS.old.shift()); }, keysTestS: () => ({ inventory, interactables, max: INV_MAX, packFullFor, pickupIsKey, addToInventory, packCount, keyChain, keys: [skullKeyItem, boatKeyItem, lostKeyItem, pavKeyItem, storeKeyItem, gargKeyItem, sewKeyItem, cellKeyItem] }), jwalkinS: () => [['pav', MUSH_X, MUSH_Z], ['house', HOUSE_X, HOUSE_Z], ['isle', ISLE_AXIS.x, ISLE_AXIS.z]], fireLoopS: () => ({ made: !!_fireLoop, ms: _fireMs, audio: !!audioCtx, len: _fireLoop ? _fireLoop.length : 0 }), fireLoopSliceS: (ms) => fireLoopSlice(ms), startAudioS: () => startAmbientAudio(), ragKickS: (u, q, dx, dz) => ragKick(u, q, dx, dz), ragHitS: (u, q, P, dx, dz) => ragHit(u, q, P, dx, dz), magShootCorpseS: (u, q, d) => magShootCorpse(u, q, d) }));
+  jbsEnsureS: (x, z) => jbsEnsure(x, z), jbsRayS: (x, z) => { const f = jphRayStill(x, 40, z, 0, -80, 0); return f === null ? null : 40 - 80 * f; }, jbsSandAtS: (x, z) => jbsSandAt(x, z), jbsDropAllS: () => { if (JBS.body) { jphRemove(JBS.body); JBS.body = null; } while (JBS.old.length) jbsDrop(JBS.old.shift()); }, fishAchS: () => ({ rod, glow: FISH_GLOW, land: (g) => landFloat(g), found: () => fishSpotFound, rare: () => RARE_ACHIEVEMENTS.filter((f) => f()).length, rareN: RARE_ACHIEVEMENTS.length, save: () => saveCheckpoint() }), leafScanS: (key) => { const R = JROOM[key]; if (!R || !R.root) return null; const out = {}; R.root.updateMatrixWorld(true);
+    R.root.traverse((o) => { if (!o.isMesh || !o.visible || !o.geometry || !jroomLeaf(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      const k = (m.name || '?') + ' | ' + (o.name || o.parent && o.parent.name || '') + ' | ' + ((m.map && m.map.image && (m.map.image.src || m.map.name || '')) || '').split('/').pop().slice(0, 40);
+      const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; const kk = (jroomPlant(o) ? 'LEFT OUT ' : '') + k; out[kk] = (out[kk] || 0) + n; });
+    return { ready: R.ready, n: R.n, leaves: out }; }, propShotS: (p, d, k) => propShot(p, d, k), jphWhoUnderS: (x, y, z) => { const f = jphRayStill(x, y, z, 0, -1.5, 0); return f === null ? null : { t: 1.5 * f, who: jphRayWho() }; }, keysTestS: () => ({ inventory, interactables, max: INV_MAX, packFullFor, pickupIsKey, addToInventory, packCount, keyChain, keys: [skullKeyItem, boatKeyItem, lostKeyItem, pavKeyItem, storeKeyItem, gargKeyItem, sewKeyItem, cellKeyItem] }), jwalkinS: () => [['pav', MUSH_X, MUSH_Z], ['house', HOUSE_X, HOUSE_Z], ['isle', ISLE_AXIS.x, ISLE_AXIS.z]], fireLoopS: () => ({ made: !!_fireLoop, ms: _fireMs, audio: !!audioCtx, len: _fireLoop ? _fireLoop.length : 0 }), fireLoopSliceS: (ms) => fireLoopSlice(ms), startAudioS: () => startAmbientAudio(), ragKickS: (u, q, dx, dz) => ragKick(u, q, dx, dz), ragHitS: (u, q, P, dx, dz) => ragHit(u, q, P, dx, dz), magShootCorpseS: (u, q, d) => magShootCorpse(u, q, d) }));
 /* WHICH WALLS HOLD A BODY (2026-11-27, the owner: "I WANT NO MORE CLIPPING THROUGH THINGS OR BODIES DOING THAT"). A ragdoll was
  * given its room's walls by its KIND — a castle man's the castle's, the tavern's the tavern's — so a castle farmer killed on the
  * beach met the castle's faces three kilometres off and not one rock under him, and a body in the catacombs, the sea keep or the
@@ -53277,6 +53292,11 @@ function landFloat(g) {
   /* (anywhere but the X, it says so — 2026-11-19, the owner: "make when casting the rod not at the fishing spot it says
    * 'Nothing bites here'": the float down away from the spot's water, or on dry ground) */
   if (!deepDone && Math.hypot(rod.pos.x - FISH_GLOW.x, rod.pos.z - FISH_GLOW.z) > FISH_GLOW.r * 0.85) flashPrompt('Nothing bites here', 2200);
+  /* (AND THE FIRST TIME IT COMES DOWN IN THE X'S WATER, the achievement — 2026-11-28, the owner: "When cast into fishing spot give Xbox
+   * acheivment 'Find the fishing spot'". The same water the bite counts from (`deepHookTick`): wet, out on the beach, within the glow.) */
+  if (!fishSpotFound && g.wet && !inRoom() && Math.hypot(rod.pos.x - FISH_GLOW.x, rod.pos.z - FISH_GLOW.z) <= FISH_GLOW.r * 0.85 && !replaying && !applyingSave) {
+    fishSpotFound = true; showAchievement('Rare achievement unlocked', '50 - Find the fishing spot');
+  }
   /* AND A FLOAT CAST ON HIM HAILS HIM (2026-11-14, the owner: "make throwing the fishing line at the snorkeler prompt the
    * dialog too"): the same as a thing thrown near him — inside 3.2 m, in the water — he comes up and talks; met already
    * and treading water, he talks again */
@@ -58824,7 +58844,7 @@ function saveCheckpoint(spot) {
       star: !!(helmStar && helmStar.solved),
       boatKey: boatKeyTaken,          // the key off the hook: taken (in the pack, or spent in the chest)
       // the island's gulls you have put down, and the achievement for all of them
-      gullsDown: isleBirds.length ? isleBirds.map((B, i) => (B.m.visible ? -1 : i)).filter((i) => i >= 0) : (isleBirdsDown || []), gullSlayer, crustyLight, skDone, skDead, skName, skInk, marLh: MAR.lhDone ? 1 : 0,
+      gullsDown: isleBirds.length ? isleBirds.map((B, i) => (B.m.visible ? -1 : i)).filter((i) => i >= 0) : (isleBirdsDown || []), gullSlayer, crustyLight, fishSpot: fishSpotFound ? 1 : 0, skDone, skDead, skName, skInk, marLh: MAR.lhDone ? 1 : 0,
       // the snorkeler's key (0 not given, 1 on the sand, 2 taken) and the pavilion gate it opens
       lostKey: snorkKey.state, mushGate: mushGateUnlocked, gateFarm: GATE_FARM && GATE_FARM.talked ? 1 : 0,   // (`gateFarm`: you have talked to the two at it — on a load they are angry already)
       // and the catacombs' own, which the skull key turns
@@ -59319,6 +59339,7 @@ function updateRestore(dt) {
   if (GATE_FARM) { GATE_FARM.talked = GATE_FARM.loaded = !!f.gateFarm; GATE_FARM.angry = false; }   // (the question once a game: `updateGateFarmers`)
   if (f.gullSlayer) gullSlayer = true;
   if (f.crustyLight) crustyLight = true;
+  if (f.fishSpot) fishSpotFound = true;   // (a save that found it keeps it found: never shown again on a load)
   if (f.skDone) skDone = true; if (f.skDead) skDead = true; if (f.skName) skName = String(f.skName); if (Array.isArray(f.skInk)) skInk = f.skInk;   // (the sketchbook's: what you drew and its name)
   if (skInk && !skDead) queueMicrotask(skFigBuild);   // (after the module has run: its constants are below)
   skOwed = !f.skDone && Array.isArray(f.skAt) ? f.skAt : null;   // (a save written as the room came up: the scene again, `skResume`)
@@ -66506,6 +66527,7 @@ function propShot(p, d, k) {
   p.asleep = false; p.slT = 0; p.slStill = 0; p.slAwake = 0;
   p.vel.x += d.x * s; p.vel.z += d.z * s; p.vel.y += Math.max(0, d.y * s) + (1.0 + Math.random() * 0.8) * Math.min(1, k);
   p.angVel.set((Math.random() - 0.5) * 16 * k, (Math.random() - 0.5) * 16 * k, (Math.random() - 0.5) * 16 * k);
+  if (!p.dead) jphPropStrike(p);   // (a struck thing tumbles on Jolt from the round on: `jphPropStrike`)
 }
 /* AND A GUN MOVES THE MAN FIRING IT (2026-11-27, the owner: "physics of shooting"): a push back off the muzzle, little on your feet
  * (the kick's own door: `velocity`) and more in the air, which keeps it; and looking down, the sawn-off's charge lifts you — `lift`
@@ -111782,7 +111804,7 @@ function* jphMeshTrisG(root, keep, both) {
     const A = P.array, IA = I ? I.array : null;
     if (!P.isInterleavedBufferAttribute && P.itemSize === 3 && A instanceof Float32Array && !P.normalized && !window.__jgatherOld) {
       const e = o.matrixWorld.elements, e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], tx = e[12] - O.x, ty = e[13] - O.y, tz = e[14] - O.z;
-      for (let i = 0; i < n; i++) { const j = (IA ? IA[i] : i) * 3, x = A[j], y = A[j + 1], z = A[j + 2]; tris.push(e0 * x + e4 * y + e8 * z + tx, e1 * x + e5 * y + e9 * z + ty, e2 * x + e6 * y + e10 * z + tz); }
+      for (let i = 0; i < n; i++) { const j = (IA ? IA[i] : i) * 3, x = A[j], y = A[j + 1], z = A[j + 2]; tris.push(e0 * x + e4 * y + e8 * z + tx, e1 * x + e5 * y + e9 * z + ty, e2 * x + e6 * y + e10 * z + tz); if ((i % 24000) === 23999) yield 0; }   // (and inside one big mesh too: the island's largest was 9 ms whole)
     } else for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(o.matrixWorld); tris.push(v.x - O.x, v.y - O.y, v.z - O.z); }
     /* (both ways round only what is DRAWN both ways round — 2026-11-28: a one-sided face seen from its back is not drawn at all, and made
      * two-sided it was a wall of nothing on the keep's pier; a material drawn both sides (`DoubleSide`, the castles' single-plane walls)
@@ -111934,6 +111956,8 @@ function jphRayWho() {
   if (same(JPH.ship)) return 'wreck';
   if (JPH.siteBodies && JPH.siteBodies.some(same)) return 'castle';
   for (const D of farmDoors) if (same(D.jb)) return 'castle door';
+  for (const D of (typeof JDOORS !== 'undefined' ? JDOORS : [])) if (same(D.body || D.jb)) return 'door ' + (D.key || D.name || '');
+  if (JBS && same(JBS.body)) return 'sand patch';
   return 'body ' + id;
 }
 /* (ONLY A FAST MOVE ACROSS, NOT EVERY MOVE — 2026-11-27, the owner, having played it: "the bodies are flying all crazy". Every joint's
@@ -111987,6 +112011,7 @@ function jragOK(u) {
   if (!jbsHere(H.x, H.z)) return false;
   jbsEnsure(H.x, H.z); return !!JBS.body;
 }
+const JRAG_SPIN = [9, 47];   // (a part's spin cap, rad/s: never under 9 — a body must still tumble — and Jolt's own top, see `jragMake`)
 function jragMake(u, r) {
   const J = JPH.J, O = JPH.o, RC = new Map(RAG_CHAIN.map((e) => [e[0], e]));
   const segs = [];
@@ -112023,6 +112048,12 @@ function jragMake(u, r) {
     cs.mFriction = 0.75; cs.mRestitution = 0.02; cs.mLinearDamping = 0.06; cs.mAngularDamping = 0.55;
     cs.mMotionQuality = J.EMotionQuality_LinearCast;
     cs.mNumVelocityStepsOverride = 16; cs.mNumPositionStepsOverride = 6;   // (a chain of sixteen joints held tight: an arm that does not stretch out of its shoulder)
+    /* (A LIMB MAY NOT SPIN PAST A WALL — 2026-11-28, the owner: "fix the dojo bodies going through walls". The sweep, `LinearCast`, is
+     * of a part's MIDDLE along a straight line; a forearm whirled by the kick swept its far end through the dojo's thin walls between
+     * two steps — the hand, the foot, the head 1 to 5 frames on the wrong side, at the kick's first frames, with Jolt's mesh holding the
+     * wall there (`tools/bodysweep.js &room=dojo`). Each part's spin is capped so its far end moves less than its own thickness in a
+     * step (60 a second): a forearm ~15 rad/s, a thigh ~17, a ball (head, fist) as before, Jolt's own 47.) */
+    if (!window.__jspinOff && s.kid) { const half = Math.max(0.02, A.distanceTo(B) / 2); cs.mMaxAngularVelocity = THREE.MathUtils.clamp(0.8 * r0 * 60 / (half), JRAG_SPIN[0], JRAG_SPIN[1]); }
     cs.mCollisionGroup.SetGroupFilter(gf); cs.mCollisionGroup.SetGroupID(gid); cs.mCollisionGroup.SetSubGroupID(i);
     const body = JPH.bi.CreateBody(cs); J.destroy(cs); J.destroy(p); J.destroy(qq);
     JPH.bi.AddBody(body.GetID(), J.EActivation_Activate);
@@ -112483,15 +112514,36 @@ function jphPropTake(pr) {
   JPROP.list.push(pr); JPH.propTakes = (JPH.propTakes || 0) + 1;
   return true;
 }
+/* A THING KNOCKED GOES ON JOLT AT ONCE (2026-11-28, the owner: "do 5" — "stacks that topple, crates down steps, bottles off tables").
+ * A loose thing went on Jolt only at its first hard landing (`PhysProp.step`): a bottle shot off a table or bowled by a body slid off the
+ * edge on the old step and tumbled only once it had struck the floor. Knocked — a round (`propShot`), the sawn-off, a body into it
+ * (`jragProps`) — it is taken with the push the game just gave it, so it turns over the table's edge, rolls down the steps, knocks
+ * into the next thing; already on Jolt, its body gets the push. Where Jolt has no floor for it, the old step as before. */
+function jphPropStrike(pr) {
+  if (!JPH.ps || JPH.failed || window.__jstrikeOff) return;
+  try {
+    if (pr.jb) { jphVel(pr.jb, pr.vel, pr.angVel); pr.jbW.copy(pr.vel); return; }
+    pr.jbNo = 0;                                   // (a blow is not a settling: the cooldown after a give-back does not hold it off)
+    /* (a PERCHED thing — a mug or a bottle on a table, `floorAt` — is kept off Jolt while it sits, its perch is the game's; knocked, it
+     * goes on Jolt if Jolt holds the table under it: its floor within a hand of the thing's own bottom, never where Jolt has nothing
+     * there and it would drop through the top) */
+    const fa = pr.floorAt; let ok = false;
+    if (fa) { pr.floorAt = null; try { if (jphPropCan(pr)) { const f = jphPropFloor(pr, pr.mesh.position); ok = f !== null && Math.abs((pr.mesh.position.y - (pr.restH || pr.radius || 0)) - f) < 0.12; } } finally { if (!ok) pr.floorAt = fa; } if (ok) pr._jbPerch = fa; }
+    else ok = jphPropCan(pr);
+    if (ok && jphPropTake(pr)) JPH.strikes = (JPH.strikes || 0) + 1; else if (fa && !pr.floorAt) pr.floorAt = fa;
+  } catch (e) { /* the old step keeps it */ }
+}
 function jphPropGive(pr) {
   if (!pr.jb) return;
+  if (!pr._giveWhy) pr._giveWhy = 'other: ' + ((new Error().stack || '').split('\n')[2] || '').trim().slice(0, 80);
+  if (pr._jbPerch) { pr.floorAt = pr._jbPerch; pr._jbPerch = null; }   // (its perch back: on the floor now, its own floor function still answers for where it lies)
   try { jphRemove(pr.jb); } catch (e) { /* */ }
   pr.jb = null; pr.jbNo = performance.now() + 1500; const k = JPROP.list.indexOf(pr); if (k >= 0) JPROP.list.splice(k, 1);   // (not taken straight back as it settles onto the game's floor)
   pr.vel.multiplyScalar(0.2); pr.angVel.set(0, 0, 0); pr.asleep = false; pr.slT = 0; pr.slStill = 0; pr.slAwake = 0;
 }
 function jphPropFollow(pr, dt) {
   const b = pr.jb;
-  if (!JPH.bi || (pr.jbWhere !== 'fort' && pr.jbWhere !== 'beach' && !JROOM[pr.jbWhere])) { jphPropGive(pr); return; }
+  if (!JPH.bi || (pr.jbWhere !== 'fort' && pr.jbWhere !== 'beach' && !JROOM[pr.jbWhere])) { pr._giveWhy = 'no place'; jphPropGive(pr); return; }
   // a push the game gave it since the last frame (a round, a kick, a body): the body's
   if (pr.vel.distanceTo(pr.jbW) > 0.4) jphVel(b, pr.vel, pr.angVel.lengthSq() > 0.01 ? pr.angVel : null);
   jphRead(b, pr.mesh.position, pr.mesh.quaternion);
@@ -112499,12 +112551,12 @@ function jphPropFollow(pr, dt) {
   if (dv > 1.4 && sp > 1.1 && !propSettling()) {
     const now = performance.now();
     if (now - pr.hitAt > 120) { pr.hitAt = now; try { propHitFx(pr, pr.jbWhere === 'beach' ? 'sand' : 'rock', sp); } catch (e) { /* */ } }
-    if (pr.onImpact) { pr.onImpact(sp); if (pr.dead) { jphPropGive(pr); return; } }
+    if (pr.onImpact) { pr.onImpact(sp); if (pr.dead) { pr._giveWhy = 'broke'; jphPropGive(pr); return; } }
   }
   pr.jbV.copy(v); pr.vel.copy(v); pr.jbW.copy(v);
   pr.jbT += dt;
   const p = pr.mesh.position;
-  if ((pr.jbWhere === 'beach' && submersionAt(p.x, p.z) > 0.05) || p.y < pr.jbY0 - 6 || pr.jbT > 12 || !JPH.bi.IsActive(b.GetID())) jphPropGive(pr);
+  if ((pr.jbWhere === 'beach' && submersionAt(p.x, p.z) > 0.05) || p.y < pr.jbY0 - 6 || pr.jbT > 12 || !JPH.bi.IsActive(b.GetID())) { pr._giveWhy = !JPH.bi.IsActive(b.GetID()) ? 'asleep' : 'limit'; jphPropGive(pr); }
 }
 /* 2. A BODY INTO THE PROPS. A Jolt body (`JRAG`) already meets the drawn, its own kind and the boards; the loose things the game keeps
  * itself — a bottle, a rock, a float (`physProps`), the beach's crates, the keep's stores — it passed through. Each frame a moving body's
@@ -112553,6 +112605,7 @@ function jragProps() {
           if (pr.onImpact && vin > JRAG_PROP.breakV) pr.onImpact(vin * 1.6);
           else try { sfxPropHit(pr.drift ? 'wood' : 'rock', Math.min(8, vin * 1.4)); } catch (e) { /* */ }
         }
+        if (!pr.dead) jphPropStrike(pr);   // (and it goes on Jolt as it is knocked: `jphPropStrike`)
       }
       for (const c of crN) {
         if (c.broken) continue;
@@ -112930,7 +112983,7 @@ function jroomBuild(key, root, skip, triKeep = null, moving = JROOM_MOVING, mesh
   if (!JPH.ps || JPH.failed || JROOM[key]) return;
   const R = JROOM[key] = { ready: false, bodies: [], n: 0, ms: 0, root };
   const t0 = performance.now();
-  const keepMesh = (o) => !(skip && o.material && skip(o.material.name)) && !_jrAnc(o, moving) && (!meshKeep || meshKeep(o));
+  const keepMesh = (o) => !(skip && o.material && skip(o.material.name)) && !_jrAnc(o, moving) && (!meshKeep || meshKeep(o)) && (window.__jplantOld || !jroomPlant(o));
   /* (made in sight — `opt.pace` — the gather is across frames too, 3 ms of each: the pavilion's was 16 to 26 ms in the one frame) */
   if (opt && opt.pace && !window.__jgatherWhole) {
     let g = null; try { g = jphMeshTrisG(root, keepMesh, true); } catch (e) { console.warn('[jolt] room ' + key, e); R.failed = true; return; }
@@ -113006,7 +113059,7 @@ const jroomOn = (key) => !!(JROOM && JROOM[key] && JROOM[key].ready && JPH.ps &&
  * a shader's water, sky, mist or shafts, a see-through or depth-less face, anything named as such (`jroomMoreKeep`). */
 const _jmNear = (x, z, d) => Math.hypot(camera.position.x - x, camera.position.z - z) < d;
 const JROOM_MORE = {
-  dojo:   { here: () => inDojo, root: () => dojoWorld, ready: () => dojoReady },
+  dojo:   { here: () => inDojo, root: () => dojoWorld, ready: () => dojoReady, leaves: true },   // (`leaves`: the courtyard's overgrowth is not solid — `jroomLeaf`)
   bunker: { here: () => !!inBunker, root: () => bunkerHome && bunkerHome.group, ready: () => true, moving: /hatch|hitProxy|cprop|crateCP/i },   // (its cupboards' "DoorsVents" never open: solid — thrown things went through them)
   sew:    { here: () => inSewer, root: () => sewWorld, ready: () => sewReady },
   uc:     { here: () => inUndercroft, root: () => undercroft, ready: () => undercroft.children.length > 0 },
@@ -113022,6 +113075,18 @@ const JROOM_MORE = {
  * after you walked out of reach, so made again every time you came back up the beach. Small slabs a frame apart, and kept once made
  * (the three are ~5 MB of Jolt's 128 together). */
 const JROOM_SEEN = { slab: 2500, pace: 14 };
+/* (A LEAF IS NOT A WALL — 2026-11-28, the owner: "fix the dojo bodies going through walls". Every crossing measured in the dojo
+ * (`tools/dojowall.js`) was through its overgrowth: ~800 cut-out cards (an alpha test, drawn both sides) of ivy, grass and leaves laid
+ * over the stone — and the same cards were SOLID in Jolt's copy, both ways round, so a body, a stone or a round stopped on a sprig of
+ * ivy in the air. A place marked `leaves` leaves them out; the stone, the timber and the trunks under them stay.) */
+const jroomLeaf = (o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; return !!(m && m.alphaTest > 0.01 && m.side === THREE.DoubleSide); };
+/* (AND A PLANT OR A FLAME IS NOT SOLID ANYWHERE — 2026-11-28, the owner: "do 1" after the dojo. Every place's copy was scanned for
+ * cut-out two-sided materials (`tools/leafscan.js`): the blanket rule is wrong outside the dojo — the keep's and the tavern's whole
+ * stone atlas ("Environment") and the tavern's chairs are drawn that way — so elsewhere it goes by NAME as well: the island's trees'
+ * leaves ("Optimized_Leaf_Material", 12,740 triangles), the pavilion yard's potted plants ("rostlinka", Czech for plant), the
+ * catacombs' lilies and candle flames. A material that is cut out, two-sided AND named for a plant or a flame. Anything else stays.) */
+const JROOM_PLANT = /leaf|lily|lilies|rostlinka|grass|fern|ivy|foliage|bush|shrub|flame|plant|flower|petal/i;
+const jroomPlant = (o) => { if (!jroomLeaf(o)) return false; const m = Array.isArray(o.material) ? o.material[0] : o.material; return JROOM_PLANT.test(m.name || '') || JROOM_PLANT.test((m.map && m.map.name) || ''); };
 const JROOM_NOT_SOLID = /water|fluid|sea|sky|fog|mist|shaft|beam|glow|flame|fire|smoke|cloud|bubble|plank|halo|ray|dust|spark|drip/i;
 function jroomMoreKeep(o) {
   const m = Array.isArray(o.material) ? o.material[0] : o.material;
@@ -113081,7 +113146,7 @@ function jroomMoreTick() {
     const D = JROOM_MORE[k]; let here = false; try { here = D.here(); } catch (e) { /* (its place not declared yet) */ }
     if (here) {
       D.lastHere = now;
-      if (!JROOM[k]) { let r = null, ok = false; try { r = D.root(); ok = D.ready(); } catch (e) { /* */ } if (r && ok) jroomBuild(k, r, D.skip || null, null, D.moving || JROOM_MOVING, jroomMoreKeep, D.seen && !window.__jseenOld ? JROOM_SEEN : null); }
+      if (!JROOM[k]) { let r = null, ok = false; try { r = D.root(); ok = D.ready(); } catch (e) { /* */ } if (r && ok) jroomBuild(k, r, D.skip || null, null, D.moving || JROOM_MOVING, D.leaves && !window.__jleafOld ? (o) => jroomMoreKeep(o) && !jroomLeaf(o) : jroomMoreKeep, D.seen && !window.__jseenOld ? JROOM_SEEN : null); }
     } else if (JROOM[k] && now - (D.lastHere || 0) > 8000 && !(D.seen && !window.__jseenOld)) jroomRelease(k);   // (`seen`: held once made — see `JROOM_SEEN`)
   }
 }
@@ -119542,7 +119607,11 @@ MUT_ATTACKS.rdRake2  = { wind: 0.40, strike: 0.12, recover: 0.32, hit: 0.3333, r
 /* (THE BITE IS OUT — 2026-11-28, the owner: "take out the fucking bite move where they shake there head and put both arms by their
  * mouth its awful". No mutant draws it (`use`) and nothing chains into it — the rake into the second rake, the low kick into the
  * punch; its line is left here so an old reference cannot throw.) */
-MUT_ATTACKS.rdBite   = { wind: 0.42, strike: 0.12, recover: 0.40, hit: 0.4474, reach: 2.05, lunge: 2.5, chain: 'rdNeck', chainP: 0.35, w: 0.16, guardK: 1.10, limbs: [0, 1, 4], real: true, cock: 0.45, clipRate: 1.3, ease: true, stop: 1.10 };
+MUT_ATTACKS.rdBite   = { wind: 0.42, strike: 0.12, recover: 0.40, hit: 0.4474, reach: 2.05, lunge: 2.5, chain: 'rdRake', chainP: 0.35, w: 0.16, guardK: 1.10, limbs: [0, 1, 4], real: true, cock: 0.45, clipRate: 1.3, ease: true, stop: 1.10 };
+/* (AND THE NECK GRAB IS OUT TOO — 2026-11-28, the owner, again: "the mutants move where they put both hands up and shake their head has to
+ * go completely it looks like a bite but the hit box is horrible". The bite above was taken out; what they still drew was THIS — Mixamo's
+ * "zombie neck bite" (`zNeck`), both hands up to your neck and the head in, which reads as the same bite. Out of all eight mutants' `use`
+ * and of the one chain into it; the line stays so an old reference cannot throw.) */
 MUT_ATTACKS.rdNeck   = { wind: 0.55, strike: 0.16, recover: 0.46, hit: 0.2692, reach: 1.75, lunge: 2.2, chain: 'rdRake', chainP: 0.40, w: 0.08, guardK: 1.60, limbs: [0, 1, 4], real: true, cock: 0.35, clipRate: 1.2, twoHanded: true, ease: true, stop: 1.00 };
 MUT_ATTACKS.rdPunch  = { wind: 0.34, strike: 0.10, recover: 0.26, hit: 0.5429, reach: 1.60, lunge: 1.6, chain: 'rdFlurry', chainP: 0.45, w: 0.14, guardK: 0.90, limbs: [0], real: true, cock: 0.45, clipRate: 1.4, ease: true, stop: 1.10 };
 MUT_ATTACKS.rdFlurry = { wind: 0.55, strike: 0.20, recover: 0.40, hit: 0.4531, reach: 1.65, lunge: 1.4, chain: 'rdKick', chainP: 0.40, w: 0.10, guardK: 1.30, limbs: [0, 1], real: true, cock: 0.50, clipRate: 1.3, ease: true, stop: 1.10 };
@@ -119570,7 +119639,7 @@ const DEMON_BASE = {
   speedK: 1.18, windK: 1.22, reachK: 1.0, aggr: 2.20, press: 0.95, chainMax: 3,   // a longer draw-back: closer blows land more, so the tell has to be easier to read (2026-10-14, round 3: "still not doing enough fighting" — keener, a shorter draw, a third blow in a chain)
   // the pack: how long it stays in (swings), how far out it holds, how keen it is to come in
   bursts: 4, holdR: 4.0, pressW: 1, pressT: 12, sep: 2.5, cleaveK: 0.45,   // (sep 1.7 packed them into one swing's arc — "you can hit them all with one swipe"; 2.5 puts four round you a quarter-turn apart)
-  use: { rdRake: 0.18, rdRake2: 0.13, rdNeck: 0.08, rdPunch: 0.14, rdFlurry: 0.09, rdKick: 0.09, rdKick2: 0.06, rdButt: 0.06 },
+  use: { rdRake: 0.18, rdRake2: 0.13, rdPunch: 0.14, rdFlurry: 0.09, rdKick: 0.09, rdKick2: 0.06, rdButt: 0.06 },
   circle: 0.12, step: 0.30, smart: 1, feint: 0.04, sizeUp: 0, restless: 1, waitSide: 0.2, prowl: 0.85, turnMax: 3.8,   // a body turned faster than its feet can step round is a body spun on a pin
   yawK: 0.8, fade: 0.22,
   poise: 5, poiseBack: 1.6, poiseWait: 1.2, parryK: 1.1, recoilK: 0.50, stunK: 0.65, blockCost: 0.50, block: 0,
@@ -119619,31 +119688,31 @@ const DEMON_BASE = {
 const DEMON_VARIANTS = [
   { h: 2.35, sleep: 'feed', hp: 13, bursts: 3, holdR: 4.4, pressW: 1.6, pressT: 9, aggr: 2.1, poise: 6,
     bones: { [DB('Spine2')]: 1.10, [DB('LeftArm')]: 1.08, [DB('RightArm')]: 1.08 },
-    use: { rdRake: 0.22, rdRake2: 0.12, rdNeck: 0.16, rdPunch: 0.14, rdFlurry: 0.08, rdKick: 0.06, rdKick2: 0.04, rdButt: 0.08 },
+    use: { rdRake: 0.22, rdRake2: 0.12, rdPunch: 0.14, rdFlurry: 0.08, rdKick: 0.06, rdKick2: 0.04, rdButt: 0.08 },
     swDmg: { rdNeck: 2 }, voice: { f: 1.02, growl: 1.35, rasp: 1.6, throat: 'shriek' } },
   { h: 2.55, sleep: 'agon', hp: 10, bursts: 2, holdR: 5.2, pressW: 1.0, lungeStop: 1.55, reachK: 1.18,
     bones: { [DB('LeftForeArm')]: 1.30, [DB('RightForeArm')]: 1.30, [DB('LeftHand')]: 1.12, [DB('RightHand')]: 1.12 },
-    use: { rdRake: 0.12, rdRake2: 0.10, rdNeck: 0.04, rdPunch: 0.06, rdFlurry: 0.04, rdKick: 0.18, rdKick2: 0.14, rdButt: 0.06 },
+    use: { rdRake: 0.12, rdRake2: 0.10, rdPunch: 0.06, rdFlurry: 0.04, rdKick: 0.18, rdKick2: 0.14, rdButt: 0.06 },
     step: 0.45, voice: { f: 0.92, growl: 1.3, rasp: 1.5, throat: 'shriek' } },
   { h: 1.85, sleep: 'feed', hp: 7, bursts: 1, holdR: 5.8, pressW: 1.3, pressT: 4, speedK: 1.42, windK: 1.02, aggr: 2.4, feint: 0.28, circle: 0.45,
     bones: { [DB('Head')]: 1.34, [DB('LeftLeg')]: 0.9, [DB('RightLeg')]: 0.9 },
-    use: { rdRake: 0.10, rdRake2: 0.24, rdNeck: 0.02, rdPunch: 0.24, rdFlurry: 0.06, rdKick: 0.06, rdKick2: 0.02, rdButt: 0.06 },
+    use: { rdRake: 0.10, rdRake2: 0.24, rdPunch: 0.24, rdFlurry: 0.06, rdKick: 0.06, rdKick2: 0.02, rdButt: 0.06 },
     voice: { f: 1.45, growl: 0.9, rasp: 1.9, throat: 'shriek' } },
   { h: 2.45, sleep: 'idleS', hp: 10, bursts: 2, holdR: 6.6, pressW: 0.9, flank: true, speedK: 1.25,
     bones: { [DB('Neck')]: 1.45, [DB('LeftArm')]: 1.14, [DB('RightArm')]: 1.14, [DB('Spine2')]: 0.92 },
-    use: { rdRake: 0.20, rdRake2: 0.14, rdNeck: 0.12, rdPunch: 0.08, rdFlurry: 0.08, rdKick: 0.06, rdKick2: 0.04, rdButt: 0.06 },
+    use: { rdRake: 0.20, rdRake2: 0.14, rdPunch: 0.08, rdFlurry: 0.08, rdKick: 0.06, rdKick2: 0.04, rdButt: 0.06 },
     voice: { f: 1.02, growl: 1.2, rasp: 1.6, throat: 'shriek' } },
   { h: 2.10, sleep: 'feed', hp: 12, bursts: 2, holdR: 4.6, pressW: 0.8, block: 0.30, reacts: true, poise: 6, speedK: 1.02, windK: 1.18,
     bones: { [DB('Spine2')]: 1.24, [DB('Spine1')]: 1.10, [DB('Head')]: 0.80, [DB('LeftArm')]: 1.10, [DB('RightArm')]: 1.10 },
-    use: { rdRake: 0.18, rdRake2: 0.10, rdNeck: 0.10, rdPunch: 0.18, rdFlurry: 0.10, rdKick: 0.06, rdKick2: 0.04, rdButt: 0.14 },
+    use: { rdRake: 0.18, rdRake2: 0.10, rdPunch: 0.18, rdFlurry: 0.10, rdKick: 0.06, rdKick2: 0.04, rdButt: 0.14 },
     voice: { f: 1.18, growl: 1.15, rasp: 1.8, throat: 'shriek' } },
   { h: 2.80, sleep: 'agon', hp: 13, bursts: 2, holdR: 5.4, pressW: 0.9, speedK: 1.08, windK: 1.20, lungeStop: 1.5,
     bones: { [DB('LeftUpLeg')]: 1.16, [DB('RightUpLeg')]: 1.16, [DB('LeftLeg')]: 1.20, [DB('RightLeg')]: 1.20, [DB('Head')]: 0.92 },
-    use: { rdRake: 0.12, rdRake2: 0.08, rdNeck: 0.06, rdPunch: 0.06, rdFlurry: 0.04, rdKick: 0.28, rdKick2: 0.22, rdButt: 0.04 },
+    use: { rdRake: 0.12, rdRake2: 0.08, rdPunch: 0.06, rdFlurry: 0.04, rdKick: 0.28, rdKick2: 0.22, rdButt: 0.04 },
     swDmg: { rdKick: 2, rdKick2: 2 }, voice: { f: 0.82, growl: 1.45, rasp: 1.4, throat: 'shriek' } },
   { h: 2.05, sleep: 'idleD', hp: 9, bursts: 3, holdR: 4.8, pressW: 1.4, speedK: 1.34, windK: 1.04, aggr: 2.6, chainMax: 3,
     bones: { [DB('LeftHand')]: 1.45, [DB('RightHand')]: 1.45, [DB('LeftForeArm')]: 1.10, [DB('RightForeArm')]: 1.10, [DB('Head')]: 1.10 },
-    use: { rdRake: 0.14, rdRake2: 0.14, rdNeck: 0.04, rdPunch: 0.18, rdFlurry: 0.30, rdKick: 0.04, rdKick2: 0.02, rdButt: 0.06 },
+    use: { rdRake: 0.14, rdRake2: 0.14, rdPunch: 0.18, rdFlurry: 0.30, rdKick: 0.04, rdKick2: 0.02, rdButt: 0.06 },
     voice: { f: 1.30, growl: 0.95, rasp: 1.9, throat: 'shriek' } },
 ];
 // the bleed is the Bloody Blade's, and the blade is found before the belly: a point more each and a thicker hide, so the seven stay hard
@@ -136962,7 +137031,7 @@ for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoul
 const ELV_MOCAP = [
   [() => knightMoves, { mHit: 'hit', mHitBig: 'hitBig', mHitBack: 'hitBack', mHitHead: 'hitHead', mParry: 'parry', mPunch: 'kPunch', mSwipe: 'kSwipe', mSideL: 'sideL', mSideR: 'sideR2' }],
   [() => demonMoves, { mZPunch: 'zPunch', mZPunch2: 'zPunch2', mZKick: 'zKick', mZKick2: 'zKick2' }],
-  [() => wongMoves, { mHWalk: 'walk', mHRun: 'run', mHIdle: 'idle', mHStrL: 'strafeL', mHStrR: 'strafeR', mMRun: 'mutantRun', mSitup: 'situp', mSleep: 'sleep', mOldIdle: 'oldIdle' }],   // (mMRun: Mixamo's "Mutant Run", the workshop puppets' own — 2026-11-22)
+  [() => wongMoves, { mHWalk: 'walk', mHRun: 'run', mHIdle: 'idle', mHStrL: 'strafeL', mHStrR: 'strafeR', mMRun: 'mutantRun', mSitup: 'situp', mSleep: 'sleep', mOldIdle: 'oldIdle', mElvIdle: 'neutralIdle' }],   // (mMRun: Mixamo's "Mutant Run", the workshop puppets' own — 2026-11-22)
 ];
 let ELV_MOCAP_SET = null;
 const ELV_FREE_USE = {}, ELV_HELD_USE = {};          // his swings, and the ones a man with a puppet on his left hand still has
@@ -140471,6 +140540,15 @@ const CP_POSES = {
     struckHung: (u, P, from) => cpStruckHung(u, P, from), onStruck: (u, P, mine) => cpStruck(u, P, mine),
     swarm: (u) => cpSwarmOK(u),
   });
+}
+/* HIS OWN STANDING (2026-11-28, the owner: "make this elvedors new idle stance" — Mixamo "Neutral Idle", `neutralIdle` in the Wong set,
+ * `mElvIdle` in `ELV_MOCAP`). Elvédor alone: the marionette and the workshop puppets are built on his kind and share its tables, so his
+ * idle is given to him in tables of his own AFTER they were made — theirs stay `mHIdle`. */
+{
+  const E = MUT_KINDS.elvedor, I = 'mElvIdle';
+  E.alias = Object.assign({}, E.alias, { idle: I, idle2: I, calm: I, roar: I, roar2: I });
+  E.gaits = Object.assign({}, E.gaits, { idle: [I] });
+  E.anim = Object.assign({}, E.anim, { idle: I, roar: I });
 }
 function cpPre(u, gltf) {
   // the file faces +x: turned inside the model, so +z is his front for the capture (the model's own yaw is the aim's)
@@ -145265,7 +145343,7 @@ function kingOwnClips(clips, gltf) {
   clips.push(sliceClip(pl, 'sLand', 54 / 30, pl.duration));   // (`sliceClip`, not three's subclip: that drops every track with no key in the window — his constant ones)
   const sl = pl.clone(); sl.name = 'kSlam'; clips.push(sl);
 }
-const KING_SWOOP = { pitch: 0.48, lift: 2.0, bob: 0.07, from: 7 };   // (from 9 until his walk went back to its own pace, 2026-11-26)   // (the tip forward, rad; his hips' height over his idle's; the stroke's rise and fall; hunts from further than this are flown)
+const KING_SWOOP = { pitch: 0.48, lift: 2.0, bob: 0.07, from: 4.5, lose: 0.5, loseBy: 0.2 };   // (from 7, and 1.2 s / 0.4 m of losing ground, until 2026-11-28: "couldnt even catch me")   // (from 9 until his walk went back to its own pace, 2026-11-26)   // (the tip forward, rad; his hips' height over his idle's; the stroke's rise and fall; hunts from further than this are flown)
 // HIS RUN, drawn each time he sets off (the owner: "use the walk animation from here too … try this run with his old one too
 // sometimes"): the low stalking run (Mesh2Motion's Run_Stealth, `sStalk`) two times in three, the king's sprint the third
 /* (HIS OWN WALK, NOT A MAN'S RUN — 2026-11-26, the owner, with a screenshot of the stalking run head-on: "look this animation right
@@ -145329,7 +145407,7 @@ MUT_KINDS.king = Object.assign({}, KN_BASE, {
   /* (MORE AGGRESSIVE — 2026-11-26, the owner: "make him more aggressive": strings five deep (seven angry), the opening after one
    * 0.38 s (0.26 angry; it is still yours — a parry or one cut), his breath between blows back quicker (`aggr`), he gives ground and
    * circles a third as often, and from further off he comes at once (`KING_HUNT.from`); his dash no longer lies in its lunge.) */
-  speedK: 1.8, aggr: 7.6, press: 1.5, chainMax: 5, opening: 0.38,
+  speedK: 1.8, aggr: 8.6, press: 1.8, chainMax: 5, opening: 0.38,
   circle: 0.02, step: 0.05, feint: 0, sizeUp: 0.01, restless: 0.5, regroup: 0.04, regroupT: [0.3, 0.55], sideKeep: 0.45,
   velGait: true, gaitBands: true, gaitMax: 1.15, smoothMove: true, noSkate: true, lungeMax: 3.4, stepBack: 0, gaitLo: 0.85, gaitHi: 1.15,   /* (his walk is his only gait, played within 15 % of its own pace — as authored, `KING_WALK_K`) */   // (a blow chained from too far closes at his own stride, 1.3 of a man's — the quick cut chained from 3 m fell short at 2.6. No `stepBack`: it slid him backwards through his wind-ups, and inside his reach the haft is a blow all the same, `kingLands`. HIS GAITS AT THEIR OWN PACE (`gaitLo`/`gaitHi`, 2026-11-26, "fix his walk animations too they look weird"): his walk covers 1.14 m/s, and it was stretched to 1.8 of that before a run took over — played at a third of its own pace. Now neither is stretched past 1.3 nor slowed under 0.7: between a walk and a run he WALKS, heavy, at his walk's pace)
   gaitToes: ['Character1_LeftToeBase', 'Character1_RightToeBase'],
@@ -145389,24 +145467,29 @@ MUT_KINDS.king = Object.assign({}, KN_BASE, {
 // the striking end and the long grip through the sword clips: the overhead 0.319 (2.05 m up, 4.4 out), the dash 0.20, the quick cut
 // 0.415, the stepping cut 0.425, the string 0.087 / 0.41 / 0.537; his own plunge brings the blade from 5.7 m up to the floor 3 m in
 // front of him at 0.595 in his own hold; in the long grip the fight keeps, through a man's height 4 m out at 0.612)
-const SCOURGE_HIT = { plunge: [0.612], rear: [0.52], sAtk: [0.319], sDash: [0.20], sCutB: [0.415], sCutC: [0.425], sCombo: [0.087, 0.41, 0.537] };
+const SCOURGE_HIT = { plunge: [0.612], rear: [0.52], sAtk: [0.319], sDash: [0.20], sCutB: [0.415], sCutC: [0.425], sCombo: [0.41, 0.537] };   // (the string's first contact, at 0.087 — a blow with no wind-up at all, unreadable — is out: 2026-11-28)
 {
   const P = (clip, o) => { const h = SCOURGE_HIT[clip]; return Object.assign({ clip, hit: h[0], more: h.length > 1 ? h.slice(1) : undefined, rate: 1.0, fluid: true, strike: 0.2, reach: 3.0, lunge: 1.6, stop: 2.0, limbs: [0, 1], dmg: 1, guardK: 1.3, chain: null, w: 0.1 }, o || {}); };
-  MUT_ATTACKS.kgPlunge = P('plunge', { limbs: [0], guardK: 1.5, chain: 'kgCutB', chainP: 0.35 });   // (his own: the owner's "plunge attack")
+  MUT_ATTACKS.kgPlunge = P('plunge', { natHold: 0.2, cockF: 0.7, limbs: [0], guardK: 1.5, chain: 'kgAtk', chainP: 0.3 });   // (his own: the owner's "plunge attack")
   MUT_ATTACKS.kgRear = P('rear', { limbs: [4], rearStrike: true, guardK: 1.3, chain: 'kgAtk', chainP: 0.3 });   // (the tail, behind him: he turns his back to throw it — `kingMeasureBlows`, `kingChoose`)
   /* (READ BEFORE THEY LAND — 2026-11-26, the owner: "make his moves more readable": each of the owner's cuts is held at the top of its
    * wind-up — the blade drawn back, his wings up and his jaw open (`kingRigLife`) — a fifth of a second and more before it lets go at
    * its own speed (`natHold`; the overhead 0.22 s, the cuts 0.16-0.18; they were 0.06-0.08 or nothing). The string runs at 0.9.) */
-  MUT_ATTACKS.kgAtk = P('sAtk', { natHold: 0.22, cockF: 0.75, limbs: [0], guardK: 1.4, chain: 'kgCutC', chainP: 0.4 });
-  MUT_ATTACKS.kgCutB = P('sCutB', { natHold: 0.18, cockF: 0.7, rate: 0.9, limbs: [0], guardK: 1.0, chain: 'kgCombo', chainP: 0.45 });
-  MUT_ATTACKS.kgCutC = P('sCutC', { natHold: 0.16, cockF: 0.7, limbs: [0], guardK: 1.2, chain: 'kgCutB', chainP: 0.4 });
-  MUT_ATTACKS.kgCombo = P('sCombo', { rate: 0.9, limbs: [0], guardK: 1.0, chain: 'kgPlunge', chainP: 0.3 });
+  MUT_ATTACKS.kgAtk = P('sAtk', { natHold: 0.3, cockF: 0.75, rate: 0.9, limbs: [0], guardK: 1.4, chain: 'kgCutB', chainP: 0.25 });
+  MUT_ATTACKS.kgCutB = P('sCutB', { natHold: 0.28, cockF: 0.7, rate: 0.85, limbs: [0], guardK: 1.0, chain: 'kgPlunge', chainP: 0.3 });
+  MUT_ATTACKS.kgCutC = P('sCutC', { natHold: 0.26, cockF: 0.7, rate: 0.85, limbs: [0], guardK: 1.2, chain: 'kgAtk', chainP: 0.3 });
+  MUT_ATTACKS.kgCombo = P('sCombo', { natHold: 0.24, cockF: 0.7, rate: 0.85, limbs: [0], guardK: 1.0, chain: 'kgPlunge', chainP: 0.25 });
   // (out of his run at you — `kingHuntStep` — the dash's cut, the gap crossed in it)
-  MUT_ATTACKS.kgDash = P('sDash', { hold: true, lunge: 3, minDist: 2.0, reach: 3.8, limbs: [0], guardK: 1.2, chain: 'kgCutB', chainP: 0.45 });
+  MUT_ATTACKS.kgDash = P('sDash', { hold: true, lunge: 4.5, minDist: 2.0, reach: 3.8, limbs: [0], guardK: 1.2, chain: 'kgCutC', chainP: 0.3 });   // (no held wind-up: it comes out of his flight at you, the flight is its tell)
   const STOP = { kgPlunge: 2.0, kgRear: 2.0, kgAtk: 2.0, kgCutB: 1.9, kgCutC: 2.0, kgCombo: 1.9, kgDash: 2.0 };
   for (const k in STOP) { const A = MUT_ATTACKS[k]; A.stop = STOP[k]; A.reach = Math.max(A.hold ? A.reach : 0, STOP[k] + 0.6); MUT_KINDS.king.alias[k] = A.clip; }
   // (the stand-offs are first guesses: `kingMeasureBlows` sets each from where the blow's own striking end reaches, once his clips are in)
-  MUT_KINDS.king.use = { kgPlunge: 0.20, kgRear: 0.08, kgAtk: 0.18, kgCutB: 0.14, kgCutC: 0.16, kgCombo: 0.18, kgDash: 0 };
+  /* (MORE OF HIM, LESS OF ONE BLOW — 2026-11-28, the owner: "he also spams the backhand swing too much … give him more diverse
+   * animations". Standing in a minute of it (`kingstudy.js`): the string 6 of 21 (three chains led into the quick cuts, two into the
+   * string), the low cut 5, the overhead 3, the tail and the dash all but never. The string and the low cut down, the overhead, the tail
+   * and the dash (out of his run, as a blow in the fight too) up; every chain goes somewhere else, never into a cut; each cut's wind-up
+   * held longer at its top and the swing itself a little slower — "impossible to read … he swings so fast".) */
+  MUT_KINDS.king.use = { kgPlunge: 0.24, kgRear: 0.08, kgAtk: 0.26, kgCutB: 0.16, kgCutC: 0.12, kgCombo: 0.04, kgDash: 0 };   // (the dash only out of his run: drawn in the fight it was thrown from 4 m and missed every time; the string rare — from its stand-off its blade passes a metre off you)
 }
 /* HIS AXE'S HEAD, the right arm's striking end (`mutLimbs` reads `u.bones.tip`): the point of his axe's mesh farthest from his
  * hand, as a marker on the axe, once he is dressed */
@@ -146074,7 +146157,11 @@ function farmLands(u, A) {
   return false;
 }
 function kingLands(u, A) {
-  if (blowLands(u)) return true;
+  /* (THE AXE, NOT THE FACING — 2026-11-28, the owner: "make sure his hits line up too they are impossible to read". `blowLands` (facing
+   * and distance) answered first, and his string took health with its axe 0.7-1.0 m off your face (`tools/kingstudy.js`). A blow of
+   * the axe arm lands only where the axe itself passes your face; the tail, and a blow at a foe, keep the general rule.) */
+  const axe = !A || !A.limbs || A.limbs.includes(0) || A.limbs.includes(1);
+  if (!axe && blowLands(u)) return true;
   if (u.st.foe || !blowHeightOK(u)) return false;
   camera.getWorldDirection(_klF);
   _klE.copy(camera.position).addScaledVector(_klF, 0.25);
@@ -146182,7 +146269,7 @@ function kingTakeOver(u) {
 }
 
 // ---- THE HUNT: flat out at you (Fast Run) from wherever you have got to, and out of the run straight into a blow
-const KING_HUNT = { from: 5.2, to: 3.4, sp: 7.8 };          // (from 5.6 until 2026-11-26's "more aggressive"; you sprint at 5.71: `RUN_SPEED`; 3.4: the Scourger's dash lands from 3.5 m, his axe in his fist — `kingMeasureBlows`)
+const KING_HUNT = { from: 4.4, to: 3.4, sp: 7.8 };          // (from 5.6 until 2026-11-26's "more aggressive"; you sprint at 5.71: `RUN_SPEED`; 3.4: the Scourger's dash lands from 3.5 m, his axe in his fist — `kingMeasureBlows`)
 /* (the hunt ends where his dash lands you, not a guess: its measured stand-off, `kingMeasureBlows` — 4.3 m with the polearm in his
  * fist; out of the old 3.4 the clean dash put its blade 0.6 m behind your head, 2026-11-26) */
 const kingHuntTo = (u) => Math.max(KING_HUNT.to, ((u.atk && u.atk.kgDash && u.atk.kgDash.stop) || 0) - 0.1);
@@ -146206,7 +146293,11 @@ function kingHuntGait(u, rc) {
   const cs = (u.clipSpeed && u.clipSpeed[rc]) || KING_HUNT.sp;
   // (AT THE RUN'S OWN PACE: the king's sprint covers 5.5 m/s and was played at 1.4 of itself to make 7.8 — now each run a little over
   // its own stride, never slower than outruns you (6.3; you sprint at 5.71), never over the stalk's 8.6)
-  KING.huntSp = THREE.MathUtils.clamp(cs * 1.12, 6.3, 8.6);
+  /* (NEVER OUTRUN — 2026-11-28, the owner: "the final boss couldnt even catch me with the speed ring on make him way more smart and
+   * agressive". Your sprint with the wedding ring full is 5.71 × 1.32 = 7.5 m/s and his wings topped out at 8.6: he gained 0.3 m/s,
+   * walking at his walk's 1.14 until you were 7 m off. On his wings he is a fifth again faster than the fastest you can be now.) */
+  const top = RUN_SPEED * (typeof speedK === 'function' ? speedK() : 1);
+  KING.huntSp = THREE.MathUtils.clamp(cs * 1.12, Math.max(6.3, top * 1.2), Math.max(8.6, top * 1.3));
   if (a) a.timeScale = THREE.MathUtils.clamp(KING.huntSp / cs, 0.8, 1.3);
 }
 /* ROUND THE STONE (2026-11-20): the hunt ran straight at you, and with a pillar between he pressed into it for the run's
@@ -146234,11 +146325,17 @@ function kingLineBlocked(u) {
 const _kSt = new THREE.Vector3();
 function kingHuntStep(u, dt) {
   const p = u.g.position, c = camera.position, dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
-  if (!KING.swoop && u.clips.sSwoop && (d > KING_SWOOP.from || (KING.mt > 1.2 && d > (KING.huntD0 || 99) + 0.4))) { KING.swoop = true; kingHuntGait(u, 'sSwoop'); }   // (you got out past his walk, or it is losing ground on you: he takes to the air)
+  if (!KING.swoop && u.clips.sSwoop && (d > KING_SWOOP.from || (KING.mt > KING_SWOOP.lose && d > (KING.huntD0 || 99) + KING_SWOOP.loseBy))) { KING.swoop = true; kingHuntGait(u, 'sSwoop'); }   // (you got out past his walk, or it is losing ground on you: he takes to the air)
   const dir = kingSteer(u, dx, dz, 2.2, _kSt);
   { let dy = Math.atan2(dir.x, dir.z) - KING.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); KING.yaw += Math.sign(dy) * Math.min(Math.abs(dy) * Math.min(1, dt * 9), 6.5 * dt); u.g.rotation.set(0, KING.yaw, 0); }   // (round to where he runs no faster than a man turns: 25 rad/s measured, a snap)
   const blocked = d < 30 && kingLineBlocked(u);
-  const to = kingHuntTo(u), s = Math.min((KING.huntSp || KING_HUNT.sp) * dt, blocked ? 99 : Math.max(0, d - to + 0.3));   // (flat out to the mark: the take's pace, `kingHuntStart`)
+  /* (AND CLOSER THE FASTER YOU RUN — 2026-11-28: fleeing at the wedding ring's top speed he caught up, then threw his dash from its
+   * stand-off and you were 5.4 m off when it came, 32 times in a minute. The mark is brought in by how fast you are going away from
+   * him over the dash's wind-up, so its blade comes down where you will be.) */
+  // (your speed off him from where you WERE, not the walk's own velocity: a knock, a slide or a hook moves you too)
+  const cp = KING.cPrev || (KING.cPrev = c.clone()), vAway = dt > 0 ? Math.max(0, ((c.x - cp.x) * dx + (c.z - cp.z) * dz) / d / dt) : 0; cp.copy(c);
+  KING.vAway = (KING.vAway || 0) + (Math.min(vAway, 14) - (KING.vAway || 0)) * Math.min(1, dt * 6);
+  const to = Math.max(1.2, kingHuntTo(u) - KING.vAway * 0.9), s = Math.min((KING.huntSp || KING_HUNT.sp) * dt, blocked ? 99 : Math.max(0, d - to + 0.3));   // (flat out to the mark: the take's pace, `kingHuntStart`)
   const hx = p.x, hz = p.z;
   // (never into the stone: the whole step, or along it on one axis, or none — `KING_PUSH_MAX`)
   { const nx = p.x + dir.x * s, nz = p.z + dir.z * s;
@@ -146252,6 +146349,19 @@ function kingHuntStep(u, dt) {
   // (stuck all the same — a corner the feeler cannot see round: back to the fight, which draws again)
   KING.huntP = KING.huntP || p.clone();
   if ((KING.huntChk = (KING.huntChk || 0) + dt) > 1.0) { const moved = p.distanceTo(KING.huntP); KING.huntP.copy(p); KING.huntChk = 0; if (moved < 1.5 && d > KING_HUNT.to + 0.5) { KING.avoid = -(KING.avoid || 1); } }
+  /* (THE SWOOP TAKES A RUNNER — 2026-11-28: run from him at the wedding ring's pace and no blow with a wind-up can land, you are 3 m on
+   * before it comes (`tools/kingstudy.js &flee=7.54&fleeAll=1`: ten dashes, nothing). On his wings, caught up with a man running from him,
+   * he strikes as he passes — the axe swung in the flight, a blow and a shove along it — and turns into the fight. Not twice in 2.5 s.) */
+  if (KING.swoop && KING.vAway > 3.5 && d < 1.9 && !blocked && performance.now() > (KING.swoopHitT || 0) && !window.__kingNoSwoopHit) {
+    KING.swoopHitT = performance.now() + 2500; KING.swoopHits = (KING.swoopHits || 0) + 1;
+    try { damagePlayer(1, u); } catch (e) { /* */ }
+    addTrauma(0.55); fovKick = Math.max(fovKick, 5);
+    try { playSample('maceHeavy', 0.8, 0.05, 0.75); sfxWingBeat(p, 2.2); } catch (e) { /* */ }
+    velocity.x += dir.x * 5.5; velocity.z += dir.z * 5.5;
+    kingDust(c.x, c.y - 1.5, c.z, 0.35, { out: 1.2, up: 0.4, grit: 0.4, r: 0.6 });
+    kingBackToFight(u, false);
+    return;
+  }
   if (d <= to && !blocked || KING.mt > 12) {
     /* in range: out of the run and into the air at you, the last of the gap crossed in it — the flying kick (`kgFly`), and
      * only now and then the flown bicycle (`kgRun`: a quarter of the time, never inside 20 s of the last — "HE DOES THE
