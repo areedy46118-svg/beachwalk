@@ -1123,7 +1123,8 @@ This work is based on ["Carved Sperm Whale Tooth (VTSU3D-45-2)"](https://sketchf
 by [Vermont State Univ. Digital Archaeology Project](https://sketchfab.com/VTSU3D) licensed under
 [CC-BY-NC-ND-4.0](http://creativecommons.org/licenses/by-nc-nd/4.0/) — the Artifact of the Whale
 (`assets/whale-tooth/`, the download exactly as it came, its `license.txt` beside it: no
-derivatives, so it is never repacked; the game only turns, places and sizes it as it loads).
+derivatives, so it is never repacked; `scene.bin` is stored gzipped and inflated to the download's exact bytes before the game
+reads it; the game only turns, places and sizes it as it loads).
 
 The wreck's rusted iron (`assets/wreck-rust.jpg`, `assets/wreck-rust-n.jpg`) is composed by `tools/rust_pack.html`
 from six grayscale grunge scans carried in the owner's Substance smart materials "MS_Collection_metal_84" and

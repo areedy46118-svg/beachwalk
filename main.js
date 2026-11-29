@@ -678,14 +678,19 @@ function imgRelWorker() {
   return imgRelW;
 }
 function imgRelTick(now) {
-  if (!imgRel.on || now < imgRel.at || imgRel.busy >= 2 || !imgRel.q.length) return;
+  if (!imgRel.on || now < imgRel.at || !imgRel.q.length) return;
   const quiet = imgRelQuiet(), W = !window.__imgRelMain && imgRelWorker();
-  if (!quiet && (!W || imgRel.busy >= 2 || introHoldNow())) return;   // (in play: the worker's way only, two in flight; never under the call or the intro)
-  imgRel.at = now + (quiet === 2 ? 120 : quiet ? 250 : IMG_REL_PLAY);
+  /* (AND ON THE TITLE AS FAST AS THE WORKER TAKES THEM — 2026-11-28, "do 2": the page peaked at 5.8 GB 12 s into the title's load,
+   * every map decoded whole before the release caught up at two every 120 ms. On the title or behind a black with the worker, six in
+   * flight, every 30 ms, a third of a second after a map is up.) */
+  const cap = W && quiet ? 6 : 2;
+  if (imgRel.busy >= cap) return;
+  if (!quiet && (!W || introHoldNow())) return;   // (in play: the worker's way only; never under the call or the intro)
+  imgRel.at = now + (W && quiet ? 30 : quiet === 2 ? 120 : quiet ? 250 : IMG_REL_PLAY);
   if (W) {
-    for (let i = 0, n = 0; i < imgRel.q.length && n < 2 && imgRel.busy < 2; i++) {
+    for (let i = 0, n = 0; i < imgRel.q.length && n < cap && imgRel.busy < cap; i++) {
       const t = imgRel.q[i], up = t.userData.bwUpAt;
-      if (!up || now - up < (quiet === 2 ? 1500 : IMG_REL_WAIT)) continue;
+      if (!up || now - up < (quiet === 2 ? 300 : quiet ? 1500 : IMG_REL_WAIT)) continue;
       imgRel.q.splice(i--, 1);
       const im = t.image;
       if (!(typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) || !im.width || imgRel.small.has(im)) continue;
@@ -9508,26 +9513,27 @@ function tbSize() {
   /* (on a narrow screen in the call the view is taller than its 16:9 frame: drawn so the FRAME is `TB.H` tall, as it always is —
    * his clips are placed and sized in those pixels — and the view taller by the screen's spare, or they came out larger the
    * narrower the screen) */
-  const narrowCall = bk > 0 && !wide; let h = narrowCall ? Math.round(TB.H * H / (W / IC_ASPECT)) : TB.H, w = Math.round(h * W / H);
+  /* (THE GLIDE COSTS NOTHING — 2026-11-28, the real-Chrome run after the 6 % step: still a 231 ms and two 56 ms frames in the first
+   * second, each a remade buffer. While the picture eases into its 16:9 box the buffers are made ONCE, at the box's final size, the
+   * moment START is pressed; each frame only the element's box moves, and the camera draws at the BOX's shape into them — the page
+   * stretches the buffer back to the box, so nothing is out of proportion, a little less sharp across for that second and a half.) */
+  const dims = (Wb, Hb, bkv) => { const nc = bkv > 0 && !wide, hh = nc ? Math.round(TB.H * Hb / (Wb / IC_ASPECT)) : TB.H, ww = Math.round(hh * Wb / Hb);
+    const Q = Math.max(1, Math.min(2.7, Math.min(1080, Hb * Math.min(2, window.devicePixelRatio || 1)) / hh)); return [ww, hh, Math.round(ww * Q), Math.round(hh * Q), Q]; };
+  const settling = IC.on && !IC.ended && (TB.boxK || 0) < 1 && !window.__tbSizeOld;
+  let Wb = W, Hb = H, bkb = bk;
+  if (settling) { bkb = 1; if (wide) { Wb = SW; Hb = SW / IC_ASPECT; } else { Wb = SW; Hb = 2 * SH - SW / IC_ASPECT; } }
+  const [w, h, qw, qh, Q] = dims(Wb, Hb, bkb);
   /* drawn at TWICE the size and averaged down in the pass (2026-11-19, the owner: "the textures on the walls still
    * flicker" — measured, `flicker` probe: not the walls but their thin bright edges, the mirror's gilt frame and the
    * window's, crawling a pixel as the camera breathed; at twice the samples they hold). `TB.vw/vh`: the view's own size,
    * what his clips are placed in. */
   TB.vw = w; TB.vh = h;
   // (the screen's own size, for his clips: up to 1080 tall)
-  TB.Q = Math.max(1, Math.min(2.7, Math.min(1080, H * Math.min(2, window.devicePixelRatio || 1)) / h));
-  const qw = Math.round(w * TB.Q), qh = Math.round(h * TB.Q);
-  /* (NOT REMADE EVERY FRAME OF THE GLIDE — 2026-11-28, the owner, after the real-Chrome run: "fix them", the start's hitches. Into its
-   * 16:9 box over the glide's first 1.6 s (`TB.boxK`) this ran every frame, and every `setSize` threw away and remade the canvas's
-   * buffer and both targets — the HalfFloat one ~2600×1080 on a 3440×1440 screen: frames of 37-146 ms there and none at 1280×720
-   * (`tools/calljank.js &prof=`). While it settles the buffers are remade only when the size has moved 6 % from theirs — the page
-   * stretches the picture the rest of the way for that moment — and exactly once it has settled.) */
-  const settling = IC.on && !IC.ended && (TB.boxK || 0) < 1, cur = TB._sz;
-  if (!cur || !settling || Math.abs(qw - cur[0]) > cur[0] * 0.06 || Math.abs(qh - cur[1]) > cur[1] * 0.06) {
-    TB.r.setSize(qw, qh, false); TB.rt.setSize(w, h); TB.rtHi.setSize(qw, qh); TB._sz = [qw, qh, w, h]; TB.resizes = (TB.resizes || 0) + 1;
-  } else { w = cur[2]; h = cur[3]; TB.vw = w; TB.vh = h; }   // (and his clips placed in the view the buffers have)
+  TB.Q = Q;
+  const cur = TB._sz;
+  if (!cur || cur[0] !== qw || cur[1] !== qh || cur[2] !== w || cur[3] !== h) { TB.r.setSize(qw, qh, false); TB.rt.setSize(w, h); TB.rtHi.setSize(qw, qh); TB._sz = [qw, qh, w, h]; TB.resizes = (TB.resizes || 0) + 1; }
   TB.post.material.uniforms.res.value.set(w, h);   // (at 2x it was "laggy as shit", 2026-11-19: the camera no longer breathes at the desk, which was what made the edges crawl)
-  TB.cam.aspect = w / h;
+  TB.cam.aspect = settling ? W / H : w / h;   // (settling: the BOX's shape, drawn into the final buffers and stretched back by the page)
   if (!IC.on) TB.cam.fov = tbTitleFov(TB.cam.aspect);
   TB.cam.updateProjectionMatrix();
 }
@@ -49587,7 +49593,7 @@ queueMicrotask(() => window.__bw && Object.assign(window.__bw, { kickRagStartS: 
     return { heapMB: +(pm.usedJSHeapSize / 1e6).toFixed(0), heapTotalMB: +(pm.totalJSHeapSize / 1e6).toFixed(0), audioMB: +(aud / 1e6).toFixed(0), audioN: audN, audioTop: audBig.slice(0, 8).map(([k, n]) => k + ' ' + (n / 1e6).toFixed(1)),
       sceneGeoMB: +(geo / 1e6).toFixed(0), geoN, sceneTexMB: +(tex / 1e6).toFixed(0), texN, texBy: Object.fromEntries(Object.entries(texBy).map(([k, [n, c]]) => [k, (n / 1e6).toFixed(0) + ' MB/' + c])), bwGotN: bwGot.size, bwDropped: bwBytesDropped, relQ: imgRel.q.length, relDone: imgRel.done, relW: imgRel.doneW || 0, relFailW: imgRel.failW || 0, relBusy: imgRel.busy, relOn: imgRel.on, relAtIn: Math.round(imgRel.at - performance.now()), relQuiet: imgRelQuiet(), relWhy: { introHold: introHoldNow(), icHold: icHoldNow(), icOn: IC.on, icEnded: IC.ended, started, introQuiet, songT: introSongNow ? introSongNow() : 'none', black: +blackoutEl.style.opacity, inv: invOpen, menuHold }, relUpN: imgRel.q.filter((t) => t.userData.bwUpAt).length, relBitN: imgRel.q.filter((t) => typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap && t.image.width).length, joltMB: JPH.J && JPH.J.HEAPU8 ? +(JPH.J.HEAPU8.length / 1e6).toFixed(0) : 0,
       gpu: renderer.info.memory, programs: (renderer.info.programs || []).length };
-  }, keysTestS: () => ({ inventory, interactables, max: INV_MAX, packFullFor, pickupIsKey, addToInventory, packCount, keyChain, keys: [skullKeyItem, boatKeyItem, lostKeyItem, pavKeyItem, storeKeyItem, gargKeyItem, sewKeyItem, cellKeyItem] }), jwalkinS: () => [['pav', MUSH_X, MUSH_Z], ['house', HOUSE_X, HOUSE_Z], ['isle', ISLE_AXIS.x, ISLE_AXIS.z]], fireLoopS: () => ({ made: !!_fireLoop, ms: _fireMs, audio: !!audioCtx, len: _fireLoop ? _fireLoop.length : 0 }), fireLoopSliceS: (ms) => fireLoopSlice(ms), startAudioS: () => startAmbientAudio(), ragKickS: (u, q, dx, dz) => ragKick(u, q, dx, dz), ragHitS: (u, q, P, dx, dz) => ragHit(u, q, P, dx, dz), magShootCorpseS: (u, q, d) => magShootCorpse(u, q, d) }));
+  }, toothS: () => ({ load: () => loadWhaleTooth(), src: () => whaleToothSrc }), startLeftS: () => startLeft(), keysTestS: () => ({ inventory, interactables, max: INV_MAX, packFullFor, pickupIsKey, addToInventory, packCount, keyChain, keys: [skullKeyItem, boatKeyItem, lostKeyItem, pavKeyItem, storeKeyItem, gargKeyItem, sewKeyItem, cellKeyItem] }), jwalkinS: () => [['pav', MUSH_X, MUSH_Z], ['house', HOUSE_X, HOUSE_Z], ['isle', ISLE_AXIS.x, ISLE_AXIS.z]], fireLoopS: () => ({ made: !!_fireLoop, ms: _fireMs, audio: !!audioCtx, len: _fireLoop ? _fireLoop.length : 0 }), fireLoopSliceS: (ms) => fireLoopSlice(ms), startAudioS: () => startAmbientAudio(), ragKickS: (u, q, dx, dz) => ragKick(u, q, dx, dz), ragHitS: (u, q, P, dx, dz) => ragHit(u, q, P, dx, dz), magShootCorpseS: (u, q, d) => magShootCorpse(u, q, d) }));
 /* WHICH WALLS HOLD A BODY (2026-11-27, the owner: "I WANT NO MORE CLIPPING THROUGH THINGS OR BODIES DOING THAT"). A ragdoll was
  * given its room's walls by its KIND — a castle man's the castle's, the tavern's the tavern's — so a castle farmer killed on the
  * beach met the castle's faces three kilometres off and not one rock under him, and a body in the catacombs, the sea keep or the
@@ -128192,7 +128198,9 @@ const artJit = (x, y, z, seed) => { let h = Math.imul((Math.round(x * 1e4) * 738
 /* THE WHALE: A SCAN OF A CARVED SPERM WHALE'S TOOTH (2026-11-23, the owner: "use this model exact to replace the artifact of
  * the whale"). "Carved Sperm Whale Tooth (VTSU3D-45-2)" by the Vermont State Univ. Digital Archaeology Project (Sketchfab,
  * CC-BY-NC-ND-4.0, credited in README). NO DERIVATIVES: `assets/whale-tooth/` is the download byte for byte (scene.gltf,
- * scene.bin, its 8192 px map, license.txt) — never repack, decimate, resize or gzip those files. All the fitting is done
+ * scene.bin, its 8192 px map, license.txt) — never repack, decimate or resize those files. (`scene.bin` is STORED gzipped since 2026-11-28,
+ * the owner's call — "store whale compressed", 29.8 → 18.5 MB: `bwFetch` inflates it to the download's exact bytes before anything reads it,
+ * the same as every model's storage, so what the game parses is the scan unchanged.) All the fitting is done
  * here, as it loads: its map capped to `TEX_CAP` like every model's (`bwCapTextures`), and the scan turned by its own measured
  * axes (`tools/toothview.html` — PB_PAGE=toothview.html sh tools/probe.sh x out) so the carved face (a whale in relief, its
  * head toward the root) looks down +Z, the root toward +X, the point toward −X, the arch up; then centred and fitted to the

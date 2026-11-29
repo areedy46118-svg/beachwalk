@@ -2164,3 +2164,16 @@ held — the release (`imgRelTick`) only ran under a menu, the pack, a black or 
   seconds: `tbSize` under `icFrame`). While settling, the buffers are remade only on a 6 % change (the page stretches the rest), exactly
   once settled (`TB._sz`, `TB.resizes`). After at 3440×1440: the whole call 0 frames over 50 ms, 0 long callbacks (was 4 over 100).
   `tools/chromehitch.js` (in a real tab: long-animation-frame entries with their script, the game's `bwSpan` log, new programs) found it.
+- **The glide made once** (same night, after the 6 % step still left a 231 ms and two 56 ms frames in real Chrome): while settling,
+  `tbSize` sizes the buffers to the box's FINAL size (`dims(Wb, Hb, 1)`) the moment START is pressed and the camera draws at the BOX's
+  current shape (`TB.cam.aspect = W / H`) into them — the page stretches it back to the box. `TB.resizes`: 2 in the whole call (the
+  title's, Start's). `calljank.js` at 3440×1440: 0 over 50 ms. `__tbSizeOld` = the 6 % way.
+- **The title's load** (`tools/titleload.js` with `PB_Q='&title=1'`, RSS from outside): START lit at ~14 s headless (main thread: frames
+  4.9 s, parses 1.0, warms 1.2); the owner's 35-40 s was with the suite running beside it. The page peaked at 5.8 GB at 12 s — every map
+  decoded before the release caught up. On the title or behind a black, with the worker, the release now takes six in flight every
+  30 ms, 0.3 s after a map is up (`cap`): peak 4.3 GB, all 616 released within 5 s of START lighting, the page ~1.6 GB after.
+- **The beach run in real Chrome** (`chromerun.js` walk, the tab visible — `__vis` records when Chrome hid it): 0 frames over 33 ms. A
+  hidden tab's rAF stops (a 30-40 s "frame"): read `visibilitychange` before trusting a real-tab run.
+- The whale tooth's `scene.bin` is stored gzipped (29.8 → 18.5 MB, the owner's call, byte-identical when inflated: `tools/toothload.js`).
+- `pavkick.js` at 180° (the gate) counts a body leaning on the bars as "inside" (its line is the wall's 5.55; the bars stand at 5.08-
+  5.16): one run of four showed 1/7 with the hips at 5.26 and the deepest joint outside the bars. A known flake of the check.

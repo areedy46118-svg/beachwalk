@@ -19,6 +19,7 @@ if (PR) { await sleep(+PROF * 1000); const tr = await PR.stop(); const nm = (fi)
   const top = (m, k) => [...m.entries()].sort((a, c) => c[1] - a[1]).slice(0, k).map(([q, v]) => q + ' ' + v).join(' | ');
   log('PROF samples in long callbacks', ns, '| long callbacks', longAbs.length); log('SELF', top(self, 14)); log('INCL', top(incl, 26)); }
 while (performance.now() - t0 < 80000 && !(b.IC.ended)) await sleep(250);
+log('call buffers remade', b.TB && b.TB.resizes);
 log('frames', n, 'over', ((performance.now() - t0) / 1000).toFixed(0), 's | held over 50 ms', gaps.length, '| over 100 ms', gaps.filter((g) => g[1] > 100).length);
 log('held (call t: ms)', gaps.slice(0, 40).map((g) => g[0] + ':' + g[1]).join(' '));
 log('long callbacks over 30 ms (call t: ms)', long.slice(0, 40).map((g) => g[0] + ':' + g[1]).join(' '));
