@@ -3149,3 +3149,8 @@ this). `hp` 68 → 92. Not watched in a full fight yet.
   and a Jolt ray onto the drawn paving; `marWallBlock` refuses a step of his across a castle wall at knee or chest, following
   (`marFollow`) or fighting (`marPost`). `tools/marc13.js` (him following you to the gargoyles' door, the fight on, 40 s): sunk 1626
   frames → 0, walls 0.
+
+## 2026-11-29 — the farmers and the paladin, a little more health
+"give the farmers and paladin slightly more health": `FARM_HP_K` 1.3 → 1.5 (each role's own times it, rounded) and the paladin
+(`darkKnight`) 117 → 135. Read off a fresh game: the twenty 5-12 (hacker 5 → 6, smith 8 → 9, brawler 7 → 8, maniac/coward 4 → 5,
+brute 10 → 12); the pavilion's gate men copy theirs (farmer0/5/2: 6, 5, 9), the raid's too (0/3/1/7: 6, 8, 6, 6).

@@ -100000,7 +100000,7 @@ MUT_KINDS.darkKnight = Object.assign({}, KN_BASE, {
    * over the sand, then flung up to 2 m and onto his feet in 0.3 s — measured, `tools/dkfall.js`. The knight's Mixamo
    * Knocked Out and Getting Up, `knight-moves.json`, with the knight's own beats.) */
   knockClip: 'knockOut', riseClip: 'getUp', knockAfter: 5, knockLapse: 7, knock: { fall: 1.27, lie: 0.34, rise: 1.33, land: 0.78, slide: null },
-  h: 2.95, hp: 117, hitR: 0.95,   // (90 until 2026-11-25, the owner: "make the farmers and paladin more health and a little harder of a fight")
+  h: 2.95, hp: 135, hitR: 0.95,   // (90 until 2026-11-25, the owner: "make the farmers and paladin more health and a little harder of a fight"; 117 until 2026-11-29: "slightly more health")
   body: 0.78, lungeStop: 2.0, landSlop: 0.5, limbR: 0.33, foeLimbR: 0.6, lungeLead: 0.18, closeBody: true,
   speedK: 1.0, aggr: 4.6, press: 1.0, chainMax: 5,   // (aggr 4.2 until 2026-11-25)
     // (2.4 / 0.9 / 3 until 2026-11-14, the owner: "make him better and more aggressive too"; 3.2 / 0.96 / 4 until 2026-11-17)
@@ -126104,7 +126104,7 @@ const FARM_BASE = {
            hitHead: 'mHit', hitBig: 'mHitBig', parry: 'mParry', block: 'mHit', blockC: 'mHit' },   // the knight's side-of-body and side-of-head reels spun them round: out
   voice: { f: 1.0, growl: 0.9, rasp: 1.0, throat: 'man', pitch: 130, form: 1, farm: true },   // (`farm`: the owner's recordings, `farmVox`)
 };
-const FARM_HP_K = 1.3;   // the garrison's health over each role's own (1 until 2026-11-25)
+const FARM_HP_K = 1.5;   // the garrison's health over each role's own (1 until 2026-11-25; 1.3 until 2026-11-29, the owner: "give the farmers and paladin slightly more health")
 const FARM_KINDS = {
   brawler: { tool: 'sword', moves: { punch: 0.28, jab: 0.24, hook: 0.14, kick: 0.16, kick2: 0.10, swipe: 0.08 }, idles: ['idle', 'idleC'], roar: 'rBeat', out: ['bCharge', 'bKick'],
              hp: 5, speedK: 1.30, aggr: 2.1, windK: 0.94, poise: 3, bursts: 3, barLen: 0.12 },
