@@ -1004,7 +1004,6 @@ castle, crab, `startDig`, `toggleEquip`, `openMenu`, `openInspect`, `showEnd`,
   view is ready for more examinable objects — add a model in `models/`)
 - Object–object physics collisions (currently ground + walls only)
 - Two-handed / nicer dig animation
-- Persistent dig holes (pool currently recycles after 20)
 
 ## Credits
 

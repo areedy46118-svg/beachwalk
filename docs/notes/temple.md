@@ -770,3 +770,22 @@ stand still while he hunted, which hid all of this).
   dash → low cut. `aggr` 8.6, `press` 1.8.
 - Standing a minute after: 7 blows drawn, the overhead 0.34–0.41 m off your face, low cut 0.11–0.25, plunge 0.05. `kingfight.js` end to
   end 0 errors.
+
+## 2026-11-29 — the Scourger: through you, a tell, a breath; his death quieter
+"the final boss fight has 0 flow or connectivity i barely am able to block hits they just miss me its a bad fight … more readable more
+engaging and better hit boxes … his wind ups should be better. the explosion is so loud when he dies i cant here the start of the stats
+music". `tools/kingstudy.js` (`&w___kingFaceOld=1`, `&guard=1`; logs tells, breaths and their times now).
+- **Through you, not your face** (`kingLands`, `KING_BODY_R` 0.5): the axe arm's line against your body from a shin over your feet to your
+  eyes. The face rule (0.38 m of a point before your eye, on screen) made every cut across the chest a miss, and a guard had nothing to meet.
+- **The window a beat early** (`kind.landEarly` 0.08, in the general strike test): the axe passed closest 0.01-0.2 s BEFORE his window
+  opened (the dash 0.45-0.54 m off, the string 0.07 m then 1 m off by the window).
+- Standing still: 8 health of 14 swings (old) → 15 of 15. Guarding: 16-18 blocked of 16-18, none through, stamina ≥ 0.54.
+- **The tell** (`kingTell`, `KING_TELL_LEAD` 0.28): at the top of every axe wind-up a glint swells on the axe's head (`kingTellS`, the
+  glow sprite, 0.34 s) and the steel rings (`metalHit` at 1.75×) — once a blow, a quarter second apart at least (chained blows with a
+  short wind-up told twice in a frame).
+- **A breath every third blow** (`KING_BREATH` 1 s, as `st.cool` and `st.openT`): counted by the tells (a chain starts the next blow
+  without the swing ending); `kingBackToFight` keeps it (it cleared any opening to come straight at you). By the tells' times his blows
+  come 2-4 s apart and 4-4.6 s after a breath. TRAP: the study's "swing %" counts his long wind-up, hold and recovery — 82 % is not a
+  spammed fight; read the blows' times.
+- **His death quieter**: the thunder's `loud` set it PAST the sliders (at effects 15 % many times the bus's own level) over the stats
+  song's first bars; it follows the effects slider now (`sfxThunder(0.3, 0, 0)`), the two hits ~4 dB lower again.

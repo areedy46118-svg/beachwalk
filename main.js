@@ -1513,6 +1513,15 @@ const LOOP_SONGS = {
    * marauder's (−15.5 LUFS packed, played at 1.1). Up in 1 s: it is the fight's first moment. */
   scourger: { url: 'assets/scourger-fight.m4a', level: 1.5, max: 2.2, fadeIn: 1.0, fadeOut: 2.5, note: 'scourger fight',
               loopEnd: 155.5, vol: null, cur: null },
+  /* THE CELLAR'S PUPPETS (2026-11-29, the owner's "cellar puppet scene.mp3": "right as you turn and see the puppets down here have
+   * this music start faintly playing and loop until you inject the puppet or leave then it stops"). From the moment one of them is
+   * in your sight down there (`celPupMusic`) until the injection starts or you leave the cellar; seen again before the injection, it
+   * comes again. The mp3 (11.6 s) came at −25 dB: `tools/tavern_music_pack.py` raised it 23.7 dB to peak with the others.
+   * ("the cellar song doesnt loop right trim the end silience then loop", the same day: its first 0.55 s fade in from −42 dB and its
+   * last 0.35 s fade out, so every wrap dipped for most of a second. Packed again on its full-level body only — `TRIM_IN=0.55
+   * TRIM_OUT=0.35 XF=0.15` — the seam −12.5 dB in, −13.1 out, nothing in the loop under −22.) Looped on [1.0, 11.518]; faint, up a 3 s curve. */
+  cellar: { url: 'assets/cellar-puppets.m4a', level: 0.2, max: 0.4, fadeIn: 3.0, fadeOut: 2.0, note: 'cellar puppets',
+            loopStart: 1.0, loopEnd: 11.518, vol: null, cur: null },
 };
 let wreckThemeVol = null;
 
@@ -7270,6 +7279,7 @@ function scanCullUnits(o, out) {
 function rebuildCullUnits() {
   farManaged = new Set(farProps.map((f) => f.obj));
   for (const m of rockGroup.children) farManaged.add(m);
+  const was = cullUnits.slice();
   cullUnits.length = 0;
   for (const o of scene.children) {
     if (o.isLight || o.isInstancedMesh || farManaged.has(o)) continue;
@@ -7278,6 +7288,12 @@ function rebuildCullUnits() {
     if (r.exempt) for (const u of mine) cullUnits.push(u);
     else if (r.draws) cullUnits.push(o);
   }
+  /* AND A UNIT THIS CULL LETS GO OF IS GIVEN BACK (2026-11-29, the owner: "the swing at elevedors doesnt spawn even on a fresh
+   * game"). Elvédor's swing was a unit of its own under his land and was culled while it was far; when you came near, the land was
+   * handed to `farProps` (`elvFieldShow`), everything under a far-managed root leaves this list — and nothing ever showed the swing
+   * again: 15 m away, `bwCulled` true for the rest of the game (`tools/swingreal.js`). Whatever was hidden by this cull and is not
+   * one of its units any more is shown again; its new keeper decides from here. */
+  if (was.length) { const now = new Set(cullUnits); for (const o of was) if (!now.has(o) && o.userData.bwCulled) { o.visible = true; o.userData.bwCulled = false; } }
 }
 /* A unit's reach is measured ONCE and kept: `setFromObject` walks every
  * geometry in the subtree, which for this world is half a million vertices
@@ -8059,8 +8075,13 @@ scene.add(foot);
  *  - THE SHAPE COMES FROM THE SWING. A blade cuts a long narrow slot and sprays to both sides; the spade and the blunt
  *    things scoop a short wide bowl and throw forward. A harder swing (`P`) is a longer, deeper mark.
  * Per mark: `aDig` = (born, length, half-width, seed). A mark softens over minutes (the wind fills it) and the pool of
- * 32 is gone before the oldest has to vanish under you in an ordinary fight. */
-const DIG_POOL = 32, DIG_SIZE = 1.8;
+ * 32 is gone before the oldest has to vanish under you in an ordinary fight.
+ * HOLES THAT STAY DUG (2026-11-29, the owner: "try the holes you dig staying dug"). The pool was the marks: the 33rd swing
+ * took the oldest away, wherever it was, and a mark faded to a quarter in seven minutes. Now every mark is a RECORD
+ * (`digRecs`, the last `DIG_KEEP` of them, written into the save as `digs`), and the pool only DRAWS the `DIG_POOL` nearest
+ * you, picked again when you have gone a few metres (`digShowTick`). The wind still softens an old mark, a little; the tide
+ * still takes the ones it reaches, and gives them back. */
+const DIG_POOL = 48, DIG_SIZE = 1.8, DIG_KEEP = 300;
 const digGeo = new THREE.PlaneGeometry(DIG_SIZE, DIG_SIZE); digGeo.rotateX(-Math.PI / 2);
 const digAttr = new THREE.InstancedBufferAttribute(new Float32Array(DIG_POOL * 4), 4);
 digAttr.setUsage(THREE.DynamicDrawUsage);
@@ -8118,7 +8139,7 @@ const digMat = new THREE.ShaderMaterial({
       digL = vDig.y; digW = vDig.z; digS = vDig.w; digB = step(digW, 0.06); digD = digB > 0.5 ? 0.05 : 0.075;
       float age = uTime - vDig.x;
       float far = length(vW - cameraPosition);
-      float str = (1.0 - smoothstep(20.0, 42.0, far)) * (1.0 - 0.75 * smoothstep(150.0, 420.0, age));
+      float str = (1.0 - smoothstep(20.0, 42.0, far)) * (1.0 - 0.1 * smoothstep(150.0, 420.0, age));   // (0.75 until 2026-11-29: the holes stay dug now)
       if (str <= 0.0) discard;
       const float T = 1.0 / 50.0;                                                         // a 2 cm texel
       vec2 p = (floor(vP / T) + 0.5) * T;
@@ -8204,7 +8225,7 @@ const _dgV = new THREE.Vector3(), _dgN = new THREE.Vector3(), _dgUp = new THREE.
 clipAtShore(foot.material);   // (the marks clip themselves: the hollow in its own shader, the spoil in the beach's)
 
 const _fm = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fe = new THREE.Euler(), _fs = new THREE.Vector3();
-let footIdx = 0, footSide = 1, digIdx = 0;
+let footIdx = 0, footSide = 1;
 const lastFootPos = new THREE.Vector3();
 function stampFoot(x, z, fwdX, fwdZ, side) {
   if (inWater(x, z)) return;                 // prints don't hold on water
@@ -8238,18 +8259,52 @@ function stampDigHole(x, z, fwdX = 0, fwdZ = -1, opts = {}) {
   let len = blade ? 0.26 + P * 0.14 + Math.random() * 0.06 : 0.17 + P * 0.1 + Math.random() * 0.04;
   if (opts.sweep) len *= blade ? 1.45 : 1.2;   // (a cut across is drawn out along its sweep)
   const half = blade ? 0.032 + Math.random() * 0.012 : 0.12 + P * 0.04 + Math.random() * 0.02;
-  _fs.set(1, 1, 1);
-  _fm.compose(_dgV.set(x, gy + 0.03, z), _fq, _fs);
-  digHoles.setMatrixAt(digIdx, _fm);
-  digAttr.setXYZW(digIdx, oceanUniforms.uTime.value, len, half, Math.random() * 97);
-  if (blade) _fs.set(0, 0, 0);               // a cut does not heap
-  else _fs.set(half * (0.9 + Math.random() * 0.25), 0.045 + P * 0.03 + Math.random() * 0.015, len * (0.95 + Math.random() * 0.2));
-  _fm.compose(_dgV.set(x, gy, z), _fq, _fs);
-  digMounds.setMatrixAt(digIdx, _fm);
-  digIdx = (digIdx + 1) % DIG_POOL;
+  const sx = blade ? 0 : half * (0.9 + Math.random() * 0.25), sy = blade ? 0 : 0.045 + P * 0.03 + Math.random() * 0.015, sz = blade ? 0 : len * (0.95 + Math.random() * 0.2);   // (a cut does not heap)
+  digRecs.push([x, gy, z, _fq.x, _fq.y, _fq.z, _fq.w, oceanUniforms.uTime.value, len, half, Math.random() * 97, sx, sy, sz]);
+  if (digRecs.length > DIG_KEEP) digRecs.splice(0, digRecs.length - DIG_KEEP);
+  digShow();
+}
+/* the records: [x, ground y, z, the turn as a quaternion (4), born (the sea's clock), length, half-width, seed, the spoil's
+ * scale (3)]. Drawn: the DIG_POOL nearest the eye, the rest hidden. */
+const digRecs = [];
+let digShownX = 1e9, digShownZ = 1e9;
+const _dgHide = new THREE.Matrix4().makeScale(0, 0, 0);
+function digShow() {
+  const cx = camera.position.x, cz = camera.position.z;
+  digShownX = cx; digShownZ = cz;
+  let list = digRecs;
+  if (digRecs.length > DIG_POOL) list = digRecs.map((r) => [(r[0] - cx) * (r[0] - cx) + (r[2] - cz) * (r[2] - cz), r]).sort((a, b) => a[0] - b[0]).slice(0, DIG_POOL).map((e) => e[1]);
+  for (let i = 0; i < DIG_POOL; i++) {
+    const r = list[i];
+    if (!r) { digHoles.setMatrixAt(i, _dgHide); digMounds.setMatrixAt(i, _dgHide); continue; }
+    _fq.set(r[3], r[4], r[5], r[6]);
+    _fm.compose(_dgV.set(r[0], r[1] + 0.03, r[2]), _fq, _fs.set(1, 1, 1));
+    digHoles.setMatrixAt(i, _fm);
+    digAttr.setXYZW(i, r[7], r[8], r[9], r[10]);
+    _fm.compose(_dgV.set(r[0], r[1], r[2]), _fq, _fs.set(r[11], r[12], r[13]));
+    digMounds.setMatrixAt(i, r[11] ? _fm : _dgHide);
+  }
   digHoles.instanceMatrix.needsUpdate = true;
   digAttr.needsUpdate = true;
   digMounds.instanceMatrix.needsUpdate = true;
+}
+function digShowTick() {   // a few metres on (or a cut to a room), the nearest again — only once there are more than are drawn
+  if (digRecs.length <= DIG_POOL) return;
+  const dx = camera.position.x - digShownX, dz = camera.position.z - digShownZ;
+  if (dx * dx + dz * dz > 36) digShow();
+}
+function digSave() {   // the born time is written as an age (the sea's clock starts again at a load), at most a quarter hour
+  const now = oceanUniforms.uTime.value;
+  return digRecs.map((r) => r.map((v, i) => i === 7 ? Math.round(Math.min(900, Math.max(0, now - v))) : i >= 3 && i <= 6 ? +v.toFixed(4) : +v.toFixed(3)));
+}
+function digLoad(list) {
+  digRecs.length = 0;
+  const now = oceanUniforms.uTime.value;
+  for (const r of (Array.isArray(list) ? list : []).slice(-DIG_KEEP)) {
+    if (!Array.isArray(r) || r.length !== 14 || !r.every(Number.isFinite)) continue;
+    const q = r.slice(); q[7] = now - q[7]; digRecs.push(q);
+  }
+  digShow();
 }
 {
   let side = 1;
@@ -16216,6 +16271,7 @@ function pvProfile(item) {
   else if (has('lantern')) Object.assign(P, { mat: 'tool', glint: true });
   else if (has('artifact of the flame')) Object.assign(P, { mat: 'stone', glow: 0xff8a3a, glowK: 1 });
   else if (has('artifact of the sea')) Object.assign(P, { mat: 'shell', glow: 0x4fb4ff, glowK: 0.9 });
+  else if (has('artifact of the whale')) Object.assign(P, { mat: 'bone', glow: 0xffd46a, glowK: 0.9 });   // (gold, as its hotbar square — 2026-11-29, the owner: "the whale artifact should light up the box around it yellow like the other artifacts have colors"; it was the pale 0xcfe0ff at 0.45)
   else if (has('artifact')) Object.assign(P, { mat: 'bone', glow: 0xcfe0ff, glowK: 0.45 });
   return (item._pv = P);
 }
@@ -33289,6 +33345,34 @@ function startTavernSong() {
   if (!L.vol) { L.vol = ctx.createGain(); L.vol.connect(ctx.destination); }
   loopSongPlay('tavern');
 }
+function startCellarSong() {
+  const ctx = audioCtx, L = LOOP_SONGS.cellar; if (!ctx || L.cur || !lazyBuf(L.url)) return;
+  if (!L.vol) { L.vol = ctx.createGain(); L.vol.connect(ctx.destination); }
+  loopSongPlay('cellar');
+}
+/* (when the cellar's puppets are SEEN: in the cellar, before the injection, one of them within 12 m, in the lens and nothing of the
+ * room's drawn faces between it and the eye — asked five times a second; once seen it holds until the injection or you go) */
+let celMusSeen = false, celMusT = 0, _cmMeshes = null;
+const _cmR = new THREE.Raycaster(), _cmP = new THREE.Vector3(), _cmD = new THREE.Vector3(), _cmF = new THREE.Frustum(), _cmM = new THREE.Matrix4();
+function celPupMusic() {
+  let inj = false; try { inj = celPupFight > 0 || !!cpInj; } catch (e) { return false; }
+  if (!inCel || inj || dying || !celWorld) { celMusSeen = false; return false; }
+  if (celMusSeen) return true;
+  const now = performance.now(); if (now < celMusT) return false; celMusT = now + 200;
+  if (!_cmMeshes || _cmMeshes.n !== celWorld.children.length) { _cmMeshes = []; _cmMeshes.n = celWorld.children.length; celWorld.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.bwGhost && o.name !== 'hitProxy' && o.visible) _cmMeshes.push(o); }); }
+  _cmM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _cmF.setFromProjectionMatrix(_cmM);
+  const eye = camera.position;
+  for (const u of cpUnits) {
+    if (!u.model || !u.g.visible || u.cpHidden) continue;
+    u.g.getWorldPosition(_cmP); _cmP.y += 0.9;
+    const d = _cmP.distanceTo(eye); if (d > 12 || !_cmF.containsPoint(_cmP)) continue;
+    _cmR.set(eye, _cmD.subVectors(_cmP, eye).normalize()); _cmR.far = Math.max(0.1, d - 0.45);
+    if (_cmR.intersectObjects(_cmMeshes, false).length) continue;
+    celMusSeen = true; return true;
+  }
+  return false;
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { startCellarSong, celPupMusicS: () => ({ seen: celMusSeen, on: !!LOOP_SONGS.cellar.cur }) }));   // (musictest `cellar`)
 function startScourgerFight() {
   const ctx = audioCtx, L = LOOP_SONGS.scourger; if (!ctx || L.cur || !lazyBuf(L.url)) return;
   if (!L.vol) { L.vol = ctx.createGain(); L.vol.connect(ctx.destination); }
@@ -33314,6 +33398,7 @@ function updateLoopSongs() {
   if (inThrone && !!U && !U.retired && U.st.alive) lazyBuf(LOOP_SONGS.marauder.url);   // (decoded before the chain parts, so it starts on it)
   // (the tavern's fetched while you are in the keep, whose door is the way in)
   if (inKeep) lazyBuf(LOOP_SONGS.tavern.url);
+  if (inCel) lazyBuf(LOOP_SONGS.cellar.url);   // (decoded on the way down the stairs: it starts on the look)
   /* (the Scourger's from the fight's first moment to his death: `KING.mode` past his descent — 'wait', 'descend' and 'ready' are
    * before it, 'dying' and 'gone' after; fetched as soon as you are in the temple, so it is decoded by the time he lands) */
   let KG = null; try { KG = KING; } catch (e) { /* (declared far below: not read to yet — `typeof` does not save a const) */ }
@@ -33322,7 +33407,8 @@ function updateLoopSongs() {
   for (const [k, on, start, gone] of [['scourger', kOn, startScourgerFight, !!KG && KG.dead],
                                      ['marauder', uUp, startMarauderFight, !!U && (U.retired || !U.st.alive)],
                                      ['farmers', fUp, startFarmersFight, farmFight.done],
-                                     ['tavern', inTavern, startTavernSong, !inTavern]]) {
+                                     ['tavern', inTavern, startTavernSong, !inTavern],
+                                     ['cellar', celPupMusic(), startCellarSong, !inCel]]) {
     const L = LOOP_SONGS[k];
     if (on) lazyBuf(L.url);
     if (on && !L.cur && !dying && !ended && !replaying && !applyingSave) start();
@@ -46804,6 +46890,13 @@ function finishMutantCore(u) {
    * the tavern's cast go down by the boss's branch below, which says nothing (`ORC_VOX`) */
   if (u === orcUnit && !applyingSave && !replaying) farmVox('die', u.kind.voice);
   if (kindIs(u.kind, MUT_KINDS.darkKnight) && !applyingSave && !replaying) farmVox('die', u.kind.voice, { x: u.g.position.x, z: u.g.position.z });   // (the paladin's, every time: `PAL_VOX`)
+  /* (AND HE DROPS THREE JARS — 2026-11-29, the owner: "make the paladin drop 3 jars": thrown up and out of him as he goes down, as
+   * Elvédor's come out of his coat, tumbling onto the cobbles; never on a restore — a save remembers him dead and the jars as found) */
+  if (kindIs(u.kind, MUT_KINDS.darkKnight) && !applyingSave && !replaying && !u.palJars) {
+    u.palJars = true; const p = u.g.position;
+    for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2 + Math.random() * 0.6, s = 1.2 + Math.random() * 1.0, x = p.x + Math.cos(a) * 0.5, z = p.z + Math.sin(a) * 0.5;
+      try { dropJar(x, z, groundUnder(x, z) + 0.02, null, null, { y: p.y + 1.4 + Math.random() * 0.3, vx: Math.cos(a) * s, vy: 2.8 + Math.random() * 1.3, vz: Math.sin(a) * s }); } catch (e) { /* */ } }
+  }
   if (u.kind.skrim && !applyingSave && !replaying) farmVox('die', u.kind.voice, { x: u.g.position.x, z: u.g.position.z });   // (Skrim's, every time: `SKRIM_VOX.die`)
   if (u.kind.garg) { gargDied(u); return; }        // it goes back to stone and falls (`gargDeadStep`)
   /* A BOSS DIES AT DIFFERENT ODDS. Both branches ragdoll and both can take
@@ -49575,7 +49668,7 @@ function standFloorAt(site, x, z, y0) {
 }
 const unitSite = (u) => (u.kind.fortBody && fortWalls) ? FORT_SITE : (u.kind.c13Body && c13Walls) ? C13_SITE : (u.kind.thrBody && thrWalls) ? THR_SITE : (u.kind.celBody && celWalls) ? CEL_SITE : (u.kind.tav && inTavern && tavWalls) ? TAV_SITE : null;   // (as `mutRagdoll` picks a body's site)
 queueMicrotask(() => window.__bw && Object.assign(window.__bw, { kickRagStartS: (u, dx, dz, far) => kickRagStart(u, dx, dz, far), standFloorS: (u, x, z, y0) => standFloorAt(unitSite(u), x, z, y0),
-  jbsEnsureS: (x, z) => jbsEnsure(x, z), jbsRayS: (x, z) => { const f = jphRayStill(x, 40, z, 0, -80, 0); return f === null ? null : 40 - 80 * f; }, jbsSandAtS: (x, z) => jbsSandAt(x, z), jbsDropAllS: () => { if (JBS.body) { jphRemove(JBS.body); JBS.body = null; } while (JBS.old.length) jbsDrop(JBS.old.shift()); }, fishAchS: () => ({ rod, glow: FISH_GLOW, land: (g) => landFloat(g), found: () => fishSpotFound, rare: () => RARE_ACHIEVEMENTS.filter((f) => f()).length, rareN: RARE_ACHIEVEMENTS.length, save: () => saveCheckpoint() }), leafScanS: (key) => { const R = JROOM[key]; if (!R || !R.root) return null; const out = {}; R.root.updateMatrixWorld(true);
+  jbsEnsureS: (x, z) => jbsEnsure(x, z), jbsRayS: (x, z) => { const f = jphRayStill(x, 40, z, 0, -80, 0); return f === null ? null : 40 - 80 * f; }, jbsSandAtS: (x, z) => jbsSandAt(x, z), jbsDropAllS: () => { if (JBS.body) { jphRemove(JBS.body); JBS.body = null; } while (JBS.old.length) jbsDrop(JBS.old.shift()); }, fishAchS: () => ({ rod, glow: FISH_GLOW, land: (g) => landFloat(g), found: () => fishSpotFound, rare: () => RARE_ACHIEVEMENTS.filter((f) => f()).length, rareN: RARE_ACHIEVEMENTS.length, save: () => saveCheckpoint() }), digS: () => ({ recs: digRecs, stamp: stampDigHole, show: digShow, save: digSave, load: digLoad, holes: digHoles, mounds: digMounds, attr: digAttr, pool: DIG_POOL, keep: DIG_KEEP, checkpoint: () => saveCheckpoint() }), leafScanS: (key) => { const R = JROOM[key]; if (!R || !R.root) return null; const out = {}; R.root.updateMatrixWorld(true);
     R.root.traverse((o) => { if (!o.isMesh || !o.visible || !o.geometry || !jroomLeaf(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
       const k = (m.name || '?') + ' | ' + (o.name || o.parent && o.parent.name || '') + ' | ' + ((m.map && m.map.image && (m.map.image.src || m.map.name || '')) || '').split('/').pop().slice(0, 40);
       const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; const kk = (jroomPlant(o) ? 'LEFT OUT ' : '') + k; out[kk] = (out[kk] || 0) + n; });
@@ -51669,7 +51762,7 @@ function updateMutantUnit(u, dt) {
      * wide still landed. His blow is tested across the whole active window
      * on the bar itself (`blowLands`): the bar has to pass through you.
      * The pack keeps the old test. */
-    if (t >= A.wind && t < A.wind + A.strike + (u.kind.aimed ? 0.04 : u.kind.landExtra || 0) && !u.st.landed) {
+    if (t >= A.wind - (u.kind.landEarly || 0) && t < A.wind + A.strike + (u.kind.aimed ? 0.04 : u.kind.landExtra || 0) && !u.st.landed) {   // (`landEarly`: a kind whose blow passes through you a beat before its window — the Scourger)
       const hits = marOn(u) ? marLandsOn(u, A, dist, was) : u.kind.landFn ? u.kind.landFn(u, A, dist, was) : (u.kind.aimed && !A.plain) ? blowLands(u) : plainLands(u, A, dist, was);
       if (window.__mutHitLog && !u.st.foe) { try { window.__mutHitLog.push({ k: u.kindName, s: u.st.swing, dist: +dist.toFixed(2), near: +mutLimbNear(u, A).toFixed(2), hit: !!hits, ph: +((t - A.wind) / Math.max(0.001, A.strike)).toFixed(2) }); } catch (e) { /* a probe's */ } }   // (on the marionette: `marLandsOn`)
       if (hits) {
@@ -58420,7 +58513,8 @@ function update(dt, rawDt = dt) {
   updateTemple(dt);         // and the desert the stump's crow takes you to
   updateHenryJetty(dt);     // and Henry, once he is out, at the sea end of the lighthouse's jetty
   updateFishSpot(dt);       // the fisherman's old spot: the tree's sway and the fish out past it
-  try { crateLiftTick(); } catch (e) { /* never the frame */ }   // (a beach crate lifted: its wall gone, its place followed — `crateLiftable`)
+  try { crateLiftTick(); } catch (e) { /* never the frame */ }
+  try { digShowTick(); } catch (e) { /* never the frame */ }   // (the marks in the sand nearest you: `digShow`)   // (a beach crate lifted: its wall gone, its place followed — `crateLiftable`)
   updateFeathers(dt);       // a gull's, drifting down
   updateWhale(dt);          // and the whale's gut behind the door near the lighthouse
   updateSamurai(dt);        // and the man who wants his sword back
@@ -58944,7 +59038,7 @@ function saveCheckpoint(spot) {
       star: !!(helmStar && helmStar.solved),
       boatKey: boatKeyTaken,          // the key off the hook: taken (in the pack, or spent in the chest)
       // the island's gulls you have put down, and the achievement for all of them
-      gullsDown: isleBirds.length ? isleBirds.map((B, i) => (B.m.visible ? -1 : i)).filter((i) => i >= 0) : (isleBirdsDown || []), gullSlayer, crustyLight, fishSpot: fishSpotFound ? 1 : 0, skDone, skDead, skName, skInk, marLh: MAR.lhDone ? 1 : 0,
+      gullsDown: isleBirds.length ? isleBirds.map((B, i) => (B.m.visible ? -1 : i)).filter((i) => i >= 0) : (isleBirdsDown || []), gullSlayer, crustyLight, fishSpot: fishSpotFound ? 1 : 0, digs: digSave(), c13Jar: c13JarTaken ? 1 : 0, skDone, skDead, skName, skInk, marLh: MAR.lhDone ? 1 : 0,
       // the snorkeler's key (0 not given, 1 on the sand, 2 taken) and the pavilion gate it opens
       lostKey: snorkKey.state, mushGate: mushGateUnlocked, gateFarm: GATE_FARM && GATE_FARM.talked ? 1 : 0,   // (`gateFarm`: you have talked to the two at it — on a load they are angry already)
       // and the catacombs' own, which the skull key turns
@@ -59440,6 +59534,8 @@ function updateRestore(dt) {
   if (f.gullSlayer) gullSlayer = true;
   if (f.crustyLight) crustyLight = true;
   if (f.fishSpot) fishSpotFound = true;   // (a save that found it keeps it found: never shown again on a load)
+  digLoad(f.digs);   // (the holes you dug stay dug: `digRecs`)
+  if (f.c13Jar) { c13JarTaken = true; if (c13Jar) { scene.remove(c13Jar); removeInteractable(c13Jar); c13Jar = null; } }   // (the passage's jar, taken)
   if (f.skDone) skDone = true; if (f.skDead) skDead = true; if (f.skName) skName = String(f.skName); if (Array.isArray(f.skInk)) skInk = f.skInk;   // (the sketchbook's: what you drew and its name)
   if (skInk && !skDead) queueMicrotask(skFigBuild);   // (after the module has run: its constants are below)
   skOwed = !f.skDone && Array.isArray(f.skAt) ? f.skAt : null;   // (a save written as the room came up: the scene again, `skResume`)
@@ -60637,7 +60733,7 @@ function musicGuard() {
   fix(wreckThemeVol, v * WRECK_THEME_LEVEL);
   fix(IC.vol, hidden ? 0 : icGain());                                // the call at the desk (his voice: the master's level)
   fix(TB.bus, hidden ? 0 : settings.volume);                          // and the bedroom's storm under it
-  const playing = musicSrc || samScore || passSrc || endSong || wlSrc || (minoSong && !minoSong.done) || (skrimSong && !skrimSong.done) || !!skrimFightM || !!LOOP_SONGS.marauder.cur || !!LOOP_SONGS.farmers.cur || !!LOOP_SONGS.tavern.cur || !!LOOP_SONGS.scourger.cur || (IC.on && !IC.ended && !!IC.src);
+  const playing = musicSrc || samScore || passSrc || endSong || wlSrc || (minoSong && !minoSong.done) || (skrimSong && !skrimSong.done) || !!skrimFightM || !!LOOP_SONGS.marauder.cur || !!LOOP_SONGS.farmers.cur || !!LOOP_SONGS.tavern.cur || !!LOOP_SONGS.scourger.cur || !!LOOP_SONGS.cellar.cur || (IC.on && !IC.ended && !!IC.src);
   if (playing && ctx.state === 'suspended' && started && !frozen()) ctx.resume().catch(() => {});
 }
 function animateFrame() {
@@ -66610,11 +66706,13 @@ function magPropHit(o, d, far) {
     const x = real(_mgPR.intersectObject(c.group, true));
     if (x && (!best || x.distance < best.t)) best = { t: x.distance, crate: c, point: x.point };
   }
+  try { const bz = brazierOnLine(o, d, best ? best.t : far); if (bz) best = bz; } catch (e) { /* (before the castles are built) */ }
   return best;
 }
 function magPropStruck(ph, d) {
   const pt = ph.point;
   if (ph.crate) { flashMats(ph.crate.group); breakCrate(ph.crate, 0.8); return; }
+  if (ph.brazier) { const B = ph.brazier; brazierTopple(B, d.x, d.z, 0.8); try { brazierJet(B, d.x, d.z); sfxPropHit('metal', 9); sparkBurst(pt.x, pt.y, pt.z, 12, 2.0); } catch (e) { /* */ } return; }
   const p = ph.prop;
   if (p.onImpact) { p.onImpact(12); return; }
   /* a loose thing: off along the round, the smaller the faster (a pebble flies, a board shifts), turning as it goes */
@@ -88409,10 +88507,21 @@ function updateKeep(dt) {
     if (keepCrate) one(keepCrate.box, keepCrate.dead);
     return u;
   };
+  /* AND A BODY STANDING THERE HAS TO FIT UNDER WHAT IS OVER IT (2026-11-29, the owner from the pier's end: "you glitch into crouch and
+   * go through the peri"). Where the pier meets the rock at its west edge (x ≈ −10 of the island's frame) the model is drawn 1.0-1.4 m
+   * over the boards, an overhang: its underside is flat, so no wall sweep ever met it, and the walk let you in standing; then the frame's
+   * roof duck held the eye under it, 1.2 m over the deck — a crouch you never asked for, with the eye in the boards. A step is refused
+   * where the storey's own height (its roof less its FLOOR, so a jump through a doorway is never asked) is less than the eye you have
+   * now less 3 cm (a duck of up to a quarter metre is a brush, and is left alone). Crouched (C) the eye is low, so you can still crawl
+   * in; and a step to as much room as you have, or more, is always let through, so a body already under one walks out. `__keepHeadOff`
+   * the old walk, to measure. */
+  const headRoom = (s) => (!s || !(s.c < KEEP_Y + 90)) ? 99 : s.c - s.f;
+  const head0 = headRoom(keepFloorAt(_preMove.x, _preMove.z, feet, up)), headNeed = playerEye() - 0.03;
+  const headOk = (s) => window.__keepHeadOff || headRoom(s) >= Math.min(headNeed, head0 - 0.01);
   const legal = (x, z) => {
     const s = keepStandable(x, z, feet, storeUp(x, z));
     return s && (wasWet || !wet(s, x, z)) && !hits(_preMove.x, _preMove.z, x, z) && !keepBlockCrossed(_preMove.x, _preMove.z, x, z, feet)
-      && (wasUnder || !underCar(x, z)) && !dropBad(s, x, z) ? s : null;
+      && (wasUnder || !underCar(x, z)) && !dropBad(s, x, z) && headOk(s) ? s : null;
   };
   if (JPH.ps && !JROOM.keep) jroomBuild('keep', keepWorld, KEEP_SITE.skip);
   /* (THE OLD WALK OUT HERE, AT THE OWNER'S WORD — 2026-11-28, from the pier with a still: "once again im stuck at the tavern i get stuck on
@@ -88488,6 +88597,7 @@ function updateKeep(dt) {
   groundY = st ? st.f : KEEP_Y + KEEP_WADE;
   keepWading = !st || !!st.sea || st.f < KEEP_Y + KEEP_SEA - 0.05 + keepTideAt(camera.position.x - KEEP_X, camera.position.z - KEEP_Z);
   if (onGround && st) keepStoodF = st.f;
+  if (window.__kgDbg) window.__kgDbg({ f: st ? st.f - KEEP_Y : null, sea: !!(st && st.sea), wasWet, feet: feet - KEEP_Y, up, rx, rz, tide: keepTideAt(p.x - KEEP_X, p.z - KEEP_Z), wade: keepWading });   // (a test's eye on the step: `tools/keeppierend.js`)
 }
 var keepStoodF = null;   // (the floor last stood on in the keep: `dropBad`)
 
@@ -96764,6 +96874,26 @@ function c13CubbyHas(P, pad = 0) {
   const K = C13_CUBBY, L = c13CubbyLocal(P.x, P.z, _cbL), fy = C13_Y + K.ly;
   return L.x > -K.w - pad && L.x < K.w + pad && L.z > -0.2 && L.z < K.d + 0.35 + pad && P.y > fy - 1.2 - pad && P.y < fy + K.h + 0.6;
 }
+/* A JAR AT THE END OF THE NARROW PASSAGE (2026-11-29, the owner, a still down it: "put a jar where the third screenshot is in the
+ * castle"). His feet at (6.13, 0.69, −6.79) of Castle XIII looking 0.50 rad: the floor at 0.70 all the way, the end wall 2.74 m on
+ * (`tools/c13jarspot.js`). The jar stands 2.3 m in, the tavern's size, with a dropped thing's shine; taken once a game (`c13Jar`). */
+var c13JarTaken = false, c13Jar = null;   // (a `var`: the save's reader, far above, can run before this line is reached)
+const C13_JAR = { x: 6.13 - Math.sin(0.50) * 2.3, y: 0.70, z: -6.79 - Math.cos(0.50) * 2.3 };
+function buildC13Jar() {
+  if (c13Jar || c13JarTaken) return;
+  const jar = c13Jar = makeBloodJar();
+  jar.scale.setScalar(2.4);
+  jar.position.set(C13_X + C13_JAR.x, C13_Y + C13_JAR.y + 0.004, C13_Z + C13_JAR.z); jar.rotation.y = 0.9;
+  const proxy = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  proxy.name = 'hitProxy'; proxy.visible = false; proxy.position.y = 0.065; jar.add(proxy);
+  scene.add(jar);
+  addItemShine(jar, { size: 0.55, height: 0.24, strength: 1.1, lift: 0.3 });
+  addInteractable(jar, 'Take the jar', 'inventory', {
+    keepSize: true, far: 3.2, when: () => inC13,
+    onActivate: () => { scene.remove(jar); removeInteractable(jar); hovered = null; c13Jar = null; c13JarTaken = true; gainJar(); },
+  });
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { c13JarS: () => ({ jar: c13Jar, taken: c13JarTaken }) }));
 function buildC13Cubby(root) {
   let stone = null; root.traverse((o) => { if (!stone && o.isMesh && o.material && o.material.name === 'acmat_4') stone = o.material; });
   if (!stone) return;
@@ -96824,6 +96954,7 @@ function loadC13() {
     buildC13Arch();
     buildC13ThroneDoor();
     try { buildC13Cubby(root); } catch (e) { console.warn('[c13] cubby', e); }
+    try { buildC13Jar(); } catch (e) { console.warn('[c13] jar', e); }
     c13Ready = true;
     buildC13Life();
     warmStep('castle13 compile', () => warmCompileOwn([c13World], C13_X + C13_SPAWN.x, 1.7, C13_Z + C13_SPAWN.z, C13_X, 3, C13_Z + C13_SPAWN.z));
@@ -102268,6 +102399,42 @@ function gargAim(u, out) {
 }
 function gargFloor(x, z) { return c13CourtAt(x, z) ?? (C13_Y + C13_FLOOR); }
 // may a body this size hang at (x, y, z), having come from (fx, fy, fz)? over the paving, clear of stone, no face crossed
+/* AND IN THE CUBBY THEY COME AT YOU THROUGH ITS MOUTH (2026-11-29, the owner: "make gargoyles able to attack you in the cubby as
+ * well"). Up in the bartizan every place round you they hang or set off from (`gargSpot` at 4.2-4.6 m, any bearing) is inside the
+ * castle's stone, so none was found and the turn went by — the cubby was a refuge. While you are in it (`c13CubbyHas`), the one on
+ * its turn hangs out in the air in front of the mouth, along the face's normal (`C13_CUBBY`), drifting across it, comes in to 3 m
+ * straight (not the court's ground grid: this is over the street) and dives in at you as anywhere; the mouth is a metre and more
+ * each side of its line, clear of their 0.75 m body. */
+const GARG_CUBBY_GAP = 2.2;   // s between dives into the cubby
+function gargAtCubby(g) { return !g.tgt && !!c13Cubby && !window.__gargCubbyOff && c13CubbyHas(camera.position); }   // (`__gargCubbyOff`: the old way, to measure)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { gargCubbyS: () => ({ K: C13_CUBBY, built: !!c13Cubby, has: (p) => c13CubbyHas(p) }) }));
+// the dive in through the mouth: a step is refused only where it would cross a face at the body's middle (its 0.75 m clearance does
+// not fit a doorway a metre each side of its line)
+function gargDiveIn(u, x, y, z, speed, dt) {
+  const p = u.g.position, V = u.gp.vel;
+  _gaA.set(x - p.x, y - p.y, z - p.z); const d = _gaA.length(), sp = Math.min(speed, 0.6 + d * 2.5);
+  if (d > 1e-4) _gaA.multiplyScalar(sp / d); V.lerp(_gaA, Math.min(1, dt * 12));
+  const nx = p.x + V.x * dt, ny = p.y + V.y * dt, nz = p.z + V.z * dt;
+  if (!keepHitsWall(p.x, p.z, nx, nz, ny + 0.35, C13_SITE) && !keepHitsWall(p.x, p.z, nx, nz, ny + 0.9, C13_SITE)) p.set(nx, ny, nz); else V.multiplyScalar(0.3);
+  return d;
+}
+/* to the mouth from wherever it is: straight if nothing stands between, else up over the castle (the cubby faces the street; they
+ * fight on the court the other side of its wall, and the court's flying grid has no way round) — climb to over the cubby's roof,
+ * across, and down in front of it. Each step still refuses a face crossed at the body's middle. */
+const _gcF = new THREE.Vector3();
+function gargCubbyFly(u, T, speed, dt) {
+  const p = u.g.position, K = C13_CUBBY, H = C13_Y + K.ly + K.h + 3.0, hd = Math.hypot(T.x - p.x, T.z - p.z);
+  if (gargClear(p.x, p.z, T.x, T.z, Math.min(p.y, T.y)) && gargClear(p.x, p.z, T.x, T.z, Math.max(p.y, T.y) - 1.0)) _gcF.copy(T);
+  else if (p.y < H - 0.4) _gcF.set(p.x, H, p.z);
+  else if (!gargClear(p.x, p.z, T.x, T.z, p.y) && p.y < C13_Y + 40) _gcF.set(p.x, p.y + 2.5, p.z);   // (the wall goes on up: on up over it)
+  else _gcF.set(T.x, p.y, T.z);
+  gargDiveIn(u, _gcF.x, _gcF.y, _gcF.z, speed, dt);
+  return hd < 0.6 ? p.distanceTo(T) : 99;
+}
+function gargCubbyFront(R, y, side, out) {
+  const K = C13_CUBBY, o = K.d + R;
+  return out.set(C13_X + K.lx + K.nx * o + K.nz * side, y, C13_Z + K.lz + K.nz * o - K.nx * side);
+}
 function gargLegal(x, y, z, fx, fy, fz) {
   if (!c13Walls) return true;
   if (!maskAt(C13_M, x, z) || c13CourtAt(x, z) === null || c13PassBlocked(x, z)) return false;
@@ -102525,12 +102692,18 @@ function gargUnitPre(u, dt) {
     // hanging back, high, wheeling round, watching
     g.ang = (g.ang ?? Math.atan2(p.x - aim.x, p.z - aim.z)) + dt * 0.95 * (g.i % 2 ? 1 : -1);
     const R = 4.6 + Math.sin(g.seed + g.t * 0.7) * 0.7, H = 3.1 + Math.sin(g.seed * 2 + g.t * 0.9) * 0.5;
+    if (gargAtCubby(g)) { const f = gargCubbyFront(R, eyeOf(g) + 0.4, Math.sin(g.seed + g.t * 0.6) * 1.6, _gaA.clone()); gargCubbyFly(u, f, GARG_SPD.ring, dt); }
+    else {
     const want = gargSpot(aim.x, aim.z, fl + H, R, g.ang, _gaA.clone());
     if (want) { const r = gargRoute(u, want, new THREE.Vector3()); gargFlyTo(u, r.x, r.y, r.z, GARG_SPD.ring, dt, 2.5); }
+    }
     gargFace(u, aim.x, aim.z, dt, 3);
     pitch0 = 0.05; legs = GARG_TUCK;
     // its turn: on you as the turns allow; on the minotaur its own
-    const mine = g.tgt ? true : gargTurnOf() === u;
+    let mine = g.tgt ? true : gargTurnOf() === u;
+    /* (at the cubby's mouth they are always close, so nothing paced them: 25 dives in 25 s, three at once — one at a time on its way
+     * in, and a breath between dives, `GARG_CUBBY_GAP`) */
+    if (mine && gargAtCubby(g) && (performance.now() < (GARG.cubbyNext || 0) || GARG.units.some((o) => o !== u && o.st.alive && o.gp && /^(approach|tell|lunge|rake)$/.test(o.gp.mode)))) mine = false;
     if (mine && g.t > (g.tgt ? 0.6 : 0.15)) {
       // (no rake: 2026-10-29, the owner: "any enemy swings … you can barely see to block take them out" — a 0.45 s tell,
       // hung a metre off you, two kicks half a second apart from under your view; the dive's talons and the bite stay)
@@ -102541,9 +102714,11 @@ function gargUnitPre(u, dt) {
     // where its move comes from: up and out for the dive and the bite (its head a metre over yours, four metres off), close
     // and at your chest for the rake (two and a half)
     const ang = Math.atan2(p.x - aim.x, p.z - aim.z), close = g.kind === 'rake';
-    const at = gargSpot(aim.x, aim.z, close ? eyeOf(g) - 1.35 : eyeOf(g) + 1.25 - GARG_HEAD, close ? 2.0 : 4.2, ang, _gaA.clone());
-    const via = at ? gargRoute(u, at, new THREE.Vector3()) : null;
-    let d = via ? gargFlyTo(u, via.x, via.y, via.z, GARG_SPD.approach, dt, 3.5) : 99;
+    const cub = gargAtCubby(g);
+    const at = cub ? gargCubbyFront(close ? 2.0 : 3.2, close ? eyeOf(g) - 1.35 : eyeOf(g) + 0.6 - GARG_HEAD * 0.5, 0, _gaA.clone())
+      : gargSpot(aim.x, aim.z, close ? eyeOf(g) - 1.35 : eyeOf(g) + 1.25 - GARG_HEAD, close ? 2.0 : 4.2, ang, _gaA.clone());
+    const via = at ? (cub ? at.clone() : gargRoute(u, at, new THREE.Vector3())) : null;
+    let d = via ? (cub ? gargCubbyFly(u, at, GARG_SPD.approach, dt) : gargFlyTo(u, via.x, via.y, via.z, GARG_SPD.approach, dt, 3.5)) : 99;
     if (via && via.distanceToSquared(at) > 0.01) d = 99;                    // (still on its way round)
     gargFace(u, aim.x, aim.z, dt, 5);
     beat = GARG_BEAT.approach; pitch0 = 0.1; legs = GARG_TUCK;
@@ -102569,6 +102744,7 @@ function gargUnitPre(u, dt) {
     if (g.t > T0) {
       g.t = 0; g.from = p.clone(); g.landed = false;
       g.mode = g.kind === 'rake' ? 'rake' : 'lunge';
+      if (gargAtCubby(g)) GARG.cubbyNext = performance.now() + GARG_CUBBY_GAP * 1000;
       sfxGargWing(p.x, p.z, 1.8);
       if (g.tgt && g.tgt.kind.mino && Math.random() < 0.75) minoCounter(g.tgt, u);
     }
@@ -102581,7 +102757,7 @@ function gargUnitPre(u, dt) {
     // (flown at a point half a metre past the stand, so it does not brake into it — its flight eases off near its goal, and
     // the dive's clock ran out a stride short — and struck at the stand, measured from YOU)
     const tx = aim.x + _gaA.x * (stand - 0.5), tz = aim.z + _gaA.z * (stand - 0.5), ty = bite ? eye - GARG_HEAD + 0.05 : eye - 0.35 - GARG_TOE;
-    const d = gargFlyTo(u, tx, ty, tz, bite ? GARG_SPD.lunge * 1.15 : GARG_SPD.lunge, dt, 12);
+    const d = gargAtCubby(g) ? gargDiveIn(u, tx, ty, tz, bite ? GARG_SPD.lunge * 1.15 : GARG_SPD.lunge, dt) : gargFlyTo(u, tx, ty, tz, bite ? GARG_SPD.lunge * 1.15 : GARG_SPD.lunge, dt, 12);
     gargFace(u, aim.x, aim.z, dt, 10);
     clip = 'gGlide'; pitch0 = bite ? 0.45 : -0.35;
     if (bite) { pose = g.t < 0.1 ? 'dive' : 'bite'; pk = Math.min(1, g.t / 0.12); open = 1; legs = GARG_TUCK; }
@@ -102845,8 +103021,23 @@ function gargRaidStart() {
   const w = c13W(D.x + D.nx * 0.4, D.z + D.nz * 0.4);
   gargRaid = { units, said: false, x: w.x, z: w.z };
 }
+/* (AND THEY COME ON A RELOAD TOO — 2026-11-29, the owner: "the farmers didnt attack after the gargoyles this should always happen even
+ * on a reloaded checkpoint". The raid starts only from a gargoyle's death in a LIVE fight, and no restore puts that fight back — so a
+ * checkpoint written with the four broken (`garg` 2) but the four men not all dead came back with no men at all, ever. Now, back in
+ * Castle XIII with the gargoyles done and any of the four not dead on the save (their keys, `gargRaid*`), the ones still owed come
+ * through the east door a moment after you arrive — `gargRaidStart`, whose dead ones stay dead (`retired`).) */
+let gargRaidOwedT = 0;
+function gargRaidOwedTick() {
+  if (GARG.phase !== 2 || gargRaid || !inC13 || !c13Ready || applyingSave || replaying || frozen() || dying) { gargRaidOwedT = 0; return; }
+  let dead = 0; for (const k of deadUnitKeys) if (k.startsWith('gargRaid')) dead++;
+  if (dead >= GARG_RAID_FROM.length) return;
+  if (!gargRaidOwedT) gargRaidOwedT = performance.now() + 1500;
+  if (performance.now() < gargRaidOwedT) return;
+  gargRaidStart();
+  if (gargRaid && !gargRaid.units.length) gargRaid = { units: [], said: true, x: 0, z: 0 };   // (all four dead after all: nothing to send, and not again)
+}
 function updateGargRaid() {
-  const R = gargRaid; if (!R) return;
+  const R = gargRaid; if (!R) { gargRaidOwedTick(); return; }
   if (!R.said) {
     const u = R.units.find((x) => x.model && x.mixer && x.st.alive && x.g.visible);
     if (u) {
@@ -112275,6 +112466,7 @@ function jragPose(jr) {
   }
   jr.u.model.updateMatrixWorld(true);
 }
+const JRAG_SIT_TRIES = 10;   // pushes a dead body sitting up is given before it is let sleep as it is
 function jragStep(u, dt) {
   const r = u.rag, jr = r.jr;
   r.t = (r.t || 0) + dt;
@@ -112301,6 +112493,39 @@ function jragStep(u, dt) {
     const q = s.q; if (!q._jw || !s.body) continue;
     const dvx = ((q.p.x - q.pp.x) - q._jw[0]) / RAG_H, dvy = ((q.p.y - q.pp.y) - q._jw[1]) / RAG_H, dvz = ((q.p.z - q.pp.z) - q._jw[2]) / RAG_H;
     if (dvx * dvx + dvy * dvy + dvz * dvz > 0.25) { const v = jphLinVel(s.body, _jr.c); v.x += dvx; v.y += dvy; v.z += dvz; jphVel(s.body, v, null); jr.restN = 0; }
+  }
+  /* A DEAD BODY DOES NOT STAY SITTING UP (2026-11-29, the owner, a still of one propped upright on the crates by a wall: "make the death
+   * ragdolls not be sitting up everytime like this it happens alot"). Jolt sleeps a body that is still, whatever its shape, and a man
+   * folded at the hips against a wall or on his own bent legs is still sitting. Dead, slow, his head more than 0.35 m over his hips
+   * for a third of a second: the trunk is given a push the way it already leans (out from the wall it leans on, if it is upright), up
+   * to six times; the lay-to-rest below waits for him to lie (`jragSitN`). `__jragSitOff` the old way. */
+  if (!u.st.alive && !jr.wet && !window.__jragSitOff && (jr.tipN || 0) < JRAG_SIT_TRIES) {
+    const hp = jr.hipSeg || (jr.hipSeg = jr.segs.find((s) => s.body && /Hips$/.test(s.q.name)) || null), hd = jr.headSeg || (jr.headSeg = jr.segs.find((s) => s.body && /Head/.test(s.key)) || null);
+    if (hp && hd) {
+      const H = hp.q.bone.getWorldPosition(_jr.a), Hd = hd.q.bone.getWorldPosition(_jr.b), up = Hd.y - H.y;
+      let slow = true; for (const s of jr.segs) if (s.body && jphLinVel(s.body, _jr.c).lengthSq() > 0.36) { slow = false; break; }
+      jr.sitUp = up;
+      if (up > 0.35 && slow && r.t > 0.6) { jr.sitT = (jr.sitT || 0) + dt;
+        if (jr.sitT > 0.33) { jr.sitT = 0; jr.tipN = (jr.tipN || 0) + 1; jr.slowT = 0; jr.restN = 0; r.asleep = false;
+          let dx = Hd.x - H.x, dz = Hd.z - H.z, l = Math.hypot(dx, dz);
+          if (l < 0.08) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); l = 1; }
+          dx /= l; dz /= l; const k = 1.0 + 0.3 * jr.tipN;
+          /* (two that failed stay wedged by what the slide cannot pass — a crate, his own legs: the third and fourth go SIDEWAYS, and the
+           * rest any way, harder) */
+          if (jr.tipN === 3 || jr.tipN === 4) { const t = dx, s0 = jr.tipN === 3 ? 1 : -1; dx = -dz * s0; dz = t * s0; }
+          else if (jr.tipN > 4) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); }
+          /* (the hips slid out from under him, AWAY from the way he leans — a man slumped on a wall leans into it, and pushing his trunk on
+           * that way pinned him harder: three of eight stayed up through six pushes — and the trunk let fall back over them) */
+          /* (and the trunk ROLLED about the line it leans along — wedged between a wall and his own legs a man does not fall forward or
+           * back, but he goes over sideways; straight pushes alone left 3 of 20 up through ten of them) */
+          const sg = jr.tipN % 2 ? 1 : -1, wk = 2.2 + 0.4 * jr.tipN;
+          for (const s of jr.segs) { if (!s.body) continue; const v = jphLinVel(s.body, _jr.c);
+            if (/Hips|UpLeg/.test(s.key)) { v.x -= dx * k * 1.3; v.z -= dz * k * 1.3; jphVel(s.body, v, null); }
+            else if (/Spine|Neck|Head|Shoulder/.test(s.key)) { v.x -= dx * k * 0.35; v.z -= dz * k * 0.35; v.y = Math.min(v.y, -0.6 * k);
+              _jr.f.set(dx * wk * sg, 0, dz * wk * sg); jphVel(s.body, v, _jr.f); } }
+          JPH.sitTips = (JPH.sitTips || 0) + 1; } }
+      else jr.sitT = 0;
+    }
   }
   /* (AND A BODY ASLEEP IS LEFT AS IT LIES: none of its parts awake four frames running, nothing pushed — its bones and its joints stand
    * where they were written; posing eighteen bones and writing twenty-two joints a frame for every body on the floor was 0.05 ms each.) */
@@ -112335,7 +112560,7 @@ function jragStep(u, dt) {
    * frame, for as long as you stand there. No part over 12 cm a second for a second, not in the water: put to sleep (a limb still
    * coming down is faster than that — nothing is stopped in the air).
    * A blow, a body thrown onto it or the floor going from under it wakes it as before.) */
-  if (!asleep) { if (vTop < 0.0144 && !jr.wet) { jr.slowT = (jr.slowT || 0) + dt; if (jr.slowT > 1.0 && !window.__jragRestOff) { for (const s of jr.segs) if (s.body) JPH.bi.DeactivateBody(s.body.GetID()); JPH.laid = (JPH.laid || 0) + 1; jr.slowT = 0; } } else jr.slowT = 0; }
+  if (!asleep) { if (vTop < 0.0144 && !jr.wet) { jr.slowT = (jr.slowT || 0) + dt; if (jr.slowT > 1.0 && !window.__jragRestOff && (u.st.alive || !(jr.sitUp > 0.35) || (jr.tipN || 0) >= JRAG_SIT_TRIES || window.__jragSitOff)) { for (const s of jr.segs) if (s.body) JPH.bi.DeactivateBody(s.body.GetID()); JPH.laid = (JPH.laid || 0) + 1; jr.slowT = 0; } } else jr.slowT = 0; }
   jr.snd -= dt; jr.t += dt;
   for (const q of r.parts) {
     q.bone.getWorldPosition(q.p);
@@ -112994,7 +113219,13 @@ function jbeachTick() {
   try { const b = jphMeshesBody(o, null, true); if (b) { o.userData.jb = b; JBEACH.n++; } } catch (e) { console.warn('[jolt] a rock', e); }
 }
 function jcharBeachOn() { return !!(JBEACH && JBEACH.n && JPH.ps && !window.__jcharOff && !inRoom() && !bwInCastle() && !onShip && !insideTower && !insideDrain && !inBunker && !onIsle && !deepLock && !inDeep
-  && !(elvReady && elvLand) && Math.hypot(camera.position.x - SHIP_X, camera.position.z - SHIP_Z) > 22); }
+  && !(elvReady && elvLand) && Math.hypot(camera.position.x - SHIP_X, camera.position.z - SHIP_Z) > 22
+  /* (NOR AT THE PAVILION — 2026-11-29, the owner: "i cant walk into the pavillion this is game breaking". Since the yard's drawn model
+   * went on Jolt for the bodies (`JROOM.pav`, 2026-11-28 night) this character met it too — every static body is its floor and wall —
+   * and stood you at the open gate's line, 5.1 m out, never moving (`tools/pavspot.js`: 223 of 240 frames; with it off, in at the door
+   * and up the stair from all four starts). The pavilion has its own walk (`updateMushroom`, `mushYardBar`); the rocks round it are
+   * the old walk's columns again while you are this near.) */
+  && Math.hypot(camera.position.x - MUSH_X, camera.position.z - MUSH_Z) > MUSH.WALL_R + 3.0 && mushWhere === 'out'); }
 function jcharBeachStep(dt) {
   const p = camera.position, J = JPH.J, O = JPH.o, t0 = performance.now();
   const feet = camBaseY - playerEye();
@@ -113766,6 +113997,8 @@ function brazierTick(dt, fort = true) {
             : { vy: 0.8, life: big ? 0.68 + Math.random() * 0.36 : 0.32 + Math.random() * 0.22, size: (big ? 0.30 + Math.random() * 0.18 : 0.14 + Math.random() * 0.10) * (1 - rr * 1.6 * 0.24 / B.fireR), str: 1.1 + Math.random() * 1.3, heat: 0.8 + Math.random() * 0.3, buoy: 2.0, drag: 2.0 }); } } }   // (taller and fuller, 2026-11-28)
     for (const u of mutants) {
       if (!u.g.visible || u.st.puppet) continue;
+      // a gargoyle flown low through its fire catches (2026-11-29: "that can catch the gargoyles on fire as well")
+      if (u.kind.garg) { if (u.st.alive && !gargImmune(u)) { const p = u.g.position, by = B.o.Y + B.g.position.y; if (Math.hypot(p.x - wx, p.z - wz) < 0.8 && p.y > by + 0.4 && p.y < by + 2.8) brazierBurn(u); } continue; }
       // a body: a joint through its bowl's height, moving
       if (u.rag) { for (const q of u.rag.parts) { const sp = Math.hypot(q.p.x - q.pp.x, q.p.z - q.pp.z) * 180; if (sp < 1.2) continue;
           const by = B.o.Y + B.g.position.y; if (Math.hypot(q.p.x - wx, q.p.z - wz) < 0.48 && q.p.y > by - 0.1 && q.p.y < by + 1.8) {
@@ -113800,9 +114033,9 @@ function brazierBurn(u) {
   if ((st.bzHurtAt || 0) > performance.now() - 900) return;
   st.bzHurtAt = performance.now();
   const was = st.burn && st.burn.t > 0;
-  st.burn = { t: Math.max(2.2, was ? st.burn.t : 0), acc: was ? st.burn.acc : 0 };   // (a brazier's: 1.5 → 2.2, 2026-11-28)
+  st.burn = { t: Math.max(FLAME_BURN.dur, was ? st.burn.t : 0), acc: was ? st.burn.acc : 0 };   // (a brazier's: 1.5 → 2.2, 2026-11-28; the full 3.6 and a bite of 1, 2026-11-29: "have them do fire damage to whoever catches on fire")
   try { sfxFlameSear(u.g.position.x, u.g.position.z); sfxMutHit(u.kind.voice); const V = u.kind.voice; if (V && V.farm && !V.mute) farmVox('hurt', V, { x: u.g.position.x, z: u.g.position.z, p: 1, boost: 0.7 }); } catch (e) {}
-  if (st.hp > 0.6) { st.hp -= 0.5; u.lastHitMine = true; }       // (the fire's first bite; the burn's own trickle does the rest)
+  if (st.hp > 0.6) { st.hp -= Math.min(1.0, st.hp - 0.35); u.lastHitMine = true; }   // (the fire's first bite, 0.5 → 1; the burn's own trickle does the rest)
 }
 // your swing on one: down the aim line, in reach
 function brazierStrike(P) {
@@ -113810,8 +114043,30 @@ function brazierStrike(P) {
   for (const B of allBraziers()) { if (!B.up || !bzActive(B)) continue; _bzA.set(B.o.X + B.x, B.o.Y + B.g.position.y + 0.9, B.o.Z + B.z);
     const t = _bzA.clone().sub(_aimO).dot(_aimD); if (t < 0.2 || t > digRay.far + 0.4) continue;
     if (_aimO.clone().addScaledVector(_aimD, t).distanceTo(_bzA) > 0.55) continue;
-    hitConnect(P, 0.8); brazierTopple(B, _aimD.x, _aimD.z, 0.5 + P * 0.5); return true; }
+    /* (THE WAY THE BLOW WENT, AND IT BREATHES FIRE AS A KICK DOES — 2026-11-29, the owner: "the braziers should be able to be hit with
+     * weapons and projectiles too in the direction they are hit they dont respond well right now". It went over along your aim with
+     * no fire, no ring: a cut that crossed it from the right toppled it away from you. Now a slash puts it over ACROSS, the way the
+     * edge went (`slashDir`, as the mark in the sand), an overhead or a thrust away from you; and it throws its fire along that.) */
+    let dx = _aimD.x, dz = _aimD.z;
+    if (slashing()) { const d = katLike() ? (katBack() ? 1 : -1) : slashDir, fl = Math.hypot(dx, dz) || 1, fx = dx / fl, fz = dz / fl;
+      dx = -fz * d + fx * 0.35; dz = fx * d + fz * 0.35; }
+    hitConnect(P, 0.8); brazierTopple(B, dx, dz, 0.5 + P * 0.5);
+    try { brazierJet(B, dx, dz); sfxPropHit('metal', 6 + P * 4); sparkBurst(_bzA.x, _bzA.y, _bzA.z, 8 + ((P * 8) | 0), 1.6); } catch (e) { /* */ }
+    return true; }
   return false;
+}
+/* A ROUND INTO ONE (2026-11-29, "and projectiles too"): the bowl and its stand as an upright cylinder on the round's line, nearer than
+ * what else it would hit (`magPropHit`); struck, over it goes along the round, breathing its fire. */
+function brazierOnLine(o, d, far) {
+  let best = null;
+  for (const B of allBraziers()) { if (!B.up || !bzActive(B)) continue;
+    const cx = B.o.X + B.x, cz = B.o.Z + B.z, by = B.o.Y + B.g.position.y, hl = Math.hypot(d.x, d.z); if (hl < 1e-4) continue;
+    const t = ((cx - o.x) * d.x + (cz - o.z) * d.z) / (hl * hl); if (t < 0 || t > far) continue;
+    const px = o.x + d.x * t, pz = o.z + d.z * t, py = o.y + d.y * t;
+    if (Math.hypot(px - cx, pz - cz) > 0.42 || py < by - 0.05 || py > by + 1.75) continue;
+    if (!best || t < best.t) best = { t, brazier: B, point: new THREE.Vector3(px, py, pz) };
+  }
+  return best;
 }
 function buildFortLife() {
   if (fortLife || !fortWalk) return;
@@ -113870,7 +114125,9 @@ const siteBraziersList = () => siteBraziers.c13.length || siteBraziers.thr.lengt
 function allBraziers() { return siteBraziers.c13.length || siteBraziers.thr.length ? fortBraziers.concat(siteBraziers.c13, siteBraziers.thr) : fortBraziers; }
 function bzActive(B) { return B.site === 'c13' ? inC13 : B.site === 'thr' ? inThrone : !!(fortWorld && fortWorld.visible); }
 const BZ_SITES = {
-  c13: { S: () => C13_SITE, inside: () => inC13, ok: (x, z) => maskAt(C13_M, x, z) && !c13PassBlocked(x, z), max: 6, ready: () => !!c13Walls && !!c13Walk && (!CP.sites.c13 || CP.sites.c13.built), avoid: [] },
+  c13: { S: () => C13_SITE, inside: () => inC13, ok: (x, z) => maskAt(C13_M, x, z) && !c13PassBlocked(x, z), max: 6, ready: () => !!c13Walls && !!c13Walk && (!CP.sites.c13 || CP.sites.c13.built), avoid: [],
+         // (the gargoyles' court, round the locked arch door they come down at: four, off its way — 2026-11-29)
+         zones: () => { if (!c13Arch) return []; const A = c13Arch, d = c13W(A.ax + A.ux * A.L * 0.5, A.az + A.uz * A.L * 0.5); return [{ x: d.x, z: d.z, r: 12, n: 4, sep: 4.5, clear: 3.0 }]; } },
   thr: { S: () => THR_SITE, inside: () => inThrone, ok: () => true, max: 4, ready: () => !!thrWalls && !!thrWalk, avoid: () => [[THR_X + DANTE_SPOT.x, THR_Z + DANTE_SPOT.z, 4.5]] },
 };
 function siteBraziersBuild() {
@@ -113904,7 +114161,14 @@ function siteBraziersMake(key, D) {
   }
   cands.sort((a, c) => a[3] - c[3]);
   const pick = [];
-  for (const c of cands) { if (pick.length >= D.max) break; if (pick.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) >= 7)) pick.push(c); }
+  /* (A PLACE'S OWN FIRST — 2026-11-29, the owner: "i need brazziers in the gargoyle section with good placement put 3 or 4. that can
+   * catch the gargoyles on fire as well". `D.zones`: up to `n` in a ring of `r` round a point, none within `clear` of it (a door's
+   * way), `sep` apart — picked before the rest, which keep their own count and their 7 m) */
+  const zones = typeof D.zones === 'function' ? D.zones() : (D.zones || []);
+  for (const Zn of zones) { let n = 0; for (const c of cands) { if (n >= Zn.n) break; const d = Math.hypot(c[0] - Zn.x, c[1] - Zn.z); if (d > Zn.r || d < (Zn.clear || 0)) continue;
+    if (pick.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) >= Zn.sep)) { pick.push(c); n++; } } }
+  const z0 = pick.length;
+  for (const c of cands) { if (pick.length - z0 >= D.max) break; if (pick.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) >= 7)) pick.push(c); }
   const G = new THREE.Group(); G.name = 'braziers_' + key; G.userData.noBake = true; scene.add(G);
   const iron = new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: 0.8, metalness: 0, emissive: 0x120804 });
   const O = { X: 0, Y: 0, Z: 0 };
@@ -125890,7 +126154,13 @@ FARM_ROSTER.forEach((R, i) => {
    * tool, every chain it can lead into owned at a whisper (a chain into a
    * swing a kind does not own is dropped), and each named for its clip */
   const tool = R.tool !== undefined ? R.tool : P.tool;
-  const MV = FARM_MOVES[tool || 'fist'];
+  /* (A SPEARMAN WITH A SWORD SWINGS A SWORD — 2026-11-29, the owner: "the farmers with the sword sometimes hold them upside down and
+   * there swing dont connect with the player". The rake roles (the stabber, the woman in mail) have carried a pack sword since 11-24,
+   * but kept the rake's strokes: `rkThrust` is the `mPunch` clip and `rkLunge` `mZPunch2`, punches — a fist driven out with a sword
+   * canted in it puts the hilt forward and the blade back along the arm, and a blow scored at a punch's reach. They take the sword's
+   * strokes now (the axe's, as every swordsman), with a sword's reach; their temperament — the flank, the feint, the circling — stays.) */
+  const packSpear = tool === 'rake';
+  const MV = FARM_MOVES[packSpear ? 'sword' : (tool || 'fist')];
   const use = {}, alias = Object.assign({}, FARM_BASE.alias), swDmg = {};
   for (const g in P.moves) { const k = MV[g]; use[k] = (use[k] || 0) + P.moves[g]; if (P.dmgMoves && P.dmgMoves[g]) swDmg[k] = P.dmgMoves[g]; }
   for (let pass = 0; pass < 3; pass++) for (const k in use) { const c = MUT_ATTACKS[k] && MUT_ATTACKS[k].chain; if (c && !(c in use)) use[c] = 0.0001; }
@@ -125900,7 +126170,8 @@ FARM_ROSTER.forEach((R, i) => {
   const wkey = !tool ? null : tool === 'hammer' ? 'Axe_01' : (tool === 'axe' ? 'Axe_0' : 'Sword_0') + (1 + (i * 2) % 3);
   MUT_KINDS['farmer' + i] = Object.assign({}, FARM_BASE, P, {
     hp: Math.round((P.hp || FARM_BASE.hp) * FARM_HP_K),   // (2026-11-25, the owner: "make the farmers and paladin more health")
-    glb: FARM_FILE[R.f], file: R.f, keep: R.keep, tool, wkey, at: P.at, spear: tool === 'rake' ? P.spear || 0.7 : 0, bones,
+    glb: FARM_FILE[R.f], file: R.f, keep: R.keep, tool, wkey, at: packSpear ? undefined : P.at, spear: 0, bones,
+    ...(packSpear ? { reachK: 1, lungeStop: undefined } : {}),
     waitFor: (u) => (u.kind.tool ? farmWeaponsLoad() : Promise.resolve()),
     h: R.h, tint: null, use, alias, swDmg,   // (no tint: the pack's own colours, 2026-11-16)
     /* a man's walk and a man's jog; only the maniac keeps the hunched run */
@@ -125918,7 +126189,7 @@ FARM_ROSTER.forEach((R, i) => {
     rag: farmRag(R.f),
     rig: { arm: J.armR, fore: J.foreR, hand: J.handR, armL: J.armL, foreL: J.foreL, handL: J.handL, head: J.head,
            limbs: [[J.thighR, J.calfR, J.footR, FJ(R.f, 'RightToeBase')], [J.thighL, J.calfL, J.footL, FJ(R.f, 'LeftToeBase')], [J.chest, J.neck, J.head, FJ(R.f, 'HeadTop_End')]] },
-    voice: Object.assign({}, FARM_BASE.voice, { pitch: R.pitch, form: 1.04 - (R.h - 1.84) * 0.4, growl: 0.8 + Math.random() * 0.25, farm: R.f !== 'kw' }),
+    voice: Object.assign({}, FARM_BASE.voice, { pitch: R.pitch, form: 1.04 - (R.h - 1.84) * 0.4, growl: 0.8 + Math.random() * 0.25, farm: true }),   // (the woman in mail too — 2026-11-29, the owner: "take out the claude ones now and add the farmers sounds"; she had the made-up throat, `R.f !== 'kw'`)
   });
 });
 
@@ -135798,10 +136069,14 @@ function loadHouse() {
     }
     // the small things out: the vases, the lamps, the pots, the books and the bottles (the owner: "take out now")
     const out = [];
-    root.traverse((o) => { if (o.isMesh && !/^name0001_/.test(o.name) && /^name(?:0|1|2|3|5|6|8|40|43|44|53|55|57|59|60|61|63|64|65|66|67|68)(?:\d{3})?_\d+$/.test(o.name)) {   // (not the toilet, `name0001`: it has a lid now, 2026-10-18)
+    root.traverse((o) => { if (o.isMesh && !/^name0001_/.test(o.name) && !/^name100[2-5]_/.test(o.name) && /^name(?:0|1|2|3|5|6|8|40|43|44|53|55|57|59|60|61|63|64|65|66|67|68)(?:\d{3})?_\d+$/.test(o.name)) {   // (not the toilet, `name0001`: it has a lid now, 2026-10-18)
       const b = new THREE.Box3().setFromObject(o), s = b.getSize(_elvV);
       if (Math.max(s.x, s.y, s.z) <= 1.15 && s.x * s.y * s.z <= 0.25) out.push(o);
     } });
+    /* (THE CEILING FANS KEEP THEIR MOTORS — 2026-11-29, the owner: "the fans are just floating propellers fix this". The four fans are
+     * `name1.002`-`.005` in the file, blades `_0`, the down-rod `_1` (0.53 m) and the motor's housing `_2`; three's loader drops the
+     * dot (`name1003_1`), which this list reads as `name1` + three digits — the rod and the housing went out as clutter with the vases
+     * and the blades hung from nothing. `name100[2-5]_` is kept whole.) */
     for (const o of out) o.removeFromParent();
     const seen = new Set();
     root.traverse((o) => {
@@ -136199,17 +136474,38 @@ function buildHouseProps(root) {
     scr.position.set(4.832, 2.035, 5.266); scr.rotation.y = -Math.PI / 2; houseWorld.add(scr);
     const proxy = hpProxy(0.3, 1.2, 2.2); proxy.position.set(4.75, 2.03, 5.266); houseWorld.add(proxy);
     const glow = new THREE.PointLight(0x9fb4ff, 0, 5, 2); glow.position.set(4.2, 2.0, 5.266); glow.userData.lpAlways = 2; houseWorld.add(glow);
-    const V = HP.tv = { scr, glow, on: false, el: null, tex: null, snow: null, snowCtx: null, snowTex: null, src: null, gain: null, pan: null, hiss: null, ok: null };
+    const V = HP.tv = { scr, glow, on: false, el: null, tex: null, snow: null, snowCtx: null, snowTex: null, src: null, gain: null, pan: null, hiss: null, ok: null,
+      tape: false, crt: null, scr0: scr.material, wx: HOUSE_X + 4.8, wz: HOUSE_Z + 5.27 };
     addInteractable(proxy, 'Turn on the TV', 'default', {
-      far: 3.2, mid: true, label: () => (V.on ? 'Turn off the TV' : 'Turn on the TV'),
+      far: 3.2, mid: true, label: () => (!V.on ? 'Turn on the TV' : (!V.tape && tvShow && tvShow.on) ? 'Change the channel' : 'Turn off the TV'),
       when: () => elvLand && !frozen() && !elvCarrying,
       onActivate: () => hpTvToggle(),
     });
   }
 }
-function hpTvToggle() {
+/* THE SECOND CHANNEL (2026-11-29, the owner: "have the beach scene with elvedor and his puppets if you interact with the tv with him at
+ * his show a second time"). E with his stage show on changes the channel: the cellar tape's day out front (`buildCelTape`, `celTapeTick`
+ * on this set — him in the deck chair, three of them in the shallows with the ball), through the tape's own VHS tube, snow and a roll
+ * as it catches. E again turns the set off; the next E starts on his show again. */
+function hpTvTape(on) {
   const V = HP.tv; if (!V) return;
+  if (!on) { if (V.tape) { V.tape = false; V.scr.material = V.scr0; celTapeAudio(false); } return; }
+  const T = celTape || buildCelTape();
+  T.t = 0; T.frame = 0;
+  if (!V.crt) V.crt = new THREE.ShaderMaterial({ vertexShader: TV_CRT_VS, fragmentShader: TAPE_FS, toneMapped: false,
+    uniforms: { map: { value: T.rt.texture }, osd: { value: T.osdTex }, uT: { value: 0 }, uSnow: { value: 1 }, uRoll: { value: 1 }, uDay: { value: 0 }, uGain: { value: 1.3 } } });
+  V.tape = true; V.scr.material = V.crt; celTapeAudio(true);
+}
+function hpTvToggle(off = false) {
+  const V = HP.tv; if (!V) return;
+  if (V.on && !off && !V.tape && tvShow && tvShow.on) {                  // his show is on: the channel, not the switch
+    sfxAt(HOUSE_X + 4.8, HOUSE_Z + 5.27, () => sfxThud(0.015));
+    tvShowOff(); if (V.hiss) { try { V.hiss.stop(); } catch (e) {} V.hiss = null; }
+    hpTvTape(true); return;
+  }
+  if (off && !V.on) return;
   V.on = !V.on;
+  if (!V.on) hpTvTape(false);
   sfxAt(HOUSE_X + 4.8, HOUSE_Z + 5.27, () => sfxThud(0.02));
   if (!V.on) {
     if (V.el) V.el.pause();
@@ -136266,8 +136562,9 @@ function updateHouseProps(dt) {
   const V = HP.tv;
   if (V && V.on) {
     const near = elvLand && !inRoom();
-    if (!near) { hpTvToggle(); return; }                                    // walk off and it is off
-    if (tvShow && tvShow.on) tvShowTick(dt);
+    if (!near) { hpTvToggle(true); return; }                                // walk off and it is off
+    if (V.tape) celTapeTick(dt, V);
+    else if (tvShow && tvShow.on) tvShowTick(dt);
     if (V.snowTex && V.scr.material.map === V.snowTex) {
       const c = V.snowCtx, im = c.createImageData(128, 72), d = im.data;
       for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 200 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
@@ -137800,6 +138097,7 @@ function loadCellar() {
     celWorld.add(root);
     celWorld.updateMatrixWorld(true);
     celMats = mats;
+    celKitchenBack(root);
     loadCelDoorGeo(() => buildCelBulkhead(mats));
     // the dark: the tube over the bare floor where the table stood, a bulb over the workbench, the moon down the bulkhead
     const lamp = (col, base, dist, x, y, z, decay = 1.6) => { const L = new THREE.PointLight(col, base, dist, decay); L.position.set(x, y, z); L.userData.lpAlways = dist + 2; celWorld.add(L); const e = { L, base, ph: Math.random() * 6 }; celLamps.push(e); return e; };
@@ -137994,6 +138292,22 @@ function buildCelBulkhead(mats) {
     lip.position.set(B.x1 - 0.02, B.lo - 0.01, zc); lip.rotation.y = -Math.PI / 2; g.add(lip); }
   celWorld.add(g);
   celWalls = null;                                                 // (the walls are measured again with these in them)
+}
+/* BEHIND THE KITCHEN DOOR, A CUPBOARD'S DARK (2026-11-29, the owner: "make sure the door as soon as you step in the cellar and look
+ * left isn able to be seen through i peaked through it and saw to the basement"). The kitchen door (`kitchenDoor_`, shut in the
+ * stairwell's wall just behind you on your left as you arrive) is drawn, but the house it led into is cut away: past its leaf there
+ * is nothing at all, and an eye pressed to it (a jump, a bob at the top step) looked down into the cellar. A closed box stands
+ * behind it now, drawn from the inside only (`BackSide`: its near face never hides the door), dark, out of the walk and of rays. */
+function celKitchenBack(root) {
+  let kd = null; root.traverse((o) => { if (!kd && o.isMesh && /^kitchenDoor_/.test(o.name)) kd = o; });
+  if (!kd) return;
+  celWorld.updateMatrixWorld(true);
+  const B = new THREE.Box3().setFromObject(kd).applyMatrix4(celWorld.matrixWorld.clone().invert());
+  const w = B.max.x - B.min.x + 0.5, h = B.max.y - B.min.y + 0.4, d = 0.9;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: 0x0b0b0c, side: THREE.BackSide }));
+  box.position.set((B.min.x + B.max.x) / 2, B.min.y + h / 2 - 0.15, B.max.z + 0.01 + d / 2);
+  box.name = 'celKitchenBack'; box.userData.bwGhost = true; box.raycast = () => {};
+  celWorld.add(box);
 }
 /* THE OTHER PUPPET, on his back along the workbench. The same carving as Elvédor's, painted as someone else. */
 const CEL_PUP_PAINT = {
@@ -138905,8 +139219,8 @@ function buildCelTape() {
 const _tapeV = new THREE.Vector3(), _tapeW = new THREE.Vector3();
 // a puppet stood at (x, z) facing (fx, fz)
 function tapeStand(P, x, y, z, fx, fz) { P.I.root.position.set(x, y, z); P.I.root.rotation.set(0, Math.atan2(fx, fz) - Math.PI / 2, 0); }
-function celTapeTick(dt) {
-  const T = celTape, V = celTv; if (!T || !V || !V.on) return;
+function celTapeTick(dt, V = celTv) {   // (`V`: the set it plays on — the cellar's, or the house's on its second channel, `hpTvToggle`)
+  const T = celTape; if (!T || !V || !V.on) return;
   /* (THE BEACH, AND ONLY THE BEACH — 2026-11-22, the owner: "just put the beach one on the tv take out the other scenes". The tape
    * is the day out front, round and round (`TAPE_DAY_LOOP`); the cellar's clips and the face are still built but never shown.) */
   T.t += dt; const t = T.t, ci = 3, lt = t % TAPE_DAY_LOOP;
@@ -139001,7 +139315,7 @@ function celTapeTick(dt) {
   if ((T.frame++ % 4) === 0) {
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(T.rt); renderer.render(T.S, cam); renderer.setRenderTarget(was);
   }
-  celTapeAudioTick(end ? 1 : U.uSnow.value);
+  celTapeAudioTick(end ? 1 : U.uSnow.value, V);
 }
 const _tpQ0 = new THREE.Quaternion();
 // its sound: the deck's hiss, the snow's roar over it, from the set
@@ -139021,9 +139335,9 @@ function celTapeAudio(on) {
   }
   if (!on && T.audio) { const A = T.audio; try { A.out.gain.setTargetAtTime(0, ctx.currentTime, 0.05); A.src.stop(ctx.currentTime + 0.3); } catch (e) { /* */ } T.audio = null; }
 }
-function celTapeAudioTick(snow) {
-  const A = celTape && celTape.audio, ctx = audioCtx, V = celTv; if (!A || !ctx || !V) return;
-  const x = CEL_X + V.x, z = CEL_Z + V.z, d = Math.hypot(x - camera.position.x, z - camera.position.z), now = ctx.currentTime;
+function celTapeAudioTick(snow, V = celTv) {
+  const A = celTape && celTape.audio, ctx = audioCtx; if (!A || !ctx || !V) return;
+  const x = V.wx !== undefined ? V.wx : CEL_X + V.x, z = V.wz !== undefined ? V.wz : CEL_Z + V.z, d = Math.hypot(x - camera.position.x, z - camera.position.z), now = ctx.currentTime;
   A.out.gain.setTargetAtTime(0.5 / (1 + d / 2.5), now, 0.1);
   A.hg.gain.setTargetAtTime(0.05, now, 0.1);
   A.roar.gain.setTargetAtTime(0.12 * snow, now, 0.04);
@@ -139921,9 +140235,24 @@ function marFloorAt(x, z, y) {
   const pl = marPlace();
   if (pl === 'room') return bunkerFloorAt(x, z, y + 0.5);
   if (pl === 'fort') return fortCourtAt(x, z);
-  if (pl === 'c13') return c13CourtAt(x, z);
+  if (pl === 'c13') {
+    /* (ON THE PAVING AS DRAWN — 2026-11-29, the owner: "the marionettes legs go through the ground and he glitched through the wall in
+     * the castle … when fighting the gargoyles". The court's grid storey is up to 0.57 m under XIII's drawn paving (the braziers sank
+     * the same way, 11-28), and you walk the drawn mesh on Jolt: he waded in it at your side. The higher of the grid and the drawn
+     * floor a ray down finds on the room's Jolt body.) */
+    const g = c13CourtAt(x, z); if (g === null) return null;
+    try { if (JROOM.c13 && JROOM.c13.ready) { const f = jphRayStill(x, g + 1.2, z, 0, -1.8, 0); if (f !== null) return Math.max(g, g + 1.2 - 1.8 * f); } } catch (e) { /* */ }
+    return g;
+  }
   if (pl === 'isle') return isleFloorAt(x, z, y + 0.6, 0.9);
   return marFloor(x, z, y);
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { marFloorAtS: (x, z, y) => marFloorAt(x, z, y), c13CourtAtS: (x, z) => c13CourtAt(x, z) }));
+// a step of his across a castle's wall, at his knee or his chest (the grid has floor both sides of a thin wall: he walked through)
+function marWallBlock(x0, z0, x1, z1, y) {
+  const pl = marPlace(), S = pl === 'c13' ? C13_SITE : pl === 'fort' ? FORT_SITE : null;
+  if (!S || !S.walls || (Math.abs(x1 - x0) < 1e-4 && Math.abs(z1 - z0) < 1e-4)) return false;
+  return keepHitsWall(x0, z0, x1, z1, y + 0.5, S) || keepHitsWall(x0, z0, x1, z1, y + 1.2, S);
 }
 function marTrailTick() {
   const c = camera.position, T = MAR.trail || (MAR.trail = []), last = T[T.length - 1], f = marFeet();
@@ -140171,6 +140500,7 @@ function marFollow(u, dt) {
     const k = Math.max(0, Math.cos(dy));
     p.x += Math.sin(u.g.rotation.y) * MAR.v * k * dt * dir; p.z += Math.cos(u.g.rotation.y) * MAR.v * k * dt * dir;
   }
+  if (marWallBlock(x0, z0, p.x, p.z, p.y)) { p.x = x0; p.z = z0; }   // (a castle's wall stops him; stuck, he comes on along your trail: `marBackAlong`)
   // his feet: the place's own floor, or (where there is none to ask) the height of your step he is on
   const pl = marPlace();
   if (pl === 'beach') { if (elvReady && p.x > CLIFF_BLOCK_X + 0.5 && !elvInLand(p.x, p.z)) elvUnitClamp(u, p); else mutClampX(u, p, dt); }
@@ -140196,9 +140526,14 @@ function marFollow(u, dt) {
 // after the fight's own move (when he has someone to fight): off a room's floor or a castle's court he is put back
 function marPost(u) {
   if (!u.st.alive || MAR.st !== 'with' || marPlace() === 'beach') return;
-  const p = u.g.position, f = marFloorAt(p.x, p.z, p.y);
+  const p = u.g.position;
+  if (MAR.legal && marWallBlock(MAR.legal.x, MAR.legal.z, p.x, p.z, p.y)) { p.x = MAR.legal.x; p.z = MAR.legal.z; }   // (his fight's lunge into a wall: back to where he last stood)
+  const f = marFloorAt(p.x, p.z, p.y);
   if (f === null || Math.abs(f - marFeet()) > 2.2) { if (MAR.legal) p.copy(MAR.legal); return; }
-  p.y += (f - p.y) * 0.5;
+  /* (UNDER IT, PUT ON IT — 2026-11-29: in Castle XIII's gargoyle fight the fight's own step let him fall 0.3-0.65 m a frame (its floor
+   * is not the castle's for him) and this lifted him half way back: he stood 0.6 m down in the paving the whole fight
+   * (`tools/marc13.js`). Under the floor he is set on it and his fall stopped; over it he still comes down half a step a frame.) */
+  if (p.y < f) { p.y = f; if (u.st.vy) u.st.vy = 0; if (u.st.air) u.st.air = 0; } else p.y += (f - p.y) * 0.5;
   MAR.legal = (MAR.legal || new THREE.Vector3()).copy(p);
 }
 // his frame: true holds the fight off (on the swing, off it, following); false lets it run (he has someone to fight)
@@ -141178,6 +141513,7 @@ function cpWallHit(x0, z0, x1, z1, y, r, lo = CEL_Y + 0.34, strict = false) {
   return false;
 }
 const CPD = { calls: 0, open: 0, why: {} };   // (probe counters: `tools/pupfight.js`)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cpWallS: () => ({ cpWallHit, cpInRoom, cpLegal: (x, z) => cpLegal(x, z) }) }));   // (`tools/pupwalls.js`)
 /* NONE OF THEM IS EVER LEFT WHERE YOU CANNOT REACH IT (2026-11-22, the owner: "puppet models are getting stuck in the walls and
  * locking me out of progression" — the fight ends only with all of them broken). A body off the cellar's floor — in a wall, in the
  * strip along one, out past the room — is put on the nearest floor there is (`cpRescue`: rings out from where it is, the
@@ -145502,6 +145838,7 @@ MUT_KINDS.king = Object.assign({}, KN_BASE, {
    * thrown from 1.8-2.1 m with the closing starting 0.18 s before the contact at 2.6 m/s, so he arrived half a metre short.
    * He closes through the last half of the wind-up now, as fast as it takes, and a blow that passes your face lands: `kingLands`) */
   comboGrace: 0.85, noDash: true, lungeLead: 0.55, lungeMax: 7.5, landFn: (u, A, dist, was) => kingLands(u, A),
+  landEarly: 0.08,   // (2026-11-29: his axe went through you 0.01-0.2 s before the window opened, `tools/kingstudy.js` — measured, then missed)
   // (and he follows you round to the last instant: his aim was set at four fifths of the wind-up, and a step to the side put
   // his fist 0.3-0.5 m past your ear — measured, `kingstudy.js &walk=1`)
   trackT: 0.05, trackRate: 10,
@@ -145786,6 +146123,7 @@ function kingTick(dt) {
   if (!u.ready || !u.mixer) return;
   kingAxeTip(u);
   kingFxBuild(u);
+  try { kingTell(u, dt); } catch (e) { /* the tell is not the fight */ }
   if (!KING.fadeSet) kingFadeSetup(u);
   /* HIS MAPS UP AHEAD OF HIM (2026-11-21, the perf pass): the descent's first frame uploaded 32 textures together (28 ms,
    * `tools/kinghitch.js`) — his own and the cloud's, the first frame any of them is drawn. One a frame from when he is made,
@@ -146235,6 +146573,7 @@ function kingMeasureBlows(u) {
  * `KING_FACE_R` of the point just ahead of your eye, in front of the lens and on screen: a fist or a boot in your face is a
  * blow, whatever the body under the camera says. Measured (`kingstudy.js`): his landed blows pass 0.06-0.28 m off that point,
  * his misses 0.6 m and more — the test sits in the gap. */
+const KING_BODY_R = 0.5;   // his axe through you: within this of your body's line (`kingLands`)
 const KING_FACE_R = 0.38, _klA = new THREE.Vector3(), _klB = new THREE.Vector3(), _klP = new THREE.Vector3(), _klF = new THREE.Vector3(), _klE = new THREE.Vector3();
 /* A FARMER'S BLOW LANDS WHEN HIS WEAPON MEETS YOUR FACE (2026-11-28, the owner: "the farmers hits need to be tuned the final bosses
  * animations match up better with connection … i just need the weapon to actually look like its connecting to the player"). Measured
@@ -146264,6 +146603,33 @@ function farmLands(u, A) {
   }
   return false;
 }
+/* THE TELL (2026-11-29, the owner: "make it more readable … his wind ups should be better"). At the top of every axe wind-up,
+ * `KING_TELL_LEAD` before the blow comes down, a glint swells on the axe's head and the steel rings — the moment to raise your guard,
+ * the same for every cut, so it can be learned. Once a swing. */
+const KING_TELL_LEAD = 0.28, KING_BREATH = 1.0;
+let kingTellS = null;
+function kingTell(u, dt) {
+  const st = u.st;
+  if (kingTellS && kingTellS.userData.t >= 0) { const T = kingTellS.userData; T.t += dt; const k = T.t / 0.34;
+    if (k >= 1) { kingTellS.visible = false; T.t = -1; } else { if (u.kAxeTip) u.kAxeTip.getWorldPosition(kingTellS.position); kingTellS.scale.setScalar(0.25 + 1.15 * Math.sin(Math.min(1, k) * Math.PI)); kingTellS.material.opacity = Math.sin(Math.min(1, k) * Math.PI); } }
+  /* (AND A BREATH EVERY THIRD BLOW — 2026-11-29, "0 flow": he was mid-swing 87 % of the fight, an opening 6-9 %. After every third blow
+   * ends he stands off a second (`KING_BREATH`), axe low: the beat to answer him in.) */
+  /* (counted by the blows themselves — a chain starts the next blow without the swing ever ending — and given as the swing next ends) */
+  if (st && st.alive && (u.kSwN || 0) >= 3 && st.atk < 0) { u.kSwN = 0; st.cool = Math.max(st.cool || 0, KING_BREATH); st.openT = Math.max(st.openT || 0, KING_BREATH); KING.breaths = (KING.breaths || 0) + 1; if (window.__kingTellLog) window.__kingTellLog.push('B'); }
+  if (!st || !st.alive || st.atk < 0 || !st.swing || !u.kAxeTip) { u.kTold = false; return; }
+  if (st.atk < 0.05) u.kTold = false;
+  const A = (u.atk && u.atk[st.swing]) || MUT_ATTACKS[st.swing]; if (!A || u.kTold) return;
+  if (A.limbs && !(A.limbs.includes(0) || A.limbs.includes(1))) return;          // (the tail's own: no glint on an axe that is not swung)
+  if (st.atk < Math.max(0, A.wind - KING_TELL_LEAD) || st.atk > A.wind) return;
+  u.kTold = true;
+  if (performance.now() - (u.kTellAt || 0) < 250) return;   // (a chained blow whose wind-up is shorter than the lead: one glint for the pair, not two in a frame)
+  u.kTellAt = performance.now(); u.kSwN = (u.kSwN || 0) + 1;
+  if (!kingTellS) { kingTellS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff0c8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    kingTellS.renderOrder = 9; kingTellS.raycast = () => {}; kingTellS.userData.t = -1; scene.add(kingTellS); }
+  u.kAxeTip.getWorldPosition(kingTellS.position); kingTellS.visible = true; kingTellS.userData.t = 0;
+  try { playSampleAt('metalHit', kingTellS.position.x, kingTellS.position.z, { gain: 0.55, ref: 7, far: 45, rate: 1.75, jitter: 0.03 }); } catch (e) { /* */ }
+  KING.tells = (KING.tells || 0) + 1; if (window.__kingTellLog) window.__kingTellLog.push(+(performance.now() / 1000).toFixed(2));
+}
 function kingLands(u, A) {
   /* (THE AXE, NOT THE FACING — 2026-11-28, the owner: "make sure his hits line up too they are impossible to read". `blowLands` (facing
    * and distance) answered first, and his string took health with its axe 0.7-1.0 m off your face (`tools/kingstudy.js`). A blow of
@@ -146271,6 +146637,26 @@ function kingLands(u, A) {
   const axe = !A || !A.limbs || A.limbs.includes(0) || A.limbs.includes(1);
   if (!axe && blowLands(u)) return true;
   if (u.st.foe || !blowHeightOK(u)) return false;
+  /* (THROUGH YOU, NOT ONLY YOUR FACE — 2026-11-29, the owner: "the final boss fight has 0 flow or connectivity i barely am able to block
+   * hits they just miss me … better hit boxes". The face's 0.38 m, on screen, left every cut across your chest, your shoulder or your
+   * middle a miss though the axe went through you — and a guard had nothing to meet. His axe arm's line against your body: from a
+   * shin's height over your feet to your eyes, `KING_BODY_R` round it. `__kingFaceOld` the face rule.) */
+  if (!window.__kingFaceOld) {
+    const all2 = mutLimbs(u), ch2 = A && A.limbs && A.limbs.length ? A.limbs.map((i) => all2[i]).filter(Boolean) : all2;
+    const cx = camera.position.x, cz = camera.position.z, lo = camBaseY - playerEye() + 0.35, hi = camera.position.y + 0.12;
+    for (const L of ch2) {
+      const pts = [L.arm, L.fore, L.hand, L.tip].filter(Boolean);
+      for (let i = 1; i < pts.length; i++) {
+        drawnPos(u, pts[i - 1], _klA); drawnPos(u, pts[i], _klB);
+        for (let k = 0; k <= 6; k++) {
+          _klP.lerpVectors(_klA, _klB, k / 6);
+          const dy = _klP.y < lo ? lo - _klP.y : _klP.y > hi ? _klP.y - hi : 0, d = Math.hypot(Math.hypot(_klP.x - cx, _klP.z - cz), dy);
+          if (d < KING_BODY_R) { (u.hitPt || (u.hitPt = new THREE.Vector3())).copy(_klP); u.hitAt = performance.now(); return true; }
+        }
+      }
+    }
+    return false;
+  }
   camera.getWorldDirection(_klF);
   _klE.copy(camera.position).addScaledVector(_klF, 0.25);
   const all = mutLimbs(u), chains = A && A.limbs && A.limbs.length ? A.limbs.map((i) => all[i]).filter(Boolean) : all;
@@ -146520,6 +146906,7 @@ function kingTurnStep(u, dt) {
   if (KING.mt >= KING.tDur) kingBackToFight(u);
 }
 function kingBackToFight(u, attack = true) {
+  if (u.st.openT > 0) attack = false;   // (his breath after three blows is kept: `KING_BREATH`, 2026-11-29)
   kingPlay(u, 'kIdle', true);
   KING.mode = 'fight'; KING.mt = 0; u.st.puppet = false; u.st.cool = attack ? 0 : Math.max(u.st.cool || 0, 0.15);
   // (out of the flip, round and straight into you: the turn is the tell, the blow follows it — not a breather)
@@ -146918,8 +147305,11 @@ function kingExplode(u) {
   // (quieter — 2026-11-21, the owner: "MAKE THE FINAL EXPLOSION NOT AS LOUD SO YOU CAN HEAR THE START OF THE STATS SONG": the
   // thunder was at its ceiling (`loud` 1, past the volume sliders) for its whole rumble over the song's first bars; now
   // ~9 dB under it, the two hits ~5 dB down)
-  playSample('maceHeavy', 0.55, 0.02, 0.45); playSample('smash', 0.45, 0.05, 0.55);
-  if (typeof sfxThunder === 'function') { try { sfxThunder(0.0, 0, 0.35); } catch (e) { /* */ } }
+  // (and quieter again — 2026-11-29, the owner: "the explosion is so loud when he dies i cant here the start of the stats music". The
+  // thunder's `loud` set it past the sliders — at the owner's effects of 15 % that made it many times the bus's own level, over
+  // the song's first bars. It follows the effects slider now like any sound, a little way off; the two hits ~4 dB lower again.)
+  playSample('maceHeavy', 0.35, 0.02, 0.45); playSample('smash', 0.28, 0.05, 0.55);
+  if (typeof sfxThunder === 'function') { try { sfxThunder(0.3, 0, 0); } catch (e) { /* */ } }
   // (and the stats' song comes in WITH the light — 2026-11-20, the owner: "have the final boss explosion start the beachwalk
   // stats music"; fetched as he starts to die, `kingDeath`; `showEnd` finds it already playing)
   startEndSong();

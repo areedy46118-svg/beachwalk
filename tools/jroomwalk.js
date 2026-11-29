@@ -10,6 +10,7 @@ for (let k = 0; k < 300 && !b.state().introDone; k++) { try { if (!b.state().sta
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
 b.settings.devMode = true; b.fallbackLook = true;
 if (Q.get('off')) w.__jcharOff = true;
+if (Q.get('headoff')) w.__keepHeadOff = true;   // (the keep's walk without its headroom rule, 2026-11-29)
 if (ROOM === 'c13') { w.eval(await (await fetch('/tools/c13look.js?' + Date.now())).text()); log('c13', JSON.stringify(await w.__c13LookBoot())); b.settings.devMode = true; b.fallbackLook = true; for (let i = 0; i < 60; i++) { b.frame(1); await sleep(20); } }
 else if (ROOM === 'tav') { w.eval(await (await fetch('/tools/tavdrink.js?' + Date.now())).text()); log('tav setup', JSON.stringify(await w.__tavSetup())); b.settings.devMode = true; b.fallbackLook = true; for (let i = 0; i < 60; i++) { b.frame(1); await sleep(20); } }
 else { const R0 = b.ROOM_BACK[ROOM]; R0.load(); for (let i = 0; i < 1500 && !R0.ready(); i++) { b.frame(1); await sleep(30); } b.clearRoomFlags(); R0.place(); for (let i = 0; i < 200; i++) { b.frame(1); await sleep(20); } }

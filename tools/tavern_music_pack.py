@@ -13,7 +13,7 @@ the `loopStart` / `loopEnd` to put in `LOOP_SONGS.tavern`.
 """
 import sys, os, struct, subprocess, tempfile, math, array
 
-XF = 0.030      # s, the seam's crossfade
+XF = float(os.environ.get('XF', 0.030))      # s, the seam's crossfade (`XF=0.15`: a longer one, for a piece that fades at its ends)
 PAD = 1.0       # s, each end
 PEAK_DB = -1.5
 
@@ -52,6 +52,9 @@ def main():
     loud = lambda f: max(abs(v) for v in f) > 3
     s0 = next(i for i in range(n) if loud(fr[i]))
     e0 = n - next(i for i in range(n) if loud(fr[n - 1 - i]))
+    # (`TRIM_IN` / `TRIM_OUT`, seconds: a piece with a fade at its head or tail loops on its full-level body only — the owner's
+    # cellar piece, 2026-11-29: "the cellar song doesnt loop right trim the end silience then loop")
+    s0 = max(s0, int(float(os.environ.get('TRIM_IN', 0)) * sr)); e0 = min(e0, n - int(float(os.environ.get('TRIM_OUT', 0)) * sr))
     loop = fr[s0:e0]
     L, X = len(loop), int(XF * sr)
     seam = []

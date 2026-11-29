@@ -11,6 +11,8 @@
  * Run: PB_PORT=4266 PB_WAIT=500 sh tools/probe.sh 'evalFile&f=/tools/kingstudy.js&secs=40' <out> */
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
 const Q = new URLSearchParams(location.search), SECS = +(Q.get('secs') || 40), WALK = !!+(Q.get('walk') || 0), VERB = +(Q.get('verb') || 2), FLEE = +(Q.get('flee') || 0), GUARD = !!+(Q.get('guard') || 0);
+for (const [k, v] of Q) if (k.startsWith('w_')) w[k.slice(2)] = +v;
+w.__kingTellLog = [];   // (page switches: `&w___kingFaceOld=1`)
 let blocks = 0, parries = 0, guardHits = 0, stamLow = 1;
 const SHOTS = +(Q.get('shots') || 0), tiles = [];
 const grab = (lab) => { b.renderer.render(b.scene, b.camera); const src = b.renderer.domElement, c = w.document.createElement('canvas'); c.width = 400; c.height = Math.round(400 * src.height / src.width); const g = c.getContext('2d'); g.filter = src.style.filter || 'none'; g.drawImage(src, 0, 0, c.width, c.height); g.filter = 'none'; g.fillStyle = '#ff0'; g.font = '12px monospace'; g.fillText(lab, 6, 15); tiles.push(c); };
@@ -106,6 +108,7 @@ for (let f = 0; f < 60 * SECS; f++) {
 closeSwing();
 for (const k in sums) { const r = sums[k]; log(k.padEnd(8), 'swings', r.n, 'test-yes in window', r.landedAny, 'took health', r.took, '| nearest in window', r.nearIn.slice(0, 10).join(' '), '| nearest overall @t-from-contact', r.nearAll.slice(0, 8).join(' '), '| dist at contact', r.dist.slice(0, 10).join(' ')); }
 const tot = Object.values(time).reduce((a, b2) => a + b2, 0);
+log('tells', b.KING.tells || 0, 'breaths', b.KING.breaths || 0, '| tell times (B a breath):', JSON.stringify((w.__kingTellLog || []).slice(0, 40)));
 log('guard: blocks', blocks, 'lowest stamina', stamLow.toFixed(2));
 log('puppet modes', JSON.stringify(modes), 'swing ends', JSON.stringify(ends));
 log('still because', JSON.stringify(whyStill), 'maxReach', u.maxReach);

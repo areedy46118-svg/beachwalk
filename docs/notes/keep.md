@@ -858,3 +858,19 @@ keep: the pier's deck is 1.71 over the shelf, so the eye snapped up in one frame
 rise over a metre at `max(d·7·dt, 3.2·dt)` — about a third of a second, walking on. `tools/keepwalkfwd.js` (`&x&z&yaw`, `&fy` the feet,
 `&run`, `&whole`): straight at the pier's side, 0.10-0.21 m a frame over ~15 frames, then on across the deck. `tools/keeppiermap.js`
 maps the walk's storeys against the drawn floor (`#` agree, `o` drawn with no storey near, `~` sea, `^` storey with nothing drawn).
+
+## 2026-11-29 — "you glitch into crouch and go through the peri" (the pier's west edge; `headOk` in `updateKeep`'s `legal`)
+- His still at the pier's end (readout feet −4.57, −0.05, 11.70, look −2.79). `tools/keeppierend.js` (a fan or `&full=1` circle of
+  headings from his feet, `&modes=walk,run,jump,slide`, every frame checked for the eye squashed or the feet under the deck): walking
+  or running back-left to x ≈ −10, z ≈ 11.2, the feet went to −0.38 … −0.83 with the walk's own floor 0.09 the whole time (a debug hook,
+  `window.__kgDbg`, at the end of `updateKeep`, says what the step stood you on).
+- The cause: the model is drawn 1.0-1.4 m over the boards there (rays down: faces at 1.12-1.53 over the deck, the grid's storey roofs
+  1.17-1.72) — an overhang whose underside is flat, so `hits` (steep faces at three heights) never met it and the walk let you in
+  standing; then the frame's roof duck (`if (inKeep && keepWalk)` beside the undercroft's) put the eye at the roof less 0.22, 1.2 m
+  over the deck. Your eye was in the boards and looked like a crouch.
+- Now `legal` also asks `headOk`: the storey's own height (roof less its FLOOR, not your feet, so a jump through a doorway is never
+  refused) must be at least `playerEye() − 0.03`, or at least the room you have now (so you always walk out from under one). Crouched,
+  the eye is 0.85, so you can still crawl in. `__keepHeadOff` the old rule.
+- Measured: from his spot 0 of 48 runs under (was 3; the one left is a jump down into the moored boat, whose floor is under the deck);
+  `tools/jroomwalk.js &room=keep&only=old` with `&headoff=1` against without: falls 0 → 0, through a face 1 → 1 (the Boat, both),
+  dead stops 459 → 421, walked 161 → 168 m, trapped 0 → 0.

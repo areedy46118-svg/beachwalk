@@ -3099,3 +3099,53 @@ this). `hp` 68 → 92. Not watched in a full fight yet.
   - Braziers: a glow sprite each (`bzGlowTex`, in `makeBrazier`, flickering, out when it goes over), taller/fuller tongues (big 55 %,
     0.30-0.48 m, buoy 2.0), sparks 1.7/s; the rate 100 near (130 doubled the p95 to 13.6 ms in overdraw; 100: 5.8).
   - The blade: tongues 190 + 860·k a second at 0.025/0.014 m, a denser glow haze, embers 26·k, its lamp 2.4. Not seen in a still yet.
+
+## 2026-11-29 — the spearmen's swords, and the woman's voice (`packSpear`, `FARM_ROSTER.forEach`)
+- "the farmers with the sword sometimes hold them upside down and there swing dont connect with the player … the axe farmers are good",
+  and of the woman in mail at the pavilion's gate (`gateFarmer1`, castle `farmer5`; her mail hood reads as a hood in a still): "this
+  enemy doesnt have the right sound effects i added take out the claude ones now and add the farmers sounds".
+- The rake roles (stabber `hd`, coward `kw`) have carried a PACK SWORD since 11-24 (`wkey` Sword_0n) but kept the rake's strokes:
+  `rkThrust` is the `mPunch` clip and `rkLunge` `mZPunch2` — punches. A fist driven out with a sword canted in it puts the hilt forward
+  and the blade back, and the blow was scored at a punch's reach (plus `reachK` 1.15, `lungeStop` 1.35). Now `packSpear` roles take
+  `FARM_MOVES.sword` (the axe's strokes, as every swordsman), `reachK` 1, no `lungeStop`, `spear` 0; their temperament stays.
+- Her voice: the roster gave everyone `farm: true` (the owner's recordings, `farmVox`) except `R.f !== 'kw'` — the woman had the
+  synthesized throat. `farm: true` for all; with it every role (hurt, die, shout, the swing's grunt) goes to the recordings and
+  the synth voice returns early (`mutVox` → `farmVoxRole`). The flesh hit under a blow is the owner's sample and stays.
+- `tools/swordfarm.js` (the three at the gate provoked, 25 s, you held still): the woman 5 blows, 4 landed, `wcSwAtk`/`wcSwCombo`, farm
+  voice; the axe man 6 / 7 (combos land twice). Its "blade back past the fist" share is NOT a fault measure — the axe man, whom the owner
+  calls good, reads 50 % from the forward cant by design.
+
+## 2026-11-29 — braziers hit and shot; the gargoyles' court and the cubby; the raid on a reload; the passage's jar; the paladin's jars
+- **Braziers** ("hit with weapons and projectiles too in the direction they are hit … have them do fire damage to whoever catches on
+  fire"): `brazierStrike` puts it over the way the BLOW went (a slash across, as `slashDir` marks the sand; an overhead or thrust away)
+  and breathes its jet with the iron's ring and sparks; a round (`brazierOnLine` in `magPropHit`: the bowl and stand as an upright
+  cylinder on the round's line) puts it over along the round, jet and all. `brazierBurn`: the full `FLAME_BURN.dur` and a bite of 1
+  (was 2.2 s and 0.5). `tools/bzhit.js`: a katana cut — over in one, 71° off straight-away, the farmer at its side lit (5 → 3.7); a
+  magnum round — over 2° off the round's line, the farmer behind lit (8 → 6.7). Probe trap: a fresh game's magnum is EMPTY
+  (`loadGunsTest`).
+- **The gargoyles' court**: `siteBraziersMake` takes `D.zones` (n round a point, kept off it by `clear`, `sep` apart, picked before the
+  rest); XIII's: four round the arch door's middle (r 12, clear 3, sep 4.5) — measured 6.2, 7.6, 10.2, 10.5 m from it, 4.5 apart.
+  A gargoyle flown low through a standing brazier's fire burns (the brazier tick, `u.kind.garg`).
+- **The cubby** ("make gargoyles able to attack you in the cubby as well"): every place round you they hang or set off from was inside
+  the castle; and the cubby faces the STREET while they fight on the court the far side of its wall, which the court's flying grid
+  never crosses. While you are in it (`gargAtCubby`): they hang out in front of its mouth along `C13_CUBBY`'s normal, come by
+  `gargCubbyFly` (straight if clear; else up — on up until the line across is clear — over and down), dive in by `gargDiveIn` (only a
+  face crossed at the body's middle refuses a step: their 0.75 m clearance does not fit the mouth), one at a time, `GARG_CUBBY_GAP`
+  2.2 s between. `tools/gargcubby.js` (25 s in it, never guarding): before 1 dive / 0 hits; stuck in the court corner 6 m off; then
+  25 / 20 with three at once; now 7 / 6.
+- **The raid on a reload** ("the farmers didnt attack after the gargoyles this should always happen even on a reloaded checkpoint"): it
+  started only from a gargoyle's death in a live fight, and no restore puts that back — a checkpoint with the four broken (`garg` 2) and
+  the four men not all dead came back with no men, ever. `gargRaidOwedTick` (from `updateGargRaid`): in XIII, the gargoyles done, fewer
+  than four `gargRaid*` keys dead: the owed ones come through the east door 1.5 s after you arrive (dead ones stay dead: `retired`).
+  `tools/raidowed.js`: 4 in, awake, on you; not sent twice.
+- **The passage's jar** ("put a jar where the third screenshot is in the castle"): `buildC13Jar`, `C13_JAR` 2.3 m down the dead-end
+  passage from his feet (6.13, 0.69, −6.79), floor 0.70, the end wall at 2.74 (`tools/c13jarspot.js`); saved `c13Jar` (a `var`: the
+  save's reader is far above).
+- **The paladin's three jars** ("make the paladin drop 3 jars"): thrown out of him at his death (`darkKnight`, beside his death cry),
+  never on a restore. `tools/paljars.js`: 3, 2-3 m round him.
+- **The marionette in XIII** ("legs go through the ground and he glitched through the wall … when fighting the gargoyles"): in the fight
+  the general step let him fall 0.3-0.65 m a frame (its floor is not the castle's for him) and `marPost` lifted half way back — 0.6 m in
+  the paving the whole fight. Under the floor he is now SET on it, his fall stopped. `marFloorAt` in XIII takes the higher of the grid
+  and a Jolt ray onto the drawn paving; `marWallBlock` refuses a step of his across a castle wall at knee or chest, following
+  (`marFollow`) or fighting (`marPost`). `tools/marc13.js` (him following you to the gargoyles' door, the fight on, 40 s): sunk 1626
+  frames → 0, walls 0.

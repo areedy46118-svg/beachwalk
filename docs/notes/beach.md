@@ -4089,3 +4089,73 @@ Saved as `fishSpot` beside `crustyLight`; the ninth entry of `RARE_ACHIEVEMENTS`
 - "once again no swing when i show up to elvedors": not reproduced — built and drawn in a fresh game (`swingcheck.js`) AND after a
   checkpoint load by his house (`tools/swingload.js`: 9/9 meshes, the chain shown, the pendulum a number). Nothing in the game hides or
   removes it. The NaN guard is from the evening; a game left open since before it still runs the old code.
+
+## Holes that stay dug (2026-11-29, the owner: "try the holes you dig staying dug")
+
+- The 32-instance pool WAS the marks: the 33rd strike took the oldest away wherever it lay, and the shader faded a mark to a
+  quarter between 150 and 420 s. Now every mark is a record in `digRecs` (x, ground y, z, quaternion, born, length,
+  half-width, seed, spoil scale: 14 numbers), the last `DIG_KEEP` (300) kept, and the pool (`DIG_POOL`, 48) only DRAWS the
+  nearest to the eye: `digShow()` sorts and writes the instances on each strike and again once you are 6 m from where it last
+  picked (`digShowTick`, in the update list beside `crateLiftTick`; a no-op while there are no more records than slots).
+- The age fade is 0.1 now (was 0.75). At 0.3 a ten-minute mark beside a fresh one read as a smudge in a brightened still;
+  the fresh one is darker anyway for its first half minute (the damp floor, `exp(-age / 30)`).
+- The save carries them as `digs` (in the flags beside `fishSpot`, ~4.7 KB for 70), born written as an AGE (≤ 900 s),
+  because the sea's clock (`oceanUniforms.uTime`) restarts at every load; `digLoad` puts born = now − age and refuses any
+  record that is not 14 finite numbers. An old save has no `digs`: `digLoad(undefined)` just clears.
+- Test: `tools/digkeep.js` (70 marks, the nearest 48 drawn at both ends of a 130 m walk, a checkpoint and a load put every
+  one back, junk refused). Test hook `__bw.digS()`.
+
+## 2026-11-29 — the swing, found: the fog cull let go of it hidden (`rebuildCullUnits`)
+- "the swing at elevedors doesnt spawn even on a fresh game i just tested it". Every earlier check ran in DEV MODE and teleported.
+  `tools/swingreal.js` is a game: dev off, down the beach in 8 m steps, up the gully at a walk. The swing was built, hung right,
+  9 meshes shown — and its group hidden: `chain Group(HIDDEN)<elvLand<Scene`, `userData.bwCulled` true, 15 m from the eye.
+- `cullBeyondFog` had culled it as a unit of its own (his land is wider than `SKYLINE_R`, so it is split into its children) while it
+  was far; `elvFieldShow` then puts the land in `farProps`, and `rebuildCullUnits` drops everything under a far-managed root from its
+  list — so nothing ever un-culled the swing. (A visibility trap set from the probe never fired: the hide was the cull's own, before.)
+- Now `rebuildCullUnits` shows again any unit it let go of that it had culled (`bwCulled`); the new keeper decides from there. In the
+  suite as `swing` (`SWING SHOWN: yes`).
+- LESSON: a "not reproduced" from a dev-mode probe is not a not-reproduced. Run the owner's case as a game, walking, dev off.
+
+## 2026-11-29 — the house's ceiling fans keep their motors (`loadHouse`'s small-things list)
+- "the fans are just floating propellers fix this" (his still on the house's ground floor, feet 37.37, 4.19, −712.34). The four fans are
+  `name1.002`-`.005` in `puppet-house.glb` (gzipped on disk — read it with `gzip.decompress` before the GLB header): blades `_0`, the
+  down-rod `_1` (y 3.85-4.38, 0.2 m across) and the motor's housing `_2` (3.74-3.87). three's loader SANITIZES node names (the dot goes:
+  `name1003_1`), which the "small things out" regex reads as `name1` + three digits — so the rod and housing were stripped as clutter
+  and the blades hung from nothing. `!/^name100[2-5]_/` keeps the four whole. (The house merges by material afterwards, so the names
+  are gone in the scene: check by a still — `tools/fanmount.js`.)
+
+## 2026-11-29 — the house TV's second channel: the day beach (`hpTvTape`, `celTapeTick(dt, V)`)
+- "have the beach scene with elvedor and his puppets if you interact with the tv with him at his show a second time". E on the house's
+  set: his stage show (`tvShowOn`, as before); E while the show is on: "Change the channel" — the cellar tape's day out front
+  (`buildCelTape`, him in the deck chair, three in the shallows with the ball) on THIS set through the tape's own tube (`TAPE_FS`,
+  a material of its own, `V.crt`), snow and a roll as it catches; E again: off; the next E starts on his show.
+- `celTapeTick` and `celTapeAudioTick` take the set as `V` (default `celTv`); a set may give its world place as `V.wx`/`V.wz` for the
+  tape's hiss. The house's walk-off now turns the set fully off (`hpTvToggle(true)`), never on to the next channel.
+- `tools/housetv2.js` WALKS in (the gully, the porch, the door — a teleport into the house is not on his land, and the set switches
+  itself off): states 10 → 11 → 00 → 10 (on, tape), the tape's picture mean (198, 192, 166) with him and the four puppets, a still of
+  the set. In the suite as `house-tv` (not in --quick).
+
+## 2026-11-29 — the cellar: its puppets' song, the kitchen door's dark, the whale's gold
+- **The song** (`LOOP_SONGS.cellar`, `assets/cellar-puppets.m4a`, `celPupMusic`, `startCellarSong`): the owner's "cellar puppet scene.mp3",
+  "right as you turn and see the puppets down here have this music start faintly playing and loop until you inject the puppet or
+  leave". Seen = in the cellar, before the injection, a puppet (`cpUnits`) within 12 m in the lens with no room face between (a ray
+  against the room's non-skinned meshes, five times a second); then held until `cpInj`/`celPupFight` or you leave (seen again before
+  the injection, again). Faint: level 0.2, up a 3 s curve. Musictest scenario `cellar` (entered the cellar's own way — the
+  `ROOM_BACK.cel` load from nowhere never readied: `elvLandSet`, by the house, `startCellar(1)`; quiet facing away, heard turned on one).
+- **Its loop** ("the cellar song doesnt loop right trim the end silience"): the file's first 0.55 s fade in from −42 dB and its last
+  0.35 s fade out — every wrap dipped for most of a second. `tools/tavern_music_pack.py` takes `TRIM_IN`/`TRIM_OUT`/`XF` (env) now:
+  packed `TRIM_IN=0.55 TRIM_OUT=0.35 XF=0.15`, +23.7 dB, loop [1.0, 11.518]; the seam −12.5 dB in, −13.1 out, nothing under −22.
+- **The kitchen door you could see through** ("the door as soon as you step in the cellar and look left … i peaked through it and saw to
+  the basement"): `kitchenDoor_`, shut in the stairwell's wall just behind you on your left as you arrive, IS drawn — but behind its
+  leaf there is nothing (the house cut away), so an eye at it looked down into the cellar. `celKitchenBack`: a closed dark box behind it,
+  `BackSide` (its near face never hides the door), ghost to rays and the walk. The walk keeps the eye 0.26 m off the leaf (`celdoor.js`).
+  (First read as the 2.3 m opening between the stair foot and the workshop — the plan in `tools/celdoor.js` maps it — and a door was
+  begun there; undone: the screenshot was the owner's, the words were the kitchen door's.)
+- **Puppets in walls** ("make sure no puppets are clipping through walls"): `tools/pupwalls.js` — the injection, the whole fight
+  circled and kicked at the walls, 3000 frames: hips off the floor 0, a limb through a wall 0. Nothing changed.
+- **The whale's gold** ("the whale artifact should light up the box around it yellow like the other artifacts have colors"): the
+  preview box's glow (`pvGlowCss`, the shop's and the pack's detail picture) was the pale 0xcfe0ff at 0.45 for any other artifact; the
+  whale's is 0xffd46a at 0.9 now, as its hotbar square.
+- **The waves "very loud near elvedors"**: measured (`tools/wavewalk.js`): the wave bus is 0.120 everywhere on the beach (by the
+  water, by Elvédor, the gully mouth) and falls on his land (0.086, 0.05 at the yard gate, 0.013 in the house). Nothing else plays the
+  sea there. Not changed — asked the owner where.

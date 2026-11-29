@@ -29,7 +29,9 @@ for (let i = 0; i < 240; i++) {
   if (Math.abs(dy) > 0.04 && S.onGround) tag.push('dy ' + dy.toFixed(2));
   if (mv > 0.2) tag.push('shove ' + mv.toFixed(2));
   if (mv < 0.003) tag.push('stop');
-  if (i % 6 === 0 || tag.length) rows.push(`${i}: ${(C.position.x - KX).toFixed(2)},${(C.position.z - KZ).toFixed(2)} f ${(f - KY).toFixed(2)} g ${S.onGround ? 1 : 0}${tag.length ? ' ' + tag.join(' ') : ''}`);
+  { const e = eye(); if (Math.abs(e - (w.__lastEye ?? e)) > 0.02) tag.push('eye ' + e.toFixed(2)); w.__lastEye = e; }
+  if (S.crouch || S.crouching) tag.push('crouch');
+  if (i % 6 === 0 || tag.length) rows.push(`${i}: ${(C.position.x - KX).toFixed(2)},${(C.position.z - KZ).toFixed(2)} f ${(f - KY).toFixed(2)} y ${(C.position.y - KY).toFixed(2)} g ${S.onGround ? 1 : 0}${tag.length ? ' ' + tag.join(' ') : ''}`);
   if (tag.length) bad.push(i);
   px = C.position.x; pz = C.position.z; pf = f;
 }

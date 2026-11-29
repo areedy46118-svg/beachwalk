@@ -2930,7 +2930,7 @@
     (function () {
       var LOAD_TIPS = ['Try harder', 'Do better', 'Do not miss', 'You can parry if blocks are timed correctly', 'Water bottles heal you to full health',
         'Wax spliffs increase stamina recovery for 4 minutes', 'Kick with Q', 'Jump kicks can knock most enemies down', 'You can free Henry',
-        'No tip this time', 'Shift + heavy swing hits hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air'];
+        'No tip this time', 'Shift + heavy swings hit hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air'];
       var last = -1; try { last = +(sessionStorage.getItem('beachwalk.tip') || -1); } catch (e) { }
       var i = Math.floor(Math.random() * LOAD_TIPS.length); if (i === last) i = (i + 1 + Math.floor(Math.random() * (LOAD_TIPS.length - 1))) % LOAD_TIPS.length;
       try { sessionStorage.setItem('beachwalk.tip', String(i)); } catch (e) { }

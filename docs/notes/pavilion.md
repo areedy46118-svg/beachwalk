@@ -664,3 +664,16 @@ nothing past the bars. Walking: `unitRockClamp` pushed a man deep in the 0.4 m w
 push may not now carry him across solid from where he last stood clear (`u._rkP`). (`farmer1` is a castle kind and keeps the castle's
 clamp — test with the gate kinds, `gateFarmer0`.) PROBE TRAP: near the gate the farmers' question opens and `frozen()` refuses the kick:
 `gateFarmProvokeS(true)` first.
+
+## 2026-11-29 — "i cant walk into the pavillion this is game breaking" (`jcharBeachOn`)
+- His still from just inside the open yard gate (readout feet 10.69, 0.40, −479.97, look −1.56). `tools/pavspot.js` (dev off, the gate
+  opened with `openPavGate`, `&gone=1` the farmers removed, `&shut=1` the gate left shut, `&w___jcharOff=1` page switches): from his
+  feet and three starts round it, W held 4 s — 223 of 240 frames dead still at x 10.64, the yard wall's line (`WALL_R` 5.1).
+- The cause: the beach's player walk runs through Jolt's character (`jcharBeachStep`, for the rock masses), whose filter takes EVERY
+  static body — and since the night of 11-28 the pavilion's drawn model is one (`JROOM.pav`, built so kicked bodies stop at its wall).
+  The character met the yard as drawn and held you at the gateway. `jcharBeachOn` already stood down at Elvédor's land, the island and
+  the ship; now also within `MUSH.WALL_R + 3` of the column and whenever `mushWhere` is not 'out'. The rocks there are the old walk's
+  columns again while you are that near.
+- After: gate open, 4 of 4 starts in at the door and up the stair; gate shut, stopped at the gate as before. In the suite as `pav-in`.
+- LESSON: a room's Jolt mesh made for bodies is ALSO a wall for any Jolt character walking near it. When a new place goes on Jolt, ask
+  which character steps run there (`jcharBeachOn`, `jcharMoveCore`) and switch them off where the place has its own walk.

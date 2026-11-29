@@ -103,6 +103,28 @@ def r_dojo(t):
     return ('PASS' if n == 0 else 'FAIL'), f'{n}/{thrown} kicked bodies through a dojo wall (leaf cards are not walls, 2026-11-28)'
 
 
+def r_pavin(t):
+    m = re.search(r'PAVILION ENTERED: (\d+) of 4', t)
+    if not m: return 'BROKE', 'no result line'
+    n = int(m.group(1))
+    return ('PASS' if n == 4 else 'FAIL'), f"from the owner's spot at the open gate, {n} of 4 walks got in at the door (2026-11-29)"
+
+def r_swing(t):
+    m = re.search(r'SWING SHOWN: (\w+)', t)
+    if not m: return 'BROKE', 'no result line'
+    return ('PASS' if m.group(1) == 'yes' else 'FAIL'), "Elvedor's swing is shown when you walk up to his yard in a real game (dev off)"
+
+def r_tv2(t):
+    m = re.search(r'TV CHANNELS: (\w+)', t)
+    if not m: return 'BROKE', 'no result line'
+    return ('PASS' if m.group(1) == 'ok' else 'FAIL'), "the house TV: his show, E for the day-beach tape, E off" if m.group(1) == 'ok' else t[t.find('TV CHANNELS'):][:120]
+
+def r_dig(t):
+    m = re.search(r'HOLES STAY DUG: (\w+)', t)
+    if not m: return 'BROKE', 'no result line'
+    if m.group(1) == 'ok': return 'PASS', 'the holes you dig stay dug: kept, the nearest drawn as you walk, and back after a load'
+    return 'FAIL', ' | '.join(x[5:120] for x in re.findall(r'\[PB\] .*', t)[:6])
+
 def r_fish(t):
     m = re.search(r'FISHING SPOT ACHIEVEMENT: (\w+)', t)
     if not m: return 'FAIL', 'no result'
@@ -167,6 +189,10 @@ CHECKS = [
     ('doors', 'things thrown at the tavern\'s shut doors stop', 'evalFile&f=/tools/jdoortest.js&room=tav', 900, r_doors, True),
     ('stones', 'stones roll and rest on the sand', 'evalFile&f=/tools/jproptumble.js&room=beach', 900, r_tumble, True),
     ('dojo', 'kicked bodies stay out of the dojo\'s walls', 'evalFile&f=/tools/bodysweep.js&room=dojo&n=16', 900, r_dojo, True),
+    ('pav-in', 'walking into the pavilion through its open gate', 'evalFile&f=/tools/pavspot.js&gone=1', 300, r_pavin, True),
+    ('swing', "Elvedor's swing, walked to as a game", 'evalFile&f=/tools/swingreal.js', 420, r_swing, True),
+    ('house-tv', "the house TV's second channel (the beach tape)", 'evalFile&f=/tools/housetv2.js', 600, r_tv2, False),
+    ('dig-keep', 'the holes you dig stay dug, and come back after a load', 'evalFile&f=/tools/digkeep.js', 300, r_dig, True),
     ('fish-ach', '"Find the fishing spot" when the float lands in the X\'s water', 'evalFile&f=/tools/fishach.js', 300, r_fish, True),
     ('walk-in', 'walking up to the pavilion, house and island never stalls', 'evalFile&f=/tools/jwalkin.js', 900, r_walkin, True),
     ('frames-idle', 'standing on the beach, in the keep, in the tavern', 'evalFile&f=/tools/jperf.js&scene=idle', 900, r_frames, False),

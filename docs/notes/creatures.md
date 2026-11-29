@@ -4397,3 +4397,12 @@ PROBE TRAPS: `hurtMutantS(u, 99)` leaves him `struck` (dying, `alive` still true
 - **`GAIT_CACHE`** (`measureGaits`): every man scrubbed each gait clip through his mixer on his first update — 16 ms a farmer, three in a
   fight's first frame (profiled: `jperf.js &prof=1`). Keyed by kind, model scale, toes and clip list, the first man measures and the rest
   are handed his numbers (`__gaitCacheOff`). Men of one kind measuring themselves already differ 0.06–0.24 m/s (`tools/gaitcache.js`).
+
+## 2026-11-29 — a dead body does not stay sitting up (`jragStep`, `JRAG_SIT_TRIES`)
+"make the death ragdolls not be sitting up everytime like this it happens alot" (a still of one propped on crates by a wall). Jolt sleeps
+a still body whatever its shape, and the lay-to-rest (11-28) did too. Dead, slow, head > 0.35 m over the hips for a third of a second:
+pushed — the hips slid out AWAY from the lean, the trunk let fall (`v.y` down) and ROLLED about the lean's line (sideways: wedged
+between a wall and his own legs he does not go forward or back), alternating sides; tries 3-4 sideways, the rest any way, harder; ten
+at most; the lay-to-rest waits for him to lie. TRIED: pushing the trunk the way it leans — that pins a man on a wall harder (3 of 8 up
+through six pushes). `tools/ragsit.js &n=20&secs=12` (men kicked dead at the first castle's walls): old 7 of 40 sitting, now 2 of 40.
+`__jragSitOff` the old way. The scenario is random: one run of 20 can have none sitting either way — count over several.

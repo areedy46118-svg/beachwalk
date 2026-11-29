@@ -217,4 +217,4 @@ hard to drive from `javascript_tool`. Instead:
 ## Open ideas
 
 Real note art for the bottle · more items and scripted events along the walk
-· prop-vs-prop physics · persistent dig holes · a nicer two-handed dig anim.
+· prop-vs-prop physics · a nicer two-handed dig anim.

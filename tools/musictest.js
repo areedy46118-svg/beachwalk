@@ -10,7 +10,7 @@
  * owner's checkpoint (`beachwalk.save`) itself. */
 (function () {
   const W = window, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
+  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', cellar: 'startCellarSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
   /* (2026-10-24, the owner: the opening song plays on the first load into the game and NOT on a respawn) — 'checkpoint'
    * is a death's respawn and passes SILENT; 'load' is a checkpoint loaded without a death and must play it */
   /* (2026-11-14, the owner: "the very first spawn music in the game should not play when reloading any checkpoint ever only
@@ -158,6 +158,33 @@
         note = b.tavState().inTavern ? 'in the tavern' : 'NOT IN THE TAVERN';
         W.__mtFloor = 0.0008;
         await drive(b, 60); peak = await listen(want[sc], 12000);
+      } else if (sc === 'cellar') {
+        // (2026-11-29, the owner's "cellar puppet scene.mp3": it starts faintly as you turn and see the puppets down there, and
+        // loops until the injection or you leave) — placed in the cellar facing away, then turned onto the nearest puppet
+        const { b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+        try { await b.audioCtx.resume(); } catch (e) { /* the boot helper suspends it */ }
+        // (entered the cellar's own way, as `tools/pupfight.js` does: on his land by the house, the cellar made, its door's cut)
+        b.settings.devMode = true; b.elvLandSet(true); b.camera.position.set(b.HOUSE_X + 7.5, b.HOUSE_Y + 1.9, b.HOUSE_Z); b.camBaseY = b.camera.position.y;
+        for (let i = 0; i < 1200; i++) { b.frame(1); if (i % 4 === 0) await sleep(10); const s = b.celS(), p = b.cpS(); if (s.out && s.ready && p.models === 8 && p.ready === 8 && i > 60) break; }
+        if (!b.celS().ready) return { scenario: sc, pass: false, note: 'the cellar never loaded' };
+        b.startCellar(1);
+        for (let i = 0; i < 400 && (b.celS().celBusy || !b.celS().inCel); i++) { b.frame(1); await sleep(10); }
+        if (!b.celS().inCel) return { scenario: sc, pass: false, note: 'never in the cellar' };
+        b.settings.devMode = false; await drive(b, 30);
+        for (let i = 0; i < 200 && !b.cpUnitsS().some((u) => u.model); i++) { b.frame(2); await sleep(30); }
+        // (down in the workshop, by the bench, as `tools/pupfight.js` stands: from the stairs' top the puppets are behind the stairwell's wall)
+        { const x = b.CEL_X - 0.4, z = b.CEL_Z + 1.0; b.camera.position.set(x, b.CEL_Y + 1.7, z); b.camBaseY = b.camera.position.y; if (b.setCelLast) b.setCelLast(x, z, b.CEL_Y);
+          const ps = b.cpUnitsS().filter((u) => u.model); let mx = 0, mz = 0; for (const u of ps) { mx += u.g.position.x; mz += u.g.position.z; } mx /= Math.max(1, ps.length); mz /= Math.max(1, ps.length);
+          for (let i = 0; i < 10; i++) { b.lookAt(x - (mx - x), b.CEL_Y + 1.5, z - (mz - z)); b.frame(1); await sleep(5); } }
+        const c = b.camera.position, us = b.cpUnitsS().filter((u) => u.model && u.g.visible && !u.cpHidden).sort((p, q) => p.g.position.distanceTo(c) - q.g.position.distanceTo(c));
+        if (!us.length) return { scenario: sc, pass: false, note: 'no puppet to see' };
+        const u = us[0];
+        for (let i = 0; i < 20; i++) { b.lookAt(c.x - (u.g.position.x - c.x), c.y, c.z - (u.g.position.z - c.z)); b.frame(1); await sleep(5); }
+        const before = b.celPupMusicS();
+        for (let i = 0; i < 40; i++) { b.lookAt(u.g.position.x, u.g.position.y + 0.9, u.g.position.z); b.frame(2); await sleep(10); }
+        note = `facing away: ${before.on ? 'PLAYING' : 'quiet'}; turned to a puppet ${u.g.position.distanceTo(c).toFixed(1)} m off: seen ${b.celPupMusicS().seen}`;
+        W.__mtFloor = 0.0005;
+        peak = await listen(want[sc], 12000);
       } else if (sc === 'samurai') {
         const { b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
         b.settings.devMode = true;
@@ -279,7 +306,7 @@
       for (const k of ['beachwalk.load', 'beachwalk.skipIntro', 'beachwalk.died']) sessionStorage.removeItem(k);
     }
     const others = W.__sfDests.map((d) => d.who).filter((v, i, a) => a.indexOf(v) === i).join(',');
-    const floor = { skrim: 0.0012, skrimFight: 0.00025, farmers: 0.0008, tavern: 0.0008 }[sc] || 0.004;   // (the tavern's is low by the owner's word, and up a 2.5 s curve)   // (the farmers' comes up an 8 s curve: 0.0008 is it under way)   // (his fight's music is low and comes in over 7 s)   // (his song is played low by the owner's word: 0.55, not 1.9)
+    const floor = { skrim: 0.0012, skrimFight: 0.00025, farmers: 0.0008, tavern: 0.0008, cellar: 0.0004 }[sc] || 0.004;   // (the tavern's is low by the owner's word, and up a 2.5 s curve)   // (the farmers' comes up an 8 s curve: 0.0008 is it under way)   // (his fight's music is low and comes in over 7 s)   // (his song is played low by the owner's word: 0.55, not 1.9)
     return { scenario: sc, pass: silent[sc] ? peak <= 0.004 : peak > floor, peak, who: want[sc], note: note + (silent[sc] ? ' (wants silence)' : ''), heard: others };
   };
 })();

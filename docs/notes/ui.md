@@ -1794,3 +1794,6 @@ Later the same night: "make tips bigger. make loading and tip on the you died sc
 clamp(1.02rem, 1.65vw, 1.35rem) (was 0.78/1.2vw/1rem); on the death card "Loading n%" `padding-bottom: calc(13vh + 46px)` and the tip
 `bottom: 13vh` (~50 px higher at 720).
 And then: "take out load percentage text on the you died screen" — `#loadpct` hidden on the card (`html.died:not(.dcgo)`); the tip and the bar stay; once Restart is clicked early the card is gone and "Loading n%" shows in the middle as before.
+
+## 2026-11-29 — the tip's wording
+"change tip to shift + heavy swings hit hard": `LOAD_TIPS` in index.html, 'Shift + heavy swings hit hard'.
