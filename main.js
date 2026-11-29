@@ -367,6 +367,8 @@ const BW_INFLIGHT = 3;                // measured: three is the floor of the cur
 const bwWaiting = [];                 // [{url, reach, run}], kept sorted by reach
 const bwLoadLog = [];                 // [url, startedAt, ms] — what the queue actually did
 const bwGot = new Map();              // url -> Promise<ArrayBuffer>, one download each
+const BW_BYTES_KEEP = /crab|limule|mutant|farmer|garrison|knight|scourger|samurai|wong|drunk|orc|marionette|puppet|elvedor/i;   // (parsed more than once, by `bwGlb` itself: kept — `bwGlb`)
+let bwBytesDropped = 0;
 let bwOpen = 0;
 let bwParsing = 0;                    // downloaded, and not yet parsed and built
 /* What the title card waits for is the first stretch of the walk, not the
@@ -627,15 +629,15 @@ const IMG_REL_MIN = 512, IMG_REL_WAIT = 20000;
 /* (the maps a builder reads long after they are up keep their whole image: the keep's windows are found in its 'Fortress'
  * emissive map when you sail over, `buildKeepLights`. Every other reader of a model's map runs in its model's own load,
  * before any upload — `thrGrade`, the isle's stairs, the well — or reads the game's own canvases.) */
-const IMG_REL_KEEP = /^Fortress$/;
+const IMG_REL_KEEP = /^Fortress$|^firePlace_mat$/;   // (and the fireplace's: its map is uploaded again after it is up — measured, `tools/memrel.js` `reupList`, 2026-11-28)
 const imgRel = { on: true, q: [], seen: new WeakSet(), small: new WeakSet(), busy: 0, done: 0, freed: 0, reup: 0, at: 0 };
-function imgRelWatch(t) {
-  if (imgRel.seen.has(t)) return; imgRel.seen.add(t);
+function imgRelWatch(t, mn) {
+  if (imgRel.seen.has(t)) return; imgRel.seen.add(t); if (mn) t.userData.bwMat = mn;
   const prev = t.onUpdate;
   t.onUpdate = function (tx) {
     if (prev) prev.call(this, tx);
     if (!tx.userData.bwUpAt) tx.userData.bwUpAt = performance.now();
-    else if (imgRel.small.has(tx.image)) imgRel.reup++;
+    else if (imgRel.small.has(tx.image)) { imgRel.reup++; (imgRel.reupList || (imgRel.reupList = [])).push((tx.name || '') + ' ' + tx.image.width + 'x' + tx.image.height + ' ' + (tx.userData.bwMat || '')); }
   };
   imgRel.q.push(t);
 }
@@ -652,10 +654,47 @@ function imgRelQuiet() {
   if (invOpen || menuHold) return 1;                               // (the pack, a menu)
   return 0;
 }
+/* (AND IN PLAY, OFF THE MAIN THREAD — 2026-11-28, the owner's Chrome on the title: "Beach Walk - High memory usage - 4.9 GB". Measured
+ * (`tools/memtitle.js`, `memReportS`): 2.56 GB of the page was 464 maps already on the card and waiting here — once you are playing the
+ * release ran only under a menu, the pack or a black (`imgRelQuiet`), because the resize cost the frame 25-48 ms. The resize is done in
+ * a WORKER now: the bitmap is handed over (transferred, nothing copied), the worker makes the half copy and hands it back, and the
+ * game's frame does nothing but post it. So it runs in play too — one at a time, a third of a second apart, 20 s after a map is up —
+ * and quiet moments go faster as before. Without a worker (`__imgRelMain`), the old main-thread way, quiet moments only.) */
+/* (the copy kept: half a map up to 1024, 512 on the long side above it — every reader of a map after its upload draws it into 512 or
+ * less, and a re-upload, counted 0 in every room, is the only thing that would see the difference) */
+const imgRelK = (im) => { const L = Math.max(im.width, im.height); return L > 1024 ? 512 / L : 0.5; };
+const IMG_REL_PLAY = 150;   // (two in flight, every 150 ms: the worker does the work; 350 and one at a time took two minutes to clear the title's)
+let imgRelW = null, imgRelWId = 0; const imgRelWWait = new Map();
+function imgRelWorker() {
+  if (imgRelW !== null) return imgRelW;
+  try {
+    const src = "onmessage = async (e) => { const { id, bmp, w, h } = e.data; try { const sm = await createImageBitmap(bmp, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }); bmp.close(); postMessage({ id, sm }, [sm]); } catch (err) { postMessage({ id, err: String(err) }); } };";
+    imgRelW = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    imgRelW.onmessage = (e) => { const { id, sm } = e.data, job = imgRelWWait.get(id); imgRelWWait.delete(id); imgRel.busy = Math.max(0, imgRel.busy - 1); if (!job) { if (sm) sm.close(); return; }
+      const [t, w0, h0] = job; if (!sm) { imgRel.failW = (imgRel.failW || 0) + 1; return; }
+      imgRel.small.add(sm); imgRel.freed += w0 * h0 * 3; t.image = sm; imgRel.done++; imgRel.doneW = (imgRel.doneW || 0) + 1; };
+    imgRelW.onerror = () => { imgRelW = false; };
+  } catch (e) { imgRelW = false; }
+  return imgRelW;
+}
 function imgRelTick(now) {
   if (!imgRel.on || now < imgRel.at || imgRel.busy >= 2 || !imgRel.q.length) return;
-  const quiet = imgRelQuiet(); if (!quiet) return;
-  imgRel.at = now + (quiet === 2 ? 120 : 250);
+  const quiet = imgRelQuiet(), W = !window.__imgRelMain && imgRelWorker();
+  if (!quiet && (!W || imgRel.busy >= 2 || introHoldNow())) return;   // (in play: the worker's way only, two in flight; never under the call or the intro)
+  imgRel.at = now + (quiet === 2 ? 120 : quiet ? 250 : IMG_REL_PLAY);
+  if (W) {
+    for (let i = 0, n = 0; i < imgRel.q.length && n < 2 && imgRel.busy < 2; i++) {
+      const t = imgRel.q[i], up = t.userData.bwUpAt;
+      if (!up || now - up < (quiet === 2 ? 1500 : IMG_REL_WAIT)) continue;
+      imgRel.q.splice(i--, 1);
+      const im = t.image;
+      if (!(typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) || !im.width || imgRel.small.has(im)) continue;
+      const k = imgRelK(im), id = ++imgRelWId, w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k));
+      imgRelWWait.set(id, [t, im.width, im.height]); n++; imgRel.busy++;
+      try { W.postMessage({ id, bmp: im, w, h }, [im]); } catch (e) { imgRelWWait.delete(id); imgRel.busy--; }
+    }
+    return;
+  }
   for (let i = 0, n = 0; i < imgRel.q.length && n < 2 && imgRel.busy < 2; i++) {
     const t = imgRel.q[i], up = t.userData.bwUpAt;
     if (!up || now - up < (quiet === 2 ? 1500 : IMG_REL_WAIT)) continue;
@@ -663,7 +702,7 @@ function imgRelTick(now) {
     const im = t.image;
     if (!(typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) || !im.width || imgRel.small.has(im)) continue;
     n++; imgRel.busy++;
-    const w = Math.max(1, im.width >> 1), h = Math.max(1, im.height >> 1);
+    const k = imgRelK(im), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k));
     createImageBitmap(im, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }).then((sm) => {
       imgRel.busy--;
       if (t.image !== im) { sm.close(); return; }           // (something else replaced it meanwhile)
@@ -679,7 +718,7 @@ function bwCapTextures(root, cap) {
     // (every texture slot, not a list of them: the limule's 4096 maps came through the list, 2026-11-22 — `tools/memall.js`)
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const k of Object.keys(m)) {
       const t = m[k], im = t && t.isTexture && t.image; if (!im) continue;
-      if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap && Math.max(im.width, im.height) >= IMG_REL_MIN && !IMG_REL_KEEP.test(m.name || '')) imgRelWatch(t);
+      if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap && Math.max(im.width, im.height) >= IMG_REL_MIN && !IMG_REL_KEEP.test(m.name || '')) imgRelWatch(t, (m.name || '') + '.' + k);
       if (_capDone.has(t)) continue;
       const w = im.width || 0, h = im.height || 0; if (Math.max(w, h) <= cap) continue;
       const sc = cap / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
@@ -696,6 +735,11 @@ function bwGlb(url, onLoad, onError) {
        * driftwood, the gem ring, the octopus ring, the skull key — came in with its positions and uvs as raw -1..1 */
       bwDequant(gltf.scene);
       bwCapTextures(gltf.scene, TEX_CAP);   // (no map past 2048: `TEX_CAP`)
+      /* (AND ITS BYTES LET GO — 2026-11-28, "fix 1", the tab at 4.9 GB: every downloaded model was kept whole for the game's life in
+       * `bwGot`, ~365 MB of the page's heap, for the few that are parsed again — the creatures, whose own loaders hold their bytes
+       * themselves (`mutGlbWait`). Parsed here, a model's entry is dropped: if nothing else holds the bytes they are freed, and a later
+       * ask for the same file downloads it again. `__bwKeepBytes` keeps the old way.) */
+      if (!window.__bwKeepBytes && !BW_BYTES_KEEP.test(url)) { bwGot.delete(url); bwBytesDropped++; }
       bwCurReach = reach;
       try { bwSpan(url.split('/').pop(), () => onLoad(gltf)); } finally { bwCurReach = 0; }
     })
@@ -9464,7 +9508,7 @@ function tbSize() {
   /* (on a narrow screen in the call the view is taller than its 16:9 frame: drawn so the FRAME is `TB.H` tall, as it always is —
    * his clips are placed and sized in those pixels — and the view taller by the screen's spare, or they came out larger the
    * narrower the screen) */
-  const narrowCall = bk > 0 && !wide, h = narrowCall ? Math.round(TB.H * H / (W / IC_ASPECT)) : TB.H, w = Math.round(h * W / H);
+  const narrowCall = bk > 0 && !wide; let h = narrowCall ? Math.round(TB.H * H / (W / IC_ASPECT)) : TB.H, w = Math.round(h * W / H);
   /* drawn at TWICE the size and averaged down in the pass (2026-11-19, the owner: "the textures on the walls still
    * flicker" — measured, `flicker` probe: not the walls but their thin bright edges, the mirror's gilt frame and the
    * window's, crawling a pixel as the camera breathed; at twice the samples they hold). `TB.vw/vh`: the view's own size,
@@ -9473,7 +9517,15 @@ function tbSize() {
   // (the screen's own size, for his clips: up to 1080 tall)
   TB.Q = Math.max(1, Math.min(2.7, Math.min(1080, H * Math.min(2, window.devicePixelRatio || 1)) / h));
   const qw = Math.round(w * TB.Q), qh = Math.round(h * TB.Q);
-  TB.r.setSize(qw, qh, false); TB.rt.setSize(w, h); TB.rtHi.setSize(qw, qh);
+  /* (NOT REMADE EVERY FRAME OF THE GLIDE — 2026-11-28, the owner, after the real-Chrome run: "fix them", the start's hitches. Into its
+   * 16:9 box over the glide's first 1.6 s (`TB.boxK`) this ran every frame, and every `setSize` threw away and remade the canvas's
+   * buffer and both targets — the HalfFloat one ~2600×1080 on a 3440×1440 screen: frames of 37-146 ms there and none at 1280×720
+   * (`tools/calljank.js &prof=`). While it settles the buffers are remade only when the size has moved 6 % from theirs — the page
+   * stretches the picture the rest of the way for that moment — and exactly once it has settled.) */
+  const settling = IC.on && !IC.ended && (TB.boxK || 0) < 1, cur = TB._sz;
+  if (!cur || !settling || Math.abs(qw - cur[0]) > cur[0] * 0.06 || Math.abs(qh - cur[1]) > cur[1] * 0.06) {
+    TB.r.setSize(qw, qh, false); TB.rt.setSize(w, h); TB.rtHi.setSize(qw, qh); TB._sz = [qw, qh, w, h]; TB.resizes = (TB.resizes || 0) + 1;
+  } else { w = cur[2]; h = cur[3]; TB.vw = w; TB.vh = h; }   // (and his clips placed in the view the buffers have)
   TB.post.material.uniforms.res.value.set(w, h);   // (at 2x it was "laggy as shit", 2026-11-19: the camera no longer breathes at the desk, which was what made the edges crawl)
   TB.cam.aspect = w / h;
   if (!IC.on) TB.cam.fov = tbTitleFov(TB.cam.aspect);
@@ -15004,7 +15056,7 @@ function throwHeld() {
   held.held = false;
   held.thrown = true;                 // the snorkeler answers to a throw, not to a body lying near him
   // strong, and about fifteen metres out: past the snorkeler, not past the horizon
-  held.vel.copy(_pf).multiplyScalar(16).add(new THREE.Vector3(0, 2.2, 0));
+  held.vel.copy(_pf).multiplyScalar(16 * (held.throwK || 1)).add(new THREE.Vector3(0, 2.2, 0));   // (`throwK`: a heavy thing goes less far — a crate, `crateLiftable`)
   held.angVel.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
   held = null;
   sfxThud(0.05);
@@ -27599,6 +27651,28 @@ function crateCPSwap() {
   }
 }
 setTimeout(crateCPSwap, 1500);
+/* A CRATE IS LIFTED AND THROWN (2026-11-28, the owner: "why cant i pick up the first crate in the game and throw it to reveal the glow
+ * stick"). It was a thing to break and nothing else, though it looks like the castle's crates, which you lift. Now each beach crate is a
+ * loose thing (`PhysProp`, "Pick up the crate"): lifted, its wall (`collider`) goes; thrown or knocked (a kick, a round, a body), it
+ * flies and tumbles as the others do; and a landing or a blow at `CRATE_BREAK_V` breaks it where it is, the castle's way, and gives what
+ * was in it (the first one's glowstick). A swing still breaks it, wherever it now stands (`breakCrate` reads its place off its group). */
+const CRATE_BREAK_V = 4.2;
+function crateLiftable(c) {
+  if (c.prop || c.broken || window.__crateNoLift) return;
+  const pr = new PhysProp(c.group, { radius: 0.42, restH: 0, bounce: 0.15 });
+  pr.crate = c; c.prop = pr; pr.throwK = 0.45;   // (a crate goes a few metres, not fifteen: thrown at 16 m/s the first one landed in the sea, 24 m off)
+  pr.onImpact = (sp) => { if (c.broken || !(sp > CRATE_BREAK_V)) return; breakCrate(c, Math.min(1, sp / 9)); pr.dead = true; };
+  pr.asleep = true;
+  const prox = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  prox.name = 'hitProxy'; prox.visible = false; prox.position.y = CRATE_H * 0.5; c.group.add(prox);
+  addInteractable(c.group, 'Pick up the crate', 'physics', { prop: pr });
+}
+function crateLiftTick() {   // (once lifted its wall goes; where it lies is where it breaks)
+  for (const c of crates) { const pr = c.prop; if (!pr || c.broken) continue;
+    if (pr.held && c.collider) { const ci = rockColliders.indexOf(c.collider); if (ci >= 0) rockColliders.splice(ci, 1); c.collider = null; }
+    const p = c.group.position; c.x = p.x; c.y = p.y; c.z = p.z; }
+}
+for (const c of crates) crateLiftable(c);
 const crate = crateEntry.group;
 
 /* The castle under the blade. Any swing takes it — it is sand — and the
@@ -27692,6 +27766,7 @@ function sfxPlankKnock(x, z, speed, small) {
  * air, just the thing already open and whatever was in it on the sand. */
 function breakCrate(c = crates[0], P = 1, quiet = false) {
   if (!c || c.broken) return;
+  if (c.prop) { const p = c.group.position; c.x = p.x; c.y = p.y; c.z = p.z; c.prop.dead = true; c.prop.held = false; try { removeInteractable(c.group); } catch (e) { /* */ } }   // (a lifted crate breaks where it now is: `crateLiftable`)
   c.broken = true;
   scene.remove(c.group);
   const ci = rockColliders.indexOf(c.collider);
@@ -27811,7 +27886,11 @@ function breakCrate(c = crates[0], P = 1, quiet = false) {
  * nothing to miss, because the thing IS the light. */
 function dropGlowstick(c) {
   const g = makeGlowstick();
-  g.position.set(c.x + (Math.random() - 0.5) * 0.22, c.y + 0.055, c.z + (Math.random() - 0.5) * 0.22);
+  /* (a crate can be thrown now, into the surf too — `crateLiftable`: its glowstick is washed up on the nearest dry sand, up the beach
+   * toward the cliff, on the sand there, never left under the water out of reach) */
+  let gx = c.x, gz = c.z, gy = c.y;
+  if (c.prop && submersionAt(gx, gz) > 0.02) { for (let k = 0; k < 80 && submersionAt(gx, gz) > 0.02; k++) gx += 0.25; gx += 0.4; gy = Math.max(0, groundUnder(gx, gz) || 0); }
+  g.position.set(gx + (Math.random() - 0.5) * 0.22, gy + 0.055, gz + (Math.random() - 0.5) * 0.22);
   g.rotation.set(0, Math.random() * Math.PI * 2, 0);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -49494,7 +49573,21 @@ queueMicrotask(() => window.__bw && Object.assign(window.__bw, { kickRagStartS: 
     R.root.traverse((o) => { if (!o.isMesh || !o.visible || !o.geometry || !jroomLeaf(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
       const k = (m.name || '?') + ' | ' + (o.name || o.parent && o.parent.name || '') + ' | ' + ((m.map && m.map.image && (m.map.image.src || m.map.name || '')) || '').split('/').pop().slice(0, 40);
       const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; const kk = (jroomPlant(o) ? 'LEFT OUT ' : '') + k; out[kk] = (out[kk] || 0) + n; });
-    return { ready: R.ready, n: R.n, leaves: out }; }, propShotS: (p, d, k) => propShot(p, d, k), jphWhoUnderS: (x, y, z) => { const f = jphRayStill(x, y, z, 0, -1.5, 0); return f === null ? null : { t: 1.5 * f, who: jphRayWho() }; }, keysTestS: () => ({ inventory, interactables, max: INV_MAX, packFullFor, pickupIsKey, addToInventory, packCount, keyChain, keys: [skullKeyItem, boatKeyItem, lostKeyItem, pavKeyItem, storeKeyItem, gargKeyItem, sewKeyItem, cellKeyItem] }), jwalkinS: () => [['pav', MUSH_X, MUSH_Z], ['house', HOUSE_X, HOUSE_Z], ['isle', ISLE_AXIS.x, ISLE_AXIS.z]], fireLoopS: () => ({ made: !!_fireLoop, ms: _fireMs, audio: !!audioCtx, len: _fireLoop ? _fireLoop.length : 0 }), fireLoopSliceS: (ms) => fireLoopSlice(ms), startAudioS: () => startAmbientAudio(), ragKickS: (u, q, dx, dz) => ragKick(u, q, dx, dz), ragHitS: (u, q, P, dx, dz) => ragHit(u, q, P, dx, dz), magShootCorpseS: (u, q, d) => magShootCorpse(u, q, d) }));
+    return { ready: R.ready, n: R.n, leaves: out }; }, propShotS: (p, d, k) => propShot(p, d, k), jphWhoUnderS: (x, y, z) => { const f = jphRayStill(x, y, z, 0, -1.5, 0); return f === null ? null : { t: 1.5 * f, who: jphRayWho() }; }, memReportS: () => {   // (where the memory is — 2026-11-28, "fix 1": Chrome's "High memory usage 4.9 GB" on the title)
+    const ab = (b) => (b && b.length && b.numberOfChannels ? b.length * b.numberOfChannels * 4 : 0);
+    let aud = 0, audN = 0, audBig = []; for (const k in sampleBanks) for (const b of sampleBanks[k] || []) { const n = ab(b); if (n) { aud += n; audN++; audBig.push([k, n]); } }
+    audBig.sort((x, y) => y[1] - x[1]);
+    const seenG = new Set(), seenT = new Set(), texBy = {}; let geo = 0, tex = 0, texN = 0, geoN = 0;
+    const texBytes = (t) => { const im = t && (t.image || (t.source && t.source.data)); if (!im) return 0; const w = im.width || (im.data && im.data.width) || 0, h = im.height || 0; return w * h * 4 * (t.generateMipmaps === false ? 1 : 1.33); };
+    scene.traverse((o) => { const g = o.geometry; if (g && !seenG.has(g)) { seenG.add(g); geoN++; for (const k in g.attributes) { const a = g.attributes[k]; geo += a.array ? a.array.byteLength : 0; } if (g.index) geo += g.index.array.byteLength; }
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seenT.has(t)) { seenT.add(t); texN++; const n = texBytes(t); tex += n;
+        const im = t.image, kind = (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) ? (imgRel.small.has(im) ? 'bitmap-released' : t.userData.bwUpAt ? 'bitmap-uploaded-held' : 'bitmap-never-uploaded') : (im && im.getContext) ? (_capDone.has(t) ? 'canvas-capped' : 'canvas-own') : im ? (im.constructor && im.constructor.name) || 'other' : 'none';
+        const B = texBy[kind] || (texBy[kind] = [0, 0]); B[0] += n; B[1]++; } } });
+    const pm = performance.memory || {};
+    return { heapMB: +(pm.usedJSHeapSize / 1e6).toFixed(0), heapTotalMB: +(pm.totalJSHeapSize / 1e6).toFixed(0), audioMB: +(aud / 1e6).toFixed(0), audioN: audN, audioTop: audBig.slice(0, 8).map(([k, n]) => k + ' ' + (n / 1e6).toFixed(1)),
+      sceneGeoMB: +(geo / 1e6).toFixed(0), geoN, sceneTexMB: +(tex / 1e6).toFixed(0), texN, texBy: Object.fromEntries(Object.entries(texBy).map(([k, [n, c]]) => [k, (n / 1e6).toFixed(0) + ' MB/' + c])), bwGotN: bwGot.size, bwDropped: bwBytesDropped, relQ: imgRel.q.length, relDone: imgRel.done, relW: imgRel.doneW || 0, relFailW: imgRel.failW || 0, relBusy: imgRel.busy, relOn: imgRel.on, relAtIn: Math.round(imgRel.at - performance.now()), relQuiet: imgRelQuiet(), relWhy: { introHold: introHoldNow(), icHold: icHoldNow(), icOn: IC.on, icEnded: IC.ended, started, introQuiet, songT: introSongNow ? introSongNow() : 'none', black: +blackoutEl.style.opacity, inv: invOpen, menuHold }, relUpN: imgRel.q.filter((t) => t.userData.bwUpAt).length, relBitN: imgRel.q.filter((t) => typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap && t.image.width).length, joltMB: JPH.J && JPH.J.HEAPU8 ? +(JPH.J.HEAPU8.length / 1e6).toFixed(0) : 0,
+      gpu: renderer.info.memory, programs: (renderer.info.programs || []).length };
+  }, keysTestS: () => ({ inventory, interactables, max: INV_MAX, packFullFor, pickupIsKey, addToInventory, packCount, keyChain, keys: [skullKeyItem, boatKeyItem, lostKeyItem, pavKeyItem, storeKeyItem, gargKeyItem, sewKeyItem, cellKeyItem] }), jwalkinS: () => [['pav', MUSH_X, MUSH_Z], ['house', HOUSE_X, HOUSE_Z], ['isle', ISLE_AXIS.x, ISLE_AXIS.z]], fireLoopS: () => ({ made: !!_fireLoop, ms: _fireMs, audio: !!audioCtx, len: _fireLoop ? _fireLoop.length : 0 }), fireLoopSliceS: (ms) => fireLoopSlice(ms), startAudioS: () => startAmbientAudio(), ragKickS: (u, q, dx, dz) => ragKick(u, q, dx, dz), ragHitS: (u, q, P, dx, dz) => ragHit(u, q, P, dx, dz), magShootCorpseS: (u, q, d) => magShootCorpse(u, q, d) }));
 /* WHICH WALLS HOLD A BODY (2026-11-27, the owner: "I WANT NO MORE CLIPPING THROUGH THINGS OR BODIES DOING THAT"). A ragdoll was
  * given its room's walls by its KIND — a castle man's the castle's, the tavern's the tavern's — so a castle farmer killed on the
  * beach met the castle's faces three kilometres off and not one rock under him, and a body in the catacombs, the sea keep or the
@@ -58321,6 +58414,7 @@ function update(dt, rawDt = dt) {
   updateTemple(dt);         // and the desert the stump's crow takes you to
   updateHenryJetty(dt);     // and Henry, once he is out, at the sea end of the lighthouse's jetty
   updateFishSpot(dt);       // the fisherman's old spot: the tree's sway and the fish out past it
+  try { crateLiftTick(); } catch (e) { /* never the frame */ }   // (a beach crate lifted: its wall gone, its place followed — `crateLiftable`)
   updateFeathers(dt);       // a gull's, drifting down
   updateWhale(dt);          // and the whale's gut behind the door near the lighthouse
   updateSamurai(dt);        // and the man who wants his sword back
@@ -113257,14 +113351,20 @@ function jphTick(dt) {
     if (wasHeld && !P.jHeld) {
       if (pr.thrown) jphVel(P.jb, pr.vel.clone().multiplyScalar(Math.min(1, 1.6 / Math.max(0.6, P.kind.h * 1.2))), pr.angVel || new THREE.Vector3());
       else jphVel(P.jb, pr.vel, null);
+      /* (NOT BROKEN BY LETTING GO — 2026-11-28, the owner: "props keep breaking when picking them up and when throwing mid air they
+       * break". The hard-stop test below compared the throw's speed with the speed it had in your hands and read the difference as a
+       * blow: 8 of 8 castle props burst the instant they were thrown (`tools/grabthrow.js &where=fort`). Let go, it starts afresh, and
+       * is not judged for a tenth of a second.) */
+      P.jv = null; P.jGrace = window.__jholdOld ? 0 : 0.1;
     }
+    if (P.jGrace > 0) P.jGrace -= dt;
     if (!JPH.bi.IsActive(P.jb.GetID())) { P.jv = null; continue; }
     jphRead(P.jb, _jpP, _jpQ);
     P.x = _jpP.x; P.y = _jpP.y; P.z = _jpP.z; P.q.copy(_jpQ); P.on = null;
     cpPropMoved(P);
     const v = jphLinVel(P.jb, new THREE.Vector3());
     if (pr) pr.vel.copy(v);
-    if (P.jv && !P.jHeld) {
+    if (P.jv && !P.jHeld && !(P.jGrace > 0)) {
       const dv = _jpV.subVectors(v, P.jv).length(), brk = (CP_MAT[P.kind.K.mat] || CP_MAT.wood).brk;
       if (dv > brk * 1.15 && P.jv.length() > brk) { const sp = dv; P.jv = null; cpBreak(P, sp * 1.6, _jpT.copy(_jpP).sub(v)); continue; }
       if (dv > 1.2) try { sfxCpThud(P.x, P.z, Math.min(1, dv / 5), P.kind.K.mat === 'veg'); } catch (e) { /* */ }
@@ -141776,7 +141876,7 @@ function updateCelPuppets(dt) {
 }
 const _cpPv = new THREE.Vector2(), _cpPvA = new THREE.Vector2();
 celLive = true;
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cpS: () => ({ fight: celPupFight, n: cpUnits.length, models: cpUnits.filter((u) => u.model).length, set: cpUnits.filter((u) => u.cpSet).length, ready: cpUnits.filter((u) => u.cpReady).length, alive: cpUnits.filter((u) => u.st.alive).length, awake: cpUnits.filter((u) => u.st.awake).length, hung: cpUnits.filter((u) => u.cpHung).length, inj: cpInj ? +cpInj.t.toFixed(2) : -1 }), cpUnitsS: () => cpUnits, cpGibs: () => gibs.length, MAR, EPUP, CPD, ELOG, cpAtmo: () => ({ dark: +celDark.toFixed(2), hush: !!celHush, eyes: cpEyeFade.length, twitchT: +cpTwitchT.toFixed(1), amb: celAmb ? +celAmb.g.gain.value.toFixed(3) : null, eerie: celEerie ? +celEerie.g.gain.value.toFixed(3) : null, tube: celTube ? +celTube.L.intensity.toFixed(2) : null }), elogSave, elogLoad, elogKeyS: (u) => elogKey(u), elogRenderListS: () => elogRenderList(), elogRosterS: () => elogRoster(), farmSeatTurnS: (u, rad) => { const B = u.farmToolBase, W = u.farmW, mesh = u.farmTool; if (!B || !W) return false; const gL = new THREE.Vector3(0, W.lo + (W.grip ?? 0), 0); const g0 = gL.clone().multiply(mesh.scale).applyQuaternion(B.q).add(B.p); B.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -rad)); const g1 = gL.clone().multiply(mesh.scale).applyQuaternion(B.q).add(B.p); B.p.add(g0.sub(g1)); mesh.position.copy(B.p); mesh.quaternion.copy(B.q); return true; }, imgRelS: () => ({ done: imgRel.done, q: imgRel.q.length, freed: imgRel.freed, busy: imgRel.busy }), gargDoorS: () => { const A = c13Arch; if (!A) return null; const d = c13W(A.ax + A.ux * A.L * 0.5, A.az + A.uz * A.L * 0.5); return { x: d.x, z: d.z, phase: GARG.phase, perched: GARG.units.filter((u) => u.gp && u.gp.mode === 'perch').length, n: GARG.units.length, models: GARG.units.filter((u) => u.model).length, mino: MINO.stage }; }, grateLoosenS: () => grateLoosen(), pullGrateS: () => pullGrate(), grateObjS: () => drainTunnel.userData.grate ? drainTunnel.userData.grate.getWorldPosition(new THREE.Vector3()) : null, grateS: () => ({ loose: grateLoose, off: grateOff, prop: !!grateProp, held: !!grateProp && held === grateProp, vel: grateProp ? grateProp.vel.toArray().map((v) => +v.toFixed(2)) : null, asleep: grateProp ? !!grateProp.asleep : null, at: grateProp ? grateProp.mesh.position.toArray().map((v) => +v.toFixed(2)) : null, floor: +(drainTunnel.position.y + DN.FLOOR_Y).toFixed(3), outlet: drainTunnel.userData.outlet ? drainTunnel.userData.outlet.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)) : null, room: [DN.ROOM_X0, DN.ROOM_X1, DN.ROOM_HZ, DN.DOOR_X], sand: grateProp ? +restYInWater(grateProp.mesh.position.x, grateProp.mesh.position.z, 0).toFixed(3) : null, label: (() => { const F = drainTunnel.userData.outlet; const it = interactables.find((x) => x.root === F || x.obj === F); return it ? (typeof it.label === 'function' ? it.label() : it.label) : null; })() }), throwHeldS: () => throwHeld(), hoverNowS: () => { updateHover(); return hovered ? { kind: hovered.kind, label: typeof hovered.label === 'function' ? hovered.label() : hovered.label } : null; }, primaryActionS: () => primaryAction(), setGrateScrewsS: (m) => { grateScrewsOut = m; }, gibsS: () => gibs, farmShieldTakeS: (u, P, from) => farmShieldTake(u, P, from), farmWpnS: () => ({ loaded: !!farmWpn, names: farmWpn ? Object.keys(farmWpn) : null, asked: !!farmWpnP, men: farmUnits.map((u) => (u.kind.wkey || '-') + ':' + (u.farmW ? (u.farmW.pack || 'BUILT') : 'none')) }), marLhS: () => ({ lh: MAR.lh ? { ph: MAR.lh.ph, t: +MAR.lh.t.toFixed(2), look: +MAR.lh.look.toFixed(2) } : null, done: !!MAR.lhDone, hold: marLhHold(), top: atLighthouseTop(), st: MAR.st, tmp: !!tmpCut, dialog: dialogOpen }), crowCallFromTopS: () => crowCallFromTop(), ISLE_GALLERY, elogEnsureS: (k) => elogEnsure(k), elogViewS: () => elv, elogOtherS: (k) => elogOther(k), elogOtherTestS: () => { const out = []; const g = gulls.find((u) => u.st.alive); if (g) { const n0 = (ELOG.kinds.gull || { n: 0 }).n; killGull(g, 0); out.push(`${ELOG.kinds.gull && ELOG.kinds.gull.n > n0 && ELOG.snap.gull ? 'ok ' : 'BAD'} gull: by killGull, logged ${!!(ELOG.kinds.gull && ELOG.kinds.gull.n > n0)} likeness ${!!ELOG.snap.gull}`); } for (const k of ['pliosaur', 'sewmon', 'cry']) { elogOther(k); out.push(`ok  ${k}: logged ${!!ELOG.kinds[k]} likeness at once ${!!ELOG.snap[k]} (live ${!!ELOG_OTHER[k].live()})`); } return out; }, retireUnit, dropTargetsS: () => dropTargets(), elogFrameS: () => { if (elv) { elv.raf = 0; elogFrame(performance.now()); } }, makeCrabUnit, cpLaunchS: (u, dx, dz, sp, up) => cpLaunch(u, dx, dz, sp, up), cpPiecesS: () => cpPieces, celFloorAtS: (x, z, y) => keepFloorAt(x, z, y, 0.3, CEL_SITE), crabsS: () => crabs, pupLayTestS: (x, y, z, yaw) => { const I = pupMakeInstance(); I.root.scale.setScalar(PUP_K); const dp = new THREE.Vector3(x, y, z); pupLayClear(I, dp, yaw); I.root.updateMatrixWorld(true); const B = I.rig.B, m = B.spine.getWorldPosition(new THREE.Vector3()), h = B.head.getWorldPosition(new THREE.Vector3()), f = (B.footL || B.shinL).getWorldPosition(new THREE.Vector3()), bb = new THREE.Box3().setFromObject(I.root); return { mid: m.toArray().map((v) => +v.toFixed(2)), headWall: pupDropWall(m.x, m.z, h.x, h.z, dp.y + 0.12), feetWall: pupDropWall(m.x, m.z, f.x, f.z, dp.y + 0.12), low: +(bb.min.y - groundUnder(m.x, m.z, dp.y + 0.5)).toFixed(3), moved: +Math.hypot(m.x - x, m.z - z).toFixed(2) }; }, pupDropWallS: (a, b2, c, d, y) => pupDropWall(a, b2, c, d, y), marMoodBars: () => marBars ? marBars.h : null, groundUnderS: (x, z, y) => groundUnder(x, z, y), houseWallsS: () => !!houseWalls, marTalk, marHopOff, marRestore, marSwingStepS: (dt, t) => marSwingStep(dt, t), elvManS: () => elvMan, setElvCarrying: (v) => { elvCarrying = v; }, elvSeaS: () => ({ k: +elvSeaK().toFixed(3), lp: Math.round(elvSeaLP()), d: +elvSeaD().toFixed(1), inside: houseInside(), land: elvLand, bed: +beachBedK().toFixed(3) }), elvSwingS: () => elvSwing, MUT_KINDS, marS: () => ({ st: MAR.st, u: !!MAR.u, model: !!(MAR.u && MAR.u.model), bones: !!(MAR.u && MAR.u.marBones), vis: !!(MAR.u && MAR.u.g.visible), alive: !!(MAR.u && MAR.u.st.alive), hp: MAR.u ? MAR.u.st.hp : null, foe: !!(MAR.u && MAR.u.st.foe), atk: MAR.u ? MAR.u.st.atk : null, cine: +MAR.cine.toFixed(2), at: MAR.u ? [+MAR.u.g.position.x.toFixed(2), +MAR.u.g.position.y.toFixed(2), +MAR.u.g.position.z.toFixed(2)] : null, clip: MAR.u && MAR.u.cur ? MAR.u.cur.getClip().name : null }), cpInject, cpAllDown, setCpFight: (v) => { celPupFight = v; }, CEL_X, CEL_Y, CEL_Z, CEL_SITE, loadCellar, celLockBreak, celLockStrike, celLockStrikeS: (P) => { camera.getWorldDirection(_aimD); return celLockStrike(P); }, celWashS: () => ({ wash: celWash, broke: celLockBroke, esc: celEsc ? celEsc.phase : null, t: celEsc ? +celEsc.t.toFixed(2) : -1, mar: !!(celMar && celMar.ready), mixer: !!(celMar && celMar.mixer), at: celMar && celMar.w ? celMar.w.position.toArray().map((v) => +v.toFixed(2)) : null, vis: !!(celMar && celMar.w && celMar.w.visible), door: celWP ? +celWP.piv.rotation.x.toFixed(2) : null, hop: celWP ? +celWP.g.position.y.toFixed(3) : null }), celWPS: () => celWP, celOutS: () => celOut, catDistantCallS: () => crawlerUnit && catDistantCall(crawlerUnit), catGS: () => catG, marWaitBeginS: (hx, hz) => { deep.hookP.set(hx, 0, hz); marWaitBegin(); }, setDeepLockS: (v) => { deepLock = v; }, drsS: () => ({ k: +drs.k.toFixed(3), lights: lightPool.length, ext: !!drs.ext }), drsGpuS: () => { const g = drs.gpu.slice(); drs.gpu.length = 0; return g; }, drsRecS: (on) => { const r = drs.rec || []; drs.rec = on ? [] : null; return r; }, castLoadingS: (r) => castLoading(camera.position.x, camera.position.z, r), castWhoS: (r) => mutants.filter((u) => !u.retired && u.st && u.st.alive && Math.abs(u.g.position.x - camera.position.x) <= r && Math.abs(u.g.position.z - camera.position.z) <= r && (!u.model || u.parLate || u.clipsPending > 0)).map((u) => u.kindName || (u.kind && u.kind.file) || '?').join(','), castGateS: () => castGate && { t: +castGate.t.toFixed(2), fade: +castGate.fade.toFixed(2) }, menuHoldS: () => ({ menuHold, cutPaused, menuDucked, ctx: audioCtx && audioCtx.state, sfx: sfxBusGain && +sfxBusGain.gain.value.toFixed(3), cut: cutNow() }), setCelBusyS: (v) => { celBusy = v; }, marSitStepS: () => { MAR.sitN = 0; marSitStep(MAR.u, 1 / 60); }, marThighS: () => { const B = MAR.u.marBones, a = B.thighL.getWorldPosition(new THREE.Vector3()), c = B.calfL.getWorldPosition(new THREE.Vector3()), h = B.hip.getWorldPosition(new THREE.Vector3()); return { thighUp: +c.sub(a).normalize().y.toFixed(2), hipY: +h.y.toFixed(2), sits: MAR.sitN || 0 }; }, FISH_SPOT, catSndResetS: () => { catSnd = null; }, catDiagS: () => ({ unit: !!crawlerUnit, inCat, g: !!catG, walk: !!catWalk, field: !!catSoundField(), fin: (() => { const S = catSoundField(); if (!S) return null; let n = 0, mx = 0; for (const d of S.dist) if (d < Infinity) { n++; mx = Math.max(mx, d); } return [n, +mx.toFixed(1), S.dist.length, S.src]; })(), me: catNodeAt(camera.position.x, camera.position.z, camera.position.y - playerEye(), 1.6), at: [camera.position.x, camera.position.y, camera.position.z].map((v) => +v.toFixed(1)) }), celMarS: () => celMar, celClampTest, cpSyrS: () => cpSyr, cpInjS: () => cpInj, celPupS: () => celPup, setCelLast: (x, z, f) => { celLastFloor = f; celLastSpot.x = x; celLastSpot.z = z; _preMove.set(x, 0, z); groundY = f; }, startTaunt, tauntS: () => ({ ready: TAUNT.ready, on: TAUNT.on, t: +TAUNT.t.toFixed(2), vis: tauntHand.visible }), tauntHand, hookGullTightS: (i, ox, oy, oz, dx, dy, dz) => hookGullTight(isleBirds[i], new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz).normalize()), isleBirdsS: () => isleBirds, celMarRunYawS: () => celMar && celMar.runYaw, setCelWash: (v) => { celWash = v; }, startCellar, placeInCellar, placeOutOfCellar,
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cpS: () => ({ fight: celPupFight, n: cpUnits.length, models: cpUnits.filter((u) => u.model).length, set: cpUnits.filter((u) => u.cpSet).length, ready: cpUnits.filter((u) => u.cpReady).length, alive: cpUnits.filter((u) => u.st.alive).length, awake: cpUnits.filter((u) => u.st.awake).length, hung: cpUnits.filter((u) => u.cpHung).length, inj: cpInj ? +cpInj.t.toFixed(2) : -1 }), cpUnitsS: () => cpUnits, cpGibs: () => gibs.length, MAR, EPUP, CPD, ELOG, cpAtmo: () => ({ dark: +celDark.toFixed(2), hush: !!celHush, eyes: cpEyeFade.length, twitchT: +cpTwitchT.toFixed(1), amb: celAmb ? +celAmb.g.gain.value.toFixed(3) : null, eerie: celEerie ? +celEerie.g.gain.value.toFixed(3) : null, tube: celTube ? +celTube.L.intensity.toFixed(2) : null }), elogSave, elogLoad, elogKeyS: (u) => elogKey(u), elogRenderListS: () => elogRenderList(), elogRosterS: () => elogRoster(), farmSeatTurnS: (u, rad) => { const B = u.farmToolBase, W = u.farmW, mesh = u.farmTool; if (!B || !W) return false; const gL = new THREE.Vector3(0, W.lo + (W.grip ?? 0), 0); const g0 = gL.clone().multiply(mesh.scale).applyQuaternion(B.q).add(B.p); B.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -rad)); const g1 = gL.clone().multiply(mesh.scale).applyQuaternion(B.q).add(B.p); B.p.add(g0.sub(g1)); mesh.position.copy(B.p); mesh.quaternion.copy(B.q); return true; }, imgRelS: () => ({ done: imgRel.done, q: imgRel.q.length, freed: imgRel.freed, busy: imgRel.busy , reup: imgRel.reup, reupList: imgRel.reupList || [], worker: imgRel.doneW || 0, workerFail: imgRel.failW || 0 }), gargDoorS: () => { const A = c13Arch; if (!A) return null; const d = c13W(A.ax + A.ux * A.L * 0.5, A.az + A.uz * A.L * 0.5); return { x: d.x, z: d.z, phase: GARG.phase, perched: GARG.units.filter((u) => u.gp && u.gp.mode === 'perch').length, n: GARG.units.length, models: GARG.units.filter((u) => u.model).length, mino: MINO.stage }; }, grateLoosenS: () => grateLoosen(), pullGrateS: () => pullGrate(), grateObjS: () => drainTunnel.userData.grate ? drainTunnel.userData.grate.getWorldPosition(new THREE.Vector3()) : null, grateS: () => ({ loose: grateLoose, off: grateOff, prop: !!grateProp, held: !!grateProp && held === grateProp, vel: grateProp ? grateProp.vel.toArray().map((v) => +v.toFixed(2)) : null, asleep: grateProp ? !!grateProp.asleep : null, at: grateProp ? grateProp.mesh.position.toArray().map((v) => +v.toFixed(2)) : null, floor: +(drainTunnel.position.y + DN.FLOOR_Y).toFixed(3), outlet: drainTunnel.userData.outlet ? drainTunnel.userData.outlet.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)) : null, room: [DN.ROOM_X0, DN.ROOM_X1, DN.ROOM_HZ, DN.DOOR_X], sand: grateProp ? +restYInWater(grateProp.mesh.position.x, grateProp.mesh.position.z, 0).toFixed(3) : null, label: (() => { const F = drainTunnel.userData.outlet; const it = interactables.find((x) => x.root === F || x.obj === F); return it ? (typeof it.label === 'function' ? it.label() : it.label) : null; })() }), throwHeldS: () => throwHeld(), hoverNowS: () => { updateHover(); return hovered ? { kind: hovered.kind, label: typeof hovered.label === 'function' ? hovered.label() : hovered.label } : null; }, primaryActionS: () => primaryAction(), setGrateScrewsS: (m) => { grateScrewsOut = m; }, gibsS: () => gibs, farmShieldTakeS: (u, P, from) => farmShieldTake(u, P, from), farmWpnS: () => ({ loaded: !!farmWpn, names: farmWpn ? Object.keys(farmWpn) : null, asked: !!farmWpnP, men: farmUnits.map((u) => (u.kind.wkey || '-') + ':' + (u.farmW ? (u.farmW.pack || 'BUILT') : 'none')) }), marLhS: () => ({ lh: MAR.lh ? { ph: MAR.lh.ph, t: +MAR.lh.t.toFixed(2), look: +MAR.lh.look.toFixed(2) } : null, done: !!MAR.lhDone, hold: marLhHold(), top: atLighthouseTop(), st: MAR.st, tmp: !!tmpCut, dialog: dialogOpen }), crowCallFromTopS: () => crowCallFromTop(), ISLE_GALLERY, elogEnsureS: (k) => elogEnsure(k), elogViewS: () => elv, elogOtherS: (k) => elogOther(k), elogOtherTestS: () => { const out = []; const g = gulls.find((u) => u.st.alive); if (g) { const n0 = (ELOG.kinds.gull || { n: 0 }).n; killGull(g, 0); out.push(`${ELOG.kinds.gull && ELOG.kinds.gull.n > n0 && ELOG.snap.gull ? 'ok ' : 'BAD'} gull: by killGull, logged ${!!(ELOG.kinds.gull && ELOG.kinds.gull.n > n0)} likeness ${!!ELOG.snap.gull}`); } for (const k of ['pliosaur', 'sewmon', 'cry']) { elogOther(k); out.push(`ok  ${k}: logged ${!!ELOG.kinds[k]} likeness at once ${!!ELOG.snap[k]} (live ${!!ELOG_OTHER[k].live()})`); } return out; }, retireUnit, dropTargetsS: () => dropTargets(), elogFrameS: () => { if (elv) { elv.raf = 0; elogFrame(performance.now()); } }, makeCrabUnit, cpLaunchS: (u, dx, dz, sp, up) => cpLaunch(u, dx, dz, sp, up), cpPiecesS: () => cpPieces, celFloorAtS: (x, z, y) => keepFloorAt(x, z, y, 0.3, CEL_SITE), crabsS: () => crabs, pupLayTestS: (x, y, z, yaw) => { const I = pupMakeInstance(); I.root.scale.setScalar(PUP_K); const dp = new THREE.Vector3(x, y, z); pupLayClear(I, dp, yaw); I.root.updateMatrixWorld(true); const B = I.rig.B, m = B.spine.getWorldPosition(new THREE.Vector3()), h = B.head.getWorldPosition(new THREE.Vector3()), f = (B.footL || B.shinL).getWorldPosition(new THREE.Vector3()), bb = new THREE.Box3().setFromObject(I.root); return { mid: m.toArray().map((v) => +v.toFixed(2)), headWall: pupDropWall(m.x, m.z, h.x, h.z, dp.y + 0.12), feetWall: pupDropWall(m.x, m.z, f.x, f.z, dp.y + 0.12), low: +(bb.min.y - groundUnder(m.x, m.z, dp.y + 0.5)).toFixed(3), moved: +Math.hypot(m.x - x, m.z - z).toFixed(2) }; }, pupDropWallS: (a, b2, c, d, y) => pupDropWall(a, b2, c, d, y), marMoodBars: () => marBars ? marBars.h : null, groundUnderS: (x, z, y) => groundUnder(x, z, y), houseWallsS: () => !!houseWalls, marTalk, marHopOff, marRestore, marSwingStepS: (dt, t) => marSwingStep(dt, t), elvManS: () => elvMan, setElvCarrying: (v) => { elvCarrying = v; }, elvSeaS: () => ({ k: +elvSeaK().toFixed(3), lp: Math.round(elvSeaLP()), d: +elvSeaD().toFixed(1), inside: houseInside(), land: elvLand, bed: +beachBedK().toFixed(3) }), elvSwingS: () => elvSwing, MUT_KINDS, marS: () => ({ st: MAR.st, u: !!MAR.u, model: !!(MAR.u && MAR.u.model), bones: !!(MAR.u && MAR.u.marBones), vis: !!(MAR.u && MAR.u.g.visible), alive: !!(MAR.u && MAR.u.st.alive), hp: MAR.u ? MAR.u.st.hp : null, foe: !!(MAR.u && MAR.u.st.foe), atk: MAR.u ? MAR.u.st.atk : null, cine: +MAR.cine.toFixed(2), at: MAR.u ? [+MAR.u.g.position.x.toFixed(2), +MAR.u.g.position.y.toFixed(2), +MAR.u.g.position.z.toFixed(2)] : null, clip: MAR.u && MAR.u.cur ? MAR.u.cur.getClip().name : null }), cpInject, cpAllDown, setCpFight: (v) => { celPupFight = v; }, CEL_X, CEL_Y, CEL_Z, CEL_SITE, loadCellar, celLockBreak, celLockStrike, celLockStrikeS: (P) => { camera.getWorldDirection(_aimD); return celLockStrike(P); }, celWashS: () => ({ wash: celWash, broke: celLockBroke, esc: celEsc ? celEsc.phase : null, t: celEsc ? +celEsc.t.toFixed(2) : -1, mar: !!(celMar && celMar.ready), mixer: !!(celMar && celMar.mixer), at: celMar && celMar.w ? celMar.w.position.toArray().map((v) => +v.toFixed(2)) : null, vis: !!(celMar && celMar.w && celMar.w.visible), door: celWP ? +celWP.piv.rotation.x.toFixed(2) : null, hop: celWP ? +celWP.g.position.y.toFixed(3) : null }), celWPS: () => celWP, celOutS: () => celOut, catDistantCallS: () => crawlerUnit && catDistantCall(crawlerUnit), catGS: () => catG, marWaitBeginS: (hx, hz) => { deep.hookP.set(hx, 0, hz); marWaitBegin(); }, setDeepLockS: (v) => { deepLock = v; }, drsS: () => ({ k: +drs.k.toFixed(3), lights: lightPool.length, ext: !!drs.ext }), drsGpuS: () => { const g = drs.gpu.slice(); drs.gpu.length = 0; return g; }, drsRecS: (on) => { const r = drs.rec || []; drs.rec = on ? [] : null; return r; }, castLoadingS: (r) => castLoading(camera.position.x, camera.position.z, r), castWhoS: (r) => mutants.filter((u) => !u.retired && u.st && u.st.alive && Math.abs(u.g.position.x - camera.position.x) <= r && Math.abs(u.g.position.z - camera.position.z) <= r && (!u.model || u.parLate || u.clipsPending > 0)).map((u) => u.kindName || (u.kind && u.kind.file) || '?').join(','), castGateS: () => castGate && { t: +castGate.t.toFixed(2), fade: +castGate.fade.toFixed(2) }, menuHoldS: () => ({ menuHold, cutPaused, menuDucked, ctx: audioCtx && audioCtx.state, sfx: sfxBusGain && +sfxBusGain.gain.value.toFixed(3), cut: cutNow() }), setCelBusyS: (v) => { celBusy = v; }, marSitStepS: () => { MAR.sitN = 0; marSitStep(MAR.u, 1 / 60); }, marThighS: () => { const B = MAR.u.marBones, a = B.thighL.getWorldPosition(new THREE.Vector3()), c = B.calfL.getWorldPosition(new THREE.Vector3()), h = B.hip.getWorldPosition(new THREE.Vector3()); return { thighUp: +c.sub(a).normalize().y.toFixed(2), hipY: +h.y.toFixed(2), sits: MAR.sitN || 0 }; }, FISH_SPOT, catSndResetS: () => { catSnd = null; }, catDiagS: () => ({ unit: !!crawlerUnit, inCat, g: !!catG, walk: !!catWalk, field: !!catSoundField(), fin: (() => { const S = catSoundField(); if (!S) return null; let n = 0, mx = 0; for (const d of S.dist) if (d < Infinity) { n++; mx = Math.max(mx, d); } return [n, +mx.toFixed(1), S.dist.length, S.src]; })(), me: catNodeAt(camera.position.x, camera.position.z, camera.position.y - playerEye(), 1.6), at: [camera.position.x, camera.position.y, camera.position.z].map((v) => +v.toFixed(1)) }), celMarS: () => celMar, celClampTest, cpSyrS: () => cpSyr, cpInjS: () => cpInj, celPupS: () => celPup, setCelLast: (x, z, f) => { celLastFloor = f; celLastSpot.x = x; celLastSpot.z = z; _preMove.set(x, 0, z); groundY = f; }, startTaunt, tauntS: () => ({ ready: TAUNT.ready, on: TAUNT.on, t: +TAUNT.t.toFixed(2), vis: tauntHand.visible }), tauntHand, hookGullTightS: (i, ox, oy, oz, dx, dy, dz) => hookGullTight(isleBirds[i], new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz).normalize()), isleBirdsS: () => isleBirds, celMarRunYawS: () => celMar && celMar.runYaw, setCelWash: (v) => { celWash = v; }, startCellar, placeInCellar, placeOutOfCellar,
   celS: () => ({ inCel, celBusy, ready: celReady, walls: !!celWalls, out: !!(celOut && celOut.m), pup: !!celPup, lamps: celLamps.length, world: celWorld, outM: celOut && celOut.m, fy: celOut && celOut.fy }),
   celOutBlocks, celFloorNear }));
 

@@ -10,8 +10,14 @@ const R0 = w.requestAnimationFrame.bind(w), long = [], gaps = []; let last = 0, 
 w.requestAnimationFrame = (cb) => R0((ts) => { const a = performance.now(); try { cb(ts); } finally { const d = performance.now() - a; work += d; if (d > 30) long.push([b.icNow ? +b.icNow().toFixed(1) : -1, Math.round(d)]); } });
 const tick = (ts) => { if (last) { const g = ts - last; n++; if (g > 50) gaps.push([b.icNow ? +b.icNow().toFixed(1) : -1, Math.round(g)]); } last = ts; R0(tick); };
 R0(tick);
+const PROF = new URLSearchParams(location.search).get('prof'); let PR = null; if (PROF) { try { PR = new w.Profiler({ sampleInterval: 1, maxBufferSize: 400000 }); } catch (e) { log('no profiler', e.message); } }
+const longAbs = []; { const R1 = w.requestAnimationFrame; w.requestAnimationFrame = (cb) => R1((ts) => { const a = w.performance.now(); try { cb(ts); } finally { const d = w.performance.now() - a; if (d > 30) longAbs.push([a, a + d]); } }); }
 st.click();
 const t0 = performance.now();
+if (PR) { await sleep(+PROF * 1000); const tr = await PR.stop(); const nm = (fi) => { const f = tr.frames[fi]; return (f.name || '(anon)') + ':' + (f.line || 0); }; const self = new Map(), incl = new Map(); let ns = 0;
+  for (const s of tr.samples) { if (s.stackId == null || !longAbs.some(([a, c]) => s.timestamp >= a && s.timestamp <= c)) continue; ns++; const k = nm(tr.stacks[s.stackId].frameId); self.set(k, (self.get(k) || 0) + 1); const seen = new Set(); for (let id = s.stackId; id != null; id = tr.stacks[id].parentId) { const kk = nm(tr.stacks[id].frameId); if (!seen.has(kk)) { seen.add(kk); incl.set(kk, (incl.get(kk) || 0) + 1); } } }
+  const top = (m, k) => [...m.entries()].sort((a, c) => c[1] - a[1]).slice(0, k).map(([q, v]) => q + ' ' + v).join(' | ');
+  log('PROF samples in long callbacks', ns, '| long callbacks', longAbs.length); log('SELF', top(self, 14)); log('INCL', top(incl, 26)); }
 while (performance.now() - t0 < 80000 && !(b.IC.ended)) await sleep(250);
 log('frames', n, 'over', ((performance.now() - t0) / 1000).toFixed(0), 's | held over 50 ms', gaps.length, '| over 100 ms', gaps.filter((g) => g[1] > 100).length);
 log('held (call t: ms)', gaps.slice(0, 40).map((g) => g[0] + ':' + g[1]).join(' '));

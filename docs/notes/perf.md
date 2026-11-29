@@ -2133,3 +2133,34 @@ worst), each piece's calls/total/worst, and the three longest frames with what o
 - Size (item 6): 389.9 MB; every asset is referenced; what is left to shrink is lossy (textures, audio) or the whale tooth's
   `scene.bin` (29.8 MB raw → 18.5 gzipped, byte-identical when inflated — but the code there says "never gzip those files" for its
   no-derivatives licence, so it is the owner's call).
+
+## 2026-11-28 (night) — "High memory usage 4.9 GB": the release in play, on a worker; downloads let go (`imgRelWorker`, `BW_BYTES_KEEP`)
+The owner's Chrome tab read "Beach Walk - High memory usage - 4.9 GB" on the title. `tools/memtitle.js` (`memReportS`: the JS heap,
+decoded audio, the scene's arrays, its textures by kind — released / uploaded-and-held / never uploaded / canvas — Jolt's heap; the
+renderer's RSS sampled from outside with `ps`): page 3.8-5.2 GB (the peak while parsing), of it 2.56 GB maps already on the card and
+held — the release (`imgRelTick`) only ran under a menu, the pack, a black or the title (`imgRelQuiet`), its main-thread resize costing
+25-48 ms a frame, and the probe page starts the game at once, so in play it never ran (575 queued, nothing done in a minute). JS heap
+1.17 GB, decoded audio 154 MB (every sample, `sampleBanks`), Jolt 134 MB, scene arrays 271 MB.
+- **The resize is a Worker's** (`imgRelWorker`, a blob worker: the ImageBitmap TRANSFERRED to it, `createImageBitmap` resize there, the
+  copy transferred back; the frame only posts). So it runs in play: two in flight every `IMG_REL_PLAY` 150 ms, 20 s after a map is up;
+  never under the call/intro (`introHoldNow`). `tools/relfps.js`: frames identical on and off (max 17 ms, 0 over 50 ms) with ~500
+  swaps in 40 s. `__imgRelMain` = the old main-thread way (quiet moments only).
+- **The copy kept is smaller**: `imgRelK` — half up to 1024, 512 on the long side above it (every reader draws a map into ≤ 512).
+- **Downloads let go**: `bwGlb` drops a parsed model's entry from `bwGot` (74 of 117 at the title) unless `BW_BYTES_KEEP` (the creatures',
+  parsed again; their loaders hold their own bytes anyway). A later ask downloads it again. `__bwKeepBytes` = the old way.
+- **The fireplace's map** (`firePlace_mat`) is uploaded again after it is up: added to `IMG_REL_KEEP` (`tools/memrel.js` now reports
+  `reupList` — which maps came back from their small copy; 2 → 0).
+- After: the page 3.9 → 1.66 GB in play (2.29 with the worker alone), JS heap 1.17 → 0.83 GB; every room (`memrel.js`): 827 released,
+  2.33 GB freed, reup 0, errors 0. The load's peak (parsing) is still ~3.2-3.9 GB: the release follows the uploads.
+- **The real-Chrome run** (`tools/chromerun.js`, loaded into a visible tab by the Claude in Chrome extension: `await import(...)`, then
+  `__crRun('start'|'walk'|'fight'|'tavern'|'keep'|'boss')`; calls time out at 45 s, so run the list inside the page and read
+  `__crRes`). The owner's display is 3440×1440 at 100 Hz. Title ready 13 s after the page opened. Every scene a steady 100 fps (median
+  10.0 ms): beach fight worst 11, tavern 11, keep with every store broken 30, the final boss's descent and fight 11 — 0 frames over 33 ms.
+  The hitches left: the first 20 s after Start (13 over 33 ms, worst 179) and running down the beach (2 over 50, worst 110 — things
+  loading as you go). Maps held fell 3.08 → 1.18 GB over the run as the worker released them.
+- **The start's hitch was the call's frame being remade every frame** (`tbSize` from `icFrame` while `TB.boxK` eases the picture into its
+  16:9 box over 1.6 s): every `setSize` threw away the canvas's buffer and both targets, the HalfFloat one ~2600×1080 on the owner's
+  3440×1440 — 37-146 ms frames there, none at 1280×720 (`tools/calljank.js` with `PB_WIN`/`&fw=&fh=`, `&prof=3` profiles the first
+  seconds: `tbSize` under `icFrame`). While settling, the buffers are remade only on a 6 % change (the page stretches the rest), exactly
+  once settled (`TB._sz`, `TB.resizes`). After at 3440×1440: the whole call 0 frames over 50 ms, 0 long callbacks (was 4 over 100).
+  `tools/chromehitch.js` (in a real tab: long-animation-frame entries with their script, the game's `bwSpan` log, new programs) found it.

@@ -1552,3 +1552,16 @@ than sliding on the old step. A PERCHED thing (`floorAt`, the tavern's mugs and 
 (its floor within 0.12 of the thing's bottom), its perch put back when it is given back (`_jbPerch`). `tools/propknock.js &room=tav`: 6
 of 6 off the tables on Jolt, tumbling 60–180°, the bottles breaking where they land (a broken one leaves the scene; the probe's
 "floating" ones were dead things). `pr._giveWhy` records why one was given back.
+
+## 2026-11-28 (night) — props that broke as they were thrown; the beach crates lifted
+- "props keep breaking when picking them up and when throwing mid air they break": a castle prop's hard-stop test (`jphTick`, `P.jv`)
+  compared its speed the instant it was thrown with the speed it had in your hands and read the difference as a blow — 8 of 8 burst at
+  the throw (`tools/grabthrow.js &where=fort|beach`). On release `P.jv` is cleared and `P.jGrace` 0.1 s passes before it is judged
+  (`__jholdOld`). After: 0 at the throw; barrels and kegs break landing at 6-13 m/s, small boxes against a wall at ~4. Beach loose
+  things: 0 in hand or at the throw, 3 of 7 glass breaking where they land.
+- "why cant i pick up the first crate in the game and throw it to reveal the glow stick": a beach crate was a thing to break only.
+  `crateLiftable` makes each a `PhysProp` ("Pick up the crate", a `hitProxy` at its middle); `crateLiftTick` (in the frame's list) takes
+  its wall (`collider`) away once it is held and follows its place; `onImpact` over `CRATE_BREAK_V` 4.2 breaks it there the castle's way;
+  `breakCrate` reads a lifted crate's place off its group. `throwK` 0.45 (new on any prop: `throwHeld`'s 16 m/s × it) — at the full
+  throw the first crate landed in the sea 24 m off. Broken in the surf, its glowstick is washed up the beach to dry sand
+  (`dropGlowstick`). `tools/cratelift.js [&inland=1]`.
