@@ -245,3 +245,17 @@ what chaining gains, a kick that takes your speed and gives it to the man (Dark 
   The air chain (`tools/gatefarm.js &fight=1&air=1`): 5 kicks, 3 bounces (was 2), feet to 2.95 m (was 1.97).
 - Unchanged, checked: `tools/momentum.js` (jump 6.1 held, slide 6.8 -> 5.1, the hook's carry 10.4 -> 8.1), start/stop (0.33 s each
   way), the 17 music scenarios.
+
+## Movement at every frame rate (2026-11-27)
+
+`tools/movefeel.js&fps=30|60.0001|144|240` steps the game at that rate (game time banked in 1/60 s units, so every number is
+read at the same moments). Before: the standing jump topped 0.750 / 0.789 / 0.816 m at 30 / 60 / 144 fps and the landing's
+lens dip was 0.048 / 0.075 / 0.096 m. Two causes, both fixed in the player's vertical step:
+- **The fall** was `vy -= g dt; y += vy dt`. That step is the exact arc launched g·dt/2 slower, so the higher the rate, the
+  higher the jump. Now `y += ((v0 + vy)/2 - g/120) dt`: the exact arc less the 60 fps lag. It is the same sum as the old
+  step at exactly 60, and the 60 fps arc at any rate. Top 0.792 m and 0.65 s in the air at 30, 60, 144 and 240.
+- **The landing spring** (`LAND_K` 200, `LAND_D` 17.5) was stepped by the frame. A stiff spring under Euler is a different
+  spring at each rate. Now it steps at exactly 1/60 s (`landAcc`), and the camera shows `landDipShown`, blended between the
+  last two steps so a fast screen doesn't see it stair-step. `landDip` stays the state anything may set.
+Running, stopping, air control, the kick at nothing and the kick's push were already rate-independent; slide-hops end at
+7.9-8.3 m/s across the rates.

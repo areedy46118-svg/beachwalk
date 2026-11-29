@@ -1400,3 +1400,113 @@ alive, struck, the clip, drawn vs ragdoll hips).
 - **THE SLIDE**: the landing bleeds his run along the ground (to 15 % at the hit, then 35-75 % a frame for 1.5 s) and drives him down
   0.06 m; plus `sfxBodySlam` and `sfxBoneClatter` from where he hit. Measured: 0.02-0.10 m after the hit. Kicked from the railing
   he flies ~14 m and comes down in the SEA, whose floor is a flat plane — the skate across it was the "slide around the ground".
+
+## 2026-11-27 — the man at the window, at ease: the owner's "Happy Idle" (`mHappy`)
+"give this idle stance to the guy looking out the window in the tavern" (~/Downloads/Happy Idle.fbx). `tools/ntar_moves.py` WONG_CLIPS
+`('Happy Idle', 'mHappy')`, built alone (`NTAR_ONLY=mHappy … -- wong`) into `assets/wong-moves.json`; the packer's auto window cut it to
+64 of 249 frames (the take's quiet tail reads as "not moving"), so the wong set's `WINDOW` keeps all of it (`'mHappy': (0, 100000)`,
+8.3 s). Farmers map it (`mHappy: 'mHappy'` in the mocap table); `updateTavLookout` plays it while he is unprovoked, his fight keeps
+its own stance. Measured (`tools/tavhappy.js`): on it, loop seam 1.7° at most (a forearm).
+
+## 2026-11-27 — the man at the window at ease; standing in the window; its stone
+
+- **"Happy Idle" on the man at the railing** (the owner: "give this idle stance to the guy looking out the window in the tavern").
+  `tools/ntar_moves.py` WONG_CLIPS ('Happy Idle', 'mHappy'); the wong set's `WINDOW` keeps it whole, `mHappy: (0, 100000)` — the
+  auto window cut it at frame 64 of 249 (its quiet tail is below 2 % of its peak motion, and an idle's quiet tail IS the idle).
+  Built alone: `NTAR_ONLY=mHappy /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/ntar_moves.py -- wong` (8.30 s, 22
+  bones, no travel; wong-moves.json stays gzipped, 36 clips). The farmers' mocap table maps `mHappy: 'mHappy'`; `updateTavLookout`
+  plays it (fallback `anim.idle`) only while he is unprovoked. `tools/tavhappy.js`: plays mHappy, loop seam 1.7° worst bone.
+- **You can stand in the window** (the owner: "standing on the edge of the window is laggy and you fall through the floor").
+  `tavPlayerOut` pushed you on outward 1.4 m/s every frame from the moment you stepped past the hall's last cell through a broken
+  bay — there was no standing on the sill, and the push fighting your walk was the stutter. Now on the threshold (local z between
+  -12.93 and `edge` -13.55, feet above the floor) the sill's top is your floor, x is held inside `sx0 + 0.25 .. sx1 - 0.25`, a step
+  back into the hall clears `tavOut`; past the lip the push and `tavOutFloor` as before. `tools/tavsill.js` (bay 0 broken and you at
+  x -2.4, as `tools/tavfall.js` does it — `tavRailBreakS(1)` + walking at the middle of bay 1 stopped at -12.75): on the sill 4 s at
+  0.17 m, frame 7.0 ms mean / 12.7 worst (the hall 7.8 / 11.6 — not a render cost); back in; off the lip, a 12.6 m fall.
+- **The window's depth is stone** ("the open wall textures need fixing too"). From the sill the arch's sides and head were the hall's
+  scan stretched: `tools/tavarch.js` found 32 faces of `FrontSide_10` (`TextureMaterial_5`, 9.25 m²) at a third of the density of the
+  same stone on the arch's face. `tavArchReUV` (called in `buildTavWindow`) lifts every face of the arch's depth (|n.z| ≤ 0.6, not
+  facing up, beside/over the opening) into its own mesh `tavArchReveal`, takes it out of the original's index, and maps it flat at
+  0.326/m in the WALL's tiling stone (`wallMat`): mapped in `TextureMaterial_5` it ran into the atlas's neighbours (pink specks at
+  the head). Plus stone jambs and a head (`stoneBox`, ghosts, named `tavWindowReveal`) from z -12.80 to -13.60 behind them. 24 faces
+  moved; the 8 left face up over the arch, unseen. RAYCAST TRAP: the hall's meshes have `raycast` stubbed — to find what a view
+  shows, hide groups (`TAV_YARDS.G`, `tavOutside`) and compare stills.
+- The gate farmers' dialogue name is 'Angry Knight' (the owner: "make it say 'angry knight' too not farmer") — `GATE_FARM_NPC`.
+
+## 2026-11-27 — out of the window: straight down onto the rock, brutal, and still
+
+The owner: "the fall from the window need and impact sound when they hit the ground and should be a brutal impact they should smack
+the ground where they land not slide around floating". Probes: `tools/tavkick.js &secs=8` (now also lists `__psaLog`, the placed
+sounds), `tools/tavfling.js` (every frame of the fall: hips, z speed, the centre of mass, head/foot, the floors, the ragdoll's flags,
+and — through a probe hook in `kickRagStep` — his speed into and out of each `updateMutRagdoll`), `tools/tavground.js` (the ground
+under the window: rock 6 m down for the first metre, 11-14 m down from 1 to 6 m out, the sea at 17 m from ~8-10 m out).
+- **THE GLIDE WAS THE TIP-OVER NUDGE.** He went 14 m out into the sea and lay on its flat top ("floating"). Measured: in free fall,
+  touching nothing, the WHOLE body (centre of mass, head and feet alike) went 1.2 → 18.4 m/s outward in 0.9 s, inside
+  `updateMutRagdoll`, while the speed cap (`vmax` 17.2) ate his fall to pay for it. The "AND THE NUDGE STOPS" block pushes a body
+  that is not lying along its kick, each part by its height over its floor — and in the air every part is metres over its floor, so
+  every part got the full push every frame from 0.9 s on. Now only while some part is within 0.12 m of its floor (`resting`). This is
+  every ragdoll in the game: a body off any ledge glided the same way.
+- `ragAntiPump` takes only a limb's speed over the hips' (it took a share of its whole speed: a drag on that end in a fast fall). Not
+  the cause here, but wrong in the air.
+- The throw is `2.4 + 1.25·d` (was `4.2 + 1.7·d`). Measured now: out at 0.45 s, down on the first rock ledge 6.3 m under the floor,
+  1.7 m out, dead at 1.52 s, hips 0.23 m after it and then still.
+- **The landing** (`tavFallTick`): every part's run along the ground is zeroed on the hit and held at zero for 0.35 s, then bled as
+  before; driven down 0.08. On rock, over the old thuds and bones: `smash` (0.78), `kickHit` (0.52), `fleshHit`, `bleedBurst`, each
+  `playSampleAt` with `ref` 16 / `far` 70 so twelve metres of drop do not bury it, and `sfxKillThud(1.8)` at the body. `ragSurf` now
+  answers `stone`/`water` for a body outside the window (it said `wood` for anything `inTavern`). In the sea he goes under after 1.1 s
+  (hidden, a second small splash) instead of lying on the water.
+- Found on the way: in `kickMan`'s kill branch a `//` comment in the middle of a line had swallowed `u.hitDir.copy(_kkD);
+  u.lastHitMine = true;` — kick kills flew along the last blade blow, not the kick. Split onto its own line.
+
+## 2026-11-28 — the rooms walk the old way again; Jolt guards the eye (`ROOM_JCHAR`, `roomEyeGuard`)
+- The owner, five stills in two hours with the rooms on Jolt's character (`jcharMoveCore`): stuck on the keep's pier's lips and its front
+  steps, the bore at the back of the gallery "closed off i need the loot", a crouch-jump onto a ledge gone, then clipping through the
+  tunnels and out at a window edge, "i clip through everywall in the tavern now". Jolt's capsule made every lip, step nose, narrow bore and
+  ledge face (met in the air before the walk catches the floor on top) a wall the grid walk never had.
+- A fallback that took the old walk's move where Jolt fell short (`jroomOldWins`, kept, unused) was WORSE: the Jolt branch returns before
+  the old walk's own push-outs (`pushOutOfKeep`, `keepWallPush`, `pushOutOfTavTables`, `tavEscape`), so the moves it let through went
+  into the walls — `tools/jroomwalk.js&room=tav`: eye through a face 0 → 38, within 0.12 m 10 → 989. That is the build the owner played.
+- Now: the walk in every room is the old walk, whole (`ROOM_JCHAR` false gates every character branch and the catacombs' `jcat`). After
+  the frame's walks, `roomEyeGuard()` (beside `shipEyeGuard`, the wreck's guard) asks the room's Jolt mesh (`JROOM`, still built): the
+  eye's move since last frame may not cross a drawn face, and nothing drawn nearer than `ROOM_EYE_R` round it at its own height (a lean of
+  12 cm a frame at most). 0.24 pushed against the old walk's own walls (catacombs trapped 9 of 39 at one spot, dungeon stops +5 %); 0.15 (the
+  lens's near plane opens out at 0.13) does not.
+- Measured, old walk → old walk + guard (3,500 frames, `jroomwalk.js`): tavern through 0 → 0, close 10 → 3, stops 433 → 439; Castle XIII 2 →
+  0, 84 → 2, 218 → 106; throne 2 → 0, 13 → 0, 286 → 257, trapped 2 → 0; catacombs 0 → 0, 0 → 2, 421 → 377. The dungeon is left out of the
+  guard (0 through either way, the guard only added stops). The bore (`tools/tavlips.js`): walked to z −22.4 of the gallery's frame either way.
+- The keep's player walk is off Jolt too (`KEEP_JOLT`), at the owner's word; its mesh is still built for bodies and thrown things.
+- (2026-11-28 later) The window: "just make it so i cant fall out the tavern window but can walk to the edge and look down and wont glitch
+  out" — `TAV_WIN_FALL` false: in `tavPlayerOut` you are held on the sill 0.15 short of its lip (z −13.40), walking, running or jumping,
+  feet on its top; the fall below still serves what is thrown or kicked out. `tools/tavfall.js` gained a walk-on-and-jump case.
+- "the blood splatter and sound is like whoevers kicked is still in the tavern": the death worked from the man's GROUP, still at the
+  railing — `finishMutantCore`'s blood pool and `mutDrop` at `u.g.position`, and `killMutant`'s unplaced `sfxMutHit`/`sfxKillThud`.
+  `tavFallTick` now puts the group where he lies before the kill, and `st.fellQuiet` leaves the sound to the landing's placed ones.
+  `tools/tavkick.js &case=behind`: dead at the landing, the group at (−0.51, −15.66), drawn inside 0 frames.
+- The bore's ring: in a fresh game nothing is drawn between the eye and it (`tools/borering.js`: only invisible hit proxies) and the end
+  is lit with the two jars and the ring in sight; the owner's still showed the end dark — not reproduced.
+- (2026-11-28, late) "WALLING INTO THE TAVERN GIVES ME A BLACK SCREEN AND RUINS THE GAME ENTIRELY … IT SHOULD ALWAYS LOAD", and his still
+  paused on it: the black down at the keep's door, the hall never entered. Not reproduced (`tools/tavdoor.js`: black 1 s, no errors; his
+  tab afterwards: `tavReady` true, `tavBuilt` false, Jolt healthy, 96 MB of its heap free after keep + hall). `updateTavernCut` held its
+  black for as long as the hall was not ready, with no limit, and anything that threw in `buildTavern` / `tavVistaCapture` / `castHold`
+  threw again every frame from the same place. Now each is caught and logged once (`[tavern] the door cut: … threw`), the cut goes on, the
+  hall's file is asked again at 15 s held, a ready hall that did not finish building is entered anyway (and `castHold` is given up at
+  14 s), and at 25 s with no hall the black lifts at the door. If it happens again, his console says which step.
+- (2026-11-28, last) The eye guard (`roomEyeGuard`) is OFF in the tavern and the keep: "WHY IS THIS STILL BLOCKED … IT WAS GOOD HOW IT
+  WAS" (the bore) and "I GOT STUCK RIGHT HERE TOO IN THE TAVERN JUMPING UP THE BARRELS" (between a climb barrel and the wall). It ran
+  before the roof duck at the eye's own height (now at the chest), and once the eye was inside a barrel's faces every move out crossed
+  one. Where it stays (Castle XIII, the throne room, the catacombs) it blocks only a move that began clear of every face (`_reg.clear`)
+  — it can let an eye out, never hold one in. `tools/tavlips.js`: the bore walked to z −22.4, never standing still.
+
+## 2026-11-28 — the ring's tunnel ran through the window's outside (`tavBoreCut`, `TAV_BORE_BOX`)
+"TAKE THIS TEXTURE BLOCKING THE WEDDING RING OUT WHY IS IT STILL HERE", then "YOU CANT SEE THE TAVERN RING AS SOON AS YOU GET TO THE TUNNEL IT
+LOOKS LIKE A BRICK TEXTURE COVERS IT THAT YOU CAN WALK THROUGH". The bore at the back of the gallery (x −13.83…−11.67, floor 7.22, roof
+9.77 over the flags, mouth z −12.6, the ring at −23.61) runs out through the hall's end wall — the plane the window's outside is built on:
+`buildTavOutside`'s slab of the hall's brick (26 m of TextureMaterial_8 at z −13.58) stood across the tunnel a metre in, and the copied
+keep (`buildTavKeepOutside`) put its sky/sea faces through it at −13.5 and −15.2. Ghosts (no walls, `raycast` off), and built only when
+the keep is in — a probe placed straight in the hall (`tavdrink.js`'s `__tavSetup`, the old `tools/borering.js`) never had them, which
+is why it was "not reproduced" twice. `tools/ringblock.js &via=keep&mouth=1` comes in as he does (keep, then `startTavern(1)`) and tests
+the line with `THREE.Mesh.prototype.raycast` called directly, so meshes with their raycast off are seen. The slabs are half-metre squares
+now and `tavBoreCut(G)` drops every face of both groups that meets the tunnel's box (`Box3.intersectsTriangle`, into a geometry of its
+own: the copy shares the keep's buffers). 59 + 16 faces; the line from the mouth is clear; the window's own view has no hole.
+- PROBE TRAP: his readout's `aim` is a ray against `tavWorld` only — the window's groups are children of it but their meshes have
+  `raycast = () => {}`, so nothing there ever shows in it.

@@ -2916,3 +2916,186 @@ middle of the fight".
   beside each fire (the other `fortPropAnchors` loop) and the crates by the chained doors stay.
 - Measured after (`tools/fortmap.js`, BOXES line, each box's distance off the middle line): nearest a crate stack at (1.4, -4.5),
   3.7 m off the middle against the east houses. Every other box is the market's produce crates or the door-row stacks at 8-10 m.
+
+## 2026-11-27 — you could walk into the big tree's trunk (first castle)
+The owner: "MAKE SURE I DONT CLIP THROUGH THE TREE IN THE CASTLE". `tools/treewalk.js` (fortboot; every `mpTree*` prop: the trunk read
+off the model, then walked into from 16 ways by the real keys — walk, run, slide, jump — against the drawn trunk).
+- **The tree is in the FIRST castle** (`mpTreeBig` at about 7.2, -1186.5), not Castle XIII. In this headless run XIII's court laid
+  only singles, and the first castle has a tree. The notes above say otherwise; trust the probe.
+- **Cause 1: the trunk is not at the planter's middle.** The collision was a circle of 0.28 × `trunk` (0.44 m) round the PROP's
+  origin. The model's trunk stands 0.81 m off that middle (radius 0.29–0.35, three heights), so the old circle covered a sliver and
+  you walked into the rest from its far side. Now `cpTrunkLocal` reads the trunk off the model once per kind: the parts that reach
+  down near the rim (not the crown's fronds, not the planter), at knee/chest/head bands, each band a circle on its own wood's
+  centroid, as wide as its furthest point. `cpTrunkCircles(P)` puts them in the world through `P.yaw` (the same rotation as
+  `cpPushPlayer`'s boxes). Checked against the scene: the circle's middle matches the drawn trunk's (6.89, -1185.76) exactly.
+- **Cause 2: the per-frame push cap.** `TAV_FIX` (0.09 m) caps a frame's corrections, and a run moves 0.095 m a frame (a slide
+  more), so a run crept in: 0.11 m from the old centre. `cpTreeHard` runs AFTER the cap, uncapped, for `K.fixed` kinds only, at
+  the three callers that cap (fort, XIII, throne room).
+- After: nearest the trunk's middle 0.59 m from all 16 ways in every mode (= trunk radius + `FORT_BODY` 0.26), never inside.
+- Not changed: men and ragdolls (`cpUnitCrush`, the ragdoll's `cpS` pass) still use the planter / 0.28 circle round the origin.
+  If a body or a farmer is seen inside the trunk, give them `cpPushTrunk` too.
+
+## 2026-11-27 — the push cap never less than your step (`fixCap`)
+The cap on a frame's corrections (`TAV_FIX` / `CAT_FIX`, 0.09 m: "a shove, not a snap", against two pushes throwing you 0.7 m) is
+now `fixCap(base, move)` = the larger of the cap and 1.2 × the step you just took. A run is 0.095 m a frame and a slide 0.11, so a
+correction capped under the step let each frame keep a little of it: anything held only by a push (a tree's trunk, a stall, the
+well, the throne room's tables, the castle's life props) could be crept into at a run. Applied at the tavern, first castle, XIII,
+throne room, the catacombs and the sea keep's island. A teleport frame (move ≥ 0.5) is still left alone, and a deep overlap still
+eases out at the cap.
+
+## The pieces meet each other and the props still standing; they come to rest (2026-11-27, `cpContacts`)
+
+- `cpContacts(dt)` after every `cpTick`: each live piece is a capsule along its longest half-extent (radius the mean of the other
+  two, ≥ 2.5 cm; mass its volume × `CP_DENS`). Pairs (not both asleep, same site, AABB reject) are separated by their masses (a
+  sleeping piece counts as 1e6), take a normal impulse (restitution only over 1 m/s) and friction, are turned by half the angular
+  term (`invI` is per unit mass), and a knock over 0.6 m/s wakes a sleeper. `onBody`: a piece lying on another (normal y > 0.55)
+  may sleep like one on the ground. Wood on wood over 1.2 m/s is `cpKnock`ed.
+- Against standing props (`site.props`, not dead, not the piece's own `whole`): a cylinder (`hx/hz × 0.85`, a tree's `trunk`), its
+  top `P.y + kind.h` or `cpPlanterTop`; on the top it lands (v.y × -0.15), off the side it bounces (×1.3 of the radial). A piece over
+  4.5 m/s with mass over 0.03 breaks a breakable (`cpBreak`, not solid, not fixed, not stacked).
+- **Nothing ever came to rest** (measured, `tools/cpstack.js &old=1`: 0 of 13 asleep after 4 s, before the contacts too): small
+  lumps rock on their corners because the floor's corner impulses put back the spin the damping takes. Two fixes in `cpStep`/
+  `cpTick`: rolling resistance under 0.5 m/s, and a piece slow on the ground (middle under 0.35 m/s horizontal, 0.6 vertical) for
+  0.6 s is put to sleep however it rocks (`b.slowT`). After: all asleep at 4 s; no pair inside another; none inside a prop.
+- Cost: `cpContacts` on a settled heap ~0.005 ms (wall clock).
+
+## 2026-11-27 — no tool held sideways (the owner, of a gate farmer talking: "he hold the axe sideways … also fix this sideways thing with the other farmers ive seen them do this too")
+
+`tools/farmhold.js` (`&where=gate|fort`): every armed man out of a swing, per clip — the haft's elevation and SIDEWAYS (within 35° of
+level and across his body, |haft · his right| > 0.6). Before: the gate's two in `rShake` (the talk) −13°, 100% sideways; pacing in
+`mHWalk` 12°, 90%. The street 49-54°, 0-9% in every clip the carry holds — except the guard idle `mSwIdle`, 33°, 59%.
+1. The gate's two are not the street's (`GATE_FARM.units`): nothing held their tools, which sat wherever the clip put the fist.
+   `farmCarryAll` now runs `farmCarry`, `farmEdgeSet` and `farmSwSeat` for them — NOT `farmArmSmooth`, which would damp the talking
+   arms `updateGateFarmers` gives them (another session's).
+2. The guard idle: `farmSwClipK` no longer counts `mSwIdle` (the video's swings still do), so in the idle the seat is not turned
+   square through the fist and the carry holds the tool: square through a fist whose forearm points forward is ACROSS the body.
+After: gate `rShake` 53°, 0%; `mHWalk` 51°, 0%; the street's `mSwIdle` 48°, 0%; every clip 0-9% except `bLeap` (the leap out, 49
+frames, 27%). Still: `tmp-preview/gate-farmer-axe-held.jpg`.
+
+## Kicked, a brazier breathes fire (2026-11-27, `brazierJet`)
+The owner: "make kicking the braziers shoot a flame at enemies whichever direction its kicked". The kick that topples one (`kickStrike`'s
+brazier branch) also starts `B.jet`: 0.7 s of flame (`flameEmit` into `flameWorld`, 150/s, 6.5-10 m/s along the kick, a little spread
+and rise) out of the bowl's mouth (which sinks as it goes over), `sfxFlameSwing` + the sear + a low `katSwing` roar. Every 0.08 s every
+living man ahead of the mouth within the jet's reach (4.2 m, growing over its first 0.25 s) and width (0.42 + 0.22 per metre + his
+body) catches: `brazierBurn` (its own 0.9 s rule, the burn, the hurt cry, 0.5 off). Measured (`tools/bzjet.js`): a farmer 2.5 m out
+caught, burning. A swing or a body knocking one over does not jet (only the kick).
+
+## 2026-11-27 — the first castle on Jolt (`JPH`, the pilot)
+The owner, after asking what Half-Life 2 used (Havok, never released; the Source SDK's movement code is licensed only for Source
+mods): "ALL YOU SAID WHERE IT WOULD CLEARLY HELP DO. MAKE PROPS ABLE TO BE PICKED UP AND THROWN AS WELL", then "DO IT AT THE CASTLE
+FIRST FARMERS FIGHT".
+- **Jolt Physics 1.1.1** (`vendor/jolt/`: `jolt-physics.wasm.js` 0.97 MB + `.wasm` 2.0 MB + LICENSE, MIT; npm `jolt-physics`, the
+  author's own JS build). Loaded by `jphLoad()` (a dynamic import, never at boot) when the castle's loading steps run.
+- **Loading steps:** `warmStep('castle physics')` loads it and holds the chain (`warmHoldFor`) until it is in, then
+  `castle physics mesh` → `jphSiteBuild(FORT_SITE)`.
+- **The world:** two object layers (`JPH_STILL` static, `JPH_MOVE`), gravity −9.81, stepped at a fixed 1/60 (≤3 a frame) from
+  `cpTick` (`jphTick`). Its origin is the castle (`JPH.o` = FORT_X/Y/Z), so single-precision numbers stay small. Every position in
+  and out goes through `jphBody` / `jphRead`.
+- **The stone:** ONE static `MeshShape` made of the wall index's own triangles (`FORT_SITE.walls.v`: every wall and every floor with
+  ny > 0.55 — not medium slopes, not steep tris shorter than `KEEP_WALL_MIN`). 174,779 triangles in 315-352 ms headless, behind the
+  black. Doors are in it as they stand (a body sees a farmers' door as shut).
+- **Props** (`jphPropsMake`, once both the site and the mesh are in, wherever you are):
+  - `JPH_PICK` kinds are dynamic: a convex hull of the kind's own vertices (`jphHull`, ≤ ~220 points), density per material
+    (`JPH_DENS`, hollow: wood 180), laid asleep.
+  - The rest are a fixed box (stall, well, fountain, carts, table, leaning wheels). Trees are left to `cpTrunkCircles`.
+  - A dynamic prop is drawn from its body (`P.q`, `cpPropMoved`: instances, lumps via `f.L`, proxy, `P.box`).
+  - A hard stop breaks it: Δv over `CP_MAT` brk × 1.15 from a speed over brk → `cpBreak(P, Δv × 1.6)`. Δv > 1.2 is a thud.
+  - `cpBreak` → `jphPropGone` (the body out, its neighbours within 1.5 m woken). `cpDrop` on a body just wakes it.
+- **Picked up / thrown:** each dynamic prop is an interactable ('Pick up barrel' …) on its proxy, through the game's own
+  `grab` / `throwHeld`. Held, `jphHoldStep` sets its velocity toward the hold point (×12, ≤14 m/s), so it still meets the walls in
+  your hands. Let go, it takes `prop.vel` (thrown, scaled down for tall things) and `angVel`. A held prop is not walked into
+  (`cpPushPlayer`). Walking into an unheld one still breaks it (11-26's rule).
+- **Pieces:** `cpAddBody` in the fort makes a Jolt box (CCD `LinearCast`); `cpJoltPiece` draws it from its body, knocks
+  (`cpKnock`), breaks a dropped whole thing (`b.whole`), fades after 40 s asleep. `cpContacts` skips them.
+- **Boards:** the wooden props' boards (`shatterStore` → `debAdd`, the wreck's pool) are Jolt boxes too while you are in the fort
+  (`d.jb`, drawn in `updateDebris`, removed in `debRemove`, skipped by the quiet pre-settle).
+- **Laid clear of the floor:** a board or piece begun with its middle under the paving was pushed out DOWNWARD (one 0.42 m under
+  the court), so each is lifted until its lowest corner is over `floor` / `D.floor`.
+- **You:** a kinematic capsule (0.55 half-height, r 0.3) moved to your feet + 0.85 each step, which shoves pieces aside.
+- **Bodies:** after `ragCeil`, `ragJolt(r)` rays each joint's move this frame (`r._y0` → now) against the STATIC layer only
+  (`jphRayStill`, `SpecifiedObjectLayerFilter(JPH_STILL)`). Crossing stone, the joint goes back to just short of the hit and stops.
+- **Measured** (`tools/joltfort.js`):
+  - Build 174,779 tris / ~330 ms.
+  - 21 dynamic + 1-2 fixed. Still: 0-2 awake, ≤ 1 mm moved in 3 s.
+  - Held while turning 90°: ≤ 0.10 m off the hold point. Thrown at a wall 2.1 m off: broke, ~60 boards.
+  - A barrel broken: 62 of 63 pieces Jolt, 0 wall crossings, 62 asleep at 5 s.
+  - Frame mean ~4.2 ms, worst ~13.7 ms headless.
+  - `bodysweep.js &room=fort&n=8`: whole body through a wall 0/8, under a floor 0. The 2 limb crossings were on a scene mesh,
+    not the castle's stone.
+- **Open:** your own walk is still the old clamps (Jolt's `CharacterVirtual` would move it onto the mesh); the mesh lacks medium
+  slopes, short risers and opening doors; only the first castle.
+- **(same night) `ragJolt` only for a fast move ACROSS.** Asking every joint's whole move froze joints on the paving: a lying body dips a
+  hair into the floor each frame before the floor pass lifts it, so the ray met the floor and the joint was put back and stopped, while
+  its neighbours went on and the solver tore the body between them ("the bodies are flying all crazy"). Now it casts only the
+  level part of the move, at the joint's current height, and only over max(0.05, 0.35 × radius) a frame; up and down are left
+  alone. One ray object (`_jrF.ray`, set in place) instead of three allocations per cast.
+
+## Farmer blows land on the face, the spin on its last slash (2026-11-28)
+The owner: "the farmers hits need to be tuned the final bosses animations match up better with connection … one of the farmers spin hits hits me early while he spins it should only be the last slash".
+- `tools/farmface.js` (stood in the fight, every swing's weapon — fist to tool tip, 7 points — against the point 0.25 m ahead of the lens): by `blowLands` 13 blows landed with the weapon a median 0.72 m off that point, 5 off screen. **Filter `u.st.foe` swings in any such probe** — the men's blows at each other (and the dark knight's) read as 18 m "landings".
+- `farmLands` (FARM_BASE `landFn`): the king's rule on the weapon — within `FARM_FACE_R` 0.42 of the point `FARM_FACE_AHEAD` 0.25 ahead of the lens, ahead > 0.06, on screen. Leg blows (`A.limbs` with an index ≥ 2) and blows at a foe keep `blowLands`. After: landing points 0.20-0.42 m off the face.
+- `wcSwCombo` (every weapon's spin / cutC / swipe) is ONE contact now, its last slash (0.419); the 0.087 contact came while he was still turning.
+
+## Castle XIII furnished like the first section (2026-11-28)
+The owner: "every section of the castle except the throne room should be furnished like the first section everything near the sides so you can walk through. i like the first castle sections prop placement".
+- **Castle XIII never had a scene.** `cpBuildSteps` only advanced `si` (the scene list) on a success, and c13's list starts with `treeBig`, which fits no spot (`c_open_mpTreeBig`): every one of its spots tried the tree, 0 scenes, 9 singles. A scene that misses 12 running now gives way (not in the fort: its layout is left exactly as it lays — 26 props, 10 scenes, checked).
+- c13 takes the fort's rules: its scenes and singles, `max` 18 / `singles` 12, `sky` (the street's edge as well as walls), `fightOnly` (never under an arcade or in a doorway); its `avoid` keeps the arrival→throne path clear as before. `tools/probes.js cpMap&site=c13`: 70 props, 18 scenes, all on the edges.
+
+## Player movement on Jolt — the first castle pilot (2026-11-28, `JCHAR`, `jcharStep`)
+The owner chose "Player movement first" for the Jolt revamp, and "improve movement where seemed necessary".
+- The castle's walk was the tavern's (cells + wall faces; an illegal move turned ±80° or was PUT BACK — a dead stop on nothing). Now, in the fort only (`jcharOn`: `inFort && JPH.cap && !window.__jcharOff`), Jolt's `CharacterVirtual` takes the frame's horizontal move: capsule `JCHAR_R` 0.26, feet to just over the eye (`mShapeOffset`, resized on crouch via `SetShape`), against `JPH_STILL` only (the drawn castle + the doors, which are kinematic on that layer now), `ExtendedUpdate` on the ground (stairs to `FORT_STEP`, stick-to-floor 0.45), `Update` in the air.
+- **The vertical stays the game's** — jump arc, hang, landing spring, step ease — the character's height is set from `camBaseY` every frame, and it hands back `groundY` (its ground when supported, else five Jolt rays down). Down a stair it lowers the eye with the body (no string of small falls).
+- `fortClampPlayer` (a blow's shove) runs the same step at 1/60. `cpPushPlayer` / `cpTreeHard` still run after (breakables walked through and broken, trunks). `fortMaskAt` is the last word.
+- `tools/jcharwalk.js` (same seed both ways, 4,800 frames): eye through stone 0 / 0, dead stops 365 → 275, cost 0.01 ms a frame.
+
+## A kick on a man held in the gold (2026-11-28)
+"make it so on a kick causing a death blow on someone immobilized they shatter too even bosses. keep farmers the same". `kickMan`: a farmer (`u.farm`, `u.gf`, a farmer kind) goes to glass on any kick in the gold; anyone else, bosses included, only when `hp <= KICK_DMG`; stone kinds never. `kickShatter`'s cell grows with height (0.22 × h/1.8). `tools/goldkick.js`: farmer at full → glass; dark knight at full → hurt, held; at 1 → glass, dead.
+
+## Frozen flight and braziers (2026-11-28)
+- A farmer kicked in the gold (`kickGlassFly`, `glassFlyTick` in `glassTick`; `GLASS_FLY` is a `var`) flies frozen along the kick (7.6 m/s × kick, 4.2 up, more off a jump kick), toppling 1.7 rad/s, held by `st.immobP` each frame, and breaks (`kickShatter`) on the first wall (Jolt ray in the fort, else `worldDrawnHit`) or the ground (`groundUnder`; or the toppled head end after 0.45 s); 2 s at most. `tools/glassfly.js`: 4.2 m, 0.55 m up, broken on landing at ~0.6 s.
+- Thrown things topple braziers: in the brazier tick, a Jolt castle prop (`P.jv`) or a hand-thrown `physProps` (`pr.thrown`, `pr.vel`) faster than 2.2 m/s within the rim and the bowl's height → `brazierTopple` + `brazierJet` + an iron ring. `tools/bzthrow.js` (call `__fortBoot()`!): 2 of 3 throws knocked one over (the third broke on the way).
+
+## Castle XIII on Jolt (2026-11-28, `JROOM.c13`)
+- The tavern's integration (`jcharMoveCore` + the grid's `ok` + axis slides + `jcharSync`), with its outline (`maskAt(C13_M)`), the arch's pass (`c13PassBlocked`), `cpPushPlayer`/`cpTreeHard`; `c13ClampPlayer` (a shove) runs the same step.
+- **The arch to the throne room is cut by a SHADER**, not the mesh: its stone was in Jolt's body. `jroomBuild(key, root, skip, triKeep)` drops any STEEP triangle any part of which (corners, edge middles, interior samples) is inside `c13PassLocal(…, 0.05)` — middles alone left the big wall faces spanning the opening; floors are kept (cut, the sill had a riser and no top).
+- **Jolt's stairs would not take the arch's 0.57 m sill** even at a 0.8 step. In the tavern and Castle XIII the capsule's foot is lifted `JROOM_LIFT` 0.62 over yours and moved level (`Update`): Jolt holds the walls from the knee up, the grid owns every step and sill. NOT in the keep: its terrace's low rails and parapets have no storey for the grid to refuse, and lifted you walked over them and fell (keep: through 7, trapped 2) — there `lift` 0 and Jolt's own stairs at `KEEP_STEP`.
+- `tools/c13arch.js` (the passage runs along the arch's `u`; `L` its depth, `hw` its half-width): open, 10.37 m through both ways (old 10.4). `tools/jroomwalk.js &room=c13`: through 7 → 0, eye on a face 97 → 0, dead stops 153 → 121, 203 m vs 195.
+
+## 2026-11-28 — the final boss: fewer of the same blow, more health
+"final boss does the same move too much and needs more health". Dante's file has two swings, the smash (`attack1`) and the backhand
+(`attack2`, mirrored `attack2m`); the backhands chained into each other at 0.60-0.82, so a fight was mostly one backhand and its mirror.
+Now every backhand chains only into the smash, at 0.40-0.45; `use` dA1 0.25 → 0.34 (the backhands 0.18/0.18/0.15/0.15); and the `smart`
+draw weighs a mirror as the same blow (`clipFam`: the alias's clip less a trailing `m`, ×0.3 after its twin — every smart kind gets
+this). `hp` 68 → 92. Not watched in a full fight yet.
+
+## 2026-11-28 — braziers in Castle XIII and the throne room; the green-striped stall turned everywhere
+- "put brazziers in the middle and last section of the castle too": each brazier carries its frame (`B.o`) and section (`B.site`); every
+  brazier function works off those (no `FORT_X + B.x` left), `brazierTick(dt, false)` runs the other sections' from the frame beside
+  `roomEyeGuard`, `allBraziers()` serves the kick, the swing and the model's dressing. `siteBraziersMake` stands them in the world's
+  metres (a group shown only in its section, `siteBzVis`) once the section's walls are in (and Castle XIII's props laid): its walk grid
+  swept a metre at a time for spots on the commonest floor level, level all round, nothing within 0.9 m and a wall within 2.6 m, in Castle
+  XIII's outline and clear of its passes, 1.6 m from props, the throne room 4.5 m from the beast's spot; greedily 7 m apart from a fixed
+  order — up to 6 and 4. You are kept out of them (`siteBrazierPush`). `tools/sitebz.js`: 6 stood in Castle XIII (of 620 spots), 3 in
+  the throne room (of 15), all lit, stills `bz_c13`, `bz_thr`.
+- "the breakable green striped stands need to be flipped around too": the market stall's half-turn (`mpStall`, 2026-11-26) applied in
+  every section, not the first castle's only.
+
+## Props shown only once compiled; the scan yields per spot (2026-11-28)
+
+`cpScanSite` checks its 2.5 ms budget at every spot, not once a row. `cpBuildSteps` hides `site.group` after `cpBatch`, queues
+`'castle props <id>'` (`warmCompileOwn` of the group from the camera) and `'castle props show <id>'`; `cpTick` shows it anyway past
+`site.showBy` (4 s). Without that the first draw compiled M_Props_Trim, Wood_Barrel, Apple1, aiStandardSurface1SG in one 75 ms frame.
+`tools/roomcut.js&room=fort`.
+
+## 2026-11-28 (night) — the later sections' braziers on the paving; the fire's look and voice
+- "THE BRAZZIERS IN THE CASTLE AFTER THE FIRST SECTION ARE SUNK INTO THE GROUND": `siteBraziersMake` stood each at the walk's LOWEST storey,
+  the ground under Castle XIII's paving. Now the highest drawn floor within a metre over it under its foot — `keepDrawnFloor` and the drawn
+  meshes (`worldDrawnHit`: Castle XIII's paving is `c13Plateau`, not in the walls' index). `tools/sitebz.js` logs each foot against the
+  drawn floor: Castle XIII 0/−0.13/−0.57/−0.57/0/−0.57 → all 0; a still from 0.7 m up shows it standing on the tiles.
+- "enhance the flame artifacts flames visually and the brazziers … have sounds for the flames that are good":
+  - `fireLoopBuffer()`: one seeded 7 s stereo loop (roar, hiss, resonant crackle clusters, wood pops, crossfaded seam) for the braziers
+    (`bzVoiceTick`, the nearest 3 lit within 16 m, panned, `(1 − d/16)^1.7 × 0.34`), the blade (`flameVoice`) and a burning body
+    (`startFireCrackle`).
+  - Braziers: a glow sprite each (`bzGlowTex`, in `makeBrazier`, flickering, out when it goes over), taller/fuller tongues (big 55 %,
+    0.30-0.48 m, buoy 2.0), sparks 1.7/s; the rate 100 near (130 doubled the p95 to 13.6 ms in overdraw; 100: 5.8).
+  - The blade: tongues 190 + 860·k a second at 0.025/0.014 m, a denser glow haze, embers 26·k, its lamp 2.4. Not seen in a still yet.

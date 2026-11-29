@@ -721,3 +721,30 @@ never NaN (an action with no weight mixes the stale accumulator in and NaNs the 
   0.04, `sizeUp` 0.01, `KING_HUNT.from` 5.2, the tail 3 s apart.
 - Measured after: `kingstudy.js &secs=60` 23 swings, 28 health taken, every blow 0.05-0.3 m off your face; `kingfight.js` end to
   end 0 errors (descent, knockdown/rise, the flown pillar run, climb, slam, death, credits).
+
+## The Scourger's song (2026-11-27)
+
+The owner, with `~/Downloads/26.11.22 SCORE 1 idea Benpay.mp3`: "add this to the final boss fight when the fight starts".
+- `assets/scourger-fight.m4a`: the mp3 (160 s, −19.8 LUFS, peaks −2.5) cut to 155.5 s (it has 5 s of silence after its last
+  hit at ~154 s; a 0.3 s fade on the cut) and raised 1.5 dB (−18.4 LUFS, peaks −1.1). It is looped whole: it ends and starts
+  again from its quiet opening.
+- `LOOP_SONGS.scourger` (level 1.5, which puts it level with the marauder's; max 2.2; in over 1 s; out over 2.5 s) through
+  `updateLoopSongs`. It is on while `inTemple && kingDown && !KING.dead` and `KING.mode` is past the descent, i.e. not
+  wait / descend / ready / dying / gone. So it starts at `kingFightOn` (the descent ending, Enter skipping it, or a
+  checkpoint's `ready` once you walk up), and the death's 2.5 s fade clears it before the burst's stats song.
+- `KING` is declared ~110,000 lines below `updateLoopSongs`, and frames run before the module is read that far. It is read
+  inside a `try`: `typeof` does not get past a const's dead zone.
+- musictest `scourger`: the temple, walked into the ring, silent during the descent (checked), Enter, heard from
+  `startScourgerFight`.
+
+## His death without the stall (2026-11-27, the VFX pass)
+
+`tools/kinghitch.js &death=1` now kills him after the fight and steps his fall and burst on the real loop. Any frame that
+compiles a program logs its name and flags (`NEW …`).
+- The burst frame was 71-73 ms with +1 program: **"scourger_attire" without skinning**. `bakeLimb` draws a cut-off piece as a
+  plain `Mesh` in his own skinned material, which is the un-skinned variant of that program. `kingDeath` now compiles it
+  while he falls, along with every skinned material of his on a one-triangle plain mesh and his gibs' flat-shaded meat
+  (`mutGibMat`). The light ball is made there too (`kingBallMake`). Burst frame: +0 programs, 60 ms.
+- What is left of the 60 ms is the work itself: ten `bakeLimb` skin bakes, 46 gibs and 11 geometry uploads on one frame
+  as the white comes up. Spreading them over frames would change how the explosion reads, so it was left.
+- The descent and 4-24 s of the fight: no frame over 25 ms.

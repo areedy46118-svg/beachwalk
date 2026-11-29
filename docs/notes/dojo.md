@@ -676,3 +676,19 @@ arm's turn a frame, stills; `m=walk`, `m=pov`).
   and the tell (glint from `K[1]` − 0.05, the ring at `K[1]`) are where they were.
 - **The fight is unchanged**, measured with `tools/samhonest.js` (a minute, standing still): 39, 46, 46, 43, 45 hits
   against 41, 45, 45 before; the same move mix; steel 0.15-0.25 m against 0.22; thrown from 0.85-1.14 m against 1.10.
+
+## The portal's white, eased (2026-11-27, the VFX pass)
+
+`updatePortalCut`: the white closing over you is smoothstep on (T − 0.55)/0.55, and the far side's is (1 − k)², not two
+straight ramps.
+- The swirl breathes (same pass): its own clock `portalSwirl` runs at 0.7-1.3× with a 0.11 Hz swell (the hum's sub rate, not its
+  phase), and brightness follows at ±10 %. It winds up with `portalCharge` and through the take (`portalCutT`). A constant
+  `uT·1.5` scroll was the screensaver look.
+
+## 2026-11-28 (night) — the stair heaps after a checkpoint load (`loadDojo` → `bwSoon('assets/rocks-mossy.glb')`)
+"these paths that were blocked should always be blocked", "it did this on reload of a checkpoint" — a still up the south-west flight with
+nothing on it. The stairs are shut by an invisible box (always there, `buildDojoBlocks`) and a heap of `rocks-mossy.glb`'s stones laid when
+that file is in (`flushDojoRocks`, waiting on `onMossyRocks`). The file is ranked for the wreck (154), and a checkpoint loaded straight into
+the dojo holds the beach's far files: measured (`tools/musictest.js` scenario `loadDojo`, not in the suite: `sh tools/musictest.sh <out>
+loadDojo`), 794 stones queued and never laid — the flight looked open and stopped you at nothing. `loadDojo` asks for the file to the front
+every time: laid. `dojoHeapS()` reports blocks / queued / rocks / laid. `tools/dojoflight.js` stands at the flight's foot and walks up it.

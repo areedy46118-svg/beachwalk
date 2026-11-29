@@ -10,7 +10,7 @@
  * owner's checkpoint (`beachwalk.save`) itself. */
 (function () {
   const W = window, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
+  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
   /* (2026-10-24, the owner: the opening song plays on the first load into the game and NOT on a respawn) — 'checkpoint'
    * is a death's respawn and passes SILENT; 'load' is a checkpoint loaded without a death and must play it */
   /* (2026-11-14, the owner: "the very first spawn music in the game should not play when reloading any checkpoint ever only
@@ -70,6 +70,20 @@
         for (let i = 0; i < 900 && !(b.restoreS && b.restoreS().bootHold <= 0); i++) { b.frame(4); await sleep(20); }
         note = 'a checkpoint loaded, no death' + (b.restoreS && b.restoreS().bootHold <= 0 ? '' : ', BLACK NEVER LIFTED');
         await drive(b, 120); peak = await listen(want[sc], 9000);
+      } else if (sc === 'loadDojo') {
+        // (2026-11-28, not in the suite: the owner's "these paths that were blocked should always be blocked … on reload of a checkpoint" —
+        // a checkpoint in the dojo loaded; are the stair heaps' stones laid? `dojoHeapS`)
+        { const { b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+          const RB = b.ROOM_BACK.dojo; RB.load();
+          for (let i = 0; i < 300 && !RB.ready(); i++) { b.frame(2); await sleep(50); }
+          if (!RB.ready()) return { scenario: sc, pass: false, note: 'the dojo never loaded' };
+          RB.place(); await drive(b, 60); b.saveCheckpoint(); await sleep(300);
+          try { await b.audioCtx.close(); } catch (e) { /* */ } }
+        const { b } = await boot(() => { sessionStorage.setItem('beachwalk.load', 'checkpoint'); sessionStorage.setItem('beachwalk.skipIntro', '1'); });
+        for (let i = 0; i < 900 && !(b.restoreS && b.restoreS().bootHold <= 0); i++) { b.frame(4); await sleep(20); }
+        await drive(b, 600);
+        const H = b.dojoHeapS ? b.dojoHeapS() : null;
+        return { scenario: sc, pass: !!(H && H.laid), note: 'dojo heaps after a checkpoint load: ' + JSON.stringify(H) };
       } else if (sc === 'loadTavern') {
         // (2026-11-09, the owner: "MAKE SURE ALL MUSIC PLAYS THE TAVERN MUSIC DIDNT"): a checkpoint written IN a room (the
         // tavern) and loaded without a death plays the opening song like any other load
@@ -196,6 +210,24 @@
         for (let i = 0; i < 900 && b.KING.mode !== 'gone'; i++) { b.frame(1); if (!(i % 10)) await sleep(2); }
         note = 'the king burst: mode ' + b.KING.mode;
         peak = await listen(want[sc], 8000);
+      } else if (sc === 'scourger') {
+        /* (2026-11-27, the owner's "SCORE 1 idea Benpay": "add this to the final boss fight when the fight starts") — into the
+         * temple, walked inside the ring so he comes down (`kingBeginDescent`), the descent skipped by Enter as a player can,
+         * and the fight's song heard from `kingFightOn`. It must be silent while he is still coming down. */
+        const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+        b.settings.devMode = false; b.devTeleportTemple();
+        for (let i = 0; i < 900 && !(b.tmpS().ready && b.KING.u && b.KING.u.ready); i++) { b.frame(1); await sleep(40); }
+        const C = b.camera, X = b.TMP_X, Y = b.TMP_Y, Z = b.TMP_Z, F = b.tmpFloorAt(0, 0);
+        C.position.set(X - b.KING_TRIGGER * 0.9, Y + F + 1.7, Z); b.camBaseY = C.position.y; b.lookAt(X, Y + F + 2, Z);
+        for (let i = 0; i < 400 && b.KING.mode === 'wait'; i++) { b.frame(1); if (!(i % 10)) await sleep(2); }
+        for (let i = 0; i < 40; i++) { b.frame(1); await sleep(5); }
+        const before = await listen(want[sc], 1500);
+        note = 'he comes down: mode ' + b.KING.mode + ', the song while he descends ' + before;
+        w.dispatchEvent(new w.KeyboardEvent('keydown', { code: 'Enter', key: 'Enter' }));
+        for (let i = 0; i < 30; i++) { b.frame(1); await sleep(5); }
+        note += ', Enter: mode ' + b.KING.mode;
+        peak = await listen(want[sc], 8000);
+        if (before > (W.__mtFloor || 0.004)) { note += ' — PLAYED BEFORE THE FIGHT'; peak = 0; }
       } else if (sc === 'mino') {
         // (2026-10-29, the owner's "minotaur death music": once — now when you ask him "What's wrong?" on his knee, fading in)
         const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));

@@ -7323,7 +7323,7 @@ export async function cpMap({ w, b, log, sleep }) {
   for (const p of site.placed) { g.fillStyle = '#fff'; g.font = '10px monospace'; g.fillText(p.scene, px(p.lx) + 4, pz(p.lz)); }
   if (id === 'fort') { const fd = b.fortDbg.farmDoors; for (const d of fd) { g.strokeStyle = '#33aaff'; g.beginPath(); g.arc(px(d.cx), pz(d.cz), 2.8 * sc, 0, 7); g.stroke(); } }
   const d = c.toDataURL('image/jpeg', 0.85).split(',')[1], n = Math.ceil(d.length / 8000); for (let i = 0; i < n; i++) console.log('[PBIMG]', 'map_' + id, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
-  log('map', cw, ch, 'props', site.props.length);
+  log('map', cw, ch, 'props', site.props.length, '| scenes placed', site.placed.length, JSON.stringify(site.placed.map((p) => p.scene)), '| spots', site.spots ? site.spots.length : '?', '| why', JSON.stringify(b.CP.why || {}).slice(0, 600));
 }
 
 // which of the first castle's materials stand right behind each single prop (a door?), and all its material names

@@ -4027,3 +4027,51 @@ front of the moon as much as the air beside it. Now each pixel's own luminance s
 pass's threshold it keeps 0.16, near the threshold all of it. NOT confirmed at the owner's exact view (`tools/castlerays.js`'s
 spots did not put the moon in frame); if it is still seen, ask for a screenshot — the other candidate is a pooled lamp lighting a
 wall face through stone (point lights cast no shadows here).
+
+## The burning man's smoke, torn (2026-11-27, the VFX pass)
+
+`elvSmokePuff` / `elvSmokeTick`: the 40 puffs were `glowTex` (the soft radial disc) tinted 0x141210, a round grey ball on
+each. They are the game's torn clot of smoke now (`smokeTex`, the one the other smoke uses). Each puff:
+- is turned its own way (`material.rotation`) and turns at ±0.3 rad/s;
+- is lit by the fire (0x5c2c12) as it leaves and soot (0x141210) a third of its life on (`ELV_SMOKE_LIT` / `ELV_SMOKE_SOOT`);
+- grows by ease-out (0.3 + (1 − (1 − a)²)·1.4-2.0) and loses its lift as it climbs (`v.y · exp(−0.45 dt)`, from 0.7-1.1 m/s);
+- fades in over its first seventh, out as (1 − a)^1.4, peaking at 0.62·k (the torn sheet is thinner than the disc was).
+
+## 2026-11-28 — "Q to kick/jump kick" as the three crabs come out
+The owner: "when the 3 crabs come out for the cutscene make it say 'Q to kick/jump kick'". `updatePack`, as the cut starts:
+`flashPrompt('<b>Q</b> to kick/jump kick', (PACK_SWIM + PACK_HOLD + 2) s)`. `tools/crabprompt.js` (walked to `PACK_Z` with dev mode off):
+on screen, opacity 1, from 0.5 s to 5 s of the swim-in.
+
+## 2026-11-28 — stones after a load; the swing seen
+- A checkpoint load fetched `rocks.glb` in the far rest, so every throwing stone (`dressStone`) was the old grey dodecahedron until it came — and could be picked up so. It is in `BW_FROM.first` on every load now, and an undressed stone is hidden and not offered (`prop.undressed`, `updateHover`).
+- Elvédor's swing was built and hung right (`tools/swingcheck.js`: seat 0.55 over the drawn grass) but unreadable at night: 2.6 cm ropes are under a pixel at the game's resolution, the seat a 4 cm near-black plank. 5.2 cm ropes, a 7 cm seat, its own lifted wood (`swRope`, `swSeat`).
+
+## 2026-11-28 — the beach's rocks on Jolt (`JBEACH`, `jbeachTick`, `jcharBeachStep`)
+"yes do the beach do everything". The beach's solids are columns (`rockColliders`: a circle or box with a top). The standing rock masses (`placeMass`, top > 0.42 — 11 on Jolt after the filter, ~750 vertices each) are each a Jolt body of their own DRAWN shape, steep faces both ways, one built a frame once `rocks.glb` is in; their columns carry `rock: m` and are skipped for the player's own walk while `_colSkipJ` (and `rockGroundAt` likewise). On the open beach (not a room, castle, the ship within 22 m, the tower, the drain, the island, Elvédor's land, the deep) Jolt's character takes the move against them (stairs `ROCK_STEP`), and hands back the floor it stands on (`JBEACH.g`, raised into `groundY`). The sand, its mounds, the surf line and the sand wall stay the game's. `JBEACH`/`jcharBeachOn` are a `var` / function: the frame can run before their lines.
+- `tools/jbeachwalk.js` (every mass from 8 sides, straight and glancing, same seed both ways): eye through drawn rock 1 → 0; dead stops on glancing walks 200 → 73; feet sunk into rock 29 → 0; floating 0 → 9 (a capsule's rim on a ledge's edge); cost 0.012 ms.
+- A "sunk/float" test needs the whole footprint (five rays), not the point under the eye: on a slope the capsule rests on its rim.
+
+## 2026-11-28 — the well man, shorter and fairer
+"the zoom on the well guy is too long he should hit sooner too. make his hits better and balance his fight more he seems annoying to fight this early": the stare (and its held 34° lens) 3.6-7.0 s → 1.3-2.1 s; the mid-fight freeze 0.9-2.8 s every 2.5-7.5 s → 0.6-1.5 s every 5-10 s; `windK` 0.84, `aggr` 3.9, `press` 0.95, `chainMax` 2, `hp` 29 → 22; the hold needs 4 presses (was 6); `wellLands` scores his hand/forearm at your FACE on screen (0.45 m round the point 0.25 ahead of the lens) or on your body within 0.5 m while he is on you (it was 0.75 m of the column under your eye — a swipe past your shins). `tools/wellfight.js`: awake by 3 s, 8 swings in 20 s stood still.
+
+## 2026-11-28 — the cellar stays on the grid walk (`CEL_JOLT`)
+- Tried on Jolt's character with a body as tall as the grid's roof allows (`celCrown`, `jcharMoveCore`'s `topMax`), its own moving list
+  (`jroomBuild`'s `moving`: the kitchen door is a wall that never opens, the washer that hops is out) and the old walk's sweep added:
+  every variant measured worse than the old walk, which is clean here (`jroomwalk.js&room=cel`: old through 0, close 0, stops 426; Jolt
+  through 2, close 5, stops 527–557). `CEL_JOLT` false: its Jolt mesh is not built.
+
+## 2026-11-28 (later) — the cellar's ground floor gone again; the head under its ceiling; the swing's NaN guard
+- "close this top part of the cellar and delete it like it was in the first versions we had": `tools/kelley_pack.py` `WELL` back to the
+  stairwell's box (x −380..1200.5, z −1125..−525, under 815) and `Cube.211` turned shut in its wall (`turn_leaf`, 55°) — `kelley.glb`
+  0.96 → 0.58 MB, 4,645 triangles. `CEL_UPSTAIRS` false: the kitchen's and bathroom's bulbs are not lit, the bath's puppet not made; the
+  fridge and the TV find no meshes and stand down on their own. The old one is in the scratchpad (`kelley.before.glb`) for this session only.
+- "fix my head clipping through too": the walk's roof cap `st.c − 0.12` → `− 0.22` (the near plane's corners at 105° reach 0.13); and with
+  the house cut away the laundry corner's grid cells read no roof, so a jump put the eye through the drawn `ceiling` (7 times in 3,500
+  frames): `celHeadRoof()` casts up from the eye against the room's meshes while in the air, the eye no nearer than 0.22.
+- The swing gone again (owner's still of the yard, the tree there, no swing): in a fresh game it is built and drawn (`tools/swingcheck.js`,
+  still); nothing hides it but its own pendulum going NaN (a frame with no time, `h` NaN, or a shove's NaN) — a group turned by NaN
+  draws nowhere for the rest of the game. `updateElvDressing` now steps only with `h > 0`, resets a non-finite angle/speed, and never
+  throws it past 1.2 rad. Not reproduced: the cause is the likeliest one, not a measured one.
+- The third farmer at the pavilion (`GATE_FARM.lines[2]`, `still`): farmer2 (the elder, `farmer-elder.glb` ranked 441 with the pair's),
+  at ease on the yard wall's ring (`r` 6.0, `ang` −0.95 from the gate round the column — it lands NORTH of the gate, at (11.8, −475.7), by
+  the pair), facing out, `mHappy` at 0.8. He glares within 11 m, may be the one who asks, and comes with the others.

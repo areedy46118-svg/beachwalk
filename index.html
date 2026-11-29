@@ -25,7 +25,7 @@
       document.documentElement.classList.add('resuming');
     // a death: the card that says so is up from the first paint, and the load runs under it (main.js `deathCard`)
     if (sessionStorage.getItem('beachwalk.died') === '1') document.documentElement.classList.add('died');
-    // and Restart clicked already, on the card that went up before the reload: only the hairline from the first paint
+    // and Restart clicked already, on the card that went up before the reload: only "Loading n%" from the first paint
     if (sessionStorage.getItem('beachwalk.dcGo') === '1') { sessionStorage.removeItem('beachwalk.dcGo'); window.__dcEarly = true; document.documentElement.classList.add('dcgo'); }
   } catch (e) {}
   /* THE CARD IS UP SECONDS BEFORE main.js IS (2026-10-19, the owner: "i keep having to click restart twice"): a 4.8 MB
@@ -83,10 +83,66 @@
   #deathcard .ask p { font-size: clamp(1.25rem, 2.2vw, 1.65rem); letter-spacing: 0.28em; text-indent: 0.28em; text-transform: uppercase; color: #d8d8d8; margin: 0; }
   #deathcard.asking > .opts { display: none; }
   #deathcard.asking .ask { display: flex; }
-  #deathcard.early h1, #deathcard.early .opts, html.dcgo #deathcard h1, html.dcgo #deathcard .opts { opacity: 0; pointer-events: none; }   /* clicked before the load was done: only the hairline is left */
-  #dcbar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,0.04); transition: opacity 1.2s ease; }
-  #dcbar i { position: absolute; inset: 0; background: rgba(214,222,240,0.55); transform-origin: 0 50%; transform: scaleX(0.02); transition: transform 0.25s linear; }
-  #dcbar.done { opacity: 0; }
+  #deathcard.early h1, #deathcard.early .opts, html.dcgo #deathcard h1, html.dcgo #deathcard .opts { opacity: 0; pointer-events: none; }   /* clicked before the load was done: only "Loading n%" is left (`#loadpct`) */
+  /* THE LOAD, SAID (2026-11-27, the owner: "there should always be a loading screen put the bar away and do the percentage
+     like in the start"). The three hairlines — the title's, the death card's, the checkpoint's — are one bar (below), and every load says
+     "Loading n%" in START GAME's own letters: in the middle of a checkpoint's black from the reload's FIRST paint (it was
+     bare black until main.js had run, then a hairline 0.4 s later), and at the foot of the death card while its words are
+     up (in the middle once Restart is clicked early and they have gone). main.js counts it (`loadPctSet`) and takes it
+     away (`.off`) as the black lifts; until main.js is in, the script under the element creeps it to 9. */
+  #loadpct { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; pointer-events: none; user-select: none;
+    opacity: 0; transition: opacity 0.6s ease; color: #fff; font-size: clamp(2.7rem, 4.8vw, 3.9rem); font-weight: 500; letter-spacing: 0.42em; text-indent: 0.42em; text-transform: uppercase; }
+  html.resuming #loadpct, html.died #loadpct { opacity: 0.8; }
+  html.died:not(.dcgo) #loadpct { align-items: flex-end; padding-bottom: 8vh; font-size: clamp(1.1rem, 1.9vw, 1.5rem); opacity: 0.6; }
+  #loadpct.off, html.died #loadpct.off { opacity: 0; }
+  #quitcard { display: none; position: fixed; inset: 0; z-index: 70; background: #000; color: #f4f4f4; flex-direction: column; align-items: center; justify-content: center; gap: 2.6rem; user-select: none; }
+  html.quit #quitcard { display: flex; }
+  #quitcard p { font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: 0.32em; text-indent: 0.32em; text-transform: uppercase; margin: 0; }
+  #quitcard button { font: inherit; font-size: clamp(1.2rem, 2.1vw, 1.6rem); font-weight: 500; letter-spacing: 0.32em; text-indent: 0.32em; text-transform: uppercase; color: #8a8a8a; background: none; border: none; padding: 0.7rem 1.4rem; cursor: pointer; }
+  #quitcard button:hover, #quitcard button:focus-visible { color: #fff; text-shadow: 0 0 12px rgba(255,255,255,0.45); outline: none; }
+  /* AND THE BAR, ALONG THE VERY BOTTOM (the same day, the owner, of the percentage alone: "show the bar at the very bottom and the
+     percentage"): one line across the foot of the screen under every load — the title's, a checkpoint's black, the death
+     card — filling with the number (`loadPctSet` / `loadBarSet`), gone with it (`.off`). */
+  /* (A SMALL WHITE WAVE — 2026-11-27, the owner: "make the loading bar a small white wave make it look cool that goes across the
+     screen". A thin sine line flowing along the foot of the screen; how far it has come is `--p` (0..1, set by `loadBarSet` and the
+     creep below), the wave clipped to it so it is never stretched; a ghost of the whole line ahead, and a bright crest riding the front.) */
+  /* (A LINE, WITH A LITTLE WAVE RUNNING ALONG IT — 2026-11-27, the owner: "MAKE THE LOADING SCREEN LINE STILL BE A LINE JUST A LITTLE
+     WHITE WAVE TRAVELS ALONG AS IT LOADS". The whole line had gone to a sine. It is a straight hairline again, filled to `--p` (0..1,
+     `loadBarSet` and the creep below) with a faint ghost of the rest ahead; and one short ripple — flat, a crest and a trough, flat —
+     runs from the left end to the front every 2.2 s and slips out of sight there, clipped with the line it rides.) */
+  #loadbar { --p: 0.02; position: fixed; left: 0; right: 0; bottom: 10px; height: 14px; z-index: 61; pointer-events: none; opacity: 1; transition: opacity 1.0s ease; }
+  #loadbar::before, #loadbar i { content: ''; position: absolute; inset: 0; background: linear-gradient(#fff, #fff) no-repeat 0 50% / 100% 1.5px; }
+  #loadbar::before { opacity: 0.09; }
+  #loadbar i { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); transition: clip-path 0.25s linear; filter: drop-shadow(0 0 2px rgba(255,255,255,0.75)) drop-shadow(0 0 6px rgba(190,210,255,0.35));
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.35), #000 12%); mask-image: linear-gradient(90deg, rgba(0,0,0,0.35), #000 12%); }
+  /* (AND THE WAVE RIDES ITS FRONT — 2026-11-27, the owner: "MORE LIKE THIS AND IT FOLLOWS THE PROGRESS OF THE LOAD"; then, after two
+     other tries, "GO BACK TO THE FIRST WAVE STYLE JUST MAKE IT LINE UP WITH THE LOADING LINE BETTER". `assets/load-wave.svg`, drawn
+     for the game, at 1 px a unit: its foot is a 1.5 px band laid exactly over the hairline (the line runs 6.25-7.75 px up the bar,
+     `bottom: 6.25px`), both tails flat along it, so the line runs straight up into the curl. It does not rock (that lifted the foot
+     off the line); its crest breathes, scaled from the foot. Inline so it is there on a load's first frame.) */
+  #loadbar b { position: absolute; bottom: 6.25px; left: calc(var(--p) * 100%); width: 48px; height: 32px; margin-left: -44px;
+    background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32' width='48' height='32'%3E%3Cpath fill='%23fff' d='M0 30.5 C9 30.2 15 27.5 18.5 21 C21.5 15 24 8 30 5 C35.5 2.2 42.5 3.4 45 8.6 C47.2 13.2 44.2 17.6 40 16.8 C36.9 16.2 36.4 12.6 38.6 11.6 C40.4 10.8 41.8 12.6 40.6 13.6 C42.6 13.2 43.2 10.4 41.4 8.8 C38.4 6.2 32.6 8.2 30.6 13.4 C28.6 18.6 30.4 26.4 38.5 29.6 C41.5 30.4 44.5 30.5 48 30.5 L48 32 L0 32 Z'/%3E%3Cg fill='none' stroke='%23000' stroke-width='0.85' stroke-linecap='round'%3E%3Cpath d='M9 29.6 C14 28.4 18.4 24.4 21.2 18.4 C23.6 13.2 26.6 9 31.4 7.2'/%3E%3Cpath d='M16 29.2 C19.6 27.2 22.4 22.6 24.2 17.4 C25.6 13.4 27.6 10.6 31 9.4'/%3E%3Cpath d='M22.6 29.4 C25 27.2 26.4 22.4 27 18'/%3E%3Cpath d='M34 29 C30.6 26.6 29.8 22.2 30.4 18.2'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='26.6' cy='4.6' r='0.9'/%3E%3Ccircle cx='23.8' cy='6.4' r='0.7'/%3E%3Ccircle cx='29.2' cy='2.4' r='0.7'/%3E%3Ccircle cx='21.8' cy='9.2' r='0.55'/%3E%3Ccircle cx='33' cy='1.6' r='0.5'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 100% / 48px 32px; transform-origin: 50% 100%;
+    filter: drop-shadow(0 0 2px rgba(255,255,255,0.75)) drop-shadow(0 0 6px rgba(190,210,255,0.35)); transition: left 0.25s linear;
+    animation: lbLip 2.4s ease-in-out infinite alternate; }
+  @keyframes lbLip { from { transform: scaleY(0.95); } to { transform: scaleY(1.04); } }
+  #loadbar.off { opacity: 0; }
+  /* THE TIP UNDER EVERY LOAD (2026-11-28, the owner: "add Loading screen tips … make them fit the ui good"). One line, centred just
+     above the bar, in the game's hand and START GAME's spaced capitals at a whisper's size; "Tip" a step dimmer than the words.
+     Up with the bar and gone with it (`#loadbar.off + #loadtip`), on a checkpoint's black and the death card — not the title's load. One is picked per page load, never the same one twice running (the script under it, `LOAD_TIPS`). */
+  #loadtip { position: fixed; left: 16px; right: 16px; bottom: 54px; z-index: 61; pointer-events: none; user-select: none; text-align: center;
+    color: #f4f4f4; font-size: clamp(0.78rem, 1.2vw, 1rem); letter-spacing: 0.26em; text-indent: 0.26em; text-transform: uppercase; line-height: 1.5;
+    opacity: 0.62; transition: opacity 1.0s ease; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), 0 0 14px rgba(0, 0, 0, 0.9); }
+  #loadtip span { opacity: 0.55; margin-right: 0.5em; }
+  #loadbar.off + #loadtip { opacity: 0; }
+  html:not(.resuming):not(.died) #loadtip { display: none; }   /* (never on the title's load — the owner, the same day: "do not have tip on the first loading screen for the title screen"; only a checkpoint's black and the death card) */
+  /* (clear of the wave: its curl stands 38 px up from the foot of the screen, and the tip is above it — the owner, "have it higher to
+     where the wave doesnt hit it". On the death card its own "Loading n%" steps up the same to keep above the tip.) */
+  html.died:not(.dcgo) #loadpct { padding-bottom: calc(8vh + 34px); }
+  /* (AND WITH ITS "LOADING n%" AS ONE BLOCK — the owner, "center all these texts better": every line was already centred across to the
+     pixel, but on a checkpoint's black "Loading" is in the middle of the screen and the tip was down at its foot. Where "Loading" is
+     in the middle — a checkpoint, Restart clicked early — the tip sits right under it; on the death card, under the card's own.) */
+  html.resuming #loadtip, html.dcgo #loadtip { bottom: auto; top: calc(50% + clamp(2.1rem, 3.7vw, 3rem)); }
+  html.died:not(.dcgo) #loadtip { top: auto; bottom: 54px; }
   /* The live beach under the title, graded the way a painted menu is: drained
      of colour, crushed, pushed toward a sick olive. Lifted the moment you begin. */
   canvas.title-grade { filter: saturate(0.12) contrast(1.4) brightness(0.28); }
@@ -127,7 +183,7 @@
   #overlay { overflow: hidden; overflow: clip; }   /* (the call's picture covers the screen and is trimmed at its edges: `tbSize`; `clip`, not only hidden: a taller-than-the-screen view on a narrow screen was SCROLLED by focus — START's button — 66 px up, 2026-11-21) */
   #overlay #title-room { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; image-rendering: pixelated; image-rendering: crisp-edges; opacity: 0; transition: opacity 2.4s ease; pointer-events: none; }
   #overlay.room #title-room { opacity: 1; }
-  #overlay .start { position: relative; z-index: 1; } #overlay #bootbar { z-index: 1; }
+  #overlay .start { position: relative; z-index: 1; }
   #overlay.room .start { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 18px rgba(0, 0, 0, 0.9); }
   #overlay .start {
     font: inherit;
@@ -147,10 +203,6 @@
   #overlay.starting .start { opacity: 0; pointer-events: none; }
   #overlay .start.loading { opacity: 0.8; cursor: default; pointer-events: none; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 18px rgba(0, 0, 0, 0.9); }   /* (START GAME's own size and spacing — 2026-11-21, the owner: "make the loading text the same size as start game"; it had been made bigger, clamp(3.4rem, 7vw, 6.2rem) at 0.22em) */
   #overlay .start { transition: opacity 1.2s ease; }
-  /* the load, hidden: one hairline along the foot of the black, gone when the game is ready */
-  #bootbar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,0.04); transition: opacity 1.2s ease; }
-  #bootbar i { position: absolute; inset: 0; background: rgba(214,222,240,0.55); transform-origin: 0 50%; transform: scaleX(0.02); transition: transform 0.25s linear; }
-  #bootbar.done { opacity: 0; }
 
   /* black intro card — the opening line fades in over it, then it lifts */
   /* the hatch's cut: driven per frame from main.js, no transition of its own */
@@ -2788,6 +2840,7 @@
         <button id="m-checkpoint" class="secondary">Restart from last checkpoint</button>
         <button id="m-restart" class="secondary">Restart game</button>
         <button id="m-reset" class="secondary wide">Reset to defaults</button>
+        <button id="m-quit" class="secondary wide">Quit to desktop</button>
         <!-- DEV ONLY: comes out before release -->
         <button id="m-shop" class="secondary wide">Teleport to shop (dev)</button>
         <button id="m-shop2" class="secondary wide">Teleport to castle merchant (dev)</button>
@@ -2849,7 +2902,6 @@
 
   <div id="overlay">
     <button type="button" class="start loading">Loading 1%</button>
-    <div id="bootbar"><i></i></div>
   </div>
   <div id="deathcard">
     <h1>You Died</h1>
@@ -2861,8 +2913,35 @@
       <p>Are you sure you want to quit?</p>
       <div class="opts"><button type="button" class="dc-quit-yes">Quit</button><button type="button" class="dc-quit-no">Cancel</button></div>
     </div>
-    <div id="dcbar"><i></i></div>
   </div>
+  <!-- QUIT TO DESKTOP, WHERE THE WINDOW MAY NOT CLOSE ITSELF (a browser tab a script did not open): the game is over, said on
+       black, with the way back to the title (main.js `quitToDesktop`) -->
+  <div id="quitcard">
+    <p>You can close this window now</p>
+    <button type="button" id="quit-title">Back to title screen</button>
+  </div>
+  <div id="loadpct">Loading 1%</div>
+  <div id="loadbar"><i></i><b></b></div>
+  <div id="loadtip"></div>
+  <script>
+    /* the tip for this load (the owner's own list, 2026-11-28) */
+    (function () {
+      var LOAD_TIPS = ['Try harder', 'Do better', 'Do not miss', 'You can parry if blocks are timed correctly', 'Water bottles heal you to full health',
+        'Wax spliffs increase stamina recovery for 4 minutes', 'Kick with Q', 'Jump kicks can knock most enemies down', 'You can free Henry',
+        'No tip this time', 'Shift + heavy swing hits hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air'];
+      var last = -1; try { last = +(sessionStorage.getItem('beachwalk.tip') || -1); } catch (e) { }
+      var i = Math.floor(Math.random() * LOAD_TIPS.length); if (i === last) i = (i + 1 + Math.floor(Math.random() * (LOAD_TIPS.length - 1))) % LOAD_TIPS.length;
+      try { sessionStorage.setItem('beachwalk.tip', String(i)); } catch (e) { }
+      var el = document.getElementById('loadtip'), k = document.createElement('span'); k.textContent = 'Tip:';
+      el.appendChild(k); el.appendChild(document.createTextNode(LOAD_TIPS[i]));
+      window.__loadTip = LOAD_TIPS[i];
+    })();
+  </script>
+  <script>
+    /* (until main.js is in — 4.8 MB to fetch and read — the number and the bar creep on their own, so the black is never a still) */
+    (function () { var el = document.getElementById('loadpct'), bar = document.getElementById('loadbar'), n = 1; window.__loadPct = 1;
+      var t = setInterval(function () { if (window.__loadLive || n >= 9) { clearInterval(t); return; } n++; window.__loadPct = n; el.textContent = 'Loading ' + n + '%'; bar.style.setProperty('--p', n / 100); }, 320); })();
+  </script>
   </div>
 
   <script type="importmap">

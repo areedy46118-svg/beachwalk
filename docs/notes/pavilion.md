@@ -629,3 +629,38 @@ you start hearing when close".
   `u.bones.tip` was tried to trace the head: in this held pose it sits at his body (its furthest 0.98 m short of the bars).
   PROBE TRAP: a still taken the instant the camera moves in from far shows him with `model.visible` false (the distance cull runs
   next frame); and within 11 m he stops chopping to glare at the lens — the blow's still is from 12 m with a long lens.
+- **(2026-11-27) The rake man paces like a man, not a shuttle** (`gatePace`, `gatePacePlan`, `GATE_PACE`; the owner: "make the pacing farmer
+  idle stance more natural have him pacing more natural too"). Measured before (`tools/pacer.js`, from 14 m at (6, -467) — NOT from the
+  surf side, where the player's clamp puts you inside his 11 m glare): one 4.3 m line, 0↔1.45 m/s in a frame, turning 180° at 6 rad/s
+  WHILE walking (0.4 s sideways and backwards), and each end in `mSwIdle` — the kind's idle, a crouched guard with the rake thrust out
+  (`tools/pacerclips.js`: every idle on him, long lens; at the game's 105° FOV a 4 m still shows nothing). None of his idles/turns move
+  or turn the hips (hips turn 0°), so the group is turned by hand.
+  Now a queue a leg (`F.q`): a beat (`mHIdle` / `mIdleK` / `mIdleB`, upright, rake at his side, started anywhere in the clip, 0.8-2.2 s)
+  — or, ~32%, a turn on the gate (`GATE_FARM.at`) and `rShake` once or twice, then a short idle — then a TURN IN PLACE to the new
+  heading (`mHTurnL` when the yaw grows, `mHTurnR` when it shrinks, smoothstepped at ~2.6 rad/s, the clip's rate fitted to it), then
+  the WALK to a new point in x 6.8-7.6, z -483.5..-478.6 at least 2.8 m off, 1.15-1.5 m/s, eased in (~0.4 s) and out (the last 0.65 m),
+  `mHWalk` at `F.v / clipSpeed.mHWalk` (0.3-1.6). After: legs 2.8-4.2 m at 1.32-1.56 m/s, never moving while turning. Within 11 m he
+  still stands and glares in the guard (`F.q = null`: he plans fresh when you go). `kind.anim.idle` (fights) untouched.
+  `tools/pacerglare.js` forces the glare (Math.random held low for the plan).
+- **(2026-11-27) Calm while asked** (the owner: "he hold the axe sideways and moves his are too much while talking"): the `G.talked`
+  branch no longer plays `rShake` on the speaker (the tool shaken overhead the whole question) nor `mSwIdle` (the raised guard) on the
+  other: the speaker stands in `mHIdle`, the other in `mIdleK` — upright, weapon down — each started at a random place in its clip.
+  Measured (`tools/gatetalk.js`: walked up until asked, stills from where you stand over 3 s): both upright, weapons low. The
+  sideways HOLD of the axe in some clips is the tool's grip per clip (`farmArm`/`FARM_TOOLS`), sent to the grip session the same day.
+- (2026-11-27) The gate pair's dialogue says "Angry Knight" (`GATE_FARM_NPC.name`), the owner: "make it say 'angry knight' too not farmer".
+- **(2026-11-27)** The dialogue's name is 'Angry Knight', not 'Farmer' (the owner: "make it say 'angry knight' too not farmer").
+
+## The gate farmers' voices (2026-11-28)
+- "one of the farmers in front of the pavillion doesnt have his farmer sounds": `gateFarmKind` copied the castle farmer's kind and with it the SAME `voice` object, whose `unit` is the castle man parked far off — any line not given a place (hurt, die) was measured from there, past its `far`, and dropped. Each now gets `Object.assign({}, b.voice)` and `voice.unit = u`.
+- The banger grunts on about a third of his blows and shouts now and then (`gateFarmBang`, the voice's own gaps).
+- "GET HIM!" / "LIAR!" no longer shout on `enter` (over the last line); `onLeave` → `gateFarmProvoke(false)` shouts as the box goes.
+- (2026-11-28, "the farmers in frot of the pavillon didnt spawn") Their files (`farmer-axeknight.glb`, `farmer-woman.glb`, `farm-weapons.glb`) were ranked by the castle (1005 + BEACH_EXT): walked up at a run they were made with nothing to draw. Ranked 440 now, the kinds are `urgentBody` (near parse chain), and as you come within 260 m the five mocap packs and those files are `bwFetchSoon`. `tools/gatewalkin.js`: run from the start to the gate without waiting — both drawn, 129/130 clips, tools in hand.
+
+## 2026-11-28 (night) — farmers through the yard wall (`tools/pavkick.js`)
+"FARMERS ALSO GLITCH THROUGH PAVILLION CONCRETE WALL AND CLIP THROUGH WHEN KICKED". Kicked from just outside at 7 points round the sand
+side: the pavilion was in nothing Jolt holds, so a Jolt body met only the sand: 7/7 ended near the middle (hips 0.9-1.5 m from the axis;
+the wall's inner face 5.55, the gate's bars 5.08-5.16). With `JROOM.pav` (253k triangles) and the shut gate's own body: 0/7, hips ~6 m,
+nothing past the bars. Walking: `unitRockClamp` pushed a man deep in the 0.4 m wall out the nearest way — the far side past its middle; a
+push may not now carry him across solid from where he last stood clear (`u._rkP`). (`farmer1` is a castle kind and keeps the castle's
+clamp — test with the gate kinds, `gateFarmer0`.) PROBE TRAP: near the gate the farmers' question opens and `frozen()` refuses the kick:
+`gateFarmProvokeS(true)` first.

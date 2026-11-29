@@ -15,7 +15,7 @@ const MT = {}; let lastP = null, last = performance.now(), p0 = progs(), t0 = R.
 const tick = () => {
   const now = performance.now(), dt = now - last; last = now; n++;
   const p = progs(), tx = R.info.memory.textures, gg = R.info.memory.geometries;
-  if (dt > 25) over.push(`${(n / 60).toFixed(1)}s ${dt.toFixed(0)}ms mode ${b.kingS().mode} swing ${b.kingS().swing}@${(b.kingS().atk || 0).toFixed(2)} +prog ${p - p0} +tex ${tx - t0} +geo ${gg - g0}`);
+  if (dt > 25) over.push(`${(n / 60).toFixed(1)}s ${dt.toFixed(0)}ms mode ${b.kingS().mode} swing ${b.kingS().swing}@${(b.kingS().atk || 0).toFixed(2)} +prog ${p - p0} +tex ${tx - t0} +geo ${gg - g0}` + (p > p0 ? ' NEW ' + R.info.programs.slice(p0).map((q) => q.name + '[' + String(q.cacheKey).split(',').filter((x) => /true|^[A-Za-z]{4,}$/.test(x)).slice(0, 8).join(' ') + ']').join(' ; ') : ''));
   const P = b.KING.u && b.KING.u.g.position; if (P && lastP) { const jump = Math.hypot(P.x - lastP.x, P.z - lastP.z); if (jump > 0.25) over.push(`${(n / 60).toFixed(1)}s JUMP ${jump.toFixed(2)} m in one frame (${dt.toFixed(0)} ms) mode ${b.kingS().mode} swing ${b.kingS().swing}@${(b.kingS().atk || 0).toFixed(2)}`); }
   if (P && lastP) { const m = b.kingS().mode + (b.kingS().atk >= 0 ? ':' + b.kingS().swing : ''), v = Math.hypot(P.x - lastP.x, P.z - lastP.z) / Math.max(1e-3, dt / 1000); MT[m] = MT[m] || { n: 0, vmax: 0 }; MT[m].n++; if (dt < 40) MT[m].vmax = Math.max(MT[m].vmax, v); }
   if (P) (lastP || (lastP = P.clone())).copy(P);
@@ -28,5 +28,7 @@ const u = b.KING.u;
 // (the fight: stood off him, then walked away every 8 s so he runs you down — his sprint, his dust, his flying kick, his strings)
 const FIGHT = +(new URLSearchParams(location.search).get('fight') || 12);
 let ft = 0; await step(FIGHT, () => { ft += 1 / 60; const P = u.g.position; if (b.state().hp < 4) b.heal(); if ((ft % 8) > 5.5) { const dx = C.position.x - P.x, dz = C.position.z - P.z, d = Math.hypot(dx, dz) || 1; C.position.x += dx / d * 0.1; C.position.z += dz / d * 0.1; } b.lookAt(P.x, P.y + 1.6, P.z); });
+// (&death=1: then he is killed and his fall and burst stepped on the real loop — 2026-11-27, the VFX pass: the ball, ten severs, 46 gibs)
+if (new URLSearchParams(location.search).get('death')) { over.push('--- the death ---'); try { b.hurtMutantTest(u, 9999); } catch (e) { over.push('kill failed ' + e.message); } await step(7); }
 log('modes', JSON.stringify(Object.fromEntries(Object.entries(MT).map(([k, v]) => [k, v.n + ' frames, top ' + v.vmax.toFixed(1) + ' m/s']))));
 log('frames', n, '| over 25 ms:', over.length); for (const o of over) log('  ', o);

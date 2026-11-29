@@ -3522,3 +3522,123 @@ The owner: "make the gunplay way better too look at you are empty remaster and p
 - **Recoil.** `magKickV` 27 → 31, look climb `up` 0.108 → 0.124 (measured peak 6.4° → ~8.2–8.8°; most still comes back through `magClimb`), `vmImpulse` -3.4 → -4.1, glare 0.30 → 0.36. **No roll anywhere** (the owner killed camera tilt). Note `trauma` is clamped to 1, so `addTrauma(1.7)` was already the maximum.
 - **Hit feedback.** On a flesh hit: a puff of blood back toward you off the entry and a low `sgThump` knock. The exit spray and the entry puff skip `kind.stone` and `voice.wood` (puppets).
 - **Damage.** `MAG_DMG` 14 → 16 (a 15-hp farmer now drops to one round in the chest), `SG_PELLET_DMG` 3.6 → 4.2, `SG_FULL` 4.5 → 5.5.
+
+## 2026-11-27 — the blade meets the world (`SWALL`), steel meets steel (`bladeClash`), weight by weapon (`weaponHeft`, `hitShove`)
+
+The owner: "physics … like a triple A game". Probes: `tools/swall.js`, `tools/clash.js`, `tools/solidcost.js`.
+- **The edge's own lines against the solids.** The swing tested the world once, at the impact beat, down the crosshair (`digImpactCore`
+  → `nearestSolidHit`), so a cut carried on through a wall and the follow-through swept on past it. Now `bladeSweep` runs a wall
+  test through the strike: the edge's middle and tip (`cur[4]`, `cur[6]`, the sweep's screen points) as rays from the eye, out to
+  where the DRAWN edge is (its distance from `vmCamera` clamped 0.6-1.7, plus 0.35). The first solid hit is `blade.wall` (with the
+  pose of THAT frame: the next frame's pose already sat a quarter-screen into the stone). The impact fires on it (`solidStrikeFx`,
+  the old solid branch factored out: sound, sparks, chips, scar) and the swing stops: `swallStart` → `swallTrack` replaces the
+  pose track for the rest of the swing. Stone/metal/rock/concrete: a kick back toward `_poseA` (0.45 of the way, over the first 34%)
+  then home; the clock runs 1.3x slower (a glance costs a beat). Wood: a bite held over the first 42%, then home. Measured (wall
+  0.9 m ahead): the vm's centre reaches -0.02 on screen, is thrown back to +0.38, settles at the contact, then rest; open air crosses
+  to -0.5 as before. A wall 0.5 m to your right stops a right-to-left cut at once (correct: the edge is in it). The aim-path solid
+  hit (spades, a swing with no sweep) stops the swing the same way. A stopped swing cleaves nobody (`bladeSweep` returns while
+  `SWALL.on`). The rapier, the mace's overhead and the boot keep their own.
+- **Cost**: `nearestSolidHit` at 1.6 m by the wreck 0.28 ms mean (2 ms the first call), by the pier 0.02 ms; two a frame through a
+  ~0.1 s strike.
+- **Clash**: in the sweep, before a man's body, his weapon: `clashLive(u)` (armed: `bones.hand` + `bones.tip`; his strike live,
+  `u.st.atk` within `A.wind - 0.08 .. A.wind + A.strike + 0.04`; not landed; facing you; not `bossDeath`/`noClash`; not fighting
+  another man) and `raySegNear` (your edge's ray against his hand-to-tip segment) under 0.16 m → `blade.clash`. Impact:
+  `bladeClash`: the clash ring + katBlock/blockMil, sparks at the contact (`skSparks`), hitstop 0.11-0.15, trauma, his swing
+  cancelled (atk -1), stun 0.4 of a parry's, shoved 0.3 m, and your blade thrown back (`swallStart('metal')`). Nobody is cut.
+  Measured over 50 s of the castle fight with 24 clicks timed into farmers' swings: 2 clashes. This IS a fight change (a trade
+  that used to cut both ways can now be a clash), asked for as "AAA physics".
+- **Weight**: `weaponHeft()` (mace 1.4, shovel 1.15, military 1.1, blades 0.9, rapier 0.62, fists 0.85, `equipped.heft` wins; the
+  boot 1.1 whatever is in hand) scales `hitConnect`: hitstop and trauma ×heft, the jar and the lens ×√heft. And `hitShove`: the
+  lens is pushed a few cm against the swing's travel (`swingTravel`, back and half the vertical) on a stiff spring (330/31), added
+  to `_shakePrev` so it is undone every frame like the shake. NOT a rotation: the owner had the view punch taken out the same
+  day ("the camera tilting has to go"), and `viewPunch` is dead code now.
+- `lifeHit`/`larHit` (2026-11-25) already give live hit reactions on the bone struck, its momentum up the chain and the righting;
+  nothing was added there.
+
+## 2026-11-27 — held in the gold and kicked: he shatters like glass (`kickShatter`, `GLASS`)
+The owner: "make when you immobilize a farmer then kick them they shatter like glass into pieces". `kickMan`: a man with `st.immob > 0`
+(the whale artifact's Immobilize), not a boss/stone/giant → `kickShatter(u, kickDir)`: the hold released as a shatter (`artRelease(u,
+true)`: the gold's burst, flash and sound), his posed body read (skinned meshes through `getVertexPosition`, world space) and cut into
+shards on a 0.22 m grid by triangle centre and material (a farmer: ~76), each its own mesh on a gold-glinted DoubleSide copy of his
+material, flung along the kick (more at the top), out from his middle and up, spinning; `glassTick` (from the frame, beside
+`slashTick`): gravity, the floor under each (`glassFloor`: the tavern's, a room's, a castle's storeys, the sand; never above the
+body's base by more than 0.6), a castle's stone / a room's edge bounces it back, a ringing knock on landing (`sfxPlankKnock`, 14 at
+most), still after it slows, gone at 7-10 s. The death is `killMutant` (stats, log, drops, save) with every mesh of him hidden
+(`u.shattered`) and no fling. Sounds: two `glassBreak`s, `sfxKickHit`, a light `smash`. Measured (`tools/glass.js`): 76 shards, all at
+rest by 2 s, lowest 0.02 m over the floor, no errors. Temp names here are `_shd*` (`_glC`, `_gsV` were taken).
+
+## Sparks cool (2026-11-27, the VFX pass)
+
+Both spark pools (`spawnSparks` in the view model, `worldSparks` in the world) coloured every spark one warm tint scaled to
+nothing, and flew at full speed until they died. `sparkHeat(out, o, t, hot)` is a cooling ramp: white-hot → yellow → orange →
+dull red as the life left `t` goes 1 → 0, brightness `hot·(0.25 + 0.75t)`. Air drag is `exp(-2.6 dt)` (view) and
+`exp(-3.0 dt)` (world) on top of gravity. Three in ten are "big" (longer life, faster, brighter) and the rest die at once:
+life and speed go together. The points stay square, which suits the 0.62 render scale. `deflectLamp` now falls as
+`(t/0.12)²`, with `lpSnap`.
+- The world pool's size is now a `ShaderMaterial` (`wsparkPts`), measured by `tools/fxstill.js`. A 0.15 m point grown by
+  distance was a fist-sized square at arm's length. On screen it is clamped now: big sparks (`aSz` 1) 2-6 px, small ones
+  (0.4) 1.2-3.5 px. Still square, still additive; flecks that are black are discarded.
+
+## Four kicks in a run (2026-11-27)
+
+The owner: "MAKE THE KICK STAMINA RESULT IN ONLY 4 KICKS WHEN SPAMMING". A cost alone can't give a fixed count: the bar refills
+between kicks (1/`STAM_REGEN` a second, about a ninth of it per 0.65 s cooldown), so stood mashing got more kicks than an air chain
+(cooldown cut to 0.14 s) did. So:
+- `KICK_STAM` is 0.25, a quarter of the bar.
+- `startKick` counts a run. A kick within `KICK_RUN_GAP` (0.9 s) of the last one's start is the next in it, and the
+  `KICK_RUN_MAX`th (4) sets the bar to 0 and `exhausted`. The breath comes back at 0.35 as always (~2 s).
+- Measured by `tools/kickspam.js` (fixed clock): mashed every frame from a full bar, 4 kicks (bar 0.75 / 0.62 / 0.49 / 0,
+  WINDED at 2.15 s). The next came at 4.17 s and was the last before the bar ran out. A kick every 1.5 s is never a run: the
+  bar is back to 0.75 at each.
+- With the stamina ring (`stamMax` 1.1) the count is still 4: the run sets the bar to 0, not the cost.
+
+## The blade stopping on walls, taken out the same day (2026-11-27)
+The owner: "TAKE OUT THE WEAPONS STOPPING ON WALLS WE ADDED TODAY". `BLADE_WALL_STOP = false` (beside `SWALL`):
+- `bladeSweep` no longer asks the edge's own lines against the world (`blade.wall` is never set).
+- The crosshair's solid hit in the impact still gives `solidStrikeFx` (sound, sparks, chips, scar) but no `swallStart`.
+- The swing goes on through, as before that day. `SWALL` stays live for `bladeClash` (steel on a man's steel).
+To bring the wall-stop back, set the flag to true.
+
+## 2026-11-28 — gulls kicked out of the air; an air chain's hit climbs in pitch
+- "make it so i can kick the seagulls out of the air": a live gull is in the boot's reach up to `GULL_KICK_UP` (2.0 m) over your feet,
+  2.7 on a jump kick, and 0.5 m further out when it is above your chest (`kickStrike`'s gull pass). A kick kills it outright
+  (11-27) and now throws its body along the kick (`rdKick`). `tools/gullkick.js &h=` holds a live gull still 1.2 m in front of you
+  (position, `st.v`, `st.prev` every frame, facing AWAY from the wreck). Left to fly, it bonked off you or the sand before the strike,
+  and kicked toward the wreck the boot met her hull first. 0.8 m and 1.5 m up: dead 6/6.
+- "have each mid air kick sound go up slightly in pitch when consecutively successful": `KICK.airRun` counts air kicks that land in a
+  row (`sfxKickHit`), reset on landing (the floor snap in the movement step) and when the last kick met nothing (`kickStrike`'s
+  `lastStrikeHit`). Each step is `KICK_CHAIN_PITCH` (+5 %), up to six (+30 %), with the random wobble cut to ±1 % in a chain.
+  Not yet heard live.
+
+## Projectiles in the castles hit the beach under them (2026-11-28)
+The owner, a still of the hook and its water burst high over the first castle's court: "IT HITS INVISIBLE STUFF ALL THE TIME … same with the water ball".
+- **The castles are not `inRoom()`** (`bwInCastle()` is its own test). Every "on the beach" branch keyed on `!inRoom()` ran inside them: the hook's sand-wall ray and dune march, `magTrace`'s sand plane, and `worldDrawnHit` (which asks every visible mesh). The beach's `cliff` tile, a 520 m PlaneGeometry up to 4 m high, stands straight through the first castle (x 10-46), hidden inside its houses and walls but `visible`. Thrown up from the court (`tools/skyhits.js`, 400 hooks + 64 balls): 277 hook catches and 61 ball bursts were on it. A "visible face within 0.5 m" test calls it drawn — exclude the beach's own planes when judging a castle.
+- Now: `wdCandidates` skips `cliff`, `sand`, `debris`, `rockGroup` in a castle; `magTrace`'s sand and the hook's cliff/dune tests run only `!inRoom() && !bwInCastle()`; `nearestSolidHit` skips `rockGroup` there. After: 0 of 330 hook catches, 0 of 64 balls on anything unseen (castle and beach both).
+- **The sand wall is a solid of sand** (`nearestSolidHit`, surface 'sand'): `solidStrikeFx` gives it a sand thump and sand puffs, no sparks, no scar. The clamp holds you 1.8 m off its face (`CLIFF_BLOCK_X`), past a swing's ray, so the wall answers out to the swing's reach + 0.75. `lastDigSurf` stops `digImpact`'s connect sparks on sand and the sea; the mace's ring and ground slam throw none on the beach. `tools/sandwall.js` (needs a weapon equipped — `katanaItem`): 6/6 swings meet it as sand, 0 sparks.
+
+## 2026-11-28 — the fire, rebuilt (`FLAME_FS`, `smokeWorld`, `sparkWorld`, `burnPoint`)
+"DRASTICLY IMPROVE THE FIRE VFXS FOR THE ARTIFACT AND BRAZIERS. MAKE ENEMIES BURN SLIGHTLY LONGER TOO". The fire was one additive layer
+(the flame pool, `FLAME_FS`): no smoke, embers as tiny round flames, and a burning body's flames a cylinder stood at his feet' spot.
+- `FLAME_FS`: a white-yellow core low and in the middle (`core`), tips and old flame cooling to deep red, a flicker per tongue. Shared by
+  the blade in the hand, the hook's fire, the burns and the braziers.
+- `smokeWorld` (320, normal blending: it darkens): torn puffs, warm at their foot only (to 0.22 of their life — carried high, warm puffs
+  read as orange balls), the night's grey above, growing and thinning. Over braziers (9/s near) and burning bodies (7/s).
+- `sparkWorld` (360, additive): streaks along their own motion on screen, lifted while hot, falling as they cool, wandering; braziers
+  pop bursts of 4-9 (`sparkBurst`) and their embers are sparks now; burning bodies throw 14/s.
+- `burnPoint(u)`: a burning body's flames, sparks and smoke come off its own joints — its ragdoll's once it is down — so the fire is on
+  him however he lies.
+- Both pools are always drawn at zero instances when there is no fire, so they compile with the scene at the boot.
+- Burns ~40 % longer: `FLAME_BURN.dur` 2.6 → 3.6 (dps untouched), `FLAME_LINGER.dur` 1.0 → 1.4, `FLAME_GUN.dur` 1.4 → 2.0, a brazier's
+  1.5 → 2.2.
+- `tools/firestill.js` (the first castle: a brazier near and far, a farmer held in the gold and set burning; cost): frame median 3.3 →
+  3.7 ms with a brazier and a body burning. Its framing is poor — judge from crops of the frame's middle.
+
+## 2026-11-28 — a round's walls were traced along the last SWING's line (`magTrace`, `_aimO` / `_aimD`)
+`nearestSolidHit` asks `siteBladeHit` (every place with a wall index: tavern, keep, catacombs, throne room, dungeon, cellar, Castle XIII,
+Elvédor's house, the island) and `fortBladeHit` — both walk `_aimO` + `_aimD`, which only the melee code sets (`aimRay`). `magTrace` set
+`digRay` and not those, so a round in a room was traced along wherever your last swing pointed from wherever you stood then:
+`tools/joltuse.js &part=round`, 148 of 160 rounds in the tavern passed a drawn wall. `magTrace` now puts the round's line in them for the
+trace and the swing's back after (`_mtSO`/`_mtSD`): 0 of 160. And Jolt's copy of the drawn is asked after it (`magJoltSolid`, `__mjOff`):
+a face it meets nearer than the trace's own answer (a sill, a step's nose, a slope — the indexes leave them out) is where the round
+stops, its normal for the scar, its material asked of `worldDrawnHit` there. Castle XIII 46 → 30 past a drawn face (the rest: downward
+rounds into `c13Plateau`, not in Jolt's copy); the tavern 3 rounds stopped nearer.

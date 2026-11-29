@@ -11,6 +11,7 @@ W.__clockOn = () => {
   W.__advOn = true;
   W.requestAnimationFrame = () => 0;
   const real = performance.now.bind(performance), base = real(); let off = 0, creep = 0;
+  W.__realNow = real;   // (a probe's true clock under the fake one: `jpt` / `jperf`)
   performance.now = () => base + off + (creep += 0.01);
   W.__adv = (n = 1) => { for (let i = 0; i < n; i++) { off += 16.7; b.frame(1); } };
 };

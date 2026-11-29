@@ -1701,3 +1701,92 @@ and centred read thin and low on a wide screen). The taunt's shader and its ligh
   0.1-0.9 m. `tools/kickprop.js`: pail, barrel, stall, tub broken; the well holds. PROBE TRAPS: `b.look(Math.PI, …)` faces +z — the
   man at −z was BEHIND the kick (aim with `lookAt`); a farmer you put in front walks back to his place (hold him until the strike);
   the next kick refused while the last still plays (`KICK.on`).
+
+## 2026-11-27 — every load says "Loading n%", with one bar along the very bottom
+The owner: "there should always be a loading screen put the bar away and do the percentage like in the start", then, of the number
+alone: "show the bar at the very bottom and the percentage".
+- **What was there**: three separate hairlines — `#bootbar` under the title, `#dcbar` on the death card, and one built in JS on the
+  checkpoint's black (22 vw wide, 9 vh up, shown only after 0.4 s). A checkpoint load was BARE BLACK from the reload's first paint
+  until main.js had downloaded and run (~1.6 s), then a faint hairline: it read as no loading screen at all.
+- **Now**: `#loadpct` ("Loading n%", START GAME's own size and letters) and `#loadbar` (3 px, the full width, on the bottom edge),
+  both in index.html so they are up at the FIRST paint (0.16 s). Shown by `html.resuming` / `html.died`; `.off` hides them.
+  - a checkpoint's black (the menu's restart): the number in the middle;
+  - the death card with its words up: the number small at the foot (24 px at 1280 wide), above the bar;
+  - Restart clicked early (`html.dcgo`; main.js now adds it wherever it adds `.early`): the words go, the number in the middle;
+  - the title: START GAME's button still reads "Loading n%" itself, the bar under it (`loadBarSet(startShown)`).
+- **Who drives it**: until main.js is in, a script under the element creeps number and bar 1 → 9 (`window.__loadPct`; it stops at
+  `window.__loadLive`). Then `loadPctSet(frac)` — forward only, eased 0.12 a frame, starting from where the creep left it — from
+  `updateBootHold` (checkpoint; `bootHoldBar` is only `{total, shown}` now) and from the start gate for a death with no checkpoint.
+  `loadPctDone()` as the black starts to lift, or as the card's Restart lights.
+- **A death in a page that is already running** puts `html.died` on before the reload: the number stays hidden because that page's
+  own load ended with `.off` (the title's gate calls `loadPctDone` too). Keep that call if the gate is ever reworked.
+- **Tests**: `tools/loadtime.sh` logs a `LOADING SCREEN` line per run (first shown, gone, the numbers read, whether any went
+  backwards, where and how big, the bar's place and fill); `LT_Q='&mode=early|wait|menu'` picks Restart clicked at once, the card
+  left up until it lights, or the menu's restart. `tools/loadshot.html?mode=title|menu|died|early` is a page for a headless
+  `--screenshot --virtual-time-budget=3200` still (probes' `shot()` only sees the canvas, not the page).
+  Measured, all three: shown at 0.16 s, 56 numbers 1 → 92, never backwards, gone as the black lifts; playable at 5.1–5.7 s as before.
+
+## 2026-11-27 — "Quit to desktop" in the menu
+The owner: "make a quit to desktop option too in game". `#m-quit`, a wide button under "Reset to defaults" (`quitToDesktop`,
+`quitDisarm`). `tools/quitmenu.js` tests all of it.
+- **It asks on the button itself**: one click reads "Sure? Click again to quit" for 4 s (progress since the last checkpoint is
+  lost), the second quits. Closing the menu takes the question back.
+- **How a page quits**: (1) a desktop wrapper's own door — `window.bwDesktop.quit()` is the name a Steam build's shell must expose
+  (Electron's preload); NW.js (`nw.App.quit`) and Tauri (`__TAURI__.process.exit`) are asked by their own names; (2) else
+  `window.close()`. A browser honours that only for a window a script opened or one with a single page in its history; an ordinary
+  tab ignores it. There is NO wrapper in the repo yet, so today it is path 2.
+- **When the window cannot close** (still open 350 ms later): the sound is already faded, and `html.quit` puts up `#quitcard` —
+  black, "You can close this window now", and "Back to title screen" (clears the session's load flags and reloads, as the death
+  card's quit does) so nobody is stranded.
+- `leavingOnPurpose` is set first, so the browser's "Leave site?" does not come up.
+- Not on the death card: that still has only "Quit to title screen".
+
+## 2026-11-27 — the loading bar is a small white wave
+The owner: "make the loading bar a small white wave make it look cool that goes across the screen". `#loadbar` (index.html) is now a
+thin sine line (an inline SVG, 56 px a period, 14 px tall, repeat-x) 10 px off the foot of the screen, flowing sideways (`lbFlow`,
+1.8 s a period). How far it has come is the CSS variable `--p` on `#loadbar` (0..1): the bright copy (`i`) is clipped to it
+(`clip-path`, so the wave is never stretched as `scaleX` would), a 9 % ghost of the whole line runs ahead (`::before`), and a bright
+crest (`b`) rides the front, bobbing (`lbCrest`). `loadBarSet` / `loadPctDone` (main.js) and index.html's own early creep set `--p`
+instead of the old `transform: scaleX`. Checked as a still of the CSS alone (headless Chrome on a scratch page at `--p` 0.45).
+
+## 2026-11-27 (later) — a line again, with a ripple running along it
+The owner: "MAKE THE LOADING SCREEN LINE STILL BE A LINE JUST A LITTLE WHITE WAVE TRAVELS ALONG AS IT LOADS". This replaces the
+all-sine line above. `#loadbar` (index.html):
+- `::before` and `i` are a straight 1.5 px hairline (a `linear-gradient` 100% × 1.5px). The ghost is at 9 %, and `i` is clipped
+  to `--p` with the same glow and left-end mask as before.
+- `i::after` is one 64 px ripple: flat, a crest and a trough (±4.4 px), flat, faded at both ends. `lbRipple` runs it from the
+  left edge to `calc(var(--p) * 100%)` every 2.2 s, eased. Being inside `i`, it is clipped with the line and slips out of sight
+  at the front. `var()` inside keyframes works in Chrome and follows `--p` live.
+- `b` (the bobbing crest dot) is `display: none`; nothing in main.js touches it.
+- The straight line shows through the middle of the ripple (it is drawn over it, not cut into it). At 1.5 px it reads as a
+  blip on the line.
+- Still: headless Chrome `--screenshot --virtual-time-budget=2600|3200` on `tools/loadshot.html?mode=menu`, cropped to the
+  bottom 50 px.
+- (later the same night) The owner, with a woodcut of a breaking wave: "MORE LIKE THIS AND IT FOLLOWS THE PROGRESS OF THE LOAD",
+  then "IMPROVE THAT ICON". The ripple is gone. `#loadbar b` is the wave: `assets/load-wave.svg`, drawn for the game (not traced
+  from the owner's reference, a paid stock vector), inlined in index.html as a data URI so it is there on a load's first frame.
+  - The drawing: a broad back, the crest thrown over into an open barrel with a rolled tip, four foam claws off the lip, a
+    little spray, and dark gouges along the grain.
+  - Placement: 58×34 px, its foot on the line (`bottom: 5px`), its face at the front (`left: calc(var(--p) * 100%)`,
+    `margin-left: -56px`), moving with `--p` (0.25 s linear). It rocks on its foot (`lbRock`, ±2°, 1.6 s).
+  - To change the drawing: edit the .svg, then re-inline it (strip comments and whitespace, `"`→`'`, `#`→`%23`, `<>`→`%3C%3E`).
+- (the same night, last) "FIX THE WAVE ICON ITS TOO CORNY" took it to a bare curl of the hairline. Then "GO BACK TO THE FIRST WAVE
+  STYLE JUST MAKE IT LINE UP WITH THE LOADING LINE BETTER": the first woodcut curl is back (`assets/load-wave.svg`, 48×32, 1 px a
+  unit).
+  - Its foot is now a 1.5 px band, y 30.5-32, the hairline's own thickness, with both tails flat along it. It sits at
+    `bottom: 6.25px`, which is exactly where the line runs in the 14 px bar, so the line goes straight into the wave.
+  - It no longer rocks: a tilt lifted the foot off the line. `lbLip` breathes it 0.95-1.04 in height, scaled from the foot.
+  - `margin-left: -44px` puts the face's foot at the front.
+
+## 2026-11-28 — loading screen tips (`#loadtip`, `LOAD_TIPS` in index.html)
+"add Loading screen tips … make them fit the ui good … do not have tip on the first loading screen for the title screen". One line
+centred 36 px up (26 on the death card, under its own "Loading n%"), the hand font in spaced capitals at ~15 px, 0.62 opacity, "TIP"
+dimmer. Shown only under `html.resuming` / `html.died` — never the title's load — and faded out with the bar (`#loadbar.off + #loadtip`).
+The list and the pick live in the inline script after `#loadtip` (no main.js needed, so it is there from the first paint); one per page
+load, never the same twice running (`sessionStorage['beachwalk.tip']`). `window.__loadTip` is the one shown. `tools/loadtip.js &as=`
+reads it in the game; the probe's `shot` is the canvas only, so a still of the DOM needs the page rendered on its own.
+Same day, "make it 'tip:' and have it higher to where the wave doesnt hit it" and "center all these texts better": the label is "Tip:";
+on a checkpoint's black (and Restart clicked early, `dcgo`) the tip sits right under the centred "Loading n%" (`top: 50% + ~3.7vw`), one
+block; on the death card it is 54 px up, clear of the wave's 38 px curl, and the card's own "Loading n%" steps up 34 px to stay above it.
+Every line was already centred across to the pixel (measured from stills: each within 0.5 px of the middle) — the "off" was the tip
+sitting apart at the foot. A DOM still: strip the module scripts from index.html, add the class to <html>, Chrome `--screenshot`.

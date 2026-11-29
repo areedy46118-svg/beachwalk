@@ -1749,3 +1749,37 @@ rust" (two Substance smart materials, `~/Downloads/MS_Collection_metal_84.spsm` 
 - **Collision audit (`wreckStuck`)**: every solid box has geometry in it (dense rays: a chair or a wire basket is mostly
   air); a grid of standing places in the hold, on deck and in the wheelhouse, eight walks from each: no traps; one pocket
   with a single way out (hold 3.7, -3.3, by the quarters' chairs).
+
+## 2026-11-27 — the wreck as drawn, a Jolt mesh, and the eye kept off it
+The owner, with a picture from inside her planking: "MAKE ME STOP CLIPPING THROUGH THE BOAT WALLS ANYWHERE ON IT".
+`tools/wreckclip.js` (shipsweep's walk, the EYE against her own meshes by a ray per way, `&step=` spacing).
+- **Before (deck, step 0.9):** the eye came within 0.17 m of drawn wood on 160 of 52,500 frames, and through it on 4. At her bow
+  end (x -10.5), beside the hatch and the ladder well, at the rail on a jump, and beside the house.
+- **`jphShipBuild`** (warm step `wreck physics`, after `wreck merge`): her visible, non-ghost meshes as one static Jolt mesh. The
+  world's origin is now fixed at (0, 0, -650) for both her and the first castle.
+- **`shipEyeGuard`** (after `updateShip`): aboard, the eye's level move since last frame may not cross a face (stopped `SHIP_EYE_R`
+  0.24 short), and 8 level rays push it off anything nearer than 0.24.
+- **After (step 1.4):**
+  - Deck: 36 of 41,580 frames close, about a quarter of the rate before; 7 through, mostly at the hatch coaming and ladder well
+    with the eye at 3.0-3.7 (going down into the hold), and "looking up" at beams.
+  - House: 221 of 3,360 close, 7 through, at its walls (5.2-5.7, 2.3-2.5).
+  - Hold: the walk ran out of time before it.
+- **NOT finished:** the guard is level only. A ceiling or beam over the eye, and the eye going down the ladder well past the
+  coaming, are not covered, and the house's walls need it at a second height or with a larger radius.
+- **(2026-11-28) The ladder well is open on every side.** The owner: "take this ridge out where you can drop from the ship down to the
+  steps make that poissible to walk down". `models/shipwreck.js`: the low lip (two long sides and the foot) and both handrails with
+  their posts are gone; the stringers stay. `main.js`: the well's `shipHoleEdge` lip and the on-ladder rail clamp are gone. Over the
+  well the floor is the treads (`shipFloorAt`'s ramp).
+  `tools/wellwalk.js` (aimed at points): from the head down to the hold; from either long side at 0.3 and 0.7 of its run, onto the
+  treads and down (≤ 0.15 m a frame); from the foot end, down and back up onto the deck. Before, the sides stopped you 0.4 m short.
+
+## 2026-11-28 — the ladder well: the ridge out, the sides kept
+Opened on every side, the owner looked down through the deck at its edge: "i shouldnt clip through this still i only wanted to be able to walk down". The low ridge planks stay gone; the tread handrails are back, a waist-high guard rail runs round the two long sides and the foot on the deck (`models/shipwreck.js`), and `updateShip`'s lip and the on-ladder rail clamp are back. `tools/wellwalk.js`: from the head, down to the hold; from either side, stopped on the deck at the rail.
+
+## 2026-11-28 — her Jolt mesh less what breaks ("i cant walk through shipwreck door")
+- `jphShipBuild` built her whole drawing as it stood: the barricade across the quarters door and every store, table and pot stack. Nothing
+  took them out when they broke, so `shipEyeGuard` held the eye off a barricade lying in pieces on the floor. Now the barricade's group,
+  `catchBasket`, `potStack`, `messTop`, `shipStore*` are skipped and any triangle whose middle is inside a `shipBrk` box (they are baked
+  into her merged meshes) is cut (86 at the probe's load); the walk's own `SN.props` boxes keep you off them while they stand.
+- `tools/wreckdoor.js`: the quarters door (barricade smashed) and the wheelhouse door, in and out, walking and running, straight and on a
+  slant: 24 of 24 through. `jphTrisBody(tris)` is the body-from-triangles half of `jphMeshesBody`.

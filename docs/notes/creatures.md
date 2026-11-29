@@ -4174,3 +4174,218 @@ jitter after, lying, travel; and walked through, how far he moved and the fastes
   radius), feet to waist, are put out of you along the line from you, up to your stride's step a frame, with 0.15 of your walk left on
   them as speed; asleep, the body is woken and settles again. Walked through at a walk: hips 0.7-0.8 m (1.5×/0.25 gave 0.9-1.2, too
   light), a joint to 1.1 m, the fastest joint 3 m/s (nothing flung), asleep again after. `r.shoves` counts.
+
+## 2026-11-27 — a thrown body hits things: men (bowling) and walls (the slam)
+The owner: "what can i do to further the feel and overall connectivity in my combat?", then "start 1". `tools/bowl.js` (open beach,
+`mutSpawnTest`, `&n=` runs): A a man kicked over at two more in a line, B a kick kill at a man 3 m behind, C a man kicked over at a
+collider 3.2 m on, D the same with nothing there.
+- **Bowling for every throw** (`ragBowlArm`, `sgBowl` generalised): it was only the sawn-off's kills (`sgFinish`). Now also a living
+  man kicked over (`kickRagStart`) and any kill thrown by `killFling` (kick kills, .44 kills: end of `mutRagdoll`). A man the body's
+  hips pass at over `BOWL_V` 2.2 m/s takes a point and reels; over `BOWL_OVER_V` 4.6 m/s he may go over himself (35 % + 12 % per
+  m/s over, max 90 %), thrown on by `kickRagStart` and armed in turn with the SAME hit set (a domino, never struck twice by one
+  throw). Skips: bosses, `kickRag` men, allies (`cpAlly`, `minoAlly`), anything 3.4 m+. The bowl ends at 1.8 s, or once the body
+  has landed (or is 0.5 s old) and slowed under 2.2 — a body sliding along the ground still counts. If the throw was yours
+  (`lastHitMine`, carried to the men it hits): hitstop 0.04, trauma 0.12 within 18 m.
+  Measured: A — the man 2.2 m behind hit 3/3, over 2/3; the one 4.4 m behind not reached (the second throw is shorter: far ≤ 1.3).
+  B — the man 3 m behind hit 3/3, over 2/3; the body still goes ~9 m.
+- **Every wall records the hit** (`ragWallNote`): only the bunker's room recorded `r.wallHit` before, so `sfxBodySlam` played nowhere
+  else. Now the beach's `pushOutOfSolids`, the castle faces (`keepWallNear`), the court's planters/well (`cpS`, speed INTO it only)
+  and the whale's gut record it too.
+- **The slam** (`ragSlam`, once per body, over `RAG_SLAM_V` 4.2 m/s): dust off the wall, a beat (hitstop 0.035–0.07, trauma up to
+  0.22) if the throw was yours and within 16 m; a LIVING kicked man lies 0.6 s longer (`kickRag.t` set back), `cool` 4.6, a point
+  off if he has more than one (never the last — he is mid-ragdoll), and he cries out. Measured C: ~9 m/s into the wall, down
+  1.3–2.05 s (D: 1.1), 1 point, stopped at the face.
+- **BUG FOUND: a castle man dead on the beach ignored the beach's rocks.** `r.fort` comes from his KIND (`fortBody` and the castle's
+  walls loaded), not where he lies, and the beach rock test was `!r.fort` — so the gate farmers at the pavilion went through every
+  rock. The rock test now also runs when the player is in none of the walled sites (`inFort/inC13/inThrone/inCel/inTavern`).
+- Constants sit beside `RAG_LEASH` (read by the ragdoll step; declared above it on purpose).
+- `window.__rwn` (an array) collects every wall contact's speed for a probe. `u.__slam` counts slams after the rise drops `u.rag`.
+- Checked after: `tools/ragphys.js` (still by 1.5–2 s, as before), `tools/kicktunnel.js` (no body through castle stone; its 3
+  "through" are the KNOWN trap, the beach `sand` mesh under the castle, `sand-diff.jpg`), 17 music scenarios.
+
+## 2026-11-27 — a body in the sea hung in the air over the troughs
+The owner: "THE FARMERS BODIES SHOULDNT FLOAT AWAY LIKE THAT IN THE WATER JUST HAVE THEM REACT NATURAL". `tools/wetbody.js`
+(a farmer at `&x=` kicked dead out to sea; `&sec=`, `&out=` carries the body further out; NOTE `&s=` clashes with probe.html's own).
+- **Measured before**: once asleep, no horizontal drift at all (0.00–0.06 m over 18 s). But the float held the body "never more than
+  0.15 m under where it came to rest" (`r.flBase`), so when a trough went by the water fell away and the body stayed up: hips up to
+  0.68 m OVER the surface, the hips going up and down 0.42 m. A body hanging and bobbing in the air over the sea.
+- **Now** (`FLOAT_UNDER` 0.12, `FLOAT_EASE` 1.6): the whole body, as one, eases toward its middle 0.12 m under the surface over the
+  hips, and is never put under the bed (the lowest joint's `q.floor + q.r`). Shallow: it lies on the bottom with the swash over it
+  and the water drawing back off it. Deep enough: awash, a hand under, lagging the swell. Up and down only. `r.flBase` is unused.
+- **A body can never be in deep water**: the ragdoll clamps every joint to `WADE_X - 6` (x ≥ -8.4) on the beach, where the sea is
+  0.2–0.5 m deep. `&out=-20` ends at -7.4. So in practice a body in the sea always lies on the seabed now (hips' range 0.23 m).
+- The kill's throw is unchanged: a kick kill from the water's edge still flies ~7 m out (11 m on dry sand) before it lands.
+
+## 2026-11-27 — the collision sweep: bodies through walls in every area
+The owner: "CHECK COLLIDERS OF ALL AREAS I WANT NO MORE CLIPPING THROUGH THINGS OR BODIES DOING THAT". `tools/bodysweep.js &room=`
+(any area the harness can enter: beach pav bunker uc cat dojo keep tav fort c13 thr dun sewer temple whale): `&n=` men made in the open
+ahead of you after a short random run (a man spawned in or behind something is SKIPPED), each kicked dead into the nearest drawn wall.
+PROBE TRAP (cost an hour): the castle test's "line from where his chest stood to each joint crosses a face" counts a body thrown OVER a
+low rock as through it. The test now follows each hand, foot, hips, head and chest frame by frame and counts only a step of that
+joint's own path that crosses an upright face (|normal.y| < 0.55).
+- **A body's walls are by WHERE now, not by kind** (`ragSiteHere`, used as `rag.fort`): before, only a kind marked for its place
+  (`fortBody`, `c13Body`, `thrBody`, `celBody`, `tav`) got walls, so bodies in the catacombs, the sea keep and the dungeon had NONE,
+  and a castle farmer on the beach had the castle's faces 3 km off and no beach rocks. Now: the walled place you are in (fort, XIII,
+  throne, cellar, tavern, catacombs, keep, dungeon) if its walls are built, else null (the beach's rocks and cliff, as on the sand).
+- **Steep slopes are solid inside their outline** (`siteSlopeLift`): `keepWallNear` measures a joint against a wall face's outline
+  seen from above (right for an upright wall). A steep slope (ny ≤ `KEEP_WALL_NY` 0.55, so filed as a wall) covers ground seen from
+  above, and a joint inside it was far from every edge — the sea keep's island rock swallowed bodies. A joint under an UP-facing
+  steep face (by its own winding, ny ≥ 0.2) by less than 0.8 m is lifted onto it, its fall stopped and a little speed lost.
+  TRAP: flipping the normal to face up lifted joints under the tavern's staircase THROUGH it onto the steps. Use the winding.
+- **A roof over a body** (`ragCeil`): once a frame, each joint that rose more than 0.03 m and is not within 0.3 m of its floor is
+  rayed up its rise along the place's own faces (`siteRay`) from where it started the frame, and stopped under what it meets. Kill
+  throws went up through the tavern's gallery and stair undersides.
+- Results (whole bodies through a wall): keep 7/8 → 0/7, catacombs 1/8 → 0/7, throne room 1/7 → 0/7, tavern 2/6 → 1/6 (a head
+  through the staircase on a high throw; hands through tables count as limbs), beach 0 (with fair spawns), first castle 1/8 → see
+  the final run in this file's next entry if one is written.
+
+## 2026-11-27 — the bite out of the sand throw too
+The owner, again: "I SAID TAKE THE MUTANTS BITE OUT". The 11-26 removal took `attack2` / `attack2M` out of every beach mutant's
+`use`, and `makeMutant` drops chains into it. But the straggler's sand throw (`st.threw`, `updateMutantUnit`) still played the
+first half of `attack2` as its wind-up, so the snap showed whenever the one at the back threw. It plays `attack` (the overhand)
+now, from 0 to its release (`MUT_ATTACKS.attack.hit` of the clip) over the throw's 0.55 s.
+- Nothing on a beach mutant names `attack2` any more. Other models' own `attack2` clips (the Dealer's `dA2`) are unrelated.
+- Other bites still exist and were left alone: the catacomb hunter's `zBite` and the whale demons' `rdBite`.
+
+## 2026-11-27 — the beach mutants' blows land where their arm is
+The owner: "THE MUTANTS HIT ME WHEN THEY ARE FAR AS HELL AWAY MAKE THIR HITS CONNECT MORE VISUALLY". `tools/mutreach.js` (one kind at a
+time fighting you stood still, fixed clock, dev mode off and healed) reads the game's probe log `window.__mutHitLog` (written in the
+blow dispatch: kind, swing, root distance, `mutLimbNear`, hit, strike phase).
+- **Before:** they are not `aimed`, so `plainLands` scored a blow on the strike's FIRST frame on distance alone: within reach + 0.7 m
+  (2.95-3.35 m of its feet). Landed 32/32, with the feet 1.1-2.4 m off and the nearest arm 0.10-0.89 m from your body (the runt's
+  never under 0.62).
+- `mutArmChains(u)` finds a rig's arms by bone name (`(Right|Left)(Arm|ForeArm|Hand)$`). The beach mutants have no `bones` map, so
+  `mutLimbs` was empty for them. `mutLimbNear(u, A)` is the least distance from the swinging chains (shoulder → claw, plus a bar past
+  the fist) to your body column (eye + 0.15 down to `bodyLow`).
+- `armLand` (the eight beach kinds, set beside `flee`): `plainLands` lands on any frame of the strike on which that is under
+  `MUT_ARM_LAND` 0.45 m, and not before.
+- With that alone, 19/34 landed: they swung from 1.7-2.2 m and the arm came 0.5-0.8 m short. So an `armLand` kind closes through the
+  WHOLE wind-up (not 80 % of it) to `MUT_ARM_CLOSE` 1.3 m, at 0.95 of its speed (not 0.66).
+- **After:** 35 of 36 landed, the feet 1.04-1.29 m off, the arm 0.05-0.44 m from your body.
+
+## 2026-11-27 (late) — the get-ups: feet planted, the next clip faded in
+The owner: "the get up animations can be better they lag all over floating". `tools/riseall.js &n=2` (16-19 get-ups, kick and clip).
+- **Reading the probe:** its "worst whole-body jump" (2.2-2.8 m at the stand-up's start) is the GROUP's origin, moved to the hips
+  as the rise begins. It is not drawn; the bones moved ≤ 0.16 m that frame. What shows: feet 0.28-0.30 m up in the half-second after
+  he is up, and hands crossing 0.45-0.55 m in a frame as the next clip blends in (`dfOut`).
+- `mutPlay`: inside `RISE_FADE_WIN` (0.6 s) of `u.upAt`, a clip fades in over `RISE_FADE` (0.4 s) instead of the kind's 0.14.
+- `dfOutStep`: for `PLANT` 0.7 s after up, his lowest foot bone is put on `u.upFloor` + 0.04, from his first frame (`O.fix`), then
+  the correction is eased out. `dfOutStart` now starts even with no lift (its window is the plant's).
+- **Result:** "feet as high as" in the first half-second went from 0.08-0.30 to 0.05-0.29. Half are ≤ 0.10, and the clip
+  knockdown's (`mGetUp`) mostly 0.07-0.10. Some of what is left is likely the first running stride's flight (both feet off the
+  ground for real), which the probe also counts. NOT finished: the next step is to measure a standing get-up with no run after it.
+
+## Jolt ragdolls in the first castle (2026-11-28, `JRAG`, `jragMake` / `jragStep` / `jragPose`)
+- A man who goes down in the first castle is 18 Jolt bodies (capsules joint→joint, balls for the head and each hand) on SwingTwist joints (`JRAG_LIM`; knee/elbow cones set into the bend), one collision group per body. The game's particles are WRITTEN from the bones each frame; a push on a particle becomes body velocity.
+- **The throw is read on the first step, not in `jragMake`.** `kickRagStart` scales the seeds (×0.5, y capped) AFTER `mutRagdoll` returns; giving the velocity at creation launched kicked men at 13 m/s, 16 m. Capped at `JRAG_VMAX` 6.5 horizontal / `JRAG_VUP` 3.2.
+- **Parent lookup walks up `RAG_CHAIN`** to the nearest joint that is a part (the rig's ragdoll has no particle for some joints): one limb had no joint and flew loose (head body 10 m from its bone).
+- **Every bone is PLACED at its body, not only the hips.** Rotation-only posing let joint give add up down a limb: a drawn hand 0.2 m off its body, through the wall the body stopped at. Plus per-body solver overrides (16 velocity / 6 position steps).
+- **Jolt passes a triangle from behind (contacts AND rays).** The castle's walls are often one plane; bodies coming at the back went through. The still body is now the DRAWN `bw_castle` (every mesh but `S.skip`), steep faces added twice (`jphMeshTris(..., both)`), not the wall index (which lacked sills, pier flanks, arch soffits). Rays use `mBackFaceModeTriangles = CollideWithBackFaces`.
+- **Jolt's heap is fixed at 128 MB; OOM aborts all of Jolt.** A MeshShape build needs ~10× what it keeps: 460k triangles in one shape OOMed; in slabs of `JPH_SLAB` 50k along x (one per timer tick, `JPH.siteJob`, warm holds on it) it is 787 ms total and leaves 102 MB free. The wreck (125k) costs ~2 MB resident.
+- Doors (`farmDoors`) are lifted out of the merged meshes, so they are kinematic Jolt boards moved with the leaf (`jphDoorsStep`).
+- Measured (`tools/bodysweep.js &room=fort`, `tools/riseglitch.js`, `tools/jragdbg.js`, `tools/jphmem.js`): 0 of 12 bodies through a wall (was 6/6), wall slam + floor thuds on every throw, get-up hand-over 2-3 mm, feet on the floor after, worst frame 18 ms headless.
+
+## 2026-11-28 — kicked mutants fly straight; the bite is out
+- "improve the mutants ragdolls after a kick they fly around all weird": `kickRagStart`'s hold (`r.holdI`, `ragHoldStep`) pulled every
+  joint toward the kicked pose in the HIPS' frame with the hips never pulled — the corrections summed to a push and a turn, and a tall
+  pale mutant cartwheeled. Measured (`tools/kickmut.js`, kicked along −z; it now logs off-the-line, sideways turns and feet-over-head
+  frames, `&shots=` frame stills, `&nohold=1` → `window.__khNoHold`): held, feet over the head 29-63 frames, 1.3-6.0 m off the line,
+  one thrown 10 m; no hold, 0.01-0.11 m and never over. Now:
+  - a kind that rises into its roar (`noRise`: no knock clips of its own — the beach's mutants) gets NO hold: 0.12 m off, 0 over, down
+    in 1 s, up at 2.2 s;
+  - a man (farmers, the tavern's) keeps it, about his MIDDLE (every joint's mean) with the corrections' own mean taken back out, so it
+    reshapes and never moves or spins him (`Hd.mid`): farmer0 0.09-0.24 m off, 0 over.
+  - Tried and dropped: giving every joint the mean throw (+ a quarter of its own) — held rigid, the bodies never settled (3.1 s) and
+    went over up to 98 frames.
+- "take out the fucking bite move where they shake there head and put both arms by their mouth": `rdBite` (the `zBite` clip) is out of
+  every mutant `use` table (8) and no swing chains into it (`rdRake` → `rdRake2`, `rdKick2` → `rdPunch`); its definition stays so an
+  old reference cannot throw. The catacomb hunter's own `zBite` (on all fours) is a different move, untouched.
+
+## 2026-11-28 — the beach's bodies and boards on Jolt (`JBS`, `jbsEnsure`, `jbsHere`, `jbsStep`)
+"what would benefit from jolt next" → "do 1 and 2": the beach's dead and kicked on the castle's Jolt ragdoll, and the boards things
+break into as Jolt boxes.
+- `jragOK` takes a body that goes down on DRY sand off every room and castle (`jbsHere`: not the fort, a room, a castle, the island, the
+  deep, the tower, the drain, the bunker, aboard the wreck; x ≥ 5 and `submersionAt` 0 — the surf keeps the old ragdoll's sinking and the
+  gibs' floating). `debAdd` takes a board broken there (`beachJ`, `d.jbBeach`, counted in `JBS.boards`).
+- THE SAND is a Jolt mesh patch built where the fight is (`jbsEnsure`: 28 m across, 0.5 m cells, `jbsSandAt` = `groundUnder` less the old
+  ragdoll's 0.42 toward the water), rebuilt when the next body or board is over 9 m from it. The old patch is KEPT under what lies on it
+  (three at most; the one let go frees what lies on it as it lies, `jbsDrop`) — moved, it took the sand from under bodies already down
+  and they fell through.
+- The world steps out here while any Jolt ragdoll or beach board exists (`jphTick` → `jbsStep`). Your walk kicks a beach board on as it
+  kicks the old ones (no capsule of yours in Jolt out here), given to its body as velocity.
+- A board is begun with its lowest corner over the patch's own surface (+0.03): begun in it, Jolt pushed it out through the mesh's
+  underside. And a thin one that still slips through (1 in 98) is put back on the sand, still.
+- `tools/jbeachbody.js` (`&off=1` the old way, `&boardsOnly=1`): kicked pale mutant on Jolt, 5.3-5.4 m along the kick, 0.05-0.07 off the
+  line, never over (old: 2.8 m), up at 1.3 s; killed, 1.6-1.7 m, asleep; the first crate's 97 boards all on Jolt, 0 samples under the
+  sand, all asleep at 4 s; the frame 3.0 ms median (old 2.9). The "lowest joint 0.11-0.13 under the sand" it prints is the measure: the
+  hips' old particle radius is 0.17, the Jolt body lies on the sand (still `dead_low`).
+
+## 2026-11-28 — held vs kicked into the hold (`kickMan` → `kickManCore`)
+"THE KICK SHOULD STILL SHATTER THE FARMERS IF THEY ARE IMMOBILIZED BEFORE HE KICK. IF KICKED INTO AN IMMOBILIZE IS WHEN THEY FALL THEN BREAK ON
+THE GROUND". A farmer already in the gold when the boot lands goes to glass where he stands (`kickShatter`); the kick that PUTS him in the
+gold — the whale's chain completed by the kick's own hurt (`hurtMutant` → `artCount` → `artImmobilize`) — throws him frozen and he breaks
+where he lands (`kickGlassFly`; a knockdown ragdoll that kick began is let go first). `tools/glassfly.js &mode=held|into`: held —
+shattered by frame 6, 0.3 m; into — flew 4.2 m, up to 0.55 m, broke on landing at frame 48.
+
+## 2026-11-28 — the rooms' bodies and boards on Jolt (`jroomHere`, `jroomBodyOK`, `jroomCatch`, `d.jbRoom`)
+"Yes, do that" (the rooms' bodies and boards on Jolt). In a room whose drawn faces Jolt already holds (`JROOM`: tavern, keep, Castle XIII,
+throne room, catacombs, dungeon) a body that goes down is the first castle's ragdoll (`jragOK` → `jroomBodyOK`: not a boss, not 2.4 m+,
+not by the tavern's window — the fall out of it is `tavFallTick`'s on the old ragdoll) and a board is a Jolt box (`debAdd`'s `roomJ`,
+counted in `JBS.boards`, never kicked by your feet). One that drops 3.5 m under where it began (a gap: the sea under the keep's pier) is
+let go as it lies / put back on the grid's floor (`jroomCatch`, `updateDebris`). `tools/bodysweep.js` (`&off=1` the old way), whole bodies
+through a wall old → Jolt: tavern 1 → 0, keep 1 → 0, catacombs 1 → 1 (`catDeadEnd`, a hard throw; Jolt has the face); limbs past 3/1/1
+→ 2/2/0; none under a floor either way. PROBE TRAP: its "wall" can be another farmer's body (`garrison_hd`, the farmers' texture) — the
+keep's one "through" was that.
+
+## 2026-11-28 — Jolt bodies into the props (`jragProps`); the first castle's boards Jolt again
+- "DO 2". Jolt bodies already met the drawn, each other and the boards; the loose things the game keeps itself they passed through. Each
+  frame (`jphTick`, castle and out), a moving body's parts (each segment's middle, r ~0.1) against the `physProps`, the beach's `crates`
+  and the keep's stores within 2.8 m: into a prop over 0.7 m/s it gives the prop its speed (more to a light one: 0.35 / radius, 0.4-1.6),
+  loses 0.4 / that of its own, and over 4.2 m/s it is the prop's own impact (`onImpact`: a bottle smashes); a crate over 5 m/s breaks
+  (`breakCrate`), a keep store over 5.5 (`smashKeepStore`). 160 ms between knocks on one prop. Not while the world is being laid
+  (`propSettling`). `tools/joltuse.js &room=beach&part=body` (`__jrpOff`): old — nothing moved, the crate stood; now a stone thrown 3.5 m
+  and the crate broken. `jbeachbody.js` unchanged (median 3.0 ms).
+- `debAdd` asked `pos.distanceTo(JPH.o) < 160` for the first castle — written when Jolt's origin WAS the castle; since `jphInit` set it
+  between the wreck and the castle (~450 m off) the castle's boards had been the old ones. It asks the castle's own x/z now
+  (`__fortBoardOld` the old way). A thin board slipped through the paving now and then (0.46 m under): `updateDebris` checks an awake
+  castle board every other frame and puts one whose middle is 4 cm under its floor back on it, still. `tools/joltfort.js`: a barrel
+  broken, 75 of 75 on Jolt, 0 under the floor, 0 through a wall, all asleep at 5 s.
+
+## 2026-11-28 (night) — farmers hit on the downswing, turned into it; and they all fight at the pavilion
+"AS YOU SEE IF THIS FIRST SCREENSHOT HIS HIT HITS WHEN HES SPINNIG NOT ON THE ACTUAL SWING. THE ACTUAL DOWNSWING WHERE THE HIT SHOULD BE IS
+SCREENSHOT 2 BUT LINE IT UP BETTER. DO THIS FOR ALL FARMERS MAKE THEM A LITTLE MORE AGRESSIVE TOO THEY KIND O STAND AROUND ESPECIALLY AT THE
+PAVIOLLON FIGHT".
+- `tools/farmcombo.js` gained DOWNSWINGS (the head coming down in front, fast) and `&trace_<clip>=a,b` (the head's y/x/z/vy per frame), run
+  with the game's grip (`&seat=0.73`). The owner's set comes down at the man's RIGHT side: the head is at chest height while beside him and
+  at his waist once in front. So each contact is where the falling head crosses your height, and he TURNS INTO IT: `A.faceOff` (the
+  head's bearing off his nose there), eased in over the second half of the wind-up in `updateMutantUnit`'s facing (farmers only; the dark
+  knight's and the king's `u.faceOff` untouched); `blowLands` judges "in front of him" from the line he turned off, and `A.lowArm` lets a
+  side chop count from 0.6 under your eye (the arm-only band is `bodyLowArm` 0.40).
+  - `wcSwCombo` 0.419 (the axe round him mid-spin) → 0.525, faceOff 1.21, lowArm 0.6: lands 5/5, 0.17-0.28 m from the eye.
+  - `wcSwAtk` (`FARM_SWATK.hit`) 0.281 (overhead at 1.85 m) → 0.294, faceOff 0.68: 7/7, 0.04-0.07 m.
+  - `wcSwC` 0.175 (in its turn): its downswing is a metre out at his side — turned 51-87°, stood off (Z 1.35), 0 of 15 landed. Its slots
+    in `FARM_MOVES` and the redirected chains (`to`, `wcSwDash.chain`) throw `wcSwAtk` now; its row stays at 0.394 for anything naming it.
+  - `wcSwDash` 0.206 is its slash and stays. These are `naturalSwings`: the clip plays at its own speed, only the damage moment moves.
+- Aggression: `FARM_BASE` aggr 2.6 → 3.0, press 0.85 → 0.9. The pavilion's three (`gateFarmKind`) have no pack, so no `press` role and
+  no out-of-turn swing: only the turn's holder (`mutToken`) swung — measured (`tools/gatefarm.js&fight=1`, now per man: swings and frames
+  stood still within 5 m), one man 4 swings in 15 s, two men none. `swarm: gateFarmSwarm`: one may come in out of turn while no other is
+  fresh into a swing (`atk` < 0.35), 1.1-2.2 s after his own last swing ENDED (`u.st.gfSwT`; counted from its start, a 1.7-3 s capture
+  swing ate the pause). Now 22-26 swings between the three, 2-4 hurts in 15 s on a player who stands still.
+
+## 2026-11-28 (night) — bodies on Jolt in the rooms that build on entry
+"put the bodies in those rooms on jolt too": `jroomHere` maps the dojo, bunker, sewer, church (`uc`), temple and whale to their `JROOM_MORE`
+keys (ready only), so `jragOK` → `jroomBodyOK` puts a downed man there on the Jolt ragdoll (`__jroomBodyNot = ['dojo', …]` keeps one on the old).
+`tools/bodysweep.js` (`&off=1` the old; it waits for the new keys now, `JK`): dojo whole bodies through a wall 4/4 → 0/4 (2 limbs past);
+church 2/2 → 0/2; sewer 5/6 → 2/6, both of them hands through ANOTHER farmer's body (`garrison_hd`, the probe's trap), none through stone;
+whale 0/6 either way. The bunker and the temple threw nobody in the sweep (no wall found from its spots) — not measured.
+
+## 2026-11-28 (late) — a second blow on a Jolt body did nothing (`jragStep`, `tools/jragblow.js`)
+The game throws a body by SEEDS on its joints (`q.seed`): at the kill, and again for every blow on it lying — a round (`magShootCorpse`),
+the sawn-off (`sgBlastCorpse`), a blade (`ragHit`), the boot (`ragKick`). The old ragdoll turns seeds into speed in its own step; a Jolt
+body returns before that step and read them ONCE (`if (!jr.thrown)`). Each of those blows first stills the body (`ragBlowStart`: pp = p),
+so the push-detection saw nothing either: measured, a round, a kick and a blade into a tavern corpse each moved it 0.00 m. `jragStep`
+now gives any seed it finds to the parts' bodies every step (a part with no struck joint keeps its speed): round 0.7 m, boot 0.2-0.8,
+blade 0.2, asleep again in 1-2 s. `__jragSeedOld` is the old way.
+PROBE TRAPS: `hurtMutantS(u, 99)` leaves him `struck` (dying, `alive` still true) with no body until his death clip ends; a
+`kickRagStartS` on top gives a kick body that is replaced by the death's own body ~1.3 s later — two bodies, and `u.rag` null between.
+`u.rag` is also dropped a few seconds after the body is done: keep what you measure while it exists.

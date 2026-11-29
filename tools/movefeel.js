@@ -14,7 +14,14 @@ for (let i = 0; i < 600 && !b.state().introDone; i++) await sleep(100);
 await sleep(1200);
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
 b.settings.devMode = true;
-w.__clockOn(); const adv = (n = 1) => w.__adv(n), C = b.camera, T = b.THREE;
+w.__clockOn();
+// (`&fps=`: the game stepped at that rate instead of 60 — `adv(n)` still means n sixtieths of a second of game time, banked and
+// spent in frames of 1/fps, so every number below is read at the same moments whatever the rate: `tools/ragrate.js`'s idea for you)
+const FPS = +(new URLSearchParams(location.search).get('fps') || 60);
+if (FPS !== 60) w.eval(`(() => { const b = window.__bw, ms = 1000 / ${FPS}; let off = performance.now(), bank = 0; performance.now = () => off;
+  window.__adv = (n = 1) => { bank += n * 1000 / 60; while (bank >= ms - 1e-6) { bank -= ms; off += ms; b.frame(1); } }; })()`);
+log('stepped at', FPS, 'fps');
+const adv = (n = 1) => w.__adv(n), C = b.camera, T = b.THREE;
 const key = (code, on) => w.dispatchEvent(new w.KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code }));
 let X = 8, Z = -60;
 for (let z = -60; z > -400; z -= 3) { let ok = true; for (let dx = -3; dx <= 3 && ok; dx += 0.5) for (let dz = -30; dz <= 4 && ok; dz += 1) if (b.beachGroundAt(8 + dx, z + dz) > 0.002) ok = false; if (ok) { Z = z; break; } }
