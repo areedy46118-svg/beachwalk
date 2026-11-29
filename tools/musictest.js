@@ -10,7 +10,7 @@
  * owner's checkpoint (`beachwalk.save`) itself. */
 (function () {
   const W = window, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
+  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', erasing: 'startEraseSong', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
   /* (2026-10-24, the owner: the opening song plays on the first load into the game and NOT on a respawn) — 'checkpoint'
    * is a death's respawn and passes SILENT; 'load' is a checkpoint loaded without a death and must play it */
   /* (2026-11-14, the owner: "the very first spawn music in the game should not play when reloading any checkpoint ever only
@@ -196,6 +196,21 @@
         for (let i = 0; i < 900 && b.KING.mode !== 'gone'; i++) { b.frame(1); if (!(i % 10)) await sleep(2); }
         note = 'the king burst: mode ' + b.KING.mode;
         peak = await listen(want[sc], 8000);
+      } else if (sc === 'erasing') {
+        // (2026-11-28, the owner's "erasing": fading in as the crow takes you off its stump)
+        const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+        try { await b.audioCtx.resume(); } catch (e) { /* the boot helper suspends it */ }
+        b.settings.devMode = true;
+        for (let i = 0; i < 600 && !(b.tmpS().ready && b.TC.crow); i++) { b.loadTemple(); b.frame(1); await sleep(40); }
+        if (!b.TC.crow) return { scenario: sc, pass: false, note: 'the crow never came' };
+        const P = b.TC.crow.position, C = b.camera.position;
+        for (let i = 0; i < 20; i++) { C.set(P.x - 0.8, 1.7, P.z + 3.2); b.lookAt(P.x, 1.2, P.z); b.frame(1); await sleep(5); }
+        b.startTempleFlight(); note = 'the flight begun';
+        for (let i = 0; i < 400 && b.tmpS().cut < b.TMP_T.grab + 0.4; i++) { b.frame(1); await sleep(16); }
+        note += ', taken at cut ' + b.tmpS().cut + (b.ERASE.want ? ', song wanted' : ', NOT WANTED');
+        for (let i = 0; i < 60; i++) { b.frame(1); await sleep(16); }
+        peak = await listen(want[sc], 8000);
+        note += ', at ' + (b.eraseTime() >= 0 ? b.eraseTime().toFixed(1) : '?') + ' s of it';
       } else if (sc === 'mino') {
         // (2026-10-29, the owner's "minotaur death music": once — now when you ask him "What's wrong?" on his knee, fading in)
         const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));

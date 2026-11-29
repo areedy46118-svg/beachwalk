@@ -7,6 +7,7 @@ import { makeBloodJar, makeBloodJarIcon } from './models/blood-jar.js';
 import { makeDrainageTunnelHome } from './models/drainage-tunnel-home.js';
 import { makeWaterBottle, makeWaterBottleIcon, setWaterBottleSource, setWaterGravity, setWaterSloshSound, waterPlaneOf } from './models/water-bottle.js';
 import { makeShipwreck, wreckPaintJobs } from './models/shipwreck.js';
+import { makePier } from './models/pier.js';
 import { makeMushroomHouse, MUSH } from './models/mushroom-house.js';
 import { makeRing, makeRingIcon } from './models/ring.js';
 import { makeCdCase, makeCdCaseIcon } from './models/cd-case.js';
@@ -207,8 +208,8 @@ const BW_FROM = (() => {
     if (!d || !d.pos) return null;
     const ROOM_Z = { keep: 215, tav: 215, uc: 640 + BEACH_EXT, dojo: 742 + BEACH_EXT, cat: 745 + BEACH_EXT, bunker: 333, whale: 995 + BEACH_EXT, deep: 814 + BEACH_EXT, cel: 716 };
     const ROOM_FILES = {
-      keep: ['keep.glb', 'dock.glb'],
-      tav: ['tavern.glb', 'keep.glb', 'dock.glb', 'wong.glb', 'drunk.glb', 'orc.glb', 'wedding-ring.glb', 'dance-moves.json', 'wong-moves.json', 'drunk-moves.json', 'orc-moves.json', 'ntar-moves.json'],   // (the men's own moves too, 2026-11-22: below)
+      keep: ['keep.glb', 'rowboat.glb'],
+      tav: ['tavern.glb', 'keep.glb', 'rowboat.glb', 'wong.glb', 'drunk.glb', 'orc.glb', 'wedding-ring.glb', 'dance-moves.json', 'wong-moves.json', 'drunk-moves.json', 'orc-moves.json', 'ntar-moves.json'],   // (the men's own moves too, 2026-11-22: below)
       uc: ['tunnel.glb', 'church.glb', 'cave.glb', 'knight.glb', 'sol.glb', 'octopus-ring.glb', 'knight-moves.json', 'ntar-moves.json'],
       dojo: ['courtyard.glb', 'samurai.glb', 'portal.glb'],
       cat: ['catacombs.glb', 'crawler.glb', 'skull-key.glb', 'limbs.glb', 'benali.glb', 'bloody-blade.glb', 'crawler-moves.json'],
@@ -291,7 +292,7 @@ const ASSET_REACH = {
   'assets/chest.glb': 152,            // and the sea chest in her quarters, with the peg in it
   'assets/peg-leg.glb': 152,          // and what is inside it
   'assets/gull.glb': 152,             // the three that wheel over her
-  'assets/dock.glb': 215,
+  'assets/rowboat.glb': 215, 'assets/dock-rope-model.glb': 215,
   'assets/screwdriver.glb': 16,       // on the crate by the grate in the drain's room, behind the spawn (moved off the fisherman's table, 2026-10-22)
   'assets/keep.glb': 216,              // and where its boat goes: fetched on the walk up to the pier
   'assets/tavern.glb': 216,            // and the hall behind its door
@@ -305,7 +306,8 @@ const ASSET_REACH = {
   'assets/smile.glb': 390,
   'assets/well.glb': 388,             // the well he stands over
   'assets/wellman.glb': 392,          // and what is at the bottom of it
-  'assets/lighthouse-isle.glb': 1060 + BEACH_EXT, // the lighthouse's island, behind the first castle
+  'assets/lighthouse-isle.glb': 1060 + BEACH_EXT,
+  'assets/seagull.glb': 1060 + BEACH_EXT,         // and the gulls sitting on it (2026-11-29) // the lighthouse's island, behind the first castle
   'assets/mutant.glb': 610 + BEACH_EXT,
   'assets/fang.glb': 612 + BEACH_EXT,             // one in three of them leaves a tooth
   'assets/rockmouth.glb': 636 + BEACH_EXT,        // the rock at the foot of the sand wall, past the mutants
@@ -348,6 +350,7 @@ const ASSET_REACH = {
   'assets/grass-clumps.glb': 300,      // the tufts in the pavilion's cracks
   // the Artifact of the Whale's scan (2026-11-23): given on the sand at the whale; a save that carries it has it first (`PACK_FILES`)
   'assets/fossil-shell.glb': 160,       // the Artifact of the Sea (the owner's fossil, 4.8 MB)
+  'assets/coal.glb': 160,               // the Artifact of the Flame (the owner's coal, 8.9 MB)
   'assets/whale-tooth/scene.gltf': 980 + BEACH_EXT, 'assets/whale-tooth/scene.bin': 980 + BEACH_EXT, 'assets/whale-tooth/textures/material_0_baseColor.jpeg': 980 + BEACH_EXT,
 };
 const ASSET_REACH_DEFAULT = 120;      // unlisted: somewhere down the middle of the walk
@@ -1380,6 +1383,9 @@ let passVol = null;
 // the whale's leaving song (see wlStart): up here for the same reason
 const WL_LEVEL = 1.35;
 let wlBuf = null, wlLoading = false, wlVol = null, wlEnv = null, wlSrc = null, wlT0 = 0;
+// the crow's song, "erasing" (see `startEraseSong`): up here for the same reason
+const ERASE_LEVEL = 0.7;   // (2026-11-28, the owner: "lower the volume of the music a little": was 0.9)
+const ERASE = { buf: null, loading: false, vol: null, env: null, dist: null, src: null, t0: 0, grabAt: 0, want: false, done: false, fake: null, distK: 1 };
 // the wreck's theme (see `updateWreckTheme`): up here for the same reason
 const WRECK_THEME_LEVEL = 0.42;   // the owner: "a little" up from 0.3
 const SAM_SCORE_LEVEL = 1.64, SAM_SCORE_MAX = 1.2;     // (1.64: doubled, the owner: "make the samurai fight audio louder"; MAX: the file peaks at -2 dBFS and goes straight to the output, so the gain stops short of clipping at full sliders) the samurai's fight (`startSamScore`): the "5450 FIX" mix is 3.5 dB quieter than the first "5450 score" mix (which was -9 dBFS RMS), the others at -16 to -25 (0.26, then 0.55 with the first mix after "turn up the samurai music"; 0.82 keeps that loudness with the quieter FIX mix)
@@ -2044,8 +2050,13 @@ THREE.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 		// lit air: a lift toward the horizon sky's own colour everywhere (the base fog is a third of
 		// it, which is what made every distant thing a black cut-out), and the moon's glow on top
 		// (swept at 0, 1x, 2x and 4x of these in the pane: under 3x ACES swallows it whole)
+		/* (2026-11-27, the owner: "make sure the lighting makes sense from the angle of the moon, as real lighting would be": the
+		 *  moon is seven degrees up and straight down the beach, so the walk is INTO it — sea air scatters a low moon forward, a
+		 *  bright halo round it and a long silver haze along the horizon under it; everything ahead of you is backlit) */
+		float fogH = exp( - abs( fogDir.y - fogMoon.y ) * 9.0 ) * pow( max( dot( normalize( fogDir.xz ), normalize( fogMoon.xz ) ), 0.0 ), 6.0 );
 		fogCol += fogMoon.w * ( vec3( 0.0090, 0.0195, 0.0480 )
-			+ vec3( 0.060, 0.108, 0.255 ) * ( 0.6 * pow( fogS, 10.0 ) + 0.4 * pow( fogS, 3.0 ) ) );
+			+ vec3( 0.060, 0.108, 0.255 ) * ( 0.85 * pow( fogS, 10.0 ) + 0.55 * pow( fogS, 3.0 ) )
+			+ vec3( 0.040, 0.060, 0.120 ) * fogH );
 		// how far under the eye the fragment is: ground mist, gone by head height
 		float fogRel = fogDir.y * length( vFogView );
 		fogK += fogMoon.w * 0.30 * ( 1.0 - smoothstep( -1.6, 0.4, fogRel ) );
@@ -3783,13 +3794,21 @@ function waveHeightJS(x, z, t) {
 let rippleIdx = 0;
 function addRipple(x, z, strength = 1) {
   if (!inWater(x, z)) return;
+  // inside the live water it is a real push on it (`waterDisturb`); the analytic rings are for out past its edge
+  try { if (WSIM.on && waterHit(x, z, 0.35 + 0.35 * Math.min(2, strength), 0.045 * strength, 0.25 * Math.min(1.5, strength))) return; } catch (e) { /* (read before its section) */ }
   const r = oceanUniforms.uRipples.value[rippleIdx];
   r.set(x, z, oceanUniforms.uTime.value, strength);
   rippleIdx = (rippleIdx + 1) % oceanUniforms.uRipples.value.length;
 }
 
-// the surface right now
-function waterSurfaceAt(x, z) { return waveHeightJS(x, z, oceanUniforms.uTime.value); }
+// the surface right now (and the breakers' height where the near sea is drawn with them: `oceanFine`, `bwBreakHJS`)
+const OCEAN_FINE = { NX: 150, NZ: 220, on: false, far: false, x0: 0, z0: 0, x1: 0, z1: 0, spray: new Map() };
+function waterSurfaceAt(x, z) {
+  const t = oceanUniforms.uTime.value, F = OCEAN_FINE;
+  let y = waveHeightJS(x, z, t);
+  if (F.on && !F.far && x > F.x0 && x < F.x1 && z > F.z0 && z < F.z1) y += bwBreakHJS(x, z, t);
+  return y;
+}
 
 /* How submerged a point is, 0 (dry sand) to 1 (fully under), ramped over the
  * first SUBMERGE_RUN metres past the waterline so things wade in rather than
@@ -3852,6 +3871,8 @@ const oceanUniforms = THREE.UniformsUtils.merge([
     uShallow: { value: new THREE.Color(0x2f8ec2) },
     uCrest: { value: new THREE.Color(0xaad9ec) },
     uRipples: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -999, 0)) },
+    // the live water round you (`WSIM`): its field, (origin x, origin z, 1 / size, on), (1 / N, metres a texel, slope gain, foam gain)
+    uBrk: { value: 1 }, uWSim: { value: null }, uWSimP: { value: new THREE.Vector4(0, 0, 0, 0) }, uWSimK: { value: new THREE.Vector4(1 / 512, 0.2, 1, 1) },
     /* The wreck, punched out of the sea. The surf runs up to x = 8.6 and
      * she lies from x = -7 to 19, so without this the waves wash straight
      * through her forward half. World-space, like shoreLine(): the ocean
@@ -3874,7 +3895,10 @@ oceanUniforms.uBlood = { value: new THREE.Vector4(0, 0, 1, 0) };
 // the whale's healing on the sea: a ring of light going out across it (x, z, radius, strength), and a glow round the healed whale (x, z, radius, strength)
 oceanUniforms.uHealSea = { value: new THREE.Vector4(0, 0, 1, 0) };
 oceanUniforms.uGlowSea = { value: new THREE.Vector4(0, 0, 1, 0) };
-oceanUniforms.uFishSea = { value: new THREE.Vector4(0, 0, 1, 0) };   // the fisherman's old spot, glowing: (x, z, radius, strength) — `updateFishSpot`   // blood in the water: (x, z, radius, strength), the whale's   // a squall on the water: (x, z, radius, strength)          // the clouds' clock, for their shadows (shared, not merged: merge clones)
+oceanUniforms.uFishSea = { value: new THREE.Vector4(0, 0, 1, 0) };
+// the near sea drawn fine (`oceanFine`): its rectangle (x0, z0, width, depth) and the coarse sea's hole for it (x0, z0, x1, z1; none while x1 <= x0)
+oceanUniforms.uFine = { value: new THREE.Vector4(0, 0, 1, 1) };
+oceanUniforms.uFineCut = { value: new THREE.Vector4(0, 0, 0, 0) };   // the fisherman's old spot, glowing: (x, z, radius, strength) — `updateFishSpot`   // blood in the water: (x, z, radius, strength), the whale's   // a squall on the water: (x, z, radius, strength)          // the clouds' clock, for their shadows (shared, not merged: merge clones)
 
 // ------------------------------------------------------------------
 // Sand texture
@@ -4022,9 +4046,161 @@ const sandMat = new THREE.MeshStandardMaterial({
  * The beach passes nothing and compiles exactly what it always did. */
 /* the well's bore goes down through the beach (x, z, radius; r 0 is no hole) — set by the well, hidden under its ring */
 const WELL_HOLE_U = { value: new THREE.Vector3(0, 0, 0) };
+/* THE MOON CASTS SHADOWS ON THE SAND (2026-11-27, the owner: "recheck and fix all shadows that are out of place ... make sure
+ * the lighting makes sense from the angle of the moon as how real lighting would be"). There is no shadow map in this game,
+ * so nothing on the beach shaded the sand behind it: the wreck stood between you and a moon 7 degrees up and the sand at your
+ * feet was moonlit right to her side. A short list of boxes near you (`MOON_CASTERS`, chosen each few frames by
+ * `updateMoonCasters`: the wreck's hull and house, the dock's deck, shed and piles, the big rocks) is traced in the
+ * fragment: a ray from the sand toward the moon, the slab test against each box (each turned about the vertical), the
+ * chord through it softened into a penumbra that widens with distance as the moon's half-degree disc does. What a shadow
+ * takes is the MOON: the light's share of the finished colour and its road on the wet sand, never the sky's. */
+/* THE EFFECTS BUDGET (2026-11-27, the owner: "optimize all of it to run good on all computers"). What the water and the
+ * shadows added today scales by one level — 'high' (the look), 'mid', 'low' — read wherever they are spent:
+ *   sim: the live water's field (2: 512² at 0.2 m stepped 60 a second; 1: 256² at 0.4 m, 30 a second; 0: off — the old
+ *        analytic rings serve), casters: moon shadows traced (40 / 18 / 8) and how far (240 / 160 / 110 m),
+ *   parts: the GPU water's share of what is thrown (1 / 0.6 / 0.35) and its biggest sprite in pixels (220 / 120 / 70),
+ *   brk: the breakers on the sea (on / on / off).
+ * The menu's Low graphics mode is 'low'. Otherwise it starts 'high' and STEPS DOWN BY ITSELF only when the dynamic
+ * resolution is already at its floor and frames are still long (`fxBudgetTick`): the render scale and the Low graphics
+ * mode stay what they were (the owner: "dont have it automatically on"); this only sheds the new effects, and it climbs
+ * back when the frames are short again. `?fps` shows it; `__bw.setFxLevel('mid')` to try one. */
+const FX_LEVELS = {
+  high: { sim: 2, casters: 40, reach: 240, parts: 1, maxPx: 220, brk: 1 },
+  mid: { sim: 1, casters: 18, reach: 160, parts: 0.6, maxPx: 120, brk: 1 },
+  low: { sim: 0, casters: 8, reach: 110, parts: 0.35, maxPx: 70, brk: 0 },
+};
+const FX_Q = Object.assign({ level: 'high', auto: 'high' }, FX_LEVELS.high);
+function setFxLevel(lv) {
+  if (!FX_LEVELS[lv]) return;
+  const was = FX_Q.sim;
+  Object.assign(FX_Q, FX_LEVELS[lv]); FX_Q.level = lv;
+  if (was !== FX_Q.sim) try { wsimResize(); } catch (e) { /* (before the water's section has run) */ }
+  try { shipwreck.userData.holdLight.U.uMistN.value = lv === 'high' ? 12 : lv === 'mid' ? 7 : 4; } catch (e) {}   // (the wreck's hold mist: `holdLit`)
+}
+const MS_N = 40;   // (24 within 110 m popped the shed's long shadow in as you walked up to the dock, 2026-11-27: 40 within 240, the far ones faded in)
+const MOON_SHADOW_U = {
+  uMSa: { value: Array.from({ length: MS_N }, () => new THREE.Vector4()) },     // centre x, z, cos yaw, sin yaw
+  uMSb: { value: Array.from({ length: MS_N }, () => new THREE.Vector4()) },     // half x, half z, bottom y, top y
+  uMSn: { value: 0 },
+};
+const MOON_SHADOW_GLSL = `
+uniform vec4 uMSa[${MS_N}];
+uniform vec4 uMSb[${MS_N}];
+uniform int uMSn;
+float bwMVis = 1.0;
+float bwMoonVisSkip(vec3 p, vec4 skip) {      // (skip: casters centred in that rectangle — a building that traces itself)
+  vec3 L = normalize(vec3(${MOON_DIR.x.toFixed(4)}, ${MOON_DIR.y.toFixed(4)}, ${MOON_DIR.z.toFixed(4)}));
+  vec2 Lh = normalize(L.xz); float Lk = L.y / length(L.xz);      // the ray's heading over the sand, and its rise a metre
+  float vis = 1.0;
+  for (int i = 0; i < ${MS_N}; i++) {
+    if (i >= uMSn) break;
+    vec4 a = uMSa[i], b = uMSb[i];
+    if (a.x > skip.x && a.x < skip.z && a.y > skip.y && a.y < skip.w) continue;
+    float wgt = length(a.zw); a.zw /= wgt;                     // (its strength rides on its heading's length: far ones fade in)
+    vec2 d = p.xz - a.xy;
+    /* (a few operations to leave it out: off to the side of the ray, behind it, or under it where the ray passes — the
+     * whole loop was most of a frame's fragment cost on a screen of sand) */
+    float rr = length(b.xy) + 0.08, al = -dot(d, Lh);
+    if (abs(d.x * Lh.y - d.y * Lh.x) > rr || al < -rr || p.y + (al - rr) * Lk > b.w) continue;
+    vec3 o = vec3(d.x * a.z + d.y * a.w, p.y, -d.x * a.w + d.y * a.z);
+    vec3 r = vec3(L.x * a.z + L.z * a.w, L.y, -L.x * a.w + L.z * a.z);
+    vec3 lo = vec3(-b.x, b.z, -b.y), hi = vec3(b.x, b.w, b.y);
+    vec3 inv = 1.0 / (r + vec3(1e-6));
+    vec3 t0 = (lo - o) * inv, t1 = (hi - o) * inv;
+    vec3 tn = min(t0, t1), tf = max(t0, t1);
+    float tN = max(max(tn.x, tn.y), max(tn.z, 0.0)), tF = min(min(tf.x, tf.y), tf.z);
+    float chord = tF - tN;
+    if (chord <= 0.0) continue;
+    float pen = 0.06 + 0.0090 * tN;
+    vis *= 1.0 - smoothstep(0.0, pen, chord) * wgt;
+  }
+  return vis;
+}
+float bwMoonVis(vec3 p) { return bwMoonVisSkip(p, vec4(1e9)); }`;
+/* AND IT TAKES THE MOON'S OWN LIGHT, not a share of the colour: the moon's sheen on wet sand is the directional light's
+ * specular, so a shadow that only dimmed the finished pixel left the glint lying in the shade of the wreck. The lights
+ * loop is opened up and the light pointing at the moon (found by its direction, not its slot) is scaled by `bwMVis`,
+ * which the caller sets before the lights run. */
+function moonShadeLights(sh) {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',
+    `getDirectionalLightInfo( directionalLight, directLight );
+     if (dot(directionalLight.direction, normalize((viewMatrix * vec4(${MOON_DIR.x.toFixed(4)}, ${MOON_DIR.y.toFixed(4)}, ${MOON_DIR.z.toFixed(4)}, 0.0)).xyz)) > 0.995) directLight.color *= bwMVis;`));
+}
+/* A LAMP OVER WATER LAYS ITS ROAD ON IT (2026-11-27, the owner: "make the rowboat light glow ... ray tracing and cinematic").
+ * The sea is its own shader and takes no point lights, so a lantern hung over it left the water black under it. Each one
+ * gets a strip lying on the water from under the lamp toward the eye — the reflection's road, narrow at the lamp and
+ * spreading as it comes, broken into ripples that drift, and only where there is water (`shoreLine`). */
+const GLITTERS = [];
+function lampGlitter(p, hex, k) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color(hex) }, uK: { value: k }, uTime: oceanUniforms.uTime, uFade: { value: 1 } },
+    vertexShader: 'varying vec3 vW; varying vec2 vUv; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: noiseGLSL + shoreGLSL + `
+      uniform vec3 uCol; uniform float uK, uTime, uFade; varying vec3 vW; varying vec2 vUv;
+      void main() {
+        float sh = shoreLine(vW.z, uTime); if (vW.x > sh - 0.3) discard;
+        float across = abs(vUv.x - 0.5) * 2.0, along = vUv.y;
+        float w = exp(-across * across * 5.0 / (0.15 + along * 0.85));
+        float r1 = bwNoise(vW.x * 3.1 + vW.z * 2.3 + uTime * 0.9), r2 = bwNoise(vW.x * 7.3 - vW.z * 5.9 - uTime * 1.4 + 3.1);
+        float rip = smoothstep(0.52, 0.78, r1 * 0.6 + r2 * 0.55);
+        /* (2026-11-27, the owner: "make sure the lighting for all isnt overpowering and too bright": additive at full it
+         * burned a white blot on the water under the post lamp. A lamp's road is brightest a little way out toward you, not
+         * straight under it, and it is the lamp's colour at a fraction, broken by the ripples — never a light of its own) */
+        float a = w * rip * pow(1.0 - along, 1.4) * smoothstep(0.0, 0.22, along) * uK * uFade * smoothstep(sh - 0.3, sh - 1.2, vW.x);
+        gl_FragColor = vec4(uCol * a * 0.55, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const g = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateX(-Math.PI / 2);   // its foot at the origin, along -z
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'lampGlitter'; mesh.renderOrder = 1; mesh.frustumCulled = false;
+  mesh.userData.bwCullR = -1;    // (`updateGlitters` decides when it shows)
+  mesh.position.set(p.x, 0.04, p.z); scene.add(mesh);
+  GLITTERS.push({ mesh, p: p.clone(), k });
+  return mesh;
+}
+function updateGlitters() {
+  for (const G of GLITTERS) {
+    const c = camera.position, dx = c.x - G.p.x, dz = c.z - G.p.z, d = Math.hypot(dx, dz);
+    const on = d < 140 && !inRoom();
+    G.mesh.visible = on; if (!on) continue;
+    // the road runs from under the lamp toward the eye: as long as the lamp and the eye are high over the water allows
+    G.mesh.rotation.y = Math.atan2(dx, dz) + Math.PI;
+    const len = Math.min(d * 0.85, 4 + d * 0.35);
+    G.mesh.scale.set(0.35 + d * 0.022, 1, len);
+    G.mesh.material.uniforms.uFade.value = 1 - THREE.MathUtils.smoothstep(d, 90, 140);
+  }
+}
+/* what casts: { cx, cz, yaw, hx, hz, y0, y1 } in the world, registered by whatever stands there; `updateMoonCasters`
+ * hands the nearest MS_N to the shader (a caster whose shadow can reach the camera's surroundings: within 110 m) */
+const MOON_CASTERS = [];
+let msTick = 0, msRockN = -1;
+function updateMoonCasters() {
+  if ((msTick++ & 7) !== 0) return;
+  /* and the beach's rocks: their colliders are cylinders round each mass (filed as the rock pack lands, so re-read when
+   * the list grows), drawn in as squares a little inside the circle */
+  if (rockColliders.length !== msRockN) {
+    msRockN = rockColliders.length;
+    for (let i = MOON_CASTERS.length - 1; i >= 0; i--) if (MOON_CASTERS[i].rock) MOON_CASTERS.splice(i, 1);
+    for (const c of rockColliders) if (c.r >= 0.9 && c.top >= 0.9 && c.x > -30 && c.x < 40 && c.z < 300 && c.z > -1600)
+      MOON_CASTERS.push({ rock: true, cx: c.x, cz: c.z, yaw: 0.785, hx: c.r * 0.78, hz: c.r * 0.78, y0: -1, y1: c.top });
+  }
+  const cx = camera.position.x, cz = camera.position.z;
+  const near = [];
+  const reach = FX_Q.reach, fadeA = reach - 70;
+  for (const c of MOON_CASTERS) { const d = Math.hypot(c.cx - cx, c.cz - cz) - Math.max(c.hx, c.hz); if (d < reach) near.push([d - (c.y1 - c.y0) * 2, c, d]); }
+  near.sort((p, q) => p[0] - q[0]);
+  const n = Math.min(MS_N, FX_Q.casters, near.length), A = MOON_SHADOW_U.uMSa.value, B = MOON_SHADOW_U.uMSb.value;
+  /* how strongly each is drawn, carried as the length of its (cos, sin): all of it to 170 m, nothing at 240 — so one coming
+   * into the list (or leaving it) fades rather than snaps */
+  for (let i = 0; i < n; i++) { const c = near[i][1], w = Math.max(0.02, 1 - THREE.MathUtils.smoothstep(near[i][2], fadeA, reach)); A[i].set(c.cx, c.cz, Math.cos(c.yaw) * w, Math.sin(c.yaw) * w); B[i].set(c.hx, c.hz, c.y0, c.y1); }
+  MOON_SHADOW_U.uMSn.value = n;
+}
 function sandShader(shader, keep = 'false', decl = '', lift = '0.0') {
   shader.uniforms.bwSkyTex = BW_NOISE_U;
   shader.uniforms.uWellHole = WELL_HOLE_U;
+  Object.assign(shader.uniforms, MOON_SHADOW_U);
+  moonShadeLights(shader);
   shader.uniforms.uTime = oceanUniforms.uTime;
   shader.uniforms.uSkyT = skyUniforms.uTime;
   shader.uniforms.uShallow = oceanUniforms.uShallow;
@@ -4034,7 +4210,7 @@ function sandShader(shader, keep = 'false', decl = '', lift = '0.0') {
     .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nuniform float uTime;\nuniform float uSkyT;\nuniform vec3 uShallow;\nuniform float uEdgeK;\nuniform vec3 uWellHole;\nfloat wetMask;\nfloat bwFresh;\nfloat bwWeed;\nfloat bwShell;\nfloat bwFoam;\n' + noiseGLSL + shoreGLSL + CLOUD_SHADE_T + foamGLSL('skN') + FORT_CUT_GLSL + decl)
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\n' + MOON_SHADOW_GLSL + '\nuniform float uTime;\nuniform float uSkyT;\nuniform vec3 uShallow;\nuniform float uEdgeK;\nuniform vec3 uWellHole;\nfloat wetMask;\nfloat bwFresh;\nfloat bwWeed;\nfloat bwShell;\nfloat bwFoam;\n' + noiseGLSL + shoreGLSL + CLOUD_SHADE_T + foamGLSL('skN') + FORT_CUT_GLSL + decl)
     .replace('#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
        float bwLift = ${lift};
@@ -4044,6 +4220,7 @@ function sandShader(shader, keep = 'false', decl = '', lift = '0.0') {
        { vec2 bwWh = vWorldPos.xz - uWellHole.xy; if (dot(bwWh, bwWh) < uWellHole.z * uWellHole.z) discard; }   // the well's bore`)
     .replace('#include <map_fragment>',
       `#include <map_fragment>
+       bwMVis = bwMoonVis(vWorldPos + vec3(0.0, 0.04, 0.0));        // what stands between this sand and the moon
        float fromShore = vWorldPos.x - bwShore;
        wetMask = smoothstep(16.0, -1.0, fromShore);
        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.78, 0.9), wetMask);
@@ -4124,6 +4301,8 @@ function sandShader(shader, keep = 'false', decl = '', lift = '0.0') {
      * with you because a reflection is where the view says it is. */
     .replace('#include <tonemapping_fragment>', `
        gl_FragColor.rgb *= bwCloudShade(vWorldPos, uSkyT, 0.34);
+       float bwMV = bwMVis;
+       gl_FragColor.rgb *= mix(0.62, 1.0, bwMV);          // (its emissive is most of its moonlight: the lights loop took the rest)
        {
          vec3 mV = normalize(vWorldPos - cameraPosition);
          vec3 mR = vec3(mV.x, -mV.y, mV.z);
@@ -4136,7 +4315,7 @@ function sandShader(shader, keep = 'false', decl = '', lift = '0.0') {
           * rectangles on the swash, 2026-11-21) */
          float gl = skN(vWorldPos.xz * vec2(11.0, 4.0) + vec2(0.0, uTime * 0.7)) * smoothstep(0.35, 0.75, skN(vWorldPos.xz * vec2(3.0, 1.2) - vec2(uTime * 0.9, 0.0)));
          float glint = smoothstep(0.62, 0.80, gl) * exp(-mAz * mAz / 0.006);
-         gl_FragColor.rgb += vec3(0.62, 0.70, 0.86) * film * (road * 0.20 + glint * 0.55 * exp(-mEl * mEl / 0.05));
+         gl_FragColor.rgb += vec3(0.62, 0.70, 0.86) * film * bwMV * (road * 0.20 + glint * 0.55 * exp(-mEl * mEl / 0.05));
          // the glassy film on sand the water has just left: it gives back the sky at a grazing angle
          float fres = pow(1.0 - clamp(-mV.y, 0.0, 1.0), 4.0);
          gl_FragColor.rgb += vec3(0.070, 0.095, 0.150) * bwFresh * fres;
@@ -7564,7 +7743,10 @@ function cullBeyondFog() {
      * has already written every visible `matrixWorld` (a hidden top-level
      * unit reads its own position, since its subtree is skipped), and a
      * frame's lag on a cull at 150 m is nothing anybody can see. */
-    if (o.parent === scene) _cuP.copy(o.position); else _cuP.setFromMatrixPosition(o.matrixWorld);
+    /* (BUT A HIDDEN CHILD'S matrixWorld IS NEVER WRITTEN AGAIN — the render skips it — so one measured before its parent
+     * was placed stayed wherever it was then, for good: the pier's shed door, measured at the origin before the pier stood
+     * at z -217, was hidden for the whole game, 2026-11-27. A hidden child reads its position fresh.) */
+    if (o.parent === scene) _cuP.copy(o.position); else if (o.userData.bwCulled) o.getWorldPosition(_cuP); else _cuP.setFromMatrixPosition(o.matrixWorld);
     const beyond = _cuP.distanceTo(camera.position) - r > DRAW_FAR;
     if (beyond) { if (o.visible) { o.visible = false; o.userData.bwCulled = true; } }
     else if (o.userData.bwCulled) { o.visible = true; o.userData.bwCulled = false; }
@@ -8437,6 +8619,10 @@ let splashIdx = 0;
  * this once ("a gib's ground is a LOOKUP, not a number it was born with"). */
 function spawnSplash(x, z, n, dirX = 0, dirZ = 0, power = 1, baseY = 0.02, ripple = true) {
   if (ripple) addRipple(x, z, Math.min(1.4, 0.5 + power * 0.7));
+  /* (2026-11-27: thrown into the GPU water instead — streaking drops and a little broken white, `waterChurn` — so every
+   * wade, dig, drop and slap in the game is the new water; the old lumps below are no longer spawned) */
+  waterChurn(x, baseY, z, Math.min(2.2, power * (0.4 + n / 16)), dirX, dirZ, false);   // (the live water had its push from `addRipple`, or the caller's own)
+  return;
   for (let i = 0; i < n; i++) {
     const p = splashes[splashIdx];
     splashIdx = (splashIdx + 1) % SPLASH_POOL;
@@ -8533,6 +8719,13 @@ const sprayPts = (() => {
 const sprays = Array.from({ length: SPRAY_POOL }, () => ({ life: 0, ttl: 1, pos: new THREE.Vector3(), vel: new THREE.Vector3(), sz: 1, base: 0 }));
 let sprayIdx = 0;
 function spawnSpray(x, y, z, n, dirX = 0, dirZ = 0, power = 1) {
+  // (2026-11-27: into the GPU water — broken white and its mist, thrown the way it was going)
+  for (let i = 0; i < n; i++) {
+    wfxEmit(1, x + _wfxR() * 0.5, y + Math.random() * 0.15, z + _wfxR() * 0.5, dirX * 1.2 * power + _wfxR() * 1.4, (1.4 + Math.random() * 2.6) * (0.5 + 0.6 * power), dirZ * 1.2 * power + _wfxR() * 1.4,
+      (0.3 + Math.random() * 0.4) * (0.6 + 0.5 * power), 0.9 + Math.random() * 0.8, y - 0.1, 1.6);
+    if (Math.random() < 0.35) wfxEmit(2, x + _wfxR() * 0.5, y + 0.3, z + _wfxR() * 0.5, dirX * 0.6 + _wfxR() * 0.6, 0.6 + Math.random() * power, dirZ * 0.6 + _wfxR() * 0.6, 0.9 + Math.random() * 0.8 * power, 2 + Math.random() * 2, y - 0.4, 1.4);
+  }
+  return;
   for (let i = 0; i < n; i++) {
     const p = sprays[sprayIdx]; sprayIdx = (sprayIdx + 1) % SPRAY_POOL;
     p.ttl = p.life = 0.9 + Math.random() * 0.9;
@@ -8563,6 +8756,256 @@ function updateSpray(dt) {
   if (any) { P.needsUpdate = true; A.needsUpdate = true; S.needsUpdate = true; }
   sprayPts.visible = !inRoom();
   sprayPts.material.uniforms.uPx.value = renderer.getDrawingBufferSize(_airBuf).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov || 75) / 2));
+}
+
+/* ---- WATER THROWN, ON THE GPU (2026-11-27, the owner, with photographs of a humpback breaching and waves bursting on
+ * rock: "i want all splashes and water movement to be more fluid and real ... cinematic and dramatic like real
+ * splashes"). What a real splash is, from those photographs: a WHITE SHEET of broken water climbing and tearing apart into
+ * ropes and drops, thousands of DROPS each a streak along its flight, and a MIST that hangs and drifts — and at night it
+ * glows where the moon is behind it. The old pools were 170 lumps and 240 puffs stepped one by one on the CPU; this is
+ * one Points mesh of `WFX_N` whose every particle flies on the GPU from what it was born with (origin, velocity, birth,
+ * life, its floor): a burst is a few attribute writes, and nothing else is touched until it is dead.
+ *   kind 0  drop    ballistic, a little drag, drawn as a streak along its velocity on screen
+ *   kind 1  sheet   broken white water: a torn, lobed puff that climbs, swells and tears apart as it goes
+ *   kind 2  mist    a big faint puff, slow, held by the air and carried landward on the wind
+ * `waterCrash` (a wave on a stone or a post), `waterSlam` (something huge coming down: the whale), `waterChurn` (a small
+ * stir) are the shapes; `spawnSplash` and `spawnSpray` now throw into it, so every splash in the game is this. */
+const WFX_N = 9000;
+let wfxClock = 0, wfxNext = 0, wfxLo = Infinity, wfxHi = -1;
+const wfxMesh = (() => {
+  const g = new THREE.BufferGeometry();
+  const mk = (n) => new THREE.BufferAttribute(new Float32Array(WFX_N * n), n).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position', mk(3));          // origin
+  g.setAttribute('aVel', mk(3));
+  g.setAttribute('aT', mk(4));                // birth, life, floor y, growth
+  g.setAttribute('aK', mk(3));                // kind, size (m), random
+  for (let i = 0; i < WFX_N; i++) g.attributes.aT.array[i * 4 + 1] = -1;     // (unborn: dead)
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNow: { value: 0 }, uPx: { value: 300 }, uMoon: { value: MOON_DIR.clone().normalize() }, uMoonK: { value: 1 }, uFogK: { value: 1 }, uMaxPx: { value: 220 }, uWind: { value: new THREE.Vector2(-WIND.x, -WIND.z) },
+      uDryA: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDryB: { value: Array.from({ length: 4 }, () => new THREE.Vector2(0, -1)) } }]),
+    vertexShader: /* glsl */`
+      #include <fog_pars_vertex>
+      attribute vec3 aVel; attribute vec4 aT; attribute vec3 aK;
+      uniform float uNow, uPx, uMaxPx; uniform vec2 uWind;
+      uniform float uShipHalf; uniform vec2 uShipC; uniform float uShipHW[17];
+      uniform vec4 uDryA[4]; uniform vec2 uDryB[4];
+      /* NO WATER INSIDE ANYTHING (2026-11-27, the owner: "make sure the water doesnt splash inside of building or structures such
+       * as on the boat here where it comes through the wall … make sure this doesnt happen anywhere else"): the spray off her
+       * stem flew on through her planking into the hold. A drop inside her outline (the sea's own cut, a hand wider) below her
+       * wheelhouse roof, or inside a dry box (the pier's deck and shed: \`uDryA\` x0 z0 x1 z1, \`uDryB\` y0 y1), is not drawn. */
+      bool wfxDry(vec3 p) {
+        if (uShipHalf > 0.0 && p.y < 6.8) {
+          float lx = p.x - uShipC.x;
+          if (abs(lx) < uShipHalf + 0.6) {
+            float t = clamp((lx + uShipHalf) / (2.0 * uShipHalf), 0.0, 1.0) * 16.0;
+            int i0 = int(floor(t)); float f = t - float(i0), a = 0.0, b = 0.0;
+            for (int k = 0; k < 17; k++) { if (k == i0) a = uShipHW[k]; if (k == min(i0 + 1, 16)) b = uShipHW[k]; }
+            if (abs(p.z - uShipC.y) < mix(a, b, f) * 1.12 + 0.35) return true;
+          }
+        }
+        for (int i = 0; i < 4; i++) { vec4 A = uDryA[i]; vec2 B = uDryB[i];
+          if (p.y > B.x && p.y < B.y && p.x > A.x && p.x < A.z && p.z > A.y && p.z < A.w) return true; }
+        return false;
+      }
+      varying float vA; varying float vKind; varying float vR; varying float vU; varying vec2 vDir; varying float vStr; varying vec3 vV;
+      void main() {
+        float age = uNow - aT.x, life = aT.y;
+        vKind = aK.x; vR = aK.z;
+        if (life <= 0.0 || age < 0.0 || age > life) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vA = 0.0; return; }
+        // drag k and gravity g by kind: a drop flies, a sheet is held a little, a mist is held a lot
+        float k = vKind < 0.5 ? 0.35 : vKind < 1.5 ? 1.0 : 2.6;
+        float g = vKind < 0.5 ? 9.8 : vKind < 1.5 ? 7.5 : 0.6;
+        float e = exp(-k * age), s = (1.0 - e) / k;
+        vec3 p = position + aVel * s;
+        p.y -= g / k * (age - s);
+        p.xz += uWind * (age - s) * (vKind < 0.5 ? 0.25 : vKind < 1.5 ? 0.6 : 1.4);       // the wind off the sea takes the light stuff
+        vec3 v = aVel * e; v.y -= g / k * (1.0 - e);
+        if (p.y < aT.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vA = 0.0; return; }   // back in the water
+        float u = age / life; vU = u;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        if (wfxDry(wp.xyz)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vA = 0.0; return; }
+        vV = normalize(wp.xyz - cameraPosition);
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        float dist = max(-mvPosition.z, 0.1);
+        float size = aK.y * (1.0 + aT.w * sqrt(u));
+        float px = size * uPx / dist;
+        // a drop is a streak along where it is going: its velocity over a 30th of a second, on the screen
+        vDir = vec2(1.0, 0.0); vStr = 1.0;
+        if (vKind > 0.5 && vKind < 1.5) {
+          // a sheet streams the way it is thrown, a little: a rope of white, not a ball
+          vec4 q = projectionMatrix * (viewMatrix * vec4(wp.xyz + v * 0.05, 1.0));
+          vec2 d = (q.xy / q.w - gl_Position.xy / gl_Position.w) * 0.5 * uPx * 1.3;
+          float L = length(d);
+          if (L > 0.001) vDir = d / L;
+          vStr = clamp(1.0 + L / max(px, 1.0) * 0.8, 1.0, 2.4);
+        }
+        if (vKind < 0.5) {
+          vec4 q = projectionMatrix * (viewMatrix * vec4(wp.xyz + v * 0.033, 1.0));
+          vec2 d = (q.xy / q.w - gl_Position.xy / gl_Position.w) * 0.5 * uPx * 1.3;
+          float L = length(d);
+          if (L > 0.001) vDir = d / L;
+          float len = max(px, L);
+          vStr = clamp(len / max(px, 1.0), 1.0, 9.0);
+          px = len;
+        }
+        float fadeIn = vKind < 0.5 ? 1.0 : smoothstep(0.0, vKind < 1.5 ? 0.06 : 0.2, u);
+        float fadeOut = vKind < 0.5 ? 1.0 - smoothstep(0.65, 1.0, u) : vKind < 1.5 ? pow(1.0 - u, 1.3) : pow(1.0 - u, 1.8);
+        if (vKind < 0.5 && px < 1.8) { vStr = vStr * px / 1.8; px = max(px, 1.8); }      // (a far drop stays a pixel and a half: thousands of them ARE the spray)
+        gl_PointSize = clamp(px, 1.0, vKind < 1.5 ? uMaxPx * 0.64 : uMaxPx);   // (the budget's biggest sprite: a big one is all fill)
+        vA = fadeIn * fadeOut * smoothstep(0.25, 0.9, dist);
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      #include <fog_pars_fragment>
+      uniform vec3 uMoon; uniform float uMoonK, uFogK;
+      varying float vA; varying float vKind; varying float vR; varying float vU; varying vec2 vDir; varying float vStr; varying vec3 vV;
+      float wH(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+      float wN(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(wH(i), wH(i + vec2(1.0, 0.0)), f.x), mix(wH(i + vec2(0.0, 1.0)), wH(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main() {
+        if (vA < 0.004) discard;
+        vec2 q = gl_PointCoord - 0.5; q.y = -q.y;
+        float a, lit;
+        if (vKind < 0.5) {
+          // the streak: an ellipse along its flight, a bright core
+          vec2 r = vec2(dot(q, vDir), dot(q, vec2(-vDir.y, vDir.x)) * vStr);
+          float d = length(r) * 2.0;
+          a = 1.0 - smoothstep(0.55, 1.0, d);
+          lit = 0.75 + 0.25 * (1.0 - d);
+        } else {
+          // broken water: a lobed puff, its edge eaten by noise, holes opening in it as it tears apart with age
+          vec2 o = vec2(vR * 37.0, vR * 23.0);
+          q = vec2(dot(q, vDir), dot(q, vec2(-vDir.y, vDir.x)) * vStr);     // along its throw
+          float lob = wN(q * 3.2 + o) * 0.6 + wN(q * 7.5 + o * 1.3) * 0.4;
+          float body = 1.0 - smoothstep(0.10, 0.5, length(q) * (0.6 + 0.9 * lob));
+          float tear = wN(q * (vKind < 1.5 ? 9.0 : 4.0) + o * 2.1 + vU * 1.5);
+          float holes = smoothstep(0.25 + 0.55 * vU, 0.42 + 0.55 * vU, tear);
+          float fleck = smoothstep(0.55, 0.85, wN(q * 16.0 + o * 3.7));
+          a = body * (vKind < 1.5 ? mix(holes, 1.0, 0.25) * (0.8 + 0.2 * fleck) : 0.55 * (0.6 + 0.4 * tear));
+          lit = vKind < 1.5 ? 0.85 + 0.15 * fleck : 0.6;
+        }
+        a *= vA * (vKind < 0.5 ? 0.95 : vKind < 1.5 ? 0.70 : 0.30);
+        if (a < 0.004) discard;
+        // lit as white water is at night: grey-blue against the dark, burning white with the moon behind it
+        float back = pow(max(dot(vV, uMoon), 0.0), 4.0) * uMoonK;
+        /* (white water is the brightest thing in a night sea: grey-blue only in the mist) */
+        /* (and no brighter than the sea's own foam it falls back into — 2026-11-27, "make sure the lighting for all isnt
+         * overpowering": against the moon it burned past white, 1.4, a light of its own in a night scene) */
+        vec3 base = vKind < 1.5 ? vec3(0.72, 0.78, 0.86) : vec3(0.48, 0.55, 0.65);
+        vec3 col = min((base * mix(1.0, 0.55, step(0.5, 1.0 - uMoonK)) + vec3(0.20, 0.21, 0.23) * back) * lit, vec3(0.92, 0.95, 1.0));
+        gl_FragColor = vec4(col, a);
+        #include <fog_fragment>
+        gl_FragColor.rgb = mix(col, gl_FragColor.rgb, uFogK);     // (the whale's breach is 116 m out: its water is let through the haze with it, \`uWbFog\`)
+      }`,
+  });
+  m.uniforms.uShipHalf = oceanUniforms.uShipHalf; m.uniforms.uShipC = oceanUniforms.uShipC; m.uniforms.uShipHW = oceanUniforms.uShipHW;   // her outline, shared with the sea's cut
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false; pts.renderOrder = 3; pts.name = 'waterFx';
+  pts.userData.bwCullR = -1; pts.userData.bwCullN = 0;     // (never fog-culled: `cullReach` measured its empty buffer as a speck at the origin and hid it a few hundred metres down the beach)
+  pts.userData.bwGhost = true; pts.raycast = () => {};
+  scene.add(pts);
+  return pts;
+})();
+function wfxEmit(kind, x, y, z, vx, vy, vz, size, life, floor, grow = 0, delay = 0) {
+  // (the budget's share: on a slower machine fewer, each a little bigger so a splash keeps its body — `FX_Q.parts`)
+  if (FX_Q.parts < 1) { if (Math.random() > FX_Q.parts) return; size *= kind === 0 ? 1.1 : 1 + (1 - FX_Q.parts) * 0.5; }
+  const i = wfxNext; wfxNext = (wfxNext + 1) % WFX_N;
+  const A = wfxMesh.geometry.attributes;
+  A.position.array[i * 3] = x; A.position.array[i * 3 + 1] = y; A.position.array[i * 3 + 2] = z;
+  A.aVel.array[i * 3] = vx; A.aVel.array[i * 3 + 1] = vy; A.aVel.array[i * 3 + 2] = vz;
+  A.aT.array[i * 4] = wfxClock + delay; A.aT.array[i * 4 + 1] = life; A.aT.array[i * 4 + 2] = floor; A.aT.array[i * 4 + 3] = grow;
+  A.aK.array[i * 3] = kind; A.aK.array[i * 3 + 1] = size; A.aK.array[i * 3 + 2] = Math.random();
+  if (i < wfxLo) wfxLo = i; if (i > wfxHi) wfxHi = i;
+}
+const _wfxR = () => Math.random() - 0.5;
+/* A WAVE BURSTING ON A STONE OR A POST (the rocks' photographs): `dx, dz` the way the water was going (up the beach), `w`
+ * the face it hit, `pw` how hard. The sheet climbs the face and is thrown up and over; the drops fan out of it, most up
+ * and on, some back; the mist hangs where it was and drifts. */
+/* pushes on the live water from the splashes (it is built a little further down: `WSIM`); `wsimLater` lands one after a
+ * delay (the water that was thrown coming back down) */
+function wsimHit(x, z, r, s, foam) { try { if (WSIM.on) waterHit(x, z, r, s, foam); } catch (e) { /* (read before its section) */ } }
+function wsimLater(dt, x, z, r, s, foam) { try { if (WSIM.on && WSIM.later.length < 96) WSIM.later.push([wfxClock + dt, x, z, r, s, foam]); } catch (e) {} }
+function waterCrash(x, y, z, dx, dz, w, pw, floor = y - 0.05, hk = 1) {   // (`hk`: how high it goes and how much of it — the breakers' is low)
+  const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+  const sx = -dz, sz = dx;                                  // along the face
+  // in the live water: the white it leaves on the face, and the sheet falling back a beat later in front of it
+  wsimHit(x - dx * 0.3, z - dz * 0.3, 0.5 + 0.45 * Math.min(2, w), 0.03 * pw, 0.7 * Math.min(1.4, pw));
+  wsimLater(0.9 + 0.3 * Math.random(), x - dx * (0.6 + pw), z - dz * (0.6 + pw), 0.6 + 0.5 * Math.min(2, w), 0.035 * pw, 0.55 * Math.min(1.4, pw));
+  const H = (4 + 5 * pw) * hk;                              // how fast it goes up
+  const nK = 0.35 + 0.65 * hk, nS = Math.round((14 + 22 * pw * Math.min(2, w)) * nK), nD = Math.round((70 + 130 * pw * Math.min(2, w)) * nK), nM = Math.round((4 + 7 * pw) * nK);
+  for (let i = 0; i < nS; i++) {
+    const s = _wfxR() * w, up = H * (0.55 + Math.random() * 0.6), on = (0.4 + Math.random() * 1.6) * pw;
+    wfxEmit(1, x + sx * s, y + Math.random() * 0.3, z + sz * s, dx * on + sx * _wfxR() * 1.2, up, dz * on + sz * _wfxR() * 1.2,
+      (0.4 + Math.random() * 0.8) * (0.45 + 0.45 * Math.min(1.5, w)) * (0.6 + pw * 0.4), 1.0 + Math.random() * 1.0, floor, 1.6, Math.random() * 0.12);
+  }
+  for (let i = 0; i < nD; i++) {
+    const s = _wfxR() * w * 1.3, up = H * (0.5 + Math.random() * 0.9), on = (Math.random() * 2.6 - 0.4) * pw, fan = _wfxR() * 3.0;
+    wfxEmit(0, x + sx * s, y + Math.random() * 0.5, z + sz * s, dx * on + sx * fan, up, dz * on + sz * fan,
+      0.035 + Math.random() * 0.045, 1.4 + Math.random() * 0.9, floor, 0, Math.random() * 0.16);
+  }
+  for (let i = 0; i < nM; i++) {
+    const s = _wfxR() * w;
+    wfxEmit(2, x + sx * s + dx * 0.3, y + 0.4 + Math.random() * H * 0.25, z + sz * s + dz * 0.3, dx * 0.6 + _wfxR(), 0.8 + Math.random() * 1.2 * pw, dz * 0.6 + _wfxR(),
+      1.2 + Math.random() * 1.2 * (0.6 + pw * 0.5), 2.5 + Math.random() * 2.0, floor - 0.5, 1.4, 0.1 + Math.random() * 0.2);
+  }
+}
+/* SOMETHING HUGE COMING DOWN (the breach's photographs): a crown of sheets thrown outward and up all round, a column out
+ * of the middle, a ring of drops flung far, and a mist the size of the thing that hangs a long time. `r` its radius. */
+function waterSlam(x, y, z, r, pw) {
+  const nS = Math.round(80 * pw), nD = Math.round(420 * pw), nM = Math.round(34 * pw), H = 4 + 5 * pw;
+  // the hole it punches in the live water, and the crown and the column coming back down into it and round it
+  wsimHit(x, z, r * 1.15 + 0.5, 0.32 * pw, 0.7);
+  // its white: torn rafts of it scattered over where it went in, never one disc
+  for (let i = 0; i < 9; i++) { const a = Math.random() * Math.PI * 2, rr = r * (0.3 + Math.random() * 1.1); wsimHit(x + Math.cos(a) * rr, z + Math.sin(a) * rr, r * (0.25 + Math.random() * 0.4) + 0.4, 0.04 * pw, 1.0 + Math.random() * 0.4); }
+  wsimLater(1.6, x, z, r * 0.6 + 0.4, -0.18 * pw, 1.2);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.random() * 0.5, rr = r * 1.3 + 1.5 * pw; wsimLater(1.2 + Math.random() * 0.8, x + Math.cos(a) * rr, z + Math.sin(a) * rr, 0.8 + r * 0.35, 0.06 * pw, 0.9); }
+  for (let i = 0; i < nS; i++) {
+    const a = Math.random() * Math.PI * 2, rr = r * (0.5 + Math.random() * 0.6), out = (2 + Math.random() * 4) * pw;
+    const col = Math.random() < 0.4;                          // the column out of the middle: tall, white, falling back on itself
+    wfxEmit(1, x + Math.cos(a) * rr * (col ? 0.35 : 1), y, z + Math.sin(a) * rr * (col ? 0.35 : 1), Math.cos(a) * out * (col ? 0.25 : 1), H * (col ? 1.5 : 0.65) * (0.6 + Math.random() * 0.6), Math.sin(a) * out * (col ? 0.25 : 1),
+      (1.0 + Math.random() * 1.6) * (0.7 + pw * 0.3) * (0.7 + r * 0.12), (col ? 2.0 : 1.4) + Math.random() * 1.6, y - 0.2, 2.2, Math.random() * (col ? 0.5 : 0.25));
+  }
+  for (let i = 0; i < nD; i++) {
+    const a = Math.random() * Math.PI * 2, rr = r * Math.sqrt(Math.random()), out = (2 + Math.random() * 7) * pw;
+    wfxEmit(0, x + Math.cos(a) * rr, y + Math.random() * 0.6, z + Math.sin(a) * rr, Math.cos(a) * out, H * (0.4 + Math.random() * 1.0), Math.sin(a) * out,
+      0.03 + Math.random() * 0.05, 1.6 + Math.random() * 1.4, y - 0.2, 0, Math.random() * 0.35);
+  }
+  for (let i = 0; i < nM; i++) {
+    const a = Math.random() * Math.PI * 2, rr = r * Math.random();
+    wfxEmit(2, x + Math.cos(a) * rr, y + 0.5 + Math.random() * H * 0.3, z + Math.sin(a) * rr, Math.cos(a) * 1.5, 0.6 + Math.random() * 1.6, Math.sin(a) * 1.5,
+      (3.0 + Math.random() * 4) * (0.6 + pw * 0.4) * (0.7 + r * 0.08), 5 + Math.random() * 5, y - 1, 1.8, 0.2 + Math.random() * 0.8);
+  }
+}
+// a small stir: a flipper, a wade, a stone dropped in
+function waterChurn(x, y, z, pw, dx = 0, dz = 0, field = true) {
+  const n = Math.round(8 + 22 * pw);
+  if (field) wsimHit(x, z, 0.35 + 0.35 * Math.min(2, pw), 0.025 * pw, 0.45 * Math.min(1.5, pw));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, o = (0.6 + Math.random() * 1.8) * (0.5 + pw * 0.6);
+    wfxEmit(0, x + _wfxR() * 0.3, y + 0.02, z + _wfxR() * 0.3, Math.cos(a) * o + dx * 1.4 * pw, (1.6 + Math.random() * 3.2) * (0.5 + pw * 0.6), Math.sin(a) * o + dz * 1.4 * pw,
+      0.025 + Math.random() * 0.03 * (0.6 + pw), 0.8 + Math.random() * 0.5, y - 0.02);
+  }
+  const nS = Math.max(1, Math.round(3 * pw));
+  for (let i = 0; i < nS; i++) wfxEmit(1, x + _wfxR() * 0.3, y + 0.02, z + _wfxR() * 0.3, _wfxR() * 0.8 + dx * pw, (1.0 + Math.random() * 1.6) * (0.5 + pw * 0.5), _wfxR() * 0.8 + dz * pw,
+    (0.18 + Math.random() * 0.22) * (0.6 + pw * 0.6), 0.5 + Math.random() * 0.5, y - 0.03, 1.6);
+}
+function updateWaterFx(dt) {
+  wfxClock += dt;
+  const U = wfxMesh.material.uniforms;
+  U.uNow.value = wfxClock;
+  U.uPx.value = renderer.getDrawingBufferSize(_airBuf).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov || 75) / 2));
+  U.uMoonK.value = inRoom() ? 0.15 : 1;
+  U.uMaxPx.value = FX_Q.maxPx;
+  let fk = 1; try { if (wbFareCut) fk = Math.min(1, 0.15 + wbU.uWbFog.value); } catch (e) {}
+  U.uFogK.value = fk;
+  if (wfxHi >= 0) {
+    const A = wfxMesh.geometry.attributes, n = wfxHi - wfxLo + 1;
+    for (const [k, c] of [['position', 3], ['aVel', 3], ['aT', 4], ['aK', 3]]) { A[k].clearUpdateRanges(); A[k].addUpdateRange(wfxLo * c, n * c); A[k].needsUpdate = true; }
+    wfxLo = Infinity; wfxHi = -1;
+  }
 }
 
 // ------------------------------------------------------------------
@@ -8616,12 +9059,97 @@ const facetGLSL = `
  * these, so the white on the stone, the ring round it and the drops off it are the same wave. JS mirror below. */
 const RK_F = 0.2;
 const rockWashGLSL = `
-  float rkPhase(vec2 o) { return fract(-o.x * 0.11 + o.y * 0.021); }
+  float rkPhase(vec2 o) { return -o.x * 0.11 + o.y * 0.021; }     // (unwrapped since 2026-11-28: floor(t F + ph) is then the SAME front all the way in — the breakers' shape needs it; every use takes fract or floor of t F + ph)
   float rkClimb(float t, float ph) { float u = fract(t * ${RK_F.toFixed(2)} + ph); return smoothstep(0.0, 0.06, u) * exp(-max(0.0, u - 0.06) * 4.2); }
-  float rkStrength(float t, float ph) { return 0.7 + 0.3 * sin(floor(t * ${RK_F.toFixed(2)} + ph) * 2.399 + ph * 3.0); }
+  /* EVERY WAVE ITS OWN SIZE (2026-11-27, the owner: "make the splashes on the rocks only happen when the water is coming into
+   * it and make them sporadic based on how big of a wave comes in … like a real ocean"). It was 0.7-1.0 every wave, so every
+   * stone burst the same every five seconds. Now each front (n: the same front for every stone it reaches) has a size of
+   * its own — most small, a few big, and they come in SETS, a run of bigger ones every nine or so — and it varies down the
+   * beach (60 m reaches). Under ~0.45 a wave only washes round a stone; the splashes, the white on the stone, the ring and
+   * the breakers out on the water (\`rkBreak\` in the sea) are all this one number. JS mirror below, kept in lockstep. */
+  float rkSize(float n, float z) { float h = fract(sin(n * 12.9898 + floor(z / 60.0) * 7.31 + 4.1) * 43758.5453);
+    float set = 0.5 + 0.5 * sin(n * 0.69 + floor(z / 60.0) * 1.7 + 1.3);
+    return (0.22 + 0.95 * h * h) * (0.55 + 0.75 * set); }
+  float rkStrengthZ(float t, float ph, float z) { return rkSize(floor(t * ${RK_F.toFixed(2)} + ph), z); }
+  float rkStrength(float t, float ph) { return rkStrengthZ(t, ph, 0.0); }
 `;
-const rkPhaseJS = (x, z) => bwFract(-x * 0.11 + z * 0.021);
-const rkStrengthJS = (t, ph) => 0.7 + 0.3 * Math.sin(Math.floor(t * RK_F + ph) * 2.399 + ph * 3.0);
+const rkPhaseJS = (x, z) => -x * 0.11 + z * 0.021;
+/* THE BREAKERS, SHAPED (2026-11-28, the owner: "upgrade the waves of the water on the beach to [be] like real waves with white
+ * caps and it crashing. make sure everything looks good and fits in with the games style"). The fronts the stones take
+ * (`rkPhase`, 9.1 m apart, in at 1.8 m/s, each its own size `rkSize`) are now real water in the near sea (`oceanFine`, below):
+ * one shape per front by how far out its crest is (`dc`) against where a wave of its size breaks (`dB`: a big one ~16 m out, a
+ * small one in the last 3-4) — a low swell far out; rising and steepening as it comes in, a trough drawn up in front of it;
+ * at the break its lip thrown forward off the top and down (an overhang: the strip is drawn both sides) over 1.4-5.6 m of its
+ * run; then a broken bore of white water, a third of its height and rough, running up into the swash. Ragged along its
+ * length (where along the beach it breaks wanders). Foam and the lit face come out of the same numbers, so the white is
+ * where the water is doing it. The size is smoothed between the 60 m reaches here (a step was a cliff in the water). The
+ * coarse sea further off draws only the foam and leans its normal (it has no geometry to bend). JS mirror: `bwBreakHJS`. */
+const BRK_GLSL = `
+  const float BRK_L = ${(1 / 0.11).toFixed(4)};
+  float rkSizeS(float n, float z) { float b = z / 60.0 - 0.5, i = floor(b); return mix(rkSize(n, i * 60.0 + 30.0), rkSize(n, i * 60.0 + 90.0), smoothstep(0.0, 1.0, b - i)); }
+  vec3 bwFront(float e, float dc, float s, float k, float zz, float t, inout float foam, inout float face) {
+    if (dc < -1.5 || dc > 95.0) return vec3(0.0);
+    float dB = 2.2 + 9.0 * s + (bwNoise(zz * 0.075 + k * 7.13) - 0.5) * 5.0 * s;
+    float H = (0.22 + 0.72 * s) * mix(0.32, 1.0, smoothstep(dB + 40.0, dB, dc));
+    float steep = smoothstep(dB + 16.0, dB, dc);
+    float p = (dB - dc) / (1.4 + 2.6 * s), pc = clamp(p, 0.0, 1.0), on = step(0.0, p);
+    float bore = smoothstep(0.55, 1.35, p);
+    float Hc = H * (1.0 - 0.62 * bore) * smoothstep(-0.8, 2.5 + 2.0 * s, dc);
+    float wf = mix(mix(2.6, 0.75, steep), 0.6, bore), wb = mix(2.8, 3.8, steep);
+    float hgt = e > 0.0 ? exp(-(e * e) / (wf * wf)) : exp(-(e * e) / (wb * wb));
+    float y = Hc * hgt;
+    float tr = (e - wf * 1.9) / (wf * 1.3);
+    y -= Hc * 0.16 * steep * (1.0 - bore) * exp(-tr * tr);
+    float top = smoothstep(0.35, 0.95, hgt) * step(-0.5, e);
+    float lipK = sin(3.14159 * clamp(p * 1.25, 0.0, 1.0)) * on * (1.0 - bore);
+    float dx = Hc * 0.85 * lipK * top;
+    y -= Hc * 0.42 * smoothstep(0.35, 0.9, pc) * top * on * (1.0 - bore);
+    y += bore * Hc * 0.22 * (skN(vec2(e * 0.8 - t * 0.35, zz * 0.6 + k)) - 0.5) * exp(-max(0.0, -e) / 3.0) * step(-7.0, e);
+    float lw = 0.9 + 0.7 * s;
+    float fl = smoothstep(0.05, 0.5, p) * (1.0 - smoothstep(1.6, 3.6, p)) * exp(-(e * e) / (lw * lw));
+    float fb = bore * (e > 0.0 ? exp(-(e * e) / 0.5) : exp(e / (1.1 + 1.6 * s)) * (0.55 + 0.45 * exp(e / 0.8)));
+    float fs = smoothstep(0.7, 1.0, steep) * (1.0 - on) * smoothstep(0.75, 1.25, s) * exp(-(e * e) / 0.35) * 0.65;
+    foam = max(foam, max(max(fl, fb * smoothstep(0.1, 0.45, s)), fs) * smoothstep(-1.5, 0.5, dc));
+    face = max(face, steep * (1.0 - bore) * (e > 0.0 ? exp(-(e * e) / (wf * wf)) : 0.0) * smoothstep(0.15, 0.6, s));
+    return vec3(dx, y, 0.0);
+  }
+  vec3 bwBreak(vec2 w, float t, float dist, out float foam, out float face) {
+    foam = 0.0; face = 0.0;
+    float ph = t * ${RK_F.toFixed(2)} - w.x * 0.11 + w.y * 0.021, k0 = ceil(ph), k1 = k0 - 1.0;
+    float e0 = (k0 - ph) * BRK_L, e1 = (k1 - ph) * BRK_L;
+    vec3 d = bwFront(e0, dist + e0, rkSizeS(k0, w.y), k0, w.y, t, foam, face);
+    d += bwFront(e1, dist + e1, rkSizeS(k1, w.y), k1, w.y, t, foam, face);
+    return d;
+  }
+`;
+const BRK_L = 1 / 0.11;
+function rkSizeSJS(n, z) { const b = z / 60 - 0.5, i = Math.floor(b), f = b - i, u = f * f * (3 - 2 * f); return rkSizeJS(n, i * 60 + 30) * (1 - u) + rkSizeJS(n, i * 60 + 90) * u; }
+// the height (only) of one front, as `bwFront` draws it (less the bore's noise)
+function bwFrontHJS(e, dc, s, k, zz) {
+  if (dc < -1.5 || dc > 95) return 0;
+  const dB = 2.2 + 9 * s + (bwNoiseJS(zz * 0.075 + k * 7.13) - 0.5) * 5 * s;
+  const H = (0.22 + 0.72 * s) * (0.32 + 0.68 * gsmooth(dB + 40, dB, dc)), steep = gsmooth(dB + 16, dB, dc);
+  const p = (dB - dc) / (1.4 + 2.6 * s), pc = Math.min(1, Math.max(0, p)), on = p >= 0 ? 1 : 0, bore = gsmooth(0.55, 1.35, p);
+  const Hc = H * (1 - 0.62 * bore) * gsmooth(-0.8, 2.5 + 2 * s, dc);
+  const wf = (2.6 + (0.75 - 2.6) * steep) * (1 - bore) + 0.6 * bore, wb = 2.8 + steep;
+  const hgt = e > 0 ? Math.exp(-(e * e) / (wf * wf)) : Math.exp(-(e * e) / (wb * wb)), tr = (e - wf * 1.9) / (wf * 1.3);
+  let y = Hc * hgt - Hc * 0.16 * steep * (1 - bore) * Math.exp(-tr * tr);
+  const top = gsmooth(0.35, 0.95, hgt) * (e >= -0.5 ? 1 : 0);
+  y -= Hc * 0.42 * gsmooth(0.35, 0.9, pc) * top * on * (1 - bore);
+  return y;
+}
+function bwBreakHJS(x, z, t) {
+  const dist = shoreLineJS(z, t) - x;
+  if (dist < -1.5 || dist > 95) return 0;
+  const ph = t * RK_F - x * 0.11 + z * 0.021, k0 = Math.ceil(ph), k1 = k0 - 1, e0 = (k0 - ph) * BRK_L, e1 = (k1 - ph) * BRK_L;
+  return bwFrontHJS(e0, dist + e0, rkSizeSJS(k0, z), k0, z) + bwFrontHJS(e1, dist + e1, rkSizeSJS(k1, z), k1, z);
+}
+function rkSizeJS(n, z) {
+  const zb = Math.floor(z / 60), h = bwFract(Math.sin(n * 12.9898 + zb * 7.31 + 4.1) * 43758.5453);
+  const set = 0.5 + 0.5 * Math.sin(n * 0.69 + zb * 1.7 + 1.3);
+  return (0.22 + 0.95 * h * h) * (0.55 + 0.75 * set);
+}
+const rkStrengthJS = (t, ph, z = 0) => rkSizeJS(Math.floor(t * RK_F + ph), z);
 /* A GRADED GRID WAS TRIED HERE AND PUT BACK. This is 115,200 triangles — a
  * quarter of everything in the frame — and every facet is the same 9.2 m
  * whether it is under your boots or eleven hundred metres out, so warping
@@ -8663,13 +9191,19 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
     uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uCrest; uniform vec3 uSky;
     uniform float uCalm;   // the lighthouse's night: a glassy sea that holds the aurora
     uniform vec4 uRipples[8];
+    uniform sampler2D uWSim; uniform vec4 uWSimP, uWSimK; uniform float uBrk;
     uniform float uShipHalf; uniform vec2 uShipC; uniform float uShipHW[17];          // xz = origin, z = start time, w = strength
     uniform float uSkyT;
     uniform vec4 uSqO;
     uniform vec4 uSh[4]; uniform vec4 uSh2[4];
     uniform vec4 uBlood;
     uniform vec4 uHealSea, uGlowSea, uFishSea;
+    uniform vec4 uFineCut;
     varying vec3 vWorld;
+    #ifdef OCEAN_FINE
+    varying vec2 vBrkW;       // (the fine strip's own point before the breakers moved it: what the foam is read at)
+    varying vec3 vBrkN;       // (and the breakers' own surface normal there)
+    #endif
     ${CLOUD_SHADE_T}
 
     /* WHAT PASSES UNDER IT. Up to four dark shapes a little way offshore,
@@ -8764,12 +9298,14 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
       W[4] = vec4( 0.55,  0.83, 1.7, 0.12);
       W[5] = vec4( 0.91, -0.42, 1.15, 0.13);
       W[6] = vec4(-0.60, -0.80, 0.75, 0.13);
-      for (int i = 0; i < 7; i++) {
-        vec2 d = normalize(W[i].xy); float k = 6.2831853 / W[i].z;
+      vec4 W7 = vec4(0.30, 0.95, 0.48, 0.12), W8 = vec4(-0.85, 0.52, 0.31, 0.11);   // (2026-11-28: two finer, for detail on the smooth water near you)
+      for (int i = 0; i < 9; i++) {
+        vec4 Wi = i < 7 ? W[i] : (i == 7 ? W7 : W8);
+        vec2 d = normalize(Wi.xy); float k = 6.2831853 / Wi.z;
         float aa = clamp(1.0 - fw * k * 0.55, 0.0, 1.0);
         if (aa <= 0.0) continue;
         float ph = k * dot(d, p) - sqrt(9.8 * k) * t + float(i) * 1.7;
-        float st = W[i].w * aa;
+        float st = Wi.w * aa;
         g += d * st * cos(ph);
         hgt += st / k * sin(ph);
       }
@@ -8794,10 +9330,16 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
     ${waveGLSL}
     ${FORT_CUT_GLSL}
     ${foamGLSL('skN')}
+    ${rockWashGLSL}
+    ${BRK_GLSL}
     void main() {
       float shore = shoreLine(vWorld.z, uTime);
       if (vWorld.x > shore) discard;
       if (bwFortCut(vWorld.xz)) discard;           // no sea inside the castle's walls
+      #ifndef OCEAN_FINE
+      // where the near sea is drawn fine, the coarse one stands aside (\`oceanFine\`)
+      if (uFineCut.z > uFineCut.x && vWorld.x > uFineCut.x && vWorld.x < uFineCut.z && vWorld.z > uFineCut.y && vWorld.z < uFineCut.w) discard;
+      #endif
 
       // and no sea inside the wreck's waterline
       if (uShipHalf > 0.0) {
@@ -8815,14 +9357,29 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
         }
       }
 
-      // one flat normal per rendered triangle — the low-poly facets are still the big shape of the water
-      vec3 nF = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-      if (nF.y < 0.0) nF = -nF;
-
       vec3 viewDir = normalize(uCamPos - vWorld);
       float dist = shore - vWorld.x;                 // metres out from the waterline
       float camDist = distance(uCamPos.xz, vWorld.xz);
       float fw = length(fwidth(vWorld.xz));
+      /* SMOOTH WATER (2026-11-28, the owner: "you can see the polys in the water when it is moving especially on the wave
+       * caps. make it smoother and more detailed water that doesn't look as plastic and triangle"). It was one flat normal per
+       * triangle (\`dFdx\`), so every facet was a slab of one colour flicking as it moved. Now the normal is the swell's own
+       * slope, read here per pixel (\`oceanWave\` a step either way — the step widened with the pixel's footprint, so far off it
+       * is the long swell only and never sparkles), and in the near strip the breakers' shape as well (\`vBrkN\`, the vertex's). */
+      #ifdef OCEAN_FINE
+      vec2 hp = vBrkW;
+      #else
+      vec2 hp = vWorld.xz;
+      #endif
+      float ge = max(0.3, fw * 1.4);
+      float wh = oceanWave(hp, uTime);
+      vec2 swG = vec2(oceanWave(hp + vec2(ge, 0.0), uTime) - wh, oceanWave(hp + vec2(0.0, ge), uTime) - wh) / ge;
+      #ifdef OCEAN_FINE
+      vec3 nB = normalize(vBrkN); if (nB.y < 0.0) nB = -nB;
+      vec3 nF = normalize(nB + vec3(-swG.x, 0.0, -swG.y) * nB.y);
+      #else
+      vec3 nF = normalize(vec3(-swG.x, 1.0, -swG.y));
+      #endif
 
       /* the skin over the facets (seaGrad), flattened in the long glassy lanes the wind lays down (a slick is where
        * the chop dies and the water mirrors the sky smooth), and the rings anything in the water leaves */
@@ -8834,6 +9391,50 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
       if (dK > 0.001) sg = seaGrad(vWorld.xz, uTime, fw, skinH) * dK;
       vec2 rg = vec2(0.0);
       float rip = camDist < 55.0 ? rippleField(vWorld.xz, uTime, rg) : 0.0;
+      /* THE LIVE WATER (WSIM): the field the sim keeps round you — its slope tilts the normal (the rings and wakes are
+       * seen by the sky and the moon they catch), its height lifts a crest's light, and its foam is laid in with the
+       * sea's own white below */
+      float simH = 0.0, simF = 0.0;
+      if (uWSimP.w > 0.0) {
+        vec2 su = (vWorld.xz - uWSimP.xy) * uWSimP.z;
+        vec2 se = min(su, 1.0 - su);
+        float sk = smoothstep(0.0, 0.07, min(se.x, se.y));
+        if (sk > 0.0) {
+          float e = uWSimK.x;
+          vec4 s0 = texture2D(uWSim, su);
+          float hx = texture2D(uWSim, su + vec2(e, 0.0)).r - texture2D(uWSim, su - vec2(e, 0.0)).r;
+          float hz = texture2D(uWSim, su + vec2(0.0, e)).r - texture2D(uWSim, su - vec2(0.0, e)).r;
+          // let go before a ring is finer than the pixel it lands in, or it sparkles
+          float aa = clamp(1.6 - fw / (uWSimK.y * 6.0), 0.0, 1.0);
+          rg += vec2(hx, hz) / (2.0 * uWSimK.y) * uWSimK.z * sk * aa;
+          simH = s0.r * sk; simF = clamp(s0.b, 0.0, 1.4) * sk;
+        }
+      }
+      /* THE BREAKERS (2026-11-27, the owner: "make there be more of a wave capping effect with the water too so its not as
+       * flat as it is now. it must look and feel like a real ocean just have the aesthetic of low poly"). The fronts that
+       * strike the stones (\`rkPhase\`, 9.1 m apart, coming in at 1.8 m/s) are drawn on the water now: each one's face,
+       * steepening as it comes in, tilts the surface toward the beach (a band of sky and moon on it), and where it is shallow
+       * enough for its size it BREAKS — a crest of white with a tail of torn foam behind it — big waves breaking further out,
+       * small ones only in the last few metres, and each front its own size (\`rkSize\`), so the one you see coming in is
+       * the one that bursts on the rock. Broken along its length, never a ruled line. */
+      float brkFoam = 0.0, brkLit = 0.0;
+      /* (2026-11-28: the same fronts now SHAPED, \`BRK_GLSL\` — the foam and the lit face out of the shape's own numbers; the
+       * fine strip near you has the water itself, the coarse sea beyond leans its normal up the face as before) */
+      if (uBrk > 0.5 && dist > -1.5 && dist < 95.0 && camDist < 260.0) {
+        #ifdef OCEAN_FINE
+        vec2 bw = vBrkW; float bdist = shoreLine(bw.y, uTime) - bw.x;
+        #else
+        vec2 bw = vWorld.xz; float bdist = dist;
+        #endif
+        float bF, bFace;
+        bwBreak(bw, uTime, bdist, bF, bFace);
+        #ifndef OCEAN_FINE
+        rg.x -= bFace * 0.95;                             // (tilted shoreward: d height / d x is negative up the face)
+        #endif
+        brkLit = bFace;
+        float ragged = skN(vec2(bw.y * 0.16, uTime * 0.05)) * 0.6 + skN(bw * 0.5 + uTime * 0.1) * 0.4;
+        brkFoam = bF * (0.85 + 0.45 * ragged);
+      }
       vec3 n = normalize(vec3(nF.x * 0.7 - sg.x - rg.x, nF.y, nF.z * 0.7 - sg.y - rg.y));
 
       // shallow near the beach -> deep blue further out
@@ -8842,8 +9443,10 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
       // facets catch the moon at different angles (a little banding left, as the clouds are painted); fade it at distance
       float ndl = max(dot(n, normalize(uMoonDir)), 0.0);
       float ndlB = floor(ndl * 5.0) / 5.0 + smoothstep(0.35, 0.65, fract(ndl * 5.0)) / 5.0;
-      ndl = mix(ndl, ndlB, 0.25);
+      ndl = mix(ndl, ndlB, 0.08);     // (a breath of it: 0.25 banded the smooth water into plastic steps)
       body *= mix(1.0, 0.62 + 1.0 * ndl, smoothstep(340.0, 12.0, dist)) * 1.12;
+      // a breaker's face is the sea stood up on end: darker and greener through its thickness (its thin top is lit through, below)
+      body = mix(body, body * vec3(0.46, 0.70, 0.72), brkLit * 0.75);
       // light scattered up through the face of a wave: a cold green in the risen water
       body += vec3(0.010, 0.050, 0.055) * clamp(skinH * 5.0 + 0.4, 0.0, 1.0) * (1.0 - 0.6 * deepen) * dK;
       /* LOOKING DOWN INTO THE SHALLOWS you see the sand, and the light the waves throw on it wandering over it */
@@ -8872,7 +9475,6 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
       col = mix(col, uCrest, steep * 0.16);
 
       // crest highlight on the up-facing tops of the swell, and the white the wind tears off the biggest
-      float wh = oceanWave(vec2(vWorld.x, vWorld.z), uTime);
       float crest = smoothstep(0.30, 0.80, wh) * smoothstep(0.55, 0.95, nF.y);
       crest = mix(crest, smoothstep(0.35, 0.55, crest), 0.6);
       col = mix(col, uCrest, crest * 0.36 * (1.0 - 0.85 * uCalm));
@@ -8916,6 +9518,7 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
       // where they crest, and only a breath of foam on the leading edge
       col += vec3(0.03, 0.04, 0.05) * max(rip, 0.0);
       col += vec3(0.34, 0.40, 0.48) * pow(max(rip, 0.0), 3.0) * 0.10;
+      col += vec3(0.05, 0.07, 0.09) * clamp(simH * 9.0, -0.6, 1.0);         // the live water's crests a little lighter, its troughs darker
 
       /* THE SEA'S WHITE, ONE STUFF (2026-11-21, foamGLSL): how much foam each place wants, then one cut of the foam
        * pattern for all of it.
@@ -8943,7 +9546,10 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
         }
         fCov = max(fCov, mem * 0.85 * smoothstep(80.0, 20.0, camDist));
       }
-      float capNow = smoothstep(0.62, 0.95, wh), capWas = smoothstep(0.66, 0.98, oceanWave(vWorld.xz + vec2(1.2, 0.4), uTime - 0.9));
+      fCov = max(fCov, smoothstep(0.08, 1.2, simF) * 0.8 * uWSimK.w * (0.6 + 0.6 * fizz));
+      fCov = max(fCov, brkFoam * (0.7 + 0.5 * fizz));                       // the breakers' white (above)
+      col += vec3(0.008, 0.050, 0.046) * brkLit * brkLit;                     // the light through a breaker's thin top, green                              // and a breaker's face a shade lighter where it stands up               // the white the live water churns up: wakes, the wrap round a pile, a whale's footprint
+      float capNow = smoothstep(0.55, 0.92, wh), capWas = smoothstep(0.60, 0.96, oceanWave(vWorld.xz + vec2(1.2, 0.4), uTime - 0.9));   // (0.62 / 0.66 until 2026-11-27: more of them torn off, "not as flat")
       float capLane = smoothstep(0.35, 0.65, skN(wq * vec2(0.09, 0.32) + vec2(uTime * 0.03, -uTime * 0.08)));
       float capCov = max(capNow * 0.75, capWas * 0.45) * capLane * smoothstep(-4.0, -14.0, vWorld.x) * smoothstep(220.0, 25.0, camDist) * (1.0 - uCalm);
       vec2 fp = mix(vWorld.xz * vec2(0.62, 1.0), wq * vec2(1.0, 0.5), step(fCov, capCov));
@@ -8986,6 +9592,7 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
       float spark = smoothstep(0.80, 0.95, skN(vWorld.xz * vec2(7.0, 5.0) + vec2(uTime * 1.1, -uTime * 0.5))) * smoothstep(0.45, 0.8, skN(vWorld.xz * 1.9 - vec2(0.0, uTime * 2.3)));
       col += ${BIO_COL} * breakB * (0.25 + 0.75 * rush) * (plank * 0.42 * (0.45 + 0.55 * fizz) + spark * 0.28 * plank);   // a hint, by the owner's word, not a neon line
       col += ${BIO_COL} * lace * plank * 0.06;
+      col += ${BIO_COL} * min(simF, 1.0) * plank * 0.07;      // and where you stir it up, the same faint glow the surf has
       /* THE WHALE'S HEALING going out across the water: a front of the sea's
        * own light, gold at its crest, and the glow it leaves round the whale. */
       if (uHealSea.w > 0.0) {
@@ -9030,6 +9637,427 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
 ocean.position.y = OCEAN_Y;
 ocean.frustumCulled = false;
 scene.add(ocean);
+/* ---- THE NEAR SEA, DRAWN FINE (2026-11-28, the owner: real breaking waves on the beach, and "the ripples that come from
+ * movement in the water from things like the whale swimming … need to look real and not just pixels and particle effects
+ * but look like something is really moving and creating a disturbance in the water"). The sea is 9.2 m facets, so nothing
+ * smaller than a swell could ever move it: the breakers were a shading and the live water's waves (`WSIM`) only tilted the
+ * normal. Here a strip of 150 × 220 quads (half a metre across the beach, 0.7 along it) is laid over the near sea —
+ * from 62 m out to the dry sand, 150 m along the beach round you; out with the whale while the farewell has the field —
+ * standing EXACTLY on the coarse sea's facets (`faceted`: same corners, same diagonal), plus the breakers' shape
+ * (`bwBreak`) and the live water's height, both let go over its last 6 m so its edge is the sea's. Drawn with the sea's
+ * own fragment shader (`OCEAN_FINE` defined), both sides (a breaking lip overhangs); the coarse sea discards under it.
+ * Every wake the field makes — your legs, a whale's body, a splash — is now a shape in the water. */
+const oceanFine = (() => {
+  const g = new THREE.PlaneGeometry(1, 1, OCEAN_FINE.NX, OCEAN_FINE.NZ); g.rotateX(-Math.PI / 2); g.translate(0.5, 0, 0.5);
+  const m = new THREE.ShaderMaterial({
+    fog: true, uniforms: oceanUniforms, defines: { OCEAN_FINE: '' }, side: THREE.DoubleSide, extensions: { derivatives: true },
+    vertexShader: `
+      #include <fog_pars_vertex>
+      uniform float uTime, uBrk; uniform vec2 uOffset; uniform vec4 uFine;
+      uniform sampler2D uWSim; uniform vec4 uWSimP, uWSimK;
+      varying vec3 vWorld; varying vec2 vBrkW; varying vec3 vBrkN;
+      ${SK_NOISE_ALU}
+      ${noiseGLSL}
+      ${shoreGLSL}
+      ${waveGLSL}
+      ${facetGLSL}
+      ${rockWashGLSL}
+      ${BRK_GLSL}
+      void main() {
+        vec2 w = uFine.xy + position.xz * uFine.zw;
+        vec2 ed = min(position.xz, 1.0 - position.xz) * uFine.zw;
+        float edge = smoothstep(0.5, 6.0, min(ed.x, ed.y));
+        // the swell itself, smooth inside the strip (the coarse sea's facets only at its edge, where the two meet)
+        float y = mix(faceted(w, uOffset, uTime), oceanWave(w, uTime), edge);
+        vec3 d = vec3(0.0); vBrkN = vec3(0.0, 1.0, 0.0);
+        if (uBrk > 0.5) {
+          float bf, bfc; d = bwBreak(w, uTime, shoreLine(w.y, uTime) - w.x, bf, bfc);
+          // the breaker's own surface normal, from its shape a quarter metre on (the lip's overhang included): smooth over the quads
+          const float e = 0.25; vec2 wx = w + vec2(e, 0.0), wz = w + vec2(0.0, e);
+          vec3 dx = bwBreak(wx, uTime, shoreLine(wx.y, uTime) - wx.x, bf, bfc), dz = bwBreak(wz, uTime, shoreLine(wz.y, uTime) - wz.x, bf, bfc);
+          vec3 tx = vec3(e + (dx.x - d.x) * edge, (dx.y - d.y) * edge, 0.0), tz = vec3((dz.x - d.x) * edge, (dz.y - d.y) * edge, e);
+          vBrkN = normalize(cross(tz, tx));
+        }
+        if (uWSimP.w > 0.0) {
+          vec2 su = (w - uWSimP.xy) * uWSimP.z, se = min(su, 1.0 - su);
+          float sk = smoothstep(0.0, 0.07, min(se.x, se.y));
+          if (sk > 0.0) d.y += textureLod(uWSim, su, 0.0).r * sk * 1.15;
+        }
+        vec3 p = vec3(w.x + d.x * edge, ${OCEAN_Y.toFixed(3)} + y + d.y * edge, w.y);
+        vWorld = p; vBrkW = w;
+        vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: ocean.material.fragmentShader,
+  });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; mesh.name = 'oceanFine'; mesh.raycast = () => {};
+  scene.add(mesh);
+  return mesh;
+})();
+// where the strip lies this frame (after the sea's own snap): the beach round you, or the whale's field; off in rooms and on the low budget
+function oceanFineTick() {
+  const U = oceanUniforms, cut = U.uFineCut.value, F = OCEAN_FINE, c = camera.position;
+  const far = !!(WSIM.on && WSIM.mode === 'far' && WSIM.focus);
+  const ok = ocean.visible && U.uBrk.value > 0.5 && !inRoom() && (far || (c.x > -95 && c.x < 45 && Math.abs(c.z) < 2500));
+  if (!ok) { if (F.on) { oceanFine.visible = false; F.on = false; cut.set(0, 0, 0, 0); } return; }
+  let x0, z0, sx, sz;
+  if (far) { const S = Math.min(WSIM.size, 170); x0 = Math.round(WSIM.focus.x - S / 2); z0 = Math.round(WSIM.focus.z - S / 2); sx = sz = S; }
+  else { x0 = -62; sx = 74; sz = 150; z0 = Math.round((c.z - sz / 2) / 2) * 2; }
+  U.uFine.value.set(x0, z0, sx, sz);
+  cut.set(x0 + 0.5, z0 + 0.5, x0 + sx - 0.5, z0 + sz - 0.5);
+  Object.assign(F, { on: true, far, x0, z0, x1: x0 + sx, z1: z0 + sz });
+  oceanFine.visible = true;
+}
+/* THE CRASH: where a breaker's lip comes down, near you, the water thrown up off it (`waterCrash`, shoreward) — once per front
+ * per few metres of beach, bigger for a bigger wave, none for the small ones that only spill. Its white is laid in the live
+ * water by `waterCrash` itself, so the foam it leaves rides the field. */
+function updateBreakSpray() {
+  const F = OCEAN_FINE; if (!F.on || F.far) return;
+  const t = oceanUniforms.uTime.value, cz = camera.position.z, cx = camera.position.x;
+  for (let zi = Math.round((cz - 42) / 6); zi <= Math.round((cz + 42) / 6); zi++) {
+    const z = zi * 6 + (bwHashJS(zi * 1.37) - 0.5) * 4, sh = shoreLineJS(z, t), phS = t * RK_F - sh * 0.11 + z * 0.021;
+    for (let k = Math.ceil(phS); k < phS + 3.2; k++) {
+      const dc = (k - phS) * BRK_L, s = rkSizeSJS(k, z);
+      const dB = 2.2 + 9 * s + (bwNoiseJS(z * 0.075 + k * 7.13) - 0.5) * 5 * s, p = (dB - dc) / (1.4 + 2.6 * s);
+      if (p < 0.8 || p > 1.5 || F.spray.get(zi) === k) continue;
+      F.spray.set(zi, k);
+      if (s < 0.42 || Math.random() > 0.55) continue;     // (2026-11-28, the owner: "the beach waves don't need to splash as much and go as high up when it does")
+      const x = sh - dc + (0.22 + 0.72 * s) * 0.6;
+      if (Math.hypot(x - cx, z - cz) > 48 || !inWater(x, z)) continue;
+      // a curtain along the lip, not one burst: low sheets a couple of metres apart (two, three for a big one), each its own size, kept low
+      const nj = s > 0.8 ? 1 : 0;
+      for (let j = -nj; j <= 1; j += nj ? 1 : 2) {
+        const zj = z + (nj ? j : j - 0.5) * (1.6 + s) + (Math.random() - 0.5), y = waveHeightJS(x, zj, t) + 0.05;
+        waterCrash(x + (Math.random() - 0.5) * 0.6, y, zj, 1, (Math.random() - 0.5) * 0.25, 0.55 + 0.45 * s, (0.025 + 0.06 * Math.min(1.4, s)) * (0.7 + 0.6 * Math.random()), y - 0.2, 0.45);
+      }
+    }
+  }
+  if (F.spray.size > 64) F.spray.clear();
+}
+/* ---- THE WATER ANSWERS (2026-11-27, the owner: "look at other games like gta and red dead redemption on how
+ * interactive the water should act like when the player walks in it it should create ripples and waves as the player
+ * moves. make sure all the water changes such as splashing and things apply to all objects connected to water and the
+ * waves such as the dock"). The eight analytic rings (`rippleField`) were all the sea had: one every 0.16 s off your
+ * legs, gone in 4.5 s, passing straight through the piles. Now a real surface is SIMULATED round you on the GPU — the
+ * wave equation on a 512² field, 0.2 m a texel (102 m across), stepped at 60 Hz, ping-ponged between two half-float
+ * targets — and the sea shader reads its slope, height and foam (`uWSim`). So:
+ * - what moves through the water DISPLACES it (`waterDisturb` kind 1: the field is held down under it), and the bow
+ *   wave, the V of the wake (its speed against the ripples' 1.5 m/s: running opens the Kelvin angle by itself) and the
+ *   rings it leaves come out of the equation, not out of a texture;
+ * - what lands in it is an IMPULSE (kind 0: `addRipple` comes here inside the field, so every splash in the game rings);
+ * - the piles, the stones, the rowboat, the wreck's sides and a whale on the sand are WALLS in it (`wsimGatherObs`):
+ *   rings bounce off them and bend round them, and the water laps at each one (forced at its rim), white where the
+ *   swash runs past it;
+ * - the swash is a CURRENT in it: the field is carried up the beach with the uprush and back with the backwash, so a
+ *   pile leaves a wake that flips with the wash's run, and your own wake is carried off with it;
+ * - the energy goes into FOAM where the surface moves hard, and the foam drifts with the water and thins.
+ * It follows the camera (shifted a whole texel at a time so the field never smears), and for the whale's farewell it
+ * goes out with the whale at a coarser 0.45 m (`wsimMode('far', focus)`). Without float targets it stays off and the
+ * analytic rings serve as before. Run from `animateFrame` just before the world's draw (`wsimStep`). */
+let WSIM_N = 512;   // (256 on the 'mid' budget: `wsimDims`)
+const WSIM = { on: false, ok: null, rt: [], i: 0, dx: 0.2, size: WSIM_N * 0.2, ox: 0, oz: 0, acc: 0, mat: null, scene: null, cam: null,
+  q: [], later: [], mode: 'near', c: 1.5, fdec: 0.988, hz: 60, gain: 1.0, focus: null, clear: true, obs: [], obsT: 0, lastP: new THREE.Vector3(), lastOk: false, steps: 0 };
+const WSIM_SRC = 24, WSIM_OB = 32;
+function wsimInit() {
+  if (WSIM.ok !== null) return WSIM.ok;
+  WSIM.ok = false;
+  try {
+    const gl = renderer.getContext();
+    const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+    if (!gl2 || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))) return false;
+    wsimMakeRT();
+    WSIM.mat = new THREE.ShaderMaterial({
+      uniforms: { uPrev: { value: null }, uTx: { value: 1 / WSIM_N }, uShift: { value: new THREE.Vector2() }, uOrg: { value: new THREE.Vector2() }, uSize: { value: WSIM.size },
+        uC2: { value: 0.0156 }, uDamp: { value: 0.996 }, uFDec: { value: 0.988 }, uT: { value: 0 }, uFlow: { value: 1 }, uClear: { value: 0 }, uImp: { value: 1 }, uObF: { value: 0 },
+        uHz: { value: 60 }, uNS: { value: 0 }, uNO: { value: 0 }, uSB0: { value: new THREE.Vector4() }, uOB0: { value: new THREE.Vector4() },
+        uSew: { value: 0 }, uFoamK: { value: 1 }, uFar: { value: 0 }, uWR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uWF: { value: Array.from({ length: 3 }, () => new THREE.Vector2()) },
+        uSA: { value: Array.from({ length: WSIM_SRC }, () => new THREE.Vector4()) }, uSB: { value: Array.from({ length: WSIM_SRC }, () => new THREE.Vector4()) },
+        uOb: { value: Array.from({ length: WSIM_OB }, () => new THREE.Vector4()) } },
+      depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: `
+        precision highp float;
+        uniform sampler2D uPrev; uniform float uTx, uSize, uC2, uDamp, uFDec, uT, uFlow, uClear, uImp, uObF, uHz, uNS, uNO;
+        uniform vec4 uSB0, uOB0;      // the boxes round every splash and every wall this step: a texel outside one skips its loop
+        uniform vec2 uShift, uOrg;
+        uniform vec4 uSA[${WSIM_SRC}]; uniform vec4 uSB[${WSIM_SRC}]; uniform vec4 uOb[${WSIM_OB}];
+        uniform float uSew, uFoamK, uFar; uniform vec4 uWR[3]; uniform vec2 uWF[3];   // the sewer's water: its three channels (x0, z0, x1, z1) and each one's current
+        varying vec2 vUv;
+        ${SK_NOISE_ALU}
+        ${noiseGLSL}
+        ${shoreGLSL}
+        vec4 at(vec2 q) { return (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) ? vec4(0.0) : texture2D(uPrev, q); }
+        void main() {
+          if (uClear > 0.5) { gl_FragColor = vec4(0.0); return; }
+          vec2 w = uOrg + vUv * uSize;                                   // this texel's world x, z
+          float dist = 50.0; vec2 flow = vec2(0.0);
+          if (uSew > 0.5) {
+            /* THE SEWER (2026-11-28): water only in its channels — stone everywhere else holds nothing and gives back
+             * nothing, so a wave meets the wall and comes back off it — and each channel's own slow current */
+            bool inW = false;
+            for (int i = 0; i < 3; i++) { vec4 R = uWR[i]; if (w.x > R.x && w.x < R.z && w.y > R.y && w.y < R.w) { inW = true; flow = uWF[i]; } }
+            if (!inW) { gl_FragColor = vec4(0.0); return; }
+          } else {
+            float sh = shoreLine(w.y, uT); dist = sh - w.x;              // metres out from the waterline
+            // the swash is a current: up the beach with the uprush, back with the backwash, strongest at the edge
+            flow.x = (shoreLine(w.y, uT + 0.05) - sh) * 20.0 * smoothstep(16.0, 0.5, dist) * uFlow;
+            /* OUT AT SEA THE WATER DRIFTS (2026-11-28, the owner, of the whale's farewell: "the water seems very bouncy rather than
+             * flowing like an actual fluid"): a slow set toward the shore, wandering in broad eddies, that the foam rides — so what
+             * the whale churns streams off and spreads instead of standing where it was laid */
+            if (uFar > 0.5) {
+              vec2 e = vec2(skN(w * 0.018 + uT * 0.011), skN(w * 0.018 - 31.7 - uT * 0.009)) - 0.5;
+              flow += (vec2(0.55, 0.12) + vec2(-e.y, e.x) * 1.4) * smoothstep(4.0, 30.0, dist);
+            }
+          }
+          /* the rings are read on the texel centres (whole-texel shifts: no filtering, so nothing smears them); only the
+           * FOAM rides the current (a bilinear re-read every step blurred a 0.6 m ring flat within a second) */
+          vec2 q = vUv + uShift * uTx, qf = q - flow / (uHz * uSize);
+          vec4 c = at(q);
+          vec4 l = at(q - vec2(uTx, 0.0)), r = at(q + vec2(uTx, 0.0)), d = at(q - vec2(0.0, uTx)), u = at(q + vec2(0.0, uTx));
+          float h = (2.0 * c.r - c.g + uC2 * (l.r + r.r + d.r + u.r - 4.0 * c.r)) * uDamp;
+          float cf = at(qf).b;
+          float foam = cf * uFDec + (l.b + r.b + d.b + u.b - 4.0 * c.b) * 0.06;
+          float hOld = c.r;
+          if (w.x > uSB0.x && w.x < uSB0.z && w.y > uSB0.y && w.y < uSB0.w) for (int i = 0; i < ${WSIM_SRC}; i++) {
+            if (float(i) >= uNS) break;
+            vec4 A = uSA[i], B = uSB[i];
+            if (B.x <= 0.0) continue;
+            vec2 ab = A.zw - A.xy;
+            float t = clamp(dot(w - A.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+            float dd = length(w - A.xy - ab * t);
+            if (dd > B.x) continue;
+            float f = 1.0 - dd / B.x; f = f * f * (3.0 - 2.0 * f);
+            if (B.w < 0.5) {                                                           // an impulse: once
+              h -= B.y * f * uImp; foam = max(foam, B.z * f * uImp);
+              /* (in the sewer as a DISPLACEMENT, not a kick: shut in a channel 2 m wide the field is a canal, and a kick's
+               * push never spreads away there — it stood as a plateau three times the splash's depth) */
+              if (uSew > 0.5) hOld -= B.y * f * uImp;
+            }
+            else if (uFar > 0.5) {
+              /* a body out at sea MOVES the water out of its way and gives it no kick: the height and the height a step ago
+               * both led to it, so the footprint is not a piston. Led at 0.45 on the height alone, every step, a whale's
+               * sections pumped the sea — each a little pit whose rim rang, and the bay bounced like jelly (2026-11-28) */
+              float k = f * 0.30; h = mix(h, -B.y, k); hOld = mix(hOld, -B.y, k); foam = max(foam, B.z * f);
+            }
+            else { h = mix(h, -B.y, f * 0.45); foam = max(foam, B.z * f); }               // a body: the water held down out of its way
+          }
+          float rim = 0.0;
+          if (w.x > uOB0.x && w.x < uOB0.z && w.y > uOB0.y && w.y < uOB0.w) for (int i = 0; i < ${WSIM_OB}; i++) {
+            if (float(i) >= uNO) break;
+            vec4 O = uOb[i];
+            if (O.z <= 0.0) continue;
+            float dd = length(w - O.xy) - O.z;
+            if (dd < 0.0) { h = 0.0; hOld = 0.0; }                     // inside it: no water to move
+            else if (dd < 0.6) {
+              /* the wash lapping at it: its rim led up and down by waves that come in off the sea — the seaward face takes
+               * them first and hardest, and they run along it (a phase by place, never one ring round the whole stone) */
+              float f = 1.0 - dd / 0.6;
+              vec2 nr = (w - O.xy) / (O.z + dd);
+              float sea = 0.3 + 0.7 * smoothstep(0.4, -0.8, nr.x);
+              float sd = fract(sin(dot(O.xy, vec2(12.99, 78.23))) * 43758.5) * 6.283;
+              float lap = sin(uT * 2.1 - w.x * 1.3 + w.y * 0.45 + sd) * 0.6 + sin(uT * 3.4 - w.x * 2.2 - w.y * 0.7 + sd * 2.3) * 0.4;
+              h = mix(h, O.w * lap * sea, f * 0.22);
+              rim = max(rim, f);
+              foam = max(foam, uObF * sea * f * f * f);                  // a little white where the swash runs past it
+            }
+          }
+          // what moves hard turns white (not the rim a wall's lap is led round: that is its own, small, white — or every pile wore a disc)
+          foam = min(1.2, foam + max(0.0, abs(h - hOld) - 0.0025) * 9.0 * uFoamK * (1.0 - rim));
+          // no ripples on the sand, and they die in the last of the wash
+          float wet = smoothstep(-0.4, 1.4, dist);
+          h *= mix(0.55, 1.0, wet); foam *= mix(0.75, 1.0, wet);
+          // a sponge round the field's edge, so nothing comes back off it
+          vec2 eg = min(vUv, 1.0 - vUv);
+          h *= mix(0.86, 1.0, smoothstep(0.0, 0.05, min(eg.x, eg.y)));
+          gl_FragColor = vec4(h, hOld * mix(0.55, 1.0, wet), foam, 1.0);
+        }`,
+    });
+    WSIM.scene = new THREE.Scene();
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), WSIM.mat);
+    quad.frustumCulled = false; WSIM.scene.add(quad);
+    WSIM.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    WSIM.ok = true;
+  } catch (e) { console.warn('wsim off', e); WSIM.ok = false; }
+  return WSIM.ok;
+}
+/* the field's scale: 'near' round you, 'far' out with a whale (coarser, faster, its white lasting) — a change clears it */
+function wsimMode(mode, focus = null) {
+  WSIM.focus = focus;
+  if (mode === WSIM.mode) return;
+  WSIM.mode = mode;
+  wsimDims();
+}
+// the field's size and step for the mode and the budget: 512² / 60 a second on 'high', 256² at twice the texel / 30 on 'mid'
+function wsimDims() {
+  const half = FX_Q.sim === 1, far = WSIM.mode === 'far', sew = WSIM.mode === 'sewer';
+  WSIM_N = half ? 256 : 512; WSIM.hz = half ? 30 : 60;
+  WSIM.dx = (far ? 0.45 : sew ? 0.12 : 0.2) * (half ? 2 : 1);      // (the sewer: 61 m square at 12 cm, the whole of its water at once)
+  if (far) { WSIM.c = 3.2; WSIM.fdec = 0.9975; WSIM.gain = 0.8; } else if (sew) { WSIM.c = 1.05; WSIM.fdec = 0.975; WSIM.gain = 1.0; } else { WSIM.c = 1.5; WSIM.fdec = 0.988; WSIM.gain = 1.0; }
+  WSIM.damp = sew ? 0.991 : far ? 0.9925 : 0.996;   // (far: a whale's rings spread and are gone in a few seconds, not ringing on — 0.996 was bounce, 2026-11-28)
+  WSIM.foamK = sew ? 0.3 : 1;    // (the sewer's channel is shut in by stone: nothing radiates away, so it is damped harder or it rings up)
+  WSIM.size = WSIM_N * WSIM.dx; WSIM.clear = true; WSIM.q.length = 0;
+}
+function wsimMakeRT() {
+  for (const r of WSIM.rt) r.dispose();
+  WSIM.rt.length = 0;
+  for (let i = 0; i < 2; i++) WSIM.rt.push(new THREE.WebGLRenderTarget(WSIM_N, WSIM_N, { type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+    depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: false }));
+}
+// the budget changed: the field's size with it (off at 0 — the analytic rings take every push, `addRipple`)
+function wsimResize() {
+  wsimDims();
+  if (WSIM.ok && FX_Q.sim > 0 && WSIM.rt[0] && WSIM.rt[0].width !== WSIM_N) wsimMakeRT();
+}
+/* Disturb the live water: a segment (x0, z0) -> (x1, z1) of radius r; s metres pushed down once (an impulse, kind 0) or
+ * held down (a body, kind 1, queued again every frame it is there); foam 0..1 laid where it is. Returns false outside
+ * the field (and `addRipple` then falls back to its analytic ring). */
+function waterDisturb(x0, z0, x1, z1, r, s, foam = 0, kind = 0) {
+  if (!WSIM.on) return false;
+  const h = WSIM.size * 0.5 - 1, cx = WSIM.ox + WSIM.size * 0.5, cz = WSIM.oz + WSIM.size * 0.5;
+  if (Math.abs(x1 - cx) > h || Math.abs(z1 - cz) > h) return false;
+  if (WSIM.q.length >= 64) {
+    let mi = 0; for (let i = 1; i < WSIM.q.length; i++) if (WSIM.q[i][5] * WSIM.q[i][4] < WSIM.q[mi][5] * WSIM.q[mi][4]) mi = i;
+    if (WSIM.q[mi][5] * WSIM.q[mi][4] >= s * r) return true;
+    WSIM.q.splice(mi, 1);
+  }
+  WSIM.q.push([x0, z0, x1, z1, Math.max(r, WSIM.dx * 1.2), s, foam, kind]);
+  return true;
+}
+const waterHit = (x, z, r, s, foam = 0) => waterDisturb(x, z, x, z, r, s, foam, 0);
+/* WHAT THE WATER BREAKS ON, near the field: every stone and spot the surf knows (`rockSurfList`: the formations, the
+ * wreck, the rowboat), the pier's piles, a whale lying in the surf, and `WSIM_EXTRA`. Nearest-first, every 12 frames. */
+const WSIM_EXTRA = [];
+function wsimGatherObs() {
+  const cx = WSIM.ox + WSIM.size * 0.5, cz = WSIM.oz + WSIM.size * 0.5, h = WSIM.size * 0.5;
+  const all = [];
+  const add = (o) => { if (Math.abs(o.x - cx) < h && Math.abs(o.z - cz) < h && o.r > 0.08 && o.r < 9) all.push(o); };
+  for (const R of rockSurfList) add(R);
+  for (const o of WSIM_EXTRA) add(o);
+  for (const c of rockColliders) if (c.whale && c.r) add(c);
+  try { if (PIER) for (const c of PIER.colliders) if (c.r && c.r < 0.4) add(c); } catch (e) { /* not built yet */ }
+  const px = camera.position.x, pz = camera.position.z;
+  all.sort((a, b) => ((a.x - px) ** 2 + (a.z - pz) ** 2) - ((b.x - px) ** 2 + (b.z - pz) ** 2));
+  WSIM.obs = all.slice(0, WSIM_OB);
+}
+// your own wake, and each stride's push
+let wsimStrideT = 0, wsimLeg = 1;
+function wsimPlayer(dt, wading, moving, speed) {
+  const c = camera.position;
+  if (!wading || !WSIM.on) { WSIM.lastOk = false; return; }
+  if (!WSIM.lastOk || Math.hypot(c.x - WSIM.lastP.x, c.z - WSIM.lastP.z) > 3) { WSIM.lastP.copy(c); WSIM.lastOk = true; }
+  const k = Math.min(1, speed / 5);
+  // your shins: a body in the water, swept from where they were to where they are
+  waterDisturb(WSIM.lastP.x, WSIM.lastP.z, c.x, c.z, 0.36, 0.035 + 0.035 * k, moving ? 0.1 + 0.6 * k : 0.03, 1);
+  // and each stride drives a leg through it, on the side that is going forward
+  wsimStrideT -= dt * (moving ? 0.8 + speed * 0.55 : 0.3);
+  if (wsimStrideT <= 0) {
+    wsimStrideT = 1; wsimLeg = -wsimLeg;
+    const mx = c.x - WSIM.lastP.x, mz = c.z - WSIM.lastP.z, ml = Math.hypot(mx, mz) || 1, f = moving ? 0.25 : 0;
+    const sx = -mz / ml * 0.17 * wsimLeg, sz = mx / ml * 0.17 * wsimLeg;
+    waterHit(c.x + sx + mx / ml * f, c.z + sz + mz / ml * f, 0.3, moving ? 0.03 + 0.035 * k : 0.012, moving ? 0.35 * k : 0);
+  }
+  WSIM.lastP.copy(c);
+}
+/* the sewer's water in the field's own frame (world): the channel, the branch and the side channel (`SEW`), and each one's
+ * current (down the channel toward the dead end, out along the branch: as the old wake drifted, `sewMonWater`) */
+function wsimSewer(U) {
+  const S = SEW, X = SEW_X, Z = SEW_Z, R = U.uWR.value, F = U.uWF.value;
+  R[0].set(X - 1.07, Z + S.CH_END, X + 1.07, Z + 16.9); F[0].set(0, -0.24);
+  R[1].set(X + 1.07, Z + S.T_Z - 1.07, X + S.BEYOND_END, Z + S.T_Z + 1.07); F[1].set(0.2, 0);
+  R[2].set(X + S.T2_X - 1.07, Z + S.T_Z + 1.07, X + S.T2_X + 1.07, Z + S.T_Z + S.SIDE_END); F[2].set(0, 0.12);
+}
+function wsimStep(dt) {
+  oceanUniforms.uBrk.value = FX_Q.brk;
+  if (sewP.simOn) sewP.simOn.value = 0;
+  if (FX_Q.sim === 0) { if (WSIM.on) { WSIM.on = false; oceanUniforms.uWSimP.value.w = 0; WSIM.q.length = 0; } return; }
+  if (!wsimInit()) return;
+  if (WSIM.rt[0].width !== WSIM_N) wsimMakeRT();
+  // in the sewer the field is laid over its water (`wsimSewer`); in any other room, a castle or the throne room there is none
+  const sewOn = inSewer && !!sewP.waterMat;
+  if (sewOn) { if (WSIM.mode !== 'sewer') wsimMode('sewer', WSIM.sewFocus || (WSIM.sewFocus = { x: SEW_X + 18, z: SEW_Z - 13 })); }
+  else if (WSIM.mode === 'sewer') wsimMode('near');
+  if (!sewOn && (inRoom() || inFort || inThrone)) { WSIM.on = false; oceanUniforms.uWSimP.value.w = 0; WSIM.q.length = 0; return; }
+  // where the field sits: on you, or on what the farewell is following
+  const fx = WSIM.focus ? WSIM.focus.x : camera.position.x, fz = WSIM.focus ? WSIM.focus.z : camera.position.z;
+  const dx = WSIM.dx;
+  const ox = Math.round((fx - WSIM.size * 0.5) / dx) * dx, oz = Math.round((fz - WSIM.size * 0.5) / dx) * dx;
+  // a jump across the field (a cut, a teleport): start it fresh where you are
+  if (!WSIM.on || Math.abs(ox - WSIM.ox) > WSIM.size * 0.5 || Math.abs(oz - WSIM.oz) > WSIM.size * 0.5) WSIM.clear = true;
+  if (WSIM.clear) { WSIM.ox = ox; WSIM.oz = oz; WSIM.obsT = 0; }
+  WSIM.on = true;
+  const U = WSIM.mat.uniforms;
+  if ((WSIM.obsT -= 1) <= 0) { WSIM.obsT = 12; wsimGatherObs(); }
+  // the water thrown up landing back
+  if (WSIM.later.length) WSIM.later = WSIM.later.filter((L) => { if (L[0] > wfxClock) return true; waterHit(L[1], L[2], L[3], L[4], L[5]); return false; });
+  const sdt = 1 / WSIM.hz;
+  WSIM.acc = Math.min(WSIM.acc + dt, 3 * sdt);
+  const t = oceanUniforms.uTime.value;
+  // the wash at each wall: a lap on its own count, harder while the swash runs past it
+  const sw = Math.abs(shoreLineJS(0, t + 0.05) - shoreLineJS(0, t)) * 20;
+  for (let i = 0; i < WSIM_OB; i++) {
+    const v = U.uOb.value[i], o = WSIM.obs[i];
+    if (!o) { v.set(0, 0, 0, 0); continue; }
+    const into = shoreLineJS(o.z, t) - o.x;                    // how far it stands in the sea
+    const wetK = THREE.MathUtils.clamp((into + 0.3) / 1.5, 0, 1);
+    v.set(o.x, o.z, o.r, (0.028 + 0.012 * Math.min(1.5, sw / 3)) * (0.7 + 0.3 * Math.min(2, o.r)) * wetK);   // how hard it laps (the shader gives it its phase)
+  }
+  U.uObF.value = 0.08 + 0.22 * Math.min(1, sw / 4);
+  U.uC2.value = Math.pow(WSIM.c * sdt / dx, 2);
+  U.uFDec.value = Math.pow(WSIM.fdec, 60 * sdt); U.uDamp.value = Math.pow(WSIM.damp || 0.996, 60 * sdt); U.uFoamK.value = WSIM.foamK || 1; U.uHz.value = WSIM.hz;
+  U.uSize.value = WSIM.size; U.uTx.value = 1 / WSIM_N;
+  U.uFlow.value = WSIM.mode === 'far' ? 0.3 : 1;
+  U.uSew.value = WSIM.mode === 'sewer' ? 1 : 0; U.uFar.value = WSIM.mode === 'far' ? 1 : 0;
+  if (WSIM.mode === 'sewer') wsimSewer(U);
+  const sb = U.uSB0.value.set(1e9, 1e9, -1e9, -1e9);
+  for (let j = 0; j < WSIM_SRC; j++) {
+    const s = WSIM.q[j];
+    if (!s) { U.uSB.value[j].set(0, 0, 0, 0); continue; }
+    U.uSA.value[j].set(s[0], s[1], s[2], s[3]);
+    U.uSB.value[j].set(s[4], s[5], s[6], s[7]);
+    sb.set(Math.min(sb.x, s[0] - s[4], s[2] - s[4]), Math.min(sb.y, s[1] - s[4], s[3] - s[4]), Math.max(sb.z, s[0] + s[4], s[2] + s[4]), Math.max(sb.w, s[1] + s[4], s[3] + s[4]));
+  }
+  U.uNS.value = Math.min(WSIM_SRC, WSIM.q.length);
+  const ob = U.uOB0.value.set(1e9, 1e9, -1e9, -1e9);
+  for (const o of WSIM.obs) ob.set(Math.min(ob.x, o.x - o.r - 0.7), Math.min(ob.y, o.z - o.r - 0.7), Math.max(ob.z, o.x + o.r + 0.7), Math.max(ob.w, o.z + o.r + 0.7));
+  U.uNO.value = WSIM.obs.length;
+  let steps = 0;
+  const prevRT = renderer.getRenderTarget();
+  try {
+    while (WSIM.clear || (WSIM.acc >= sdt && steps < 3)) {
+      const clr = WSIM.clear;
+      if (!clr) WSIM.acc -= sdt;
+      const sx = clr ? 0 : Math.round((ox - WSIM.ox) / dx), sz = clr ? 0 : Math.round((oz - WSIM.oz) / dx);
+      U.uShift.value.set(sx, sz);
+      WSIM.ox += sx * dx; WSIM.oz += sz * dx;
+      U.uOrg.value.set(WSIM.ox, WSIM.oz);
+      U.uT.value = t;
+      U.uClear.value = clr ? 1 : 0;
+      U.uImp.value = steps === 0 ? 1 : 0;
+      U.uPrev.value = WSIM.rt[WSIM.i].texture;
+      WSIM.i ^= 1;
+      renderer.setRenderTarget(WSIM.rt[WSIM.i]);
+      renderer.render(WSIM.scene, WSIM.cam);
+      WSIM.clear = false;
+      if (!clr) steps++;
+    }
+  } finally { renderer.setRenderTarget(prevRT); }
+  if (steps) {
+    // what the shader could not hold this time (more than WSIM_SRC) waits: impulses only, the bodies are sent again
+    WSIM.q = WSIM.q.slice(WSIM_SRC).filter((s) => s[7] === 0);
+    WSIM.steps += steps;
+  }
+  oceanUniforms.uWSimP.value.set(WSIM.ox, WSIM.oz, 1 / WSIM.size, 1);
+  oceanUniforms.uWSim.value = WSIM.rt[WSIM.i].texture;
+  oceanUniforms.uWSimK.value.set(1 / WSIM_N, dx, WSIM.mode === 'far' ? 2.5 : 4.0, WSIM.gain);
+  if (sewP.simOn) sewP.simOn.value = WSIM.mode === 'sewer' ? 1 : 0;
+  // (and its ripple map turned down under the live water: at 0.55 its texels glinted as pinpoints of lamp — "pixels" — over the real waves)
+  if (sewP.waterMat && sewP.waterMat.normalScale) sewP.waterMat.normalScale.setScalar(WSIM.mode === 'sewer' ? 0.16 : 0.55);
+  if (sewP.tunU && WSIM.mode === 'sewer') {
+    const E = sewP.emerg || [], lit = E.length ? E.filter((l) => l.want).length / E.length : 0.5;
+    sewP.tunU.value.setRGB(0.16, 0.085, 0.035).multiplyScalar((0.2 + 0.8 * lit) * (sewGenOn ? 1 : 0.35));
+  }
+}
 /* ---- THE SEA BREAKS ON THE ROCKS (2026-10-14, the owner: "make the waves interact more real with the
  * rocks this looks bad like ai slop"). The sea is a grid of 9 m facets, so where it met a boulder it cut
  * straight across it in a hard line and lay against the stone as one flat sheet. Now every stone the
@@ -9046,8 +10074,8 @@ const rockSurfList = [];
  * planking at the waterline, the dock's piles. Each is a circle { x, z, r, top } like a formation stone; the ring mesh
  * is rebuilt when a batch lands (they arrive with their models), and the spray asks the same list. */
 const surfExtra = [];
-function addSurfSpots(list) {
-  surfExtra.push(...list);
+function addSurfSpots(list, kind = 'rock') {
+  surfExtra.push(...list.map((o) => Object.assign({ kind }, o)));     // (what it is: 'rock', 'hull', 'pile', 'boat' — the sea breaks on each its own way)
   if (!rockSurf) return;                                   // the formation's loader builds it, with these in it
   scene.remove(rockSurf); rockSurf.geometry.dispose(); rockSurf.material.dispose();
   rockSurf = null; rockSurfList.length = 0;
@@ -9064,7 +10092,7 @@ function buildRockSurf() {
   const SEG = 40, RINGS = 4, pos = [], aT = [], aS = [], aP = [], idx = [];
   for (const R of list) {
     const seed = bwHashJS(R.x * 3.1 + R.z * 1.7), ph = rkPhaseJS(R.x, R.z), base = pos.length / 3;
-    rockSurfList.push({ x: R.x, z: R.z, r: R.r, top: R.top, seed, ph, cyc: null });
+    rockSurfList.push({ x: R.x, z: R.z, r: R.r, top: R.top, seed, ph, cyc: null, k: R.k || 1, kind: R.kind || 'rock' });
     const out = Math.min(1.1 + R.r * 0.55, 0.45 + R.r * 1.1);
     for (let k = 0; k <= RINGS; k++) {
       const t = k / RINGS;
@@ -9131,16 +10159,19 @@ function buildRockSurf() {
         float wet = smoothstep(0.0, 1.4, shoreLine(vW.z, uTime) - vW.x);      // the water has to be there
         if (wet <= 0.0) discard;
         if (bwInShip(vW.xz)) discard;                                          // (a ring on her hull's line stops at her planking)
-        float surge = rkClimb(uTime, vPh) * rkStrength(uTime, vPh);
+        float surge = rkClimb(uTime, vPh) * min(1.2, rkStrengthZ(uTime, vPh, vW.z));
         float reach = 0.32 + 0.68 * surge;                                      // the white runs out as the wave strikes
         float edge = 1.0 - smoothstep(reach * 0.25, reach, vT);
         /* (2026-11-21) the sea's own foam (foamGLSL): a sheet against the stone as the wave strikes, torn into lace as
          * it runs out and drains — it was a froth of two noises cut hard, which read as a necklace of white beads */
-        float cov = edge * (0.30 + 0.70 * surge + 0.30 * (1.0 - vT)) * wet * smoothstep(0.0, 0.14, vT);
+        /* (2026-11-27, "make sure the lighting for all isnt overpowering": round a pile, a ring only 0.6 m wide, it went
+         * solid as each wave peaked — a white disc lit like a lamp at the post's foot. Thinner at the peak and torn, and
+         * a shade under the sea's own foam, since the live water now lays white round each wall too) */
+        float cov = edge * (0.22 + 0.52 * surge + 0.22 * (1.0 - vT)) * wet * smoothstep(0.0, 0.14, vT);
         float th;
         float al = bwFoamT(vW.xz * 1.3 + vec2(vSeed * 37.0, 0.0), uTime, length(fwidth(vW.xz)), cov, th);
-        vec3 col = mix(vec3(0.40, 0.49, 0.58), vec3(0.80, 0.86, 0.91), th);
-        gl_FragColor = vec4(col, clamp(al * (0.55 + 0.4 * th), 0.0, 0.92));
+        vec3 col = mix(vec3(0.38, 0.46, 0.55), vec3(0.72, 0.78, 0.84), th);
+        gl_FragColor = vec4(col, clamp(al * (0.5 + 0.35 * th), 0.0, 0.8));
         #include <fog_fragment>
       }`,
   });
@@ -9184,7 +10215,7 @@ function rockWash(mat, perStone = false) {
         if (abs(vRkO.x) < 1500.0 && abs(vRkO.z) < 2500.0 && rkSea > 0.0) {
           float rkIn = smoothstep(0.0, 1.2, rkSea);
           float ph = rkPhase(vRkO.xz);
-          float climb = rkClimb(uRkT, ph), str = rkStrength(uRkT, ph);
+          float climb = rkClimb(uRkT, ph), str = min(1.3, rkStrengthZ(uRkT, ph, vRkO.z));
           float face = mix(0.5, 1.0, smoothstep(0.3, -0.6, vRkN.x));             // the seaward face takes the wave
           float wl = ${OCEAN_Y.toFixed(2)} + faceted(vRkW.xz, uRkOff, uRkT);
           float run = (0.55 + 0.45 * str) * rkIn;                                // how high this wave can climb
@@ -9223,6 +10254,7 @@ function rockWash(mat, perStone = false) {
 /* A wave striking a stone near you throws water: drops off the face it hit (`spawnSplash`, the wading pool, its
  * ripples left to the player), more and higher off the big masses, and over the top of a low stone in the wave's
  * own direction — once per wave, the frame its cycle turns over (`rkPhaseJS`), and only where the sea reaches. */
+const RS_STAT = { fronts: 0, stem: [], flank: [], spd: [], ss: [] };   // (what the hull's fronts came to: `holdGap`)
 function updateRockSurf() {
   if (!rockSurf) return;
   rockSurf.visible = !inRoom();
@@ -9230,23 +10262,100 @@ function updateRockSurf() {
   const t = oceanUniforms.uTime.value, cx = camera.position.x, cz = camera.position.z;
   for (const R of rockSurfList) {
     const cyc = Math.floor(t * RK_F + R.ph);
-    const near = Math.abs(R.z - cz) < 40 && Math.abs(R.x - cx) < 40;
+    const near = Math.abs(R.z - cz) < 70 && Math.abs(R.x - cx) < 60;     // (40 until 2026-11-27: a big burst reads from much further)
     const fresh = R.cyc !== null && cyc !== R.cyc;
     R.cyc = near ? cyc : null;
-    if (!near || !fresh || shoreLineJS(R.z, t) - (R.x - R.r) < 0.3) continue;
-    const str = rkStrengthJS(t, R.ph), wy = waterSurfaceAt(R.x - R.r, R.z);
-    const big = Math.min(1.6, R.r * 0.45), low = R.top < 0.55;
-    const spots = Math.min(4, 1 + Math.floor(R.r * 0.8));
-    for (let i = 0; i < spots; i++) {
-      const a = (Math.random() - 0.5) * 2.0;
-      const px = R.x - Math.cos(a) * R.r * 0.85, pz = R.z + Math.sin(a) * R.r * 0.85;
-      const pw = (0.6 + big) * str;
-      spawnSplash(px, pz, 5 + Math.round(4 * pw), low ? 0.7 : -0.25, Math.sin(a) * 0.4, pw, wy, false);
-      spawnSpray(px, wy + 0.1, pz, 2 + Math.round(2.5 * pw), low ? 0.6 : 0.15, Math.sin(a) * 0.3, pw);   // and the spray that goes with them
+    if (!near || !fresh) continue;
+    /* ONLY WHEN THE WATER COMES INTO IT (2026-11-27, the owner): a stone in the swash is struck only while the uprush is
+     * reaching it — the line still climbing, and past its seaward face — never as the backwash drains off it; one standing
+     * out in the sea (two metres in at the least) takes every front */
+    const into = shoreLineJS(R.z, t) - (R.x - R.r), rising = shoreLineJS(R.z, t + 0.4) > shoreLineJS(R.z, t) + 0.05;
+    if (into < 0.3 || (into < 2.0 && !rising)) continue;
+    // AND EACH WAVE ITS OWN SIZE (`rkSize`): most only wash round it, a few burst, and a set's big ones go up hard
+    const str = rkStrengthJS(t, R.ph, R.z), wy = waterSurfaceAt(R.x - R.r, R.z);
+    if (str < 0.45) { if (Math.hypot(R.x - cx, R.z - cz) < 16) addRipple(R.x - R.r, R.z, 0.5 * str); continue; }
+    const big = Math.min(1.6, R.r * 0.45), low = R.top < 0.55, kind = R.kind || 'rock';
+    const a = (Math.random() - 0.5) * 0.9;
+    const px = R.x - Math.cos(a) * R.r * 0.9, pz = R.z + Math.sin(a) * R.r * 0.9;
+    /* AND HOW FAST IT COMES IN (2026-11-28, the owner: "random and like real waves based on the type of wave and speed it
+     * comes in"): the uprush's own speed at this stone, over the next 0.3 s — a front racing up the sand throws its water
+     * higher than one that creeps in with the same size, and a slow one only washes round */
+    const runIn = Math.max(0, (shoreLineJS(R.z, t + 0.3) - shoreLineJS(R.z, t)) / 0.3), spd = THREE.MathUtils.clamp(runIn / 2.2, 0.35, 1.35);
+    const pw = (0.45 + big * 0.8) * Math.min(1.5, str) * R.k * (0.6 + 0.4 * spd);     // (`k`: how hard this face takes it — her stem a wall the sea throws itself up)
+    /* AND WHAT IT HITS DECIDES HOW IT GOES UP (the owner: "make sure the water splashes vary also depending on what is being
+     * hit and how hard of a wave it is"):
+     * - a STONE: a burst up its seaward face as wide as the stone, drops fanned out of it, over the top of a low one;
+     * - a PILE: a narrow column shooting up the timber and falling back round it, little sheet;
+     * - her HULL: a wall the sea runs up — a wide sheet climbing her planking, taller than a stone throws it, little scatter;
+     * - the ROWBOAT: a slap off her bow, low and quick. */
+    if (kind === 'pile') {
+      waterCrash(R.x - R.r, wy, R.z, 1, (Math.random() - 0.5) * 0.4, 0.35, pw * 0.75, wy - 0.05);
+      if (str > 0.9) waterChurn(R.x - R.r * 0.5, wy, R.z, 0.8 * str, 0.4, 0);
+    } else if (kind === 'hull') {
+      /* HER HULL, NOT A FOUNTAIN ON EVERY FRONT (2026-11-28, the owner: "the wave splashes do not need to be that big on the
+       * ship all the time"). Every spot down both flanks went up as a 4 m sheet on every wave over 0.45, and her stem as a 10 m
+       * one: the whole length of her erupted at once, each time. The sea runs ALONG her flanks (the fronts come in up the beach,
+       * square to her stem), so a flank mostly takes a wash — a low curl of white up her planking — and only now and then,
+       * on a big fast one, a burst; her stem takes the waves head on, and goes up on the big ones in proportion to how big and
+       * how fast. Each spot draws for itself, so a front breaks on her in a few places, not all of them. */
+      const stem = R.k > 2, jig = 0.7 + 0.6 * Math.random(); RS_STAT.fronts++; RS_STAT.ss.push(+(str * spd).toFixed(2));
+      const burst = Math.random() < (stem ? THREE.MathUtils.smoothstep(str * spd, 0.25, 0.85) : 0.3 * THREE.MathUtils.smoothstep(str * spd, 0.45, 1.1));
+      if (burst) {
+        const h = (stem ? 0.25 + 0.4 * Math.min(1.5, str) : 0.18 + 0.2 * Math.min(1.5, str)) * (0.55 + 0.45 * spd) * jig;   // (an ordinary one ~2.5 m up her stem, a set's biggest ~5)
+        waterCrash(px, wy, pz, 1, Math.sin(a) * 0.25, stem ? 0.8 + 0.5 * str : 0.7 + 0.8 * Math.random(), h, wy - 0.05);
+        RS_STAT[stem ? 'stem' : 'flank'].push(+h.toFixed(2)); RS_STAT.spd.push(+spd.toFixed(2));
+        if (stem && str * spd > 1.1) waterCrash(px, wy + 0.3, pz, 0.6, Math.sin(a) * 0.2, 0.9, h * 0.55, wy - 0.05);
+      } else if (Math.random() < 0.35 + 0.4 * Math.min(1, str)) {
+        waterCrash(px, wy, pz, 1, Math.sin(a) * 0.4, 0.5 + 0.6 * Math.random(), (0.08 + 0.10 * str) * (0.6 + 0.4 * spd) * jig, wy - 0.05);   // the wash
+      }
+      if (Math.hypot(R.x - cx, R.z - cz) < 16) addRipple(R.x - R.r, R.z, 0.6 * str);
+      if (burst) rockCrashSound(px, pz, str * spd, kind, R.r);
+      else if (str > 0.7) rockCrashSound(px, pz, Math.min(0.6, str * 0.5), kind, 0.3);
+      continue;
+    } else if (kind === 'boat') {
+      waterCrash(px, wy, pz, 1, Math.sin(a) * 0.6, 0.5, pw * 0.45, wy - 0.05);
+    } else {
+      waterCrash(px, wy, pz, 1, Math.sin(a) * 0.5 + (Math.random() - 0.5) * 0.3, Math.max(0.5, R.r * 1.3), pw * (low ? 0.8 : 1.15), wy - 0.05);
+      if (R.r > 1.2 && str > 0.8) waterCrash(R.x - R.r * 0.6, wy, R.z + (Math.random() < 0.5 ? -1 : 1) * R.r * 0.7, 1, 0, R.r * 0.7, pw * 0.6, wy - 0.05);
+      if (low) waterCrash(R.x, R.top, R.z, 1, 0, Math.max(0.4, R.r), 0.45 * str, R.top - 0.1);   // and over the top
     }
-    if (low) { spawnSplash(R.x, R.z, 3 + Math.round(R.r * 4), 1.0, 0, 0.55 * str, R.top, false); spawnSpray(R.x, R.top, R.z, 2 + Math.round(R.r * 2), 0.9, 0, 0.5 * str); }   // and over the top
     if (Math.hypot(R.x - cx, R.z - cz) < 16) addRipple(R.x - R.r, R.z, 0.8 * str);
+    rockCrashSound(px, pz, str, kind, R.r);
   }
+}
+/* THE SEA HEARD BREAKING (2026-11-27, the owner's three recordings of surf on rock: `tools/wave_sounds.py`). A wave that
+ * bursts on something near you is heard there — a whole break for a big one, the foam's slap for a small one — sized by
+ * the wave and by what it struck (a pile's is quicker and higher, her hull's deeper, a stone's as it came), on the WAVES
+ * bus (the slider that has always been the sea's). One at a time near enough together: a front strikes a dozen stones
+ * within a second, and the ear hears that as one wave. */
+/* AND ON THE SHORE: each time the swash turns and starts up the beach a wave has broken — heard as a break in front of you,
+ * on the waterline, as big as the run it is going to make (a short run is the foam's slap, a long one a whole crash) */
+const _sbk = { last: 0, rising: false };
+function updateShoreBreaks() {
+  if (!audioCtx || inRoom() || roomSubmersion(camera.position.x, camera.position.z) !== -1 || onHeadland(camera.position.x, camera.position.z)) return;
+  const t = oceanUniforms.uTime.value, z = camera.position.z, s0 = shoreLineJS(z, t), r = shoreLineJS(z, t + 0.1) - s0;
+  const up = r > 0.012;
+  if (up && !_sbk.rising && t - _sbk.last > 2.5) {
+    let peak = s0; for (let k = 1; k <= 30; k++) peak = Math.max(peak, shoreLineJS(z, t + k * 0.1));
+    const run = peak - s0;
+    if (run > 0.8) {
+      _sbk.last = t;
+      const big = run > 3.2, x = s0 - 2.5 - Math.random() * 3, zz = z + (Math.random() - 0.5) * 16;
+      playSampleAt(big ? 'waveCrash' : 'waveLap', x, zz, { gain: (big ? 1.25 : 0.9) * Math.min(1.5, 0.45 + run * 0.22), ref: 12, far: 90, rate: 0.92 + Math.random() * 0.12, lpFar: 1100, bus: 'wave' });
+    }
+  }
+  _sbk.rising = up;
+}
+let rockCrashT = 0;
+function rockCrashSound(x, z, str, kind, r) {
+  const now = oceanUniforms.uTime.value;
+  if (now - rockCrashT < (str > 1 ? 0.45 : 0.9)) return;
+  const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+  if (d > 70) return;
+  rockCrashT = now;
+  const bigOne = str > 0.85 && (kind === 'rock' || kind === 'hull') && r > 0.5;
+  const rate = kind === 'pile' ? 1.12 : kind === 'boat' ? 1.2 : kind === 'hull' ? 0.9 : 0.96 + Math.random() * 0.1;
+  playSampleAt(bigOne ? 'waveCrash' : 'waveLap', x, z, { gain: (bigOne ? 1.5 : 1.1) * Math.min(1.4, 0.4 + str * 0.7) * (kind === 'boat' ? 0.6 : kind === 'pile' ? 0.8 : 1), ref: 9, far: 70, rate, jitter: 0.05, lpFar: 900, bus: 'wave' });
 }
 /* AND THE SEA DOES NOT END (2026-10-13, the owner: "have the sea on the horizon
  * look endless i could see the end"). The tile is 2.2 km across and follows
@@ -12703,6 +13812,7 @@ function applySettings() {
   if (wsGain && wsSrc && audioCtx) wsGain.gain.setTargetAtTime(settings.volume * settings.musicVolume * WS_LEVEL, audioCtx.currentTime, 0.05);
   if (passVol && audioCtx) passVol.gain.setTargetAtTime(settings.volume * settings.musicVolume * PASS_LEVEL, audioCtx.currentTime, 0.05);
   if (wlVol && audioCtx) wlVol.gain.setTargetAtTime(settings.volume * settings.musicVolume * WL_LEVEL, audioCtx.currentTime, 0.05);
+  if (ERASE.vol && audioCtx) ERASE.vol.gain.setTargetAtTime(settings.volume * settings.musicVolume * ERASE_LEVEL, audioCtx.currentTime, 0.05);
   if (wreckThemeVol && audioCtx) wreckThemeVol.gain.setTargetAtTime(settings.volume * settings.musicVolume * WRECK_THEME_LEVEL, audioCtx.currentTime, 0.05);
   if (endVol && audioCtx) endVol.gain.setTargetAtTime(Math.min(END_MAX, settings.volume * settings.musicVolume * END_LEVEL), audioCtx.currentTime, 0.05);
   if (samScoreVol && audioCtx) samScoreVol.gain.setTargetAtTime(Math.min(SAM_SCORE_MAX, settings.volume * settings.musicVolume * SAM_SCORE_LEVEL), audioCtx.currentTime, 0.05);
@@ -19563,7 +20673,7 @@ function hookBite(h) {
   }
   if (h.kind === 'plio') { plioHurt(HOOK_DMG * 2, 0.4, h.point); return false; }
   if (h.kind === 'cry') { if (h.h.mode !== 'dead' && h.h.mode !== 'still') { _aimD.copy(HK.aim); cryKill(h.h, 0.8); } hookImpact(HK.p.x, HK.p.z, 0.8, true); return false; }   // (one of his crabs: `magTrace`)
-  if (h.kind === 'gull') { isleBirdPoof(h.B, 30); return false; }
+  if (h.kind === 'gull') { isleBirdPoof(h.B, 90); return false; }
   if (h.kind === 'hglass') { elvBreakPane(h.P, camera.position); return false; }
   if (h.kind === 'solid') {
     if (h.surface === 'sand') {                // (the sand wall: into it with a thump and a spray of its sand, no clang of stone)
@@ -22264,7 +23374,7 @@ const isleBirds = [];
  * geometry that moves (a few dozen vertices a bird, only near). */
 const _igV = new THREE.Vector3(), _igB = new THREE.Box3(), _igQ = new THREE.Quaternion(), _igQ2 = new THREE.Quaternion(), _igM = new THREE.Matrix4();
 const _igUp = new THREE.Vector3(0, 1, 0), _igS = new THREE.Vector3();
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { isleBirdsS: () => isleBirds }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { isleBirdsS: () => isleBirds, isleBirdPoofS: (B, n) => isleBirdPoof(B, n) }));
 function isleGullHead(B) {
   const m = B.m, P = m.geometry.attributes.position;
   m.updateMatrixWorld(true);
@@ -22352,6 +23462,64 @@ function isleBirdsExtract() {
    * hit, never asked for by the Seagull Slayer. */
   for (const B of isleBirds) if (ISLE_NO_GULL.some((q) => Math.hypot(B.c.x - q[0], B.c.y - q[1], B.c.z - q[2]) < 0.6)) { B.gone = true; B.m.visible = false; }
   if (isleBirdsDown) { for (const i of isleBirdsDown) if (isleBirds[i]) isleBirds[i].m.visible = false; isleBirdsDown = null; }
+  bwGlb('assets/seagull.glb', (gltf) => {
+    let src = null; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+    if (src) { isleGullSrc = src; isleGullSwap(); }
+  }, () => {});
+}
+/* THE OWNER'S SEAGULL ON EVERY PERCH (2026-11-29, "use this one": "Seagull" by Bwinji Shamutete, CC-BY-4.0, `assets/seagull.glb`
+ * from `tools/seagull_pack.py`). Each of the diorama's sitting birds is measured where it sits — its feet (the box's floor),
+ * its height, and which way it faces (from its middle to its crown, the head being the highest thing on a standing gull) —
+ * and the scanned gull is stood there in its place, as tall, turned the same way, a few degrees of its own either side so a
+ * row of them is not one bird stamped. The old bird is hidden and the new one IS the bird to everything that asks
+ * (`B.m`: the hits, the hook, the feathers, the head that turns, the Seagull Slayer, a save's fallen ones), its middle and
+ * its radius taken again off the new body. Its geometry is its own copy, because the head turns by moving vertices
+ * (`isleGullHead`, which finds the head the same way on any bird). Under the island so the island's light takes it. */
+let isleGullSrc = null;
+const _isgV = new THREE.Vector3(), _isgB = new THREE.Box3();
+function isleGullSwap() {
+  if (!isleGullSrc || !isleWorld) return;
+  const sg = isleGullSrc.geometry, SP = sg.attributes.position;
+  // the model in its own frame (its nodes' turns taken in): its floor, its height, and where its crown is
+  const M0 = isleGullSrc.matrixWorld;
+  let lo = Infinity, hi = -Infinity, crown = null; const mid = new THREE.Vector3(); const tmp = new THREE.Vector3();
+  const sb = new THREE.Box3();
+  for (let i = 0; i < SP.count; i++) { tmp.fromBufferAttribute(SP, i).applyMatrix4(M0); sb.expandByPoint(tmp); if (tmp.y > hi) { hi = tmp.y; crown = tmp.clone(); } }
+  lo = sb.min.y; sb.getCenter(mid);
+  const srcYaw = Math.atan2(crown.x - mid.x, crown.z - mid.z), srcH = hi - lo;
+  const mat = isleGullSrc.material.clone();
+  mat.metalness = 0; mat.roughness = 0.85;
+  isleBirds.forEach((B, i) => {
+    if (B.swapped) return;
+    const old = B.m; old.updateMatrixWorld(true);
+    // the old bird where it sits
+    const OP = old.geometry.attributes.position; let top = -Infinity, oc = null; _isgB.makeEmpty();
+    for (let k = 0; k < OP.count; k++) { _isgV.fromBufferAttribute(OP, k).applyMatrix4(old.matrixWorld); _isgB.expandByPoint(_isgV); if (_isgV.y > top) { top = _isgV.y; oc = _isgV.clone(); } }
+    const om = _isgB.getCenter(new THREE.Vector3()), oh = _isgB.max.y - _isgB.min.y;
+    const yaw = Math.atan2(oc.x - om.x, oc.z - om.z) - srcYaw + (Math.random() - 0.5) * 0.35;
+    const k = (oh / srcH) * 1.08;
+    const m = new THREE.Mesh(sg.clone(), mat);
+    m.name = 'isle_seagull';
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    // the model's own turn first (its frame from the file), then ours; its floor and middle onto the old bird's
+    const S = new THREE.Matrix4().compose(new THREE.Vector3(), q, new THREE.Vector3(k, k, k)).multiply(M0);
+    const off = new THREE.Vector3(mid.x, lo, mid.z).applyMatrix4(S);
+    S.premultiply(new THREE.Matrix4().makeTranslation(om.x - off.x, _isgB.min.y - off.y, om.z - off.z));
+    /* into the old bird's parent's frame (the merged props mesh: the island's statics are frozen, so the matrix is set once, by
+     * hand). NOT straight under the island: the fog cull shows and hides the island's children by distance, and a gull's
+     * `visible` is whether it is alive — one under the island came back from the dead as you walked back to it */
+    const par = old.parent || isleWorld; par.updateMatrixWorld(true);
+    m.matrixAutoUpdate = false; m.matrix.copy(new THREE.Matrix4().copy(par.matrixWorld).invert().multiply(S));
+    par.add(m); m.updateMatrixWorld(true);
+    m.geometry.computeBoundingSphere();
+    m.visible = old.visible && !B.gone;
+    old.visible = false;
+    B.old = old; B.m = m; B.swapped = true; delete B.head;
+    _isgB.setFromObject(m); _isgB.getCenter(B.c); B.r = Math.max(0.2, _isgB.getSize(_isgV).length() * 0.42);
+  });
+  isleLookApply(isleWorld);                                  // (the island's lamps and night on it too)
+  try { if (renderer.compileAsync) renderer.compileAsync(isleWorld, camera, scene).catch(() => {}); } catch (e) { /* a warm is never fatal */ }
+  console.log('[isle] seagulls stood:', isleBirds.filter((B) => B.swapped).length);
 }
 const _brdP = new THREE.Vector3();
 /* The nearest sitting gull whose body the line O + tD passes within `slack` of, between 0.2 m and `far`. The blade
@@ -22378,7 +23546,10 @@ function hookGullTight(B, O, D) {
 }
 function isleBirdPoof(B, n) {
   B.m.visible = false;
-  featherBurst(B.c, n);
+  /* (2026-11-29, the owner: "have them poof in a bunch of feathers when you kill them": out of the whole body, not a point —
+   * a burst of big ones and a cloud of down after it) */
+  featherBurst(B.c, n, B.r * 0.7, 1.0);
+  featherBurst(B.c, Math.round(n * 0.8), B.r * 0.9, 0.55, 0.6);
   sfxBirdHit(B.c);
   sfxGull(panTo(B.c.x, B.c.z), Math.min(1, B.c.distanceTo(camera.position) / 60));
   gullTally();
@@ -22422,7 +23593,7 @@ function isleBirdStrike(P) {
   const h = isleBirdOnRay(_aimO, _aimD, digRay.far + 0.4, 0.18 + P * 0.15);
   if (!h) return false;
   hitConnect(P, 0.45);
-  isleBirdPoof(h.B, 34 + Math.round(P * 14));
+  isleBirdPoof(h.B, 90 + Math.round(P * 30));
   return true;
 }
 /* WHAT A GULL SOUNDS LIKE WHEN IT IS HIT: the recorded wet impact, small and pitched up for a light body, and under it
@@ -22449,23 +23620,39 @@ function sfxBirdHit(c) {
 }
 /* White feathers: small curved quads, thrown out of the bird and then drifting down on the air — rocking, turning,
  * falling slowly, as a feather does — and fading out. One pool. */
-const FEATHER_N = 140;
+const FEATHER_N = 480;
+const _ftO = new THREE.Vector3();   // (140 → 480, 2026-11-29: a gull bursts into ~200 now, and two can go at once)
 let feathers = null;
-function featherBurst(c, n) {
+function featherBurst(c, n, spread = 0, size = 1, speed = 1) {
   if (!feathers) {
-    const geo = new THREE.PlaneGeometry(0.11, 0.035, 2, 1); geo.translate(0.04, 0, 0);
+    const geo = new THREE.PlaneGeometry(0.11, 0.028, 4, 1); geo.translate(0.04, 0, 0);
     const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.pow(p.getX(i) - 0.04, 2) * 1.6);   // a little curve
     geo.computeVertexNormals();
-    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, emissive: 0xc4c4c8, emissiveIntensity: 0.62 }), FEATHER_N);   // (lit from within a little: at night, a lit-only white read grey)
+    /* (a FEATHER, not a chip — 2026-11-29: up close the plain quads read as torn paper. A vane cut out of the quad: widest a
+     * third of the way along, tapering to the tip, ragged at its edge where the barbs part, a darker quill down its middle
+     * and a grey tip, drawn once into a small map and cut out by alpha) */
+    const fc = document.createElement('canvas'); fc.width = 128; fc.height = 32; const fx = fc.getContext('2d');
+    for (let x = 0; x < 128; x++) {
+      const u = x / 127, w = Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5) * (1 - Math.pow(u, 3)) * 14 * (u < 0.08 ? u / 0.08 : 1);
+      for (let y = 0; y < 32; y++) {
+        const dy = Math.abs(y - 15.5), rag = (Math.sin(x * 1.7 + y) * 0.5 + 0.5) * 2.4 * u;
+        if (dy > w - rag || (u < 0.12 && dy > 1)) continue;
+        const tip = Math.max(0, (u - 0.72) / 0.28), g = Math.round(240 - tip * 70 - (dy < 0.9 ? 40 : 0) - (y % 3 === 0 ? 8 : 0));
+        fx.fillStyle = 'rgb(' + g + ',' + g + ',' + Math.round(g * 0.985) + ')'; fx.fillRect(x, y, 1, 1);
+      }
+    }
+    const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: ft, alphaTest: 0.5, color: 0xffffff, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, emissive: 0xc4c4c8, emissiveMap: ft, emissiveIntensity: 0.62 }), FEATHER_N);   // (lit from within a little: at night, a lit-only white read grey)
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.raycast = () => {}; m.count = 0;
     scene.add(m);
     feathers = { m, F: Array.from({ length: FEATHER_N }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), ph: 0, sp: 0, s: 1 })), next: 0 };
   }
   for (let i = 0; i < n; i++) {
     const F = feathers.F[feathers.next]; feathers.next = (feathers.next + 1) % FEATHER_N;
-    const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2 - 0.2, sp = 1.2 + Math.random() * 2.6;
-    F.p.copy(c); F.v.set(Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp + 1.0, Math.sin(a) * Math.cos(e) * sp);
-    F.life = 3.5 + Math.random() * 2.5; F.max = F.life; F.ph = Math.random() * 6.3; F.sp = 2 + Math.random() * 3; F.s = 0.7 + Math.random() * 0.7;
+    const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2 - 0.2, sp = (1.2 + Math.random() * 2.6) * speed;
+    F.p.copy(c); if (spread > 0) F.p.add(_ftO.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(spread * 2));
+    F.v.set(Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp + 1.0 * speed, Math.sin(a) * Math.cos(e) * sp);
+    F.life = 3.5 + Math.random() * 2.5; F.max = F.life; F.ph = Math.random() * 6.3; F.sp = 2 + Math.random() * 3; F.s = (0.7 + Math.random() * 0.7) * size;
   }
 }
 const _ftM = new THREE.Matrix4(), _ftQ = new THREE.Quaternion(), _ftE = new THREE.Euler(), _ftSc = new THREE.Vector3();
@@ -30359,6 +31546,11 @@ const SAMPLES = {
   skChainLash: ['assets/skrim-chain-lash1.m4a'],
   skChainSlam: ['assets/skrim-chain-slam1.m4a', 'assets/skrim-chain-slam2.m4a'],
   splash: ['assets/water-splash1.m4a', 'assets/water-splash2.m4a', 'assets/water-splash3.m4a'],
+  // the owner's surf on rock (2026-11-27, `tools/wave_sounds.py`): whole breaks, and the foam's slap of a small one
+  waveCrash: ['assets/wave-crash1.m4a', 'assets/wave-crash2.m4a', 'assets/wave-crash3.m4a', 'assets/wave-crash4.m4a'],
+  waveLap: ['assets/wave-lap1.m4a', 'assets/wave-lap2.m4a'],
+  // and his bowling strike, for a puppet in the cellar coming apart — now and then only (`cpDie`)
+  pupStrike: ['assets/pup-strike.m4a'],
   poise: ['assets/poise-broken.m4a'],      // the parry landing: its guard is gone
   smash: ['assets/overhead-hit.m4a'],      // a charged overhead going through shell
   blockSand: ['assets/block-sand.m4a'],    // a blow stopped on the plastic shovel: a paint can, not steel
@@ -30649,7 +31841,7 @@ let samplePlays = 0; const sampleLog = [];   // (the last few started, by bank: 
  * the stone eats the top end first. `ref` is the distance at which it has
  * fallen to half and `far` where it is not heard at all. Returns the
  * source so a louder thing can cut it off. */
-function playSampleAt(name, x, z, { gain = 1, ref = 8, far = 40, rate = 1, jitter = 0.04, lpNear = 9000, lpFar = 700, delay = 0, pick = -1 } = {}) {
+function playSampleAt(name, x, z, { gain = 1, ref = 8, far = 40, rate = 1, jitter = 0.04, lpNear = 9000, lpFar = 700, delay = 0, pick = -1, bus = 'sfx' } = {}) {
   const ctx = audioCtx; if (!ctx) return null;
   const bank = (sampleBanks[name] || []).filter(Boolean);
   if (!bank.length) return null;
@@ -30662,7 +31854,7 @@ function playSampleAt(name, x, z, { gain = 1, ref = 8, far = 40, rate = 1, jitte
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
   lp.frequency.value = lpNear * Math.pow(lpFar / lpNear, k);
   const g = ctx.createGain(); g.gain.value = gain / (1 + d / ref);
-  let dst = sfxOutBase();
+  let dst = bus === 'wave' && waveBusGain ? waveBusGain : sfxOutBase();      // (the sea's own sounds on the sea's slider)
   if (ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = THREE.MathUtils.clamp(panTo(x, z) * 0.85, -1, 1); sp.connect(dst); dst = sp; }
   src.connect(lp).connect(g).connect(dst);
   if (whaleVerb) whaleWet(g, d);                   // (the gut's echo by how far: `whaleWet`)
@@ -34793,6 +35985,7 @@ if (mounds.length > 1) {
   m.root.position.set(m.x, 0, m.z);
 }
 const shipwreck = makeShipwreck({ sandMat, deferPaint: true });
+setFxLevel(FX_Q.level);        // (her hold's mist to the effects budget, which may have been set before she was built)
 /* HER SURFACES ARE PAINTED ON THE WARM CHAIN, a map a step, behind the
  * loading screen: drawing them is most of a second of JavaScript, and in
  * `makeShipwreck` that was most of a second of the page not loading. The
@@ -34859,6 +36052,19 @@ function updateDetail() {
   }
 }
 const SN = shipwreck.userData.nav;
+/* HER SHADOW ON THE SAND (`MOON_CASTERS`). She lies across the beach, so with the moon low down it her hull throws the
+ * last thirty metres of the walk up to her into shade: lofted in nine stations off her own `deckHalf` (a box each, her
+ * sheer to her keel under the sand), her house on top, and the mast, whose line runs out over the sand the far side. */
+{
+  const n = 9, x0 = -SN.HALF, dx = SN.LEN / n;
+  for (let i = 0; i < n; i++) {
+    const xa = x0 + i * dx, xm = xa + dx / 2, hz = Math.max(SN.deckHalf(xa), SN.deckHalf(xa + dx), SN.deckHalf(xm));
+    const top = SN.DECK_Y + SN.BULWARK * 0.9 + (SN.sheerAt ? SN.sheerAt(xm) - SN.sheerAt(0) : 0);
+    MOON_CASTERS.push({ cx: SHIP_X + xm, cz: SHIP_Z, yaw: 0, hx: dx / 2, hz, y0: -1, y1: top });
+  }
+  MOON_CASTERS.push({ cx: SHIP_X + (SN.BR_X0 + SN.BR_X1) / 2, cz: SHIP_Z, yaw: 0, hx: (SN.BR_X1 - SN.BR_X0) / 2, hz: SN.BR_HZ, y0: SN.DECK_Y, y1: SN.DECK_Y + SN.BR_STEP + SN.BR_H + 0.12 });
+  MOON_CASTERS.push({ cx: SHIP_X + SN.MAST_X, cz: SHIP_Z, yaw: 0, hx: 0.13, hz: 0.13, y0: SN.DECK_Y, y1: SN.DECK_Y + 6.6 });
+}
 
 /* ---- AND SHE IS HELD DOWN BY ROCK ------------------------------------
  *
@@ -35036,6 +36242,7 @@ bwGlb('assets/furniture.glb', (gltf) => {
   if (!shipwreck.userData.furnish) return;
   const g = shipwreck.userData.furnish(gltf.scene);
   const boxes = shipStoresBoxes('furniture');   // the tables' boxes, before the bake melts them in (`smashShipStore`)
+  { const fm = new Set(); g.traverse((o) => { if (o.isMesh) fm.add(o.material); }); debWarm([...fm]); }   // (and the furniture's: the first table was a 110 ms hitch)
   bakeStatic(g, undefined, { named: true });
   shipFurnG = g;
   for (const [i, b] of boxes) addShipBreakable(SN.breakable[i], i, b);
@@ -35053,6 +36260,7 @@ bwGlb('assets/pirate-props.glb', (gltf) => {
   /* and the boards they break into, compiled now and not on the frame of the first blow (a 12-16 ms hitch, measured):
    * a pool for each of the set's trim-sheet materials, one board shown to the compiler and taken away again */
   const tm = new Set(); g.traverse((o) => { if (o.isMesh && /TileSheet/i.test(o.material.name)) tm.add(o.material); });
+  const PMs = shipwreck.userData.potMats; if (PMs) { tm.add(PMs.net); tm.add(PMs.steel); }   // (the pots' boards too: the first pot broken was a 250 ms hitch)
   const pools = [...tm].map((m) => debPool(m));
   warmStep('wreck boards', () => { for (const P of pools) { P.mesh.count = Math.max(1, P.slots.length); if (!P.slots.length) { _sxM.makeScale(1e-4, 1e-4, 1e-4).setPosition(SHIP_X, 3, SHIP_Z); P.mesh.setMatrixAt(0, _sxM); } }
     warmCompileOwn(pools.map((P) => P.mesh), SHIP_X + 14, 5, SHIP_Z + 12, SHIP_X, 3, SHIP_Z);
@@ -35103,13 +36311,13 @@ bwGlb('assets/chest.glb', (gltf) => {
    * along her planking at the waterline (\`addSurfSpots\`), her stem and both sides of her forward half — the part the
    * swash reaches. A ring on her line is cut at her inside by the same punch (\`bwInShip\`). */
   {
-    const spots = [{ x: SHIP_X - SN.HALF + 0.4, z: SHIP_Z, r: 0.7, top: 3 }];
+    const spots = [{ x: SHIP_X - SN.HALF + 0.4, z: SHIP_Z, r: 0.7, top: 3, k: 2.2 }];      // (k: her stem takes the wave full on; her flanks, less)
     for (let lx = -SN.HALF + 1.6; lx < 4; lx += 1.7) {
       const h = SN.halfAtY(lx, 0.0);
       if (h < 0.3) continue;
-      for (const sg of [1, -1]) spots.push({ x: SHIP_X + lx, z: SHIP_Z + sg * h, r: 0.75, top: 3 });
+      for (const sg of [1, -1]) spots.push({ x: SHIP_X + lx, z: SHIP_Z + sg * h, r: 0.75, top: 3, k: 1.35 });
     }
-    addSurfSpots(spots);
+    addSurfSpots(spots, 'hull');
   }
 
   /* ---- AND THE HOLE HAS TO HAVE A BOTTOM ---------------------------
@@ -38453,7 +39661,23 @@ function deckHalfAt(lx) {
  * stand, and stepping into the band snapped you 1.59 m back through her
  * plating. The pier's lesson on a boat: THE PUSH-OUT AND THE THING IT
  * PUSHES YOU OFF HAVE TO BE MEASURED THE SAME WAY.) */
-const atBreachX = (lx) => lx > SN.BREACH_X0 && lx < SN.BREACH_X1;
+/* AND ONLY WHERE A BODY FITS THROUGH IT (2026-11-28, the owner: "you can walk through parts of the ship's hull"). The
+ * breach arches shut at both ends — 0.44 m high at its aft end, 0.76 at its forward one — and the walk let you anywhere in
+ * BREACH_X0..X1, so near either end you walked out through the plating over the hole, head and shoulders through her side.
+ * The way through is where the lowest edge over a head (±0.15 m) clears the eye by 6 cm and over the shoulders (a body's
+ * radius either side) clears 1.35 m: about lx -6.3 .. -3.8, the full-height middle you can see. Sampled once. */
+const BREACH_SPAN = (() => {
+  const x0 = SN.BREACH_X0, x1 = SN.BREACH_X1, n = 210, dx = (x1 - x0) / n, top = new Float32Array(n + 1);
+  for (let i = 0; i <= n; i++) { const t = SN.breachTopAt(x0 + i * dx, 1); top[i] = t === null ? -1 : t; }
+  const lo = (i, w) => { let m = Infinity; for (let k = i - w; k <= i + w; k++) m = Math.min(m, k < 0 || k > n ? -1 : top[k]); return m; };
+  const wh = Math.ceil(0.15 / dx), ws = Math.ceil(0.40 / dx);   // (PLAYER_R is declared far below: a literal here)
+  let p0 = null, p1 = null;
+  for (let i = 0; i <= n; i++)
+    if (lo(i, wh) >= SN.HOLD_Y + EYE_HEIGHT + 0.06 && lo(i, ws) >= SN.HOLD_Y + 1.35) { const x = x0 + i * dx; if (p0 === null) p0 = x; p1 = x; }
+  return { p0: p0 === null ? 0 : p0, p1: p1 === null ? -1 : p1 };
+})();
+const BREACH_PX0 = BREACH_SPAN.p0, BREACH_PX1 = BREACH_SPAN.p1;
+const atBreachX = (lx) => lx > BREACH_PX0 && lx < BREACH_PX1;
 /* AND THE FAR TEAR IS A CROUCH. Its top is low (`SN.FAR_TOP`) and ragged, so
  * how much room there is over a body is the LOWEST edge within a body's
  * half-width either side (`farRoof`, sampled once), and the way through is
@@ -38746,7 +39970,7 @@ function updateShip(dt) {
         const d = Math.abs(x - lx);
         if (d > 1e-4 && d < best && shipFloorAt(x, lz, feet) !== null) { best = d; nx = x; nz = lz; }
       };
-      if (lz > 0) tryX(THREE.MathUtils.clamp(lx, SN.BREACH_X0 + 0.02, SN.BREACH_X1 - 0.02));
+      if (lz > 0) tryX(THREE.MathUtils.clamp(lx, BREACH_PX0 + 0.02, BREACH_PX1 - 0.02));
       /* (only for a body that FITS: standing, "back the way you came" through
        * the far tear put you in the thickness of her side, and the next frame
        * pulled you on into the hold — in through a crawl-hole, upright) */
@@ -38772,7 +39996,7 @@ function updateShip(dt) {
      * torn plating at its end that stops you, so x is held at the end. */
     const plx = _preMove.x - SHIP_X, plz = _preMove.z - SHIP_Z;
     if (lz > hz && !atBreachX(lx)) {
-      if (plz > hz && atBreachX(plx)) camera.position.x = SHIP_X + THREE.MathUtils.clamp(lx, SN.BREACH_X0 + 0.02, SN.BREACH_X1 - 0.02);
+      if (plz > hz && atBreachX(plx)) camera.position.x = SHIP_X + THREE.MathUtils.clamp(lx, BREACH_PX0 + 0.02, BREACH_PX1 - 0.02);
       else camera.position.z = SHIP_Z + hz;
     }
     /* The far tear: in the thickness of her side (between the hold's line
@@ -39135,6 +40359,14 @@ function smashShipStore(B, speed, quiet = false) {
   B.prop.mesh.removeFromParent();
   const tris = shipStoreTris(B);
   if (B.u.kind === 'pot' || B.u.kind === 'basket') B.u.group.removeFromParent();
+  /* A CRAB POT GOES TO ITS BARS AND ITS MESH (2026-11-27, `shatterStore` 'pot'), each pot of a stack where it stood */
+  if ((B.u.kind === 'pot' || B.u.kind === 'basket') && B.u.pots && shipwreck.userData.potMats) {
+    const PM = shipwreck.userData.potMats, net = { mat: PM.net, uv: (len, wid) => [Math.random(), Math.random(), len / PM.netK, wid / PM.netK] }, iron = bandSkin(PM.steel, 0, 1, 1.0);
+    let dx0 = (B.wbox.min.x + B.wbox.max.x) / 2 - camera.position.x, dz0 = (B.wbox.min.z + B.wbox.max.z) / 2 - camera.position.z; const dl0 = Math.hypot(dx0, dz0) || 1;
+    for (const [px, py, pz, pry] of B.u.pots) shatterStore('pot', false, { wood: net, wood2: net, iron }, new THREE.Vector3(SHIP_X + px, py - 0.17, SHIP_Z + pz), pry, { lx: 0.62, ly: 0.34, lz: 0.62 }, { x: dx0 / dl0, z: dz0 / dl0 }, quiet ? 0 : speed, shipDebFloor, shipDebConfine, quiet);
+    if (!quiet) { sfxCrateCrunch(Math.min(1.3, 0.7 + (speed || 5) * 0.08)); if (!playSample('camBreak', 1.0 + Math.random() * 0.12, 0.05)) { sfxPropHit('metal', 6); sfxPropHit('metal', 3); } }
+    return;
+  }
   if (B.u.kind === 'basket') {
     // nothing to catch the key now: it goes to the boards (and if it was lying in the basket, it falls on to them)
     const cb = shipwreck.userData.catchBasket; if (cb) cb.broken = true;
@@ -39148,7 +40380,7 @@ function smashShipStore(B, speed, quiet = false) {
       if (quiet) { c.position.y = B.floor + 0.05; c.rotation.set(Math.PI / 2, Math.random() * 6, 0); continue; }
       gibs.push({ m: c, vel: new THREE.Vector3((Math.random() - 0.5) * 1.6, 1.2 + Math.random(), (Math.random() - 0.5) * 1.6),
         spin: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 8),
-        rest: B.floor + 0.04, life: 240, bleed: false, dry: true, wait: 0.05,
+        rest: B.floor + 0.04, life: 60, bleed: false, dry: true, wait: 0.05,
         restAt: B.u.deck ? shipGibFloor : null, confine: B.u.deck ? shipGibDeck : shipGibHold,
         onLand: (_g, sp) => sfxPropHit('metal', Math.min(4, 1 + sp)) });
     }
@@ -39196,6 +40428,15 @@ function smashShipStore(B, speed, quiet = false) {
   if (B.u.kind === 'barrel' || B.u.kind === 'crate') {
     let most = 0; for (const [mat, L] of tris) if (/TileSheet/i.test(mat.name) && L.P.length > most) { most = L.P.length; wood = mat; }
     if (wood) shatterStore(B.u.kind, !!B.u.lie, wood, new THREE.Vector3(cx, B.floor, cz), B.u.ry, ext, { x: dx, z: dz }, speed, shipDebFloor, shipDebConfine, false);
+  } else if (B.u.kind === 'table') {
+    /* A TABLE, A CHAIR, A BENCH GOES TO ITS PLANKS AND LEGS (2026-11-27, the owner: "same with the table and all other models"),
+     * faced with patches of its own model (`geoSkin` off its own triangles) */
+    let most = 0; for (const [mat, L] of tris) if (L.P.length > most) { most = L.P.length; wood = mat; }
+    if (wood) {
+      const L = tris.get(wood), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(L.U, 2));
+      const sk = geoSkin(wood, [g]);
+      shatterStore('planks', false, { wood: sk, wood2: sk, iron: sk }, new THREE.Vector3(cx, B.floor, cz), B.u.ry, { lx: ext.lx * 0.97, ly: Math.max(0.2, ext.y1) * 0.98, lz: ext.lz * 0.97 }, { x: dx, z: dz }, speed, shipDebFloor, shipDebConfine, false);
+    }
   }
   for (const [key, pc] of pieces) {
     if (wood && pc.mat === wood) continue;
@@ -39233,7 +40474,7 @@ function smashShipStore(B, speed, quiet = false) {
     gibs.push({ m, keyBed: B.u.kind === 'basket',
       vel: new THREE.Vector3((facing ? dx : (ox / ol) * 0.6 + dx * 0.4) * kk, (lid ? 2.2 : 0.7) + Math.random() * 0.6, (facing ? dz : (oz / ol) * 0.6 + dz * 0.4) * kk),
       spin: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 6),
-      rest: B.floor + 0.01, life: 240, bleed: false, dry: true, wait: lid ? 0.04 : facing ? 0 : 0.06 + Math.random() * 0.08,
+      rest: B.floor + 0.01, life: 60, bleed: false, dry: true, wait: lid ? 0.04 : facing ? 0 : 0.06 + Math.random() * 0.08,
       restAt: B.u.deck ? shipGibFloor : null, confine: B.u.deck ? shipGibDeck : shipGibHold,
       onLand: steel ? (_g, sp) => sfxPropHit('metal', Math.min(3, 0.8 + sp * 0.5)) : (_g, sp) => sfxPlankKnock(m.position.x, m.position.z, sp, false) });
   }
@@ -39269,7 +40510,7 @@ function smashShipStore(B, speed, quiet = false) {
  * Coulomb friction), so it tumbles and comes to rest lying on a face. A body walking through kicks it on. A piece at
  * rest sleeps — no arithmetic — and stays, to be kicked again: they are never folded into the rubble. ALL OF THEM ARE
  * TWO DRAWS: one InstancedMesh of a unit box per material. Over `DEB_MAX` the oldest asleep goes. */
-const DEB_MAX = 1600, DEB_G = 15;           // (the gibs' own gravity: one game, one gravity)
+const DEB_MAX = 1600, DEB_G = 15, DEB_LIFE = 60;           // (the gibs' own gravity: one game, one gravity)
 const debPools = new Map(), shBoards = [];
 const _sxUnit = new THREE.BoxGeometry(1, 1, 1);
 const _sxM = new THREE.Matrix4(), _sxS = new THREE.Vector3(), _sxQ = new THREE.Quaternion(), _sxV = new THREE.Vector3(), _sxR = new THREE.Vector3(), _sxT = new THREE.Vector3(), _sxN = new THREE.Vector3(0, 1, 0), _sxW = new THREE.Vector3(), _sxC = new THREE.Vector3();
@@ -39402,6 +40643,12 @@ function updateDebris(dt) {
   const vx = _sxP.ok ? (p.x - _sxP.x) / Math.max(dt, 1e-3) : 0, vz = _sxP.ok ? (p.z - _sxP.z) / Math.max(dt, 1e-3) : 0;
   _sxP.x = p.x; _sxP.z = p.z; _sxP.ok = true;
   const sp = Math.hypot(vx, vz), walking = sp > 0.4 && sp < 12 && !frozen();
+  /* A MINUTE, AND THEY GO (2026-11-27, the owner: "after a minute all of the broken pieces fade away, to help with optimisation"):
+   * each shrinks to nothing over a second and is taken out */
+  for (let i = shBoards.length - 1; i >= 0; i--) {
+    const d = shBoards[i]; d.life = (d.life || 0) + dt;
+    if (d.life > DEB_LIFE) { const k = 1 - (d.life - DEB_LIFE) / 1.0; if (k <= 0) { debRemove(d); continue; } if (!d.h0) d.h0 = d.h.clone(); d.h.copy(d.h0).multiplyScalar(k); debWrite(d); }
+  }
   for (const d of shBoards) {
     if (d.kickT > 0) d.kickT -= dt;
     if (walking && d.kickT <= 0 && d.pos.y < feet + 0.45 && d.pos.y > feet - 0.6) {
@@ -39478,8 +40725,8 @@ function shatterStore(kind, lie, skins, c, ry, ext, dir, speed, floor, confine, 
   if (skins.isMaterial) skins = storeSkin(skins);
   const qy = new THREE.Quaternion().setFromAxisAngle(_sxN, ry), out = [];
   const kick = Math.min(2.6, 0.9 + (speed || 5) * 0.12);
-  const add = (L, T, W, lp, lq, band) => {      // a board in the store's frame (lp, lq), broken in one to three along its length
-    const nb = L > 0.32 ? 1 + Math.floor(Math.random() * 3) : 1;
+  const add = (L, T, W, lp, lq, band, whole) => {      // a board in the store's frame (lp, lq), broken in one to three along its length (not `whole`: a bar bends, it does not snap)
+    const nb = !whole && L > 0.32 ? 1 + Math.floor(Math.random() * 3) : 1;
     let a = -L / 2;
     for (let b = 0; b < nb; b++) {
       const len = b === nb - 1 ? L / 2 - a : (L / nb) * (0.7 + Math.random() * 0.6);
@@ -39518,6 +40765,16 @@ function shatterStore(kind, lie, skins, c, ry, ext, dir, speed, floor, confine, 
       const w = R * 0.62, lp = new THREE.Vector3(0, fy * H, k * w), L = 2 * Math.sqrt(Math.max(0.01, R * R - (k * w) * (k * w))) * 0.9;
       add(L, 0.025, w * 0.96, lp.applyQuaternion(tilt).add(base), tilt.clone(), 'wood2');
     }
+  } else if (kind === 'pot') {
+    /* a crab pot: its frame's bars (whole: bar bends, it does not snap), its mesh panels (torn in one or two), its funnels' rings */
+    const X = ext.lx, Y = ext.ly, Z = ext.lz, b = 0.024;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(Y, b, b, new THREE.Vector3(sx * (X / 2 - b), Y / 2, sz * (Z / 2 - b)), qa(0, 0, Math.PI / 2), 'iron', true);
+    for (const yy of [b / 2, Y - b / 2]) for (const s of [-1, 1]) { add(X, b, b, new THREE.Vector3(0, yy, s * (Z / 2 - b)), new THREE.Quaternion(), 'iron', true); add(Z, b, b, new THREE.Vector3(s * (X / 2 - b), yy, 0), qa(0, Math.PI / 2, 0), 'iron', true); }
+    for (const s of [-1, 1]) {
+      add(X * 0.96, 0.004, Y * 0.92, new THREE.Vector3(0, Y / 2, s * (Z / 2 - b)), qa(Math.PI / 2, 0, 0), 'wood');
+      add(Z * 0.96, 0.004, Y * 0.92, new THREE.Vector3(s * (X / 2 - b), Y / 2, 0), qa(Math.PI / 2, Math.PI / 2, 0), 'wood');
+      add(X * 0.96, 0.004, Z * 0.96, new THREE.Vector3(0, s > 0 ? Y - b : b, 0), new THREE.Quaternion(), 'wood');
+    }
   } else if (kind === 'planks') {
     // a table, a stool, a cart: its top in boards, its legs, and the planks of whatever else it was
     const X = ext.lx, Y = ext.ly, Z = ext.lz, long = X >= Z, L = long ? X : Z, Wd = long ? Z : X, cols = Math.max(2, Math.round(Wd / 0.13));
@@ -39539,8 +40796,8 @@ function shatterStore(kind, lie, skins, c, ry, ext, dir, speed, floor, confine, 
     for (const yy of [T / 2, Y - T / 2]) for (let k = 0; k < cols; k++) add(X, T, cw * 0.9, new THREE.Vector3(0, yy, -Z / 2 + (k + 0.5) * cw), new THREE.Quaternion(), 'wood');
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(Y, 0.04, 0.04, new THREE.Vector3(sx * (X / 2 - 0.03), Y / 2, sz * (Z / 2 - 0.03)), qa(0, 0, Math.PI / 2), 'wood2');   // the corner posts
   }
-  // and splinters off the break
-  for (let k = 0; k < 10; k++) {
+  // and splinters off the break (none off a pot: it is iron and wire)
+  for (let k = 0; k < (kind === 'pot' ? 0 : 10); k++) {
     const L = 0.05 + Math.random() * 0.14, lp = new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4);
     const pos = lp.applyQuaternion(qy).add(c), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, Math.random() * 3));
     const vel = quiet ? new THREE.Vector3() : new THREE.Vector3(dir.x * (1 + Math.random() * 2) + (Math.random() - 0.5) * 1.6, 1 + Math.random() * 2, dir.z * (1 + Math.random() * 2) + (Math.random() - 0.5) * 1.6);
@@ -40047,7 +41304,9 @@ if (TUG_ON) farProps.push({ obj: tug, z: TUG_Z, d: 300 });
 // The body bag
 // ------------------------------------------------------------------
 // ------------------------------------------------------------------
-// The dock house. voyoo's "Dock House – Stylized Wooden Pier"
+// The dock house. (Since 2026-11-27 the pier is built board by board by `models/pier.js` on this same footprint —
+// see THE PIER, BUILT, where the model used to be loaded; what follows is how the footprint was first measured.)
+// It was voyoo's "Dock House – Stylized Wooden Pier"
 // (assets/dock.glb, every one of its 25 materials with its own three maps,
 // cut to 512), sixty metres past the wreck: a pier on piles standing out
 // from the cliff foot into the surf, a shed on the boards with a lamp on
@@ -40062,7 +41321,7 @@ if (TUG_ON) farProps.push({ obj: tug, z: TUG_Z, d: 300 });
 // ------------------------------------------------------------------
 const DOCK_X = 4, DOCK_Z = -215, DOCK_S = 2.8;
 const DOCK_DECK = 0.62 * DOCK_S;                        // top of the boards
-const DK = { X0: -2.77, X1: 0.50, Z0: -3.17, Z1: 2.80 };  // the deck, model space
+const DK = { X0: -2.77, X1: 0.55, Z0: -3.17, Z1: 2.80 };  // the deck, model space (X1 0.50 until 2026-11-27: the pier's kerb is at 0.55)
 // the shed's walls as thin slabs round its floor, model space, with the
 // doorway left out of the seaward face
 const DOCK_WALLS = [
@@ -40084,7 +41343,7 @@ scene.add(dock);
  * the line down its side, each a 45 cm post — foam round each and spray off it (`addSurfSpots`) */
 addSurfSpots([-3.56, -1.13, 1.41, 3.80].flatMap((x) => [[x, -213.26], [x, -216.65]])
   .concat([[3.80, -218.8], [3.80, -220.86], [3.87, -223.05], [6.44, -213.26], [6.44, -223.08]])
-  .map(([x, z]) => ({ x, z, r: 0.3, top: 2.3 })));
+  .map(([x, z]) => ({ x, z, r: 0.3, top: 2.3 })), 'pile');
 {
   const drift = new THREE.Mesh(makeApron(DOCK_DRIFT_R), sandMat);
   drift.scale.set(DOCK_DRIFT_R, DOCK_DRIFT_H, DOCK_DRIFT_R);
@@ -40132,7 +41391,27 @@ function buildDeckGrid(floorMeshes) {
   }
   deckGrid = grid;
 }
+/* AND SINCE 2026-11-27 THE PIER IS TWO RECTANGLES, EXACTLY (`models/pier.js`'s jetty and landing), so they are the answer:
+ * the 0.35 m grid put its edge up to a cell past the boards, and standing on the landing steps' top tread against the
+ * jetty's lip counted as standing under the deck — `updateDock` crouched you and walked you in beneath it. */
+let pierRects = null;
+// the nearest point just outside the pier's outer edge, if (x, z) is on its footprint within `reach` of one (else null)
+function pierEdgeOut(x, z, reach) {
+  if (!pierRects) return null;
+  let best = null, bd = reach;
+  const inAny = (px, pz) => pierRects.some((r) => px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1);
+  for (const r of pierRects) {
+    if (!(x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) continue;
+    for (const [d, px, pz] of [[x - r.x0, r.x0 - 0.02, z], [r.x1 - x, r.x1 + 0.02, z], [z - r.z0, x, r.z0 - 0.02], [r.z1 - z, x, r.z1 + 0.02]])
+      if (d < bd && !inAny(px, pz)) { bd = d; best = { x: px, z: pz }; }
+  }
+  return best;
+}
 function deckHeightAt(wx, wz) {
+  if (pierRects) {
+    for (const r of pierRects) if (wx > r.x0 && wx < r.x1 && wz > r.z0 && wz < r.z1) return DOCK_DECK;
+    return null;
+  }
   if (!deckGrid) {                       // before the model lands
     const { lx, lz } = dockLocal(wx, wz);
     return (lx > DK.X0 && lx < DK.X1 && lz > DK.Z0 && lz < DK.Z1) ? DOCK_DECK : null;
@@ -51417,178 +52696,223 @@ function driftAt(wx, wz) {
   if (d >= 1) return 0;
   return Math.max(0, DOCK_DRIFT_H * (Math.cos(d * Math.PI * 0.5) - (d > 0.84 ? (d - 0.84) * 3.4 : 0)));
 }
-bwGlb('assets/dock.glb', (gltf) => {
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
-    const m = o.material;
-    if (/^Lamp/.test(m.name)) {
-      // the two lamps are lit: they are the whole reason you notice it
-      m.emissive.setHex(0xffb35a); m.emissiveMap = m.map; m.emissiveIntensity = 1.8;
-      return;
-    }
-    // stylised daylight wood, lifted for the night the way everything else is
-    m.emissive.setHex(0x2c3242); m.emissiveMap = m.map;
-    m.metalness = 0;
-    reexpose(m, 0.68);
+/* THE PIER, BUILT (2026-11-27, the owner: "upgrade/revamp that whole area ... updated textures, models, and details ...
+ * make sure the light cascades over it cinematically ... change the little boat using the new model"). voyoo's stylised
+ * Dock House is gone; `models/pier.js` builds a pier board by board ON ITS FOOTPRINT, so everything below that was
+ * measured off it — the deck's top, its L, the piles (the surf's foam and the crow's perch), the shed's walls, the
+ * door's hinge, the fisherman's seat and table — still holds. The model is built now; it is hooked up a microtask on,
+ * because `dockDoor` and the rest are declared further down the module. */
+const PIER = makePier({ X: DOCK_X, Z: DOCK_Z, DECK: DOCK_DECK, MOON_DIR, MOON_GLSL: MOON_SHADOW_GLSL, MOON_U: MOON_SHADOW_U, CROW_TOP: 2.32, TABLE_Y: 2.585 });
+scene.add(PIER.group);
+// its programs compiled behind the loading screen, as the wreck's are, so the first sight of it is not a hitch
+warmStep('pier', () => warmCompileOwn([PIER.group], DOCK_X + 14, 5, DOCK_Z + 14, DOCK_X, 2, DOCK_Z));
+/* and DRAWN there, inside and out: the driver builds a program's pipeline at its first real draw, not at its compile */
+warmStep('pier view', () => warmView([PIER.group], DOCK_X + 14, 5, DOCK_Z + 14, DOCK_X, 2, DOCK_Z));
+warmStep('pier view in', () => warmView([PIER.group], 7.4, 3.4, -217.6, 10.2, 2.4, -220.4));
+queueMicrotask(() => {
+  const P = PIER;
+  /* The door opens: its own mesh on a pivot at the old hinge (x 6.646, z -217.044), swung in `updateDock()`. Its
+   * doorway slab is solid only while it is shut. */
+  dockDoor = P.doorPivot;
+  /* (2026-11-27, the owner: "the door is invisible also on the dock house": `cullBeyondFog` measured the hinge group — whose
+   * one child hangs off it, not round it — and hid it at any distance. Never fog-culled: the pier's own cull does it) */
+  P.doorPivot.userData.bwCullR = -1; P.doorPivot.userData.bwCullN = P.doorPivot.children.length;
+  addInteractable(P.doorPivot, 'Open the door', 'action', {
+    onActivate: doorUse(() => {
+      dockDoorOpen = !dockDoorOpen;
+      dockDoorEntry.label = dockDoorOpen ? 'Close the door' : 'Open the door';
+      sfxDoor(dockDoorOpen);
+      /* He is sitting right there and he has been waiting. Opening the door on him starts it — once only; after that he
+       * is an interactable like anyone else. */
+      if (dockDoorOpen && !fishermanMet) setTimeout(talkToFisherman, 620);
+    }),
   });
-  /* The door opens. The model's Door mesh is re-hung on a pivot at its hinge
-   * edge (model space, hinge at x = -1.14 on the shed's seaward face) with
-   * `attach()`, which keeps its world transform, and the pivot swings in
-   * `updateDock()`. Its doorway slab is solid only while it is shut. */
-  let doorMesh = null, boxMesh = null;
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
-    if (o.material.name === 'Door') doorMesh = o;
-    if (o.material.name === 'BoxCrate') boxMesh = o;
-  });
-  gltf.scene.updateMatrixWorld(true);
-  if (doorMesh) {
-    const pivot = new THREE.Group();
-    // the hinge is at x = -0.73: the knob is on the -1.14 edge, and a door
-    // hung on its knob side opened backwards
-    pivot.position.set(-0.73, 0, -0.945);
-    gltf.scene.add(pivot);
-    pivot.updateMatrixWorld(true);
-    pivot.attach(doorMesh);
-    dockDoor = pivot;
-    addInteractable(pivot, 'Open the door', 'action', {
-      onActivate: doorUse(() => {
-        dockDoorOpen = !dockDoorOpen;
-        dockDoorEntry.label = dockDoorOpen ? 'Close the door' : 'Open the door';
-        sfxDoor(dockDoorOpen);
-        /* He is sitting right there and he has been waiting. Opening the
-         * door on him starts it — you do not walk in and choose to say
-         * hello to a man who is already looking at you. Once only; after
-         * that he is an interactable like anyone else. */
-        if (dockDoorOpen && !fishermanMet) setTimeout(talkToFisherman, 620);
-      }),
-    });
-    dockDoorEntry = interactables[interactables.length - 1];
-  }
-  // the model's own crate is stood down for one you can break open
-  if (boxMesh) boxMesh.visible = false;
-  dock.add(gltf.scene);
-  dock.updateMatrixWorld(true);
-  // what a thrown thing can hit: every visible part of the pier and the shed
-  dockHitMeshes = [];
-  gltf.scene.traverse((o) => { if (o.isMesh && o.visible && o !== boxMesh && o.name !== 'hitProxy') dockHitMeshes.push(o); });
-  dockHitBox.setFromObject(gltf.scene).expandByScalar(0.6);
-  {
-    let deckMat = null;
-    const floors = [];
-    dock.traverse((o) => {
-      if (!o.isMesh) return;
-      if (o.material.name === 'floor') { deckMat = o.material; floors.push(o); }
-      else if (o.material.name === 'FloorFrames') floors.push(o);
-    });
-    if (floors.length) buildDeckGrid(floors);
-    buildDockSteps(deckMat || new THREE.MeshStandardMaterial({ color: 0x6b5942, roughness: 1, flatShading: true, emissive: 0x231c14 }));
-  }
-  /* NO CRATE ON THE DOCK (2026-10-17, the owner: "remove the crate on the fishermans dock"), AND NO KEY (2026-10-18,
-   * the owner: "THE KEY THAT USED TO BE IN THE CRATE ON THE FISHERMANS DOCK HAS TO GO"). It was the "Rusted Key" and
-   * opened nothing since the captain's key took the sea chest — and since 2026-11-21 it is out of the game altogether
-   * ("take the rusted key out for good"). */
-  // the lamps light the boards: the post at the sea end, the one by the door
-  const post = dock.localToWorld(new THREE.Vector3(0.17, 1.28, 2.5));
-  const door = dock.localToWorld(new THREE.Vector3(-1.94, 1.03, -0.93));
-  const l1 = new THREE.PointLight(0xffb478, 11, 14, 1.6); l1.position.copy(post); scene.add(l1);
-  const l2 = new THREE.PointLight(0xffb478, 7, 9, 1.7); l2.position.copy(door); scene.add(l2);
-  /* AND THEY ARE LIT FROM AS FAR AS YOU CAN SEE THE DOCK (2026-10-14, the owner: "the light on the dock should always
-   * be lit i see them turn on when i get close"). They are in the light pool (`updateLightPool`) and a pooled lamp only
-   * wins a slot inside its own falloff — 14 m and 9 m — so walking up the beach they faded in as you arrived.
-   * `lpAlways` holds their slots from anywhere the boards are drawn (the dock far-culls at 300 m). */
+  dockDoorEntry = interactables[interactables.length - 1];
+  P.group.updateMatrixWorld(true);
+  // what a thrown thing can hit: every visible part of it
+  dockHitMeshes = P.hitMeshes.slice();
+  dockHitBox.setFromObject(P.group).expandByScalar(0.6);
+  buildDeckGrid(P.floors);
+  pierRects = [P.J, P.LD];
+  // no spray up through her boards or inside the shed (`wfxDry`)
+  [P.J, P.LD].forEach((r, i) => { wfxMesh.material.uniforms.uDryA.value[i].set(r.x0, r.z0, r.x1, r.z1); wfxMesh.material.uniforms.uDryB.value[i].set(DOCK_DECK - 0.06, DOCK_DECK + 4.2); });
+  buildDockSteps(P.deckMat);
+  // everything on it you can walk into, as the thing you can see (the piles, the posts, the table, the steps down to the boat)
+  for (const c of P.colliders) rockColliders.push(c);
+  for (const c of P.casters) MOON_CASTERS.push(c);
+  /* THE LAMPS LIGHT THE BOARDS, always lit from as far as you can see the pier (`lpAlways`, 2026-10-14: "the light on the
+   * dock should always be lit"), and never far-culled (a light leaving the scene recompiles every material). Each is
+   * also stopped by what stands between it and a surface (`pierLit`'s `pLampVis`: the shed's walls, the deck, the boat):
+   * the porch lamp does not light the room through its wall, nor the inside lamp the boards through it. */
+  const l1 = new THREE.PointLight(0xffb478, 9, 14, 1.6); l1.position.copy(P.lamps.post); scene.add(l1);
+  const l2 = new THREE.PointLight(0xffb478, 6, 9, 1.7); l2.position.copy(P.lamps.door); scene.add(l2);
+  const l3 = new THREE.PointLight(0xffa25e, 4.2, 7, 1.8); l3.position.copy(P.lamps.inside); scene.add(l3);
   l1.userData.lpAlways = 300; l2.userData.lpAlways = 300;
-  farProps.push({ obj: dock, z: DOCK_Z, d: 300 });
-  /* AND THE TWO LAMPS ARE NOT IN THAT LIST ANY MORE. They were, and it is
-   * the last copy of the trap this file already names three times: EVERY
-   * LIGHT IN A SCENE IS A SHADER DEFINE, so a far-culled LIGHT changes
-   * NUM_POINT_LIGHTS and recompiles every material in the game on the frame
-   * it crosses the cull line. Measured across the abduction: 29 point lights
-   * while you are in the hall and 31 the instant the crash puts you back on
-   * the sand -- these two -- and the cut paid for thirty fresh shader
-   * programs because of it. Left switched on they cost nothing: an 11 W lamp
-   * with a 14 m falloff at DOCK_Z lights nothing anywhere else on a
-   * kilometre of beach, which is exactly why the hall's lamps and the
-   * saucer's live in a group that is never hidden. The BOARDS still far-cull;
-   * they are what was expensive to draw. */
-  /* Everything on the pier you can walk into, taken from the model itself
-   * rather than guessed — and each shaped like the thing you can SEE. Three
-   * shapes, because one does not fit all of them:
-   *
-   * `columnsOf`  the piles and the light post. All the piles are a SINGLE
-   *              mesh whose bounding box is the whole pier, so they are
-   *              found by bucketing vertices on a coarse grid: one cylinder
-   *              per bucket.
-   * `slicesOf`   the boat. Its bounding box is a rectangle with a metre of
-   *              open air at each corner where the hull tapers — the
-   *              invisible ledge you could stand on off its side. Slicing
-   *              along its length and taking the beam of each slice follows
-   *              the hull in and out. A per-vertex occupancy grid was tried
-   *              first and was worse: vertices are sparse in the middle of
-   *              big flat faces, so the boat's own floor came out full of
-   *              holes, and the deck sprouted invisible steps.
-   * `boxOf`      the table, chair, ladder, crate. These really are boxes.
-   */
-  const columnsOf = (mesh, cell, mat) => {
-    mesh.updateWorldMatrix(true, false);
-    const pos = mesh.geometry.attributes.position, v = new THREE.Vector3();
-    const cells = new Map();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-      const key = Math.round(v.x / cell) + ',' + Math.round(v.z / cell);
-      let c = cells.get(key);
-      if (!c) cells.set(key, c = { x0: v.x, x1: v.x, z0: v.z, z1: v.z, top: v.y, lo: v.y });
-      c.x0 = Math.min(c.x0, v.x); c.x1 = Math.max(c.x1, v.x);
-      c.z0 = Math.min(c.z0, v.z); c.z1 = Math.max(c.z1, v.z);
-      c.top = Math.max(c.top, v.y); c.lo = Math.min(c.lo, v.y);
+  const LP = P.uniforms.uLampP.value; LP[0].copy(P.lamps.post); LP[1].copy(P.lamps.door); LP[2].copy(P.lamps.inside);
+  for (const l of [P.lamps.post]) lampGlitter(l, 0xffb46a, 1.0);
+  farProps.push({ obj: P.group, z: DOCK_Z, d: 300 });
+  /* HIS ROPE, NOT MINE (2026-11-27, the owner: "get rid of these little claude made ropes … use a model i had given you"):
+   * the rope and its peg off his Dock House (`tools/rope_pack.py` -> `assets/dock-rope-model.glb`), hung at the pier's
+   * `ropeSpots` — the peg's middle on the spot, the rope hanging from it — lit as the pier's own rope is */
+  bwGlb('assets/dock-rope-model.glb', (gltf) => {
+    const rope = gltf.scene.getObjectByName('rope'), hold = gltf.scene.getObjectByName('ropeHold');
+    if (!rope || !hold) return;
+    for (const o of [rope, hold]) {
+      const m = o.material; m.metalness = 0; m.roughness = 0.9;
+      m.emissive = new THREE.Color(0x8c98b0); m.emissiveMap = m.map; m.emissiveIntensity = 0.30;
+      P.pierLit(m, o === rope ? 'rope' : 'boat');
     }
-    for (const c of cells.values()) {
-      const r = Math.max(c.x1 - c.x0, c.z1 - c.z0) / 2;
-      if (r < 0.06 || c.top - c.lo < 0.5) continue;      // a rail, not an upright
-      rockColliders.push({ x: (c.x0 + c.x1) / 2, z: (c.z0 + c.z1) / 2, r: Math.min(r, 0.45), top: c.top, mat });
+    // the peg sat 0.41 m over the rope's middle in his model (`rope_pack.py` prints both centres)
+    for (const sp of P.ropeSpots) {
+      const g = new THREE.Group(); g.name = 'pier.hungRope';
+      const h = hold.clone(), r = rope.clone(); h.position.set(0, 0, 0); r.position.set(-0.009, -0.41, 0.005);
+      g.add(h, r); g.position.set(sp.x, sp.y, sp.z); g.rotation.y = sp.yaw; P.group.add(g);
+      g.userData.bwCullR = -1; g.userData.bwCullN = g.children.length;     // (as the door: the pier's own cull hides it)
     }
-  };
-  const slicesOf = (mesh, n, mat) => {
-    mesh.updateWorldMatrix(true, false);
-    const pos = mesh.geometry.attributes.position, v = new THREE.Vector3();
-    const pts = [];
-    for (let i = 0; i < pos.count; i++) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).clone());
-    const bb = new THREE.Box3().setFromPoints(pts);
-    const size = bb.getSize(new THREE.Vector3());
-    const long = size.x >= size.z ? 'x' : 'z', cross = long === 'x' ? 'z' : 'x';
-    const lo = bb.min[long], span = size[long];
-    const slice = [];
-    for (const p of pts) {
-      const k = Math.min(n - 1, Math.max(0, Math.floor(((p[long] - lo) / span) * n)));
-      let sl = slice[k];
-      if (!sl) slice[k] = sl = { c0: p[cross], c1: p[cross], top: p.y };
-      sl.c0 = Math.min(sl.c0, p[cross]); sl.c1 = Math.max(sl.c1, p[cross]);
-      sl.top = Math.max(sl.top, p.y);
-    }
-    for (let k = 0; k < n; k++) {
-      const sl = slice[k];
-      if (!sl || sl.c1 - sl.c0 < 0.12) continue;
-      const a0 = lo + (k / n) * span, a1 = lo + ((k + 1) / n) * span;
-      rockColliders.push(long === 'x'
-        ? { x0: a0, x1: a1, z0: sl.c0, z1: sl.c1, top: sl.top, mat }
-        : { x0: sl.c0, x1: sl.c1, z0: a0, z1: a1, top: sl.top, mat });
-    }
-  };
-  const boxOf = (mesh, mat) => {
-    mesh.updateWorldMatrix(true, false);
-    const bb = new THREE.Box3().setFromObject(mesh);
-    if (bb.max.y - bb.min.y < 0.2) return;
-    rockColliders.push({ x0: bb.min.x, x1: bb.max.x, z0: bb.min.z, z1: bb.max.z, top: bb.max.y, mat });
-  };
-  dock.traverse((o) => {
-    if (!o.isMesh || !o.visible) return;
-    const n = o.material.name;
-    if (n === 'WoodenPillars') columnsOf(o, 1.2, 'wood');
-    else if (n === 'LightPost') columnsOf(o, 2.0, 'wood');
-    else if (n === 'Boat') slicesOf(o, 9, 'wood');
-    else if (n === 'Table' || n === 'Chair' || n === 'Ladder' || n === 'BoxCrate') boxOf(o, 'wood');
+    P.group.updateMatrixWorld(true);
   });
 });
+/* THE FISHERMAN'S BOAT (2026-11-27): the owner's "Rowboat - Wolf. Old Blood" (Nazar Okruzhko, CC-BY-4.0;
+ * `tools/rowboat_pack.py` baked its skin and shipped its oars). Tied up along the jetty's south side, bow to the sea,
+ * her keel on the sand of the shallows, lines from her bow and stern to the jetty's cleats. Her lantern burns: a warm
+ * light of its own (`ROWBOAT_LANTERN`) that lights her inside and the boards and water round her and is stopped by
+ * her own planking (`pBoat`), a halo in the mist, and its broken reflection on the water. */
+const ROWBOAT = { x: 0.15, z: -218.05, y: -0.06, yaw: Math.PI };
+let rowboatG = null;
+bwGlb('assets/rowboat.glb', (gltf) => {
+  const g = gltf.scene; g.name = 'rowboat';
+  g.position.set(ROWBOAT.x, ROWBOAT.y, ROWBOAT.z); g.rotation.y = ROWBOAT.yaw;
+  let glass = null, lant = null;
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material; m.metalness = 0;
+    if (o.name === 'glass') {
+      glass = o; m.transparent = true; m.opacity = 0.62; m.depthWrite = false; m.color.setHex(0xffe2b0);
+      m.emissive = new THREE.Color(0xffb062); m.emissiveIntensity = 2.2; m.roughness = 0.2; o.renderOrder = 2;
+      return;
+    }
+    m.roughness = o.name === 'lantern' ? 0.6 : 0.88;
+    /* her maps are a game's dark-stained timber, about a third of the pier's boards' value: lifted to sit beside them
+     * (measured with `dockTones`: 10 against the boards' 60-80 before) */
+    m.emissive = new THREE.Color(0x8c98b0); m.emissiveMap = m.map; m.emissiveIntensity = o.name === 'lantern' ? 0.3 : 0.62;
+    if (o.name === 'lantern') m.color.setRGB(1.6, 1.55, 1.5); else m.color.setRGB(2.3, 2.2, 2.1);
+    if (o.name === 'lantern') lant = o;
+    PIER.pierLit(m, 'boat');
+  });
+  scene.add(g); g.updateMatrixWorld(true);
+  rowboatG = g;
+  /* her lantern: the glass's middle, the light a hand under the cap */
+  const gb = new THREE.Box3().setFromObject(glass || lant || g), L = gb.getCenter(new THREE.Vector3());
+  ROWBOAT_LANTERN.copy(L);
+  const l4 = new THREE.PointLight(0xffa860, 3.4, 8, 1.7); l4.position.copy(L); scene.add(l4); l4.userData.lpAlways = 140;
+  g.userData.l4 = l4; g.userData.L0 = L.clone();
+  PIER.uniforms.uLampP.value[3].copy(L);
+  const halo = new THREE.Sprite(PIER.halos[0].material.clone()); halo.material.opacity = 0.36; halo.scale.setScalar(1.0); halo.position.copy(L); halo.renderOrder = 3; scene.add(halo);
+  g.userData.halo = halo;
+  lampGlitter(L, 0xffa860, 0.8);
+  /* her hull's box for the light (`pBoat`): along her length (local x, turned by her yaw), her beam, keel to gunwale */
+  const hull = g.getObjectByName('hull'), hb = new THREE.Box3();
+  hull.geometry.computeBoundingBox(); hb.copy(hull.geometry.boundingBox);
+  PIER.uniforms.uBoatA.value.set(ROWBOAT.x, ROWBOAT.z, Math.cos(-ROWBOAT.yaw), Math.sin(-ROWBOAT.yaw));
+  /* and what you stand on in her: sampled down her length, the floor a body can stand on in each slice (her sole, or a
+   * thwart where one crosses) and her two sides as walls to the gunwale — not the solid block at gunwale height the old
+   * boat was, which stood you on the air over her floor */
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 6);
+  const fit = g.getObjectByName('fittings'), parts = [hull, fit].filter(Boolean);
+  const P = hull.geometry.attributes.position, n = 16, X0 = hb.min.x + 0.15, X1 = hb.max.x - 0.15, gun = [];
+  for (let i = 0; i < n; i++) {
+    const xa = X0 + (i / n) * (X1 - X0), xb = X0 + ((i + 1) / n) * (X1 - X0);
+    let hz = 0, top = -9;
+    for (let k = 0; k < P.count; k++) { const x = P.getX(k); if (x < xa || x > xb) continue; hz = Math.max(hz, Math.abs(P.getZ(k))); top = Math.max(top, P.getY(k)); }
+    if (hz < 0.15) continue;
+    let floor = -9;
+    for (const dz of [-0.25, 0, 0.25]) {
+      const lp = new THREE.Vector3((xa + xb) / 2, top + 0.5, dz * hz / 0.9).applyMatrix4(g.matrixWorld);
+      ray.ray.origin.copy(lp);
+      for (const h of ray.intersectObjects(parts, false)) if (h.point.y < ROWBOAT.y + top - 0.12) { floor = Math.max(floor, h.point.y); break; }
+    }
+    gun.push(top);
+    const c = new THREE.Vector3((xa + xb) / 2, 0, 0).applyMatrix4(g.matrixWorld);
+    const half = (xb - xa) / 2;
+    if (floor > -9) rockColliders.push({ x0: c.x - half, x1: c.x + half, z0: c.z - hz + 0.1, z1: c.z + hz - 0.1, top: floor, mat: 'wood' });
+    // (her sides held to a step over her box and her thwarts — the gunwale's top is a stride you can take, not a climb)
+    for (const sg of [-1, 1]) rockColliders.push({ x0: c.x - half, x1: c.x + half, z0: c.z + sg * hz - 0.06, z1: c.z + sg * hz + 0.06, top: Math.min(ROWBOAT.y + top, 0.80), mat: 'wood' });
+  }
+  const gunY = gun.length ? gun.slice().sort((a, b) => a - b)[Math.floor(gun.length / 2)] : 0.85;
+  PIER.uniforms.uBoatB.value.set((hb.max.x - hb.min.x) / 2, (hb.max.z - hb.min.z) / 2 - 0.02, ROWBOAT.y + hb.min.y, ROWBOAT.y + gunY);
+  MOON_CASTERS.push({ cx: ROWBOAT.x, cz: ROWBOAT.z, yaw: -ROWBOAT.yaw, hx: (hb.max.x - hb.min.x) / 2 * 0.9, hz: (hb.max.z - hb.min.z) / 2 * 0.8, y0: -1, y1: ROWBOAT.y + gunY });
+  /* her lines: bow and stern to the jetty's cleats, hanging slack. (2026-11-27, the owner: "make sure these ropes are actually
+   * connected to the boat right now they are just floating": they were made fast 0.75 m off her centreline, which at her
+   * ends is outside her — two lines ending in the air. Now on her stem head and her stern post, measured off her hull, and
+   * laid again whenever she rides the wash: `rowboatLines`) */
+  const endAt = (sx) => {          // her top at the very end, on the centreline (the hull's own highest vertex near it)
+    const P = hull.geometry.attributes.position; let best = null;
+    for (let k = 0; k < P.count; k++) { const x = P.getX(k), z = P.getZ(k); if (Math.abs(z) > 0.12 || (sx > 0 ? x < hb.max.x - 0.35 : x > hb.min.x + 0.35)) continue;
+      if (!best || P.getY(k) > best.y) best = { x, y: P.getY(k), z }; }
+    return best ? new THREE.Vector3(best.x - sx * 0.06, best.y - 0.02, 0) : new THREE.Vector3(sx * 2.3, gunY, 0);
+  };
+  g.userData.lineDefs = [[endAt(1), PIER.cleats[0]], [endAt(-1), PIER.cleats[1]]].map(([lp, cl]) => ({ lp, cl: cl.clone().add(new THREE.Vector3(0, 0.1, 0)), mesh: null }));
+  rowboatLines(g);
+  /* a box stowed in her by the landing steps, the step up from her floor to her gunwale and the treads */
+  { const bx = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.40, 0.42), PIER.materials.crate);
+    bx.position.set(-0.52, 0.06 + 0.20, -217.52); bx.rotation.y = 0.06; bx.name = 'rowboat.box'; scene.add(bx);      // (beside the lowest tread)
+    rockColliders.push({ x0: -0.83, x1: -0.21, z0: -217.73, z1: -217.31, top: 0.46, mat: 'wood' });
+    g.userData.box = bx; }
+  // the surf breaks on her too: her bow, out in the swash, and her seaward quarter
+  addSurfSpots([{ x: ROWBOAT.x - 2.3, z: ROWBOAT.z, r: 0.6, top: 0.9 }, { x: ROWBOAT.x - 1.0, z: ROWBOAT.z - 0.85, r: 0.45, top: 0.8 }], 'boat');
+  // and her hull is a wall in the live water (`WSIM`): the rings bend round her and slap back off her sides
+  for (const dx of [-1.5, 0, 1.5]) WSIM_EXTRA.push({ x: ROWBOAT.x + dx, z: ROWBOAT.z, r: dx ? 0.72 : 0.95 });
+  farProps.push({ obj: g, z: DOCK_Z, d: 300 });
+  warmStep('rowboat', () => warmCompileOwn([g], DOCK_X + 10, 4, DOCK_Z + 6, ROWBOAT.x, 0.5, ROWBOAT.z));
+  warmStep('rowboat view', () => warmView([g], ROWBOAT.x + 1, 3.4, ROWBOAT.z + 2.4, ROWBOAT.x, 0.4, ROWBOAT.z));
+  findBeachBoat();
+});
+const ROWBOAT_LANTERN = new THREE.Vector3(0, -999, 0);
+/* SHE RIDES THE WASH (2026-11-27, the owner: "all the water changes ... apply to all objects connected to water and the
+ * waves such as the dock"). She lay on the sand like a stone whatever the sea did. Now, as the swash comes in under
+ * her, she lifts on it — her seaward bow first (the wash reaches it first), then level, a slow roll while she floats —
+ * and settles back on the sand as it draws off; her lantern, its light and the box in her go with her, and each lift and
+ * settle pushes a ring off her sides into the live water. A few centimetres only: she is moored and aground half the
+ * time, and you can stand in her (her floors stay where they are measured; the difference is under your boots). */
+const _rbR = { y: 0, rx: 0, rz: 0, vy: 0, last: 0, ring: 0, lineY: 99 };
+const _rbV = new THREE.Vector3();
+function rowboatLines(g) {
+  g.updateMatrixWorld(true);
+  for (const L of g.userData.lineDefs || []) {
+    const bp = _rbV.copy(L.lp).applyMatrix4(g.matrixWorld);
+    const m = PIER.rope(PIER.sag(bp.clone(), L.cl, 0.22, 14), 0.016);
+    if (L.mesh) { scene.remove(L.mesh); L.mesh.geometry.dispose(); }
+    L.mesh = m; scene.add(m);
+  }
+}
+function rowboatRide(dt) {
+  const g = rowboatG; if (!g || !g.visible || dt <= 0) return;
+  if (Math.abs(camera.position.z - ROWBOAT.z) > 140) return;
+  const t = oceanUniforms.uTime.value;
+  const bow = submersionAt(ROWBOAT.x - 2.2, ROWBOAT.z), mid = submersionAt(ROWBOAT.x, ROWBOAT.z), stern = submersionAt(ROWBOAT.x + 2.2, ROWBOAT.z);
+  const afloat = mid;
+  const lift = 0.055 * (bow + 2 * mid + stern) / 4 + afloat * 0.012 * Math.sin(t * 1.6);
+  const k = 1 - Math.exp(-dt * 2.4);
+  const y0 = _rbR.y;
+  _rbR.y += (lift - _rbR.y) * k;
+  _rbR.rz += ((bow - stern) * 0.022 - _rbR.rz) * k;                              // pitch: the end the water is under rides up (her length is local x)
+  _rbR.rx += (afloat * 0.03 * Math.sin(t * 1.15 + 0.7) - _rbR.rx) * k;           // roll, only while she floats
+  g.position.y = ROWBOAT.y + _rbR.y;
+  g.rotation.set(_rbR.rx, ROWBOAT.yaw, _rbR.rz);
+  const U = g.userData;
+  if (U.l4) U.l4.position.y = U.L0.y + _rbR.y;
+  if (U.halo) U.halo.position.y = U.L0.y + _rbR.y;
+  if (U.box) U.box.position.y = 0.26 + _rbR.y;
+  if (U.L0) { ROWBOAT_LANTERN.y = U.L0.y + _rbR.y; PIER.uniforms.uLampP.value[3].y = ROWBOAT_LANTERN.y; }
+  // her lines laid again as she lifts and settles (a few millimetres is not worth a new tube)
+  if (Math.abs(_rbR.y - _rbR.lineY) > 0.006 && ((_rbR.lineT = (_rbR.lineT || 0) - dt) <= 0)) { _rbR.lineT = 0.25; _rbR.lineY = _rbR.y; rowboatLines(g); }   // (four times a second at most: each is a new tube)
+  // her lifts and settles in the live water
+  const vy = (_rbR.y - y0) / dt;
+  if ((_rbR.ring -= dt) <= 0 && Math.abs(vy) > 0.01 && afloat > 0.2) {
+    _rbR.ring = 0.45;
+    for (const sg of [-1, 1]) waterHit(ROWBOAT.x + (Math.random() - 0.5) * 3, ROWBOAT.z + sg * 1.15, 0.5, -vy * 0.5, 0.1);
+  }
+}
 /* Standing on it. The drift is terrain and always applies; the boards only
  * when your feet are already within a step of them, so walking under the
  * pier keeps you on the sand. The shed's walls are pushed out of along the
@@ -51621,7 +52945,9 @@ function updateDock(dt) {
     dockDoorSwing += THREE.MathUtils.clamp(target - dockDoorSwing, -1, 1) * Math.min(1, dt * 3.2);
     if (Math.abs(target - dockDoorSwing) < 0.004) dockDoorSwing = target;
     dockDoor.rotation.y = -dockDoorSwing * 1.5;          // swings in, off the deck
+    PIER.uniforms.uDoorOpen.value = THREE.MathUtils.smoothstep(dockDoorSwing, 0.05, 0.4);   // the lamps' light through the doorway (`pierLit`)
   }
+  rowboatRide(dt);
   const dx = camera.position.x - DOCK_X, dz = camera.position.z - DOCK_Z;
   if (Math.abs(dx) > 24 || Math.abs(dz) > 16) { onDock = false; return; }
   const feet = camBaseY - playerEye();
@@ -51650,7 +52976,10 @@ function updateDock(dt) {
        * round turned the pier into a dead end you had to walk back off. */
       lz = Math.min(lz, DK.Z1 - pr);
       const overWater = DOCK_X - lz * DOCK_S < WADE_X + 0.4;
-      if (overWater) lx = THREE.MathUtils.clamp(lx, DK.X0 + pr, DK.X1 - pr);
+      /* and seaward of the boat the south side is the jetty's own edge, its kerb (2026-11-27): the wide rectangle let
+       * you walk off it into the sea there; beside her it stays open, for the landing steps and her gunwale */
+      const southK = DOCK_X - lz * DOCK_S < ROWBOAT.x - 2.65 ? (PIER.J.z0 + 0.14 - DOCK_Z) / DOCK_S : DK.X0;
+      if (overWater) lx = THREE.MathUtils.clamp(lx, southK + pr, DK.X1 - pr);
       const walls = dockDoorOpen ? DOCK_WALLS : DOCK_WALLS.concat([DOCK_DOOR_SLAB]);
       for (const [x0, z0, x1, z1] of walls) {
         if (lx <= x0 - pr || lx >= x1 + pr || lz <= z0 - pr || lz >= z1 + pr) continue;
@@ -51678,6 +53007,12 @@ function updateDock(dt) {
         camera.position.z = _preMove.z;
         return;
       }
+      /* AND BESIDE IT IS NOT UNDER IT (2026-11-27). A push-out from a pile or a tread can put your centre a few
+       * centimetres inside the boards' edge while your feet are at a tread's height beside it, and from there the next
+       * frame read "already under it" and crouched you in beneath the deck. Within a body's width of an outer edge you
+       * are put back outside that edge; only deeper than that are you truly underneath. */
+      const out = pierEdgeOut(camera.position.x, camera.position.z, 0.45);
+      if (out) { camera.position.x = out.x; camera.position.z = out.z; return; }
       /* You are already under it and there is nowhere legal to send you —
        * at the sea end the WADE_X clamp pins you at x = -2.4, which is
        * INSIDE the footprint, so no push has an honest destination and the
@@ -56981,6 +58316,8 @@ function update(dt, rawDt = dt) {
   updateScrews(dt); updateGrateLift(dt);   // screws coming out and dropping; the drain's grate coming off
   updateGulls(dt);              // and the three over her, which come down once you are on her deck
   updateDock(dt);           // the pier's drift, boards and shed walls
+  updateMoonCasters();      // what shades the sand from the moon (`MOON_CASTERS`)
+  updateGlitters();         // the lanterns' roads on the water (`lampGlitter`)
   if (!inRoom()) {                                  // the whale's berm and every heaped bank are ground
     const g = Math.max(wbBerm ? wbBermAt(camera.position.x, camera.position.z) : 0, sandMoundAt(camera.position.x, camera.position.z));
     if (g > groundY) groundY = g;
@@ -57213,7 +58550,8 @@ function update(dt, rawDt = dt) {
     }
   }
   // fine spray trailing off your legs the whole time you're moving through surf
-  if (wading && onGround) {
+  wsimPlayer(dt, wading && onGround, moving, speed);       // your wake in the live water (`WSIM`)
+  if (wading && onGround && !WSIM.on) {
     // a continuous wake, so standing still in the surf still ripples
     rippleTimer -= dt;
     if (rippleTimer <= 0) {
@@ -57228,7 +58566,7 @@ function update(dt, rawDt = dt) {
       spawnSplash(
         camera.position.x - moveDir.x * 0.3 + (Math.random() - 0.5) * 0.3,
         camera.position.z - moveDir.z * 0.3 + (Math.random() - 0.5) * 0.3,
-        2, moveDir.x, moveDir.z, 0.32
+        2, moveDir.x, moveDir.z, 0.32, 0.02, !WSIM.on      // (in the live water your legs push it themselves: `wsimPlayer`)
       );
       splashTimer = 0.05 + Math.random() * 0.05;
     }
@@ -57238,6 +58576,7 @@ function update(dt, rawDt = dt) {
   updatePuffs(dt);
   updateSplashes(dt);
   updateSpray(dt);
+  updateWaterFx(dt);          // the GPU water (`waterCrash`, `waterSlam`, `waterChurn`)
 
   const px = (inUndercroft || inKeep || inTavern || inWhale) ? sand.position.x : camera.position.x, pz = (inUndercroft || inKeep || inTavern || inWhale) ? sand.position.z : camera.position.z;   // underground the beach stays where it is, and is culled
   sand.position.set(snap(px, SAND_TILE), 0, snap(pz, SAND_TILE));
@@ -57245,6 +58584,8 @@ function update(dt, rawDt = dt) {
   ocean.position.z = snap(pz, 8);
   oceanUniforms.uOffset.value.set(ocean.position.x, ocean.position.z);
   oceanUniforms.uCamPos.value.copy(camera.getWorldPosition(new THREE.Vector3()));
+  oceanFineTick();
+  updateBreakSpray();
   debris.position.z = snap(pz, DEBRIS_TILE);
   cliff.position.z = snap(pz, CLIFF_PERIOD);
   city.position.z = snap(pz, CITY_TILE);
@@ -57266,7 +58607,7 @@ function update(dt, rawDt = dt) {
   lighthouse.userData.glow.material.opacity = 0.45 + flash * 0.5 + lhSteady * 0.25;
   lighthouse.userData.halo.material.opacity = 0.10 + flash * 0.22 + lhSteady * 0.08;
   beamPivot.userData.beam.material.uniforms.uI.value = (0.20 + flash * 0.25) * (1 + 1.25 * isleMagicK);   // (the beam stands in the island's mist)
-  if (beamPivot.userData.haze) { const H = beamPivot.userData.haze; H.visible = isleMagicK > 0.003; H.material.uniforms.uI.value = 0.055 * isleMagicK * (1 + flash * 0.8); H.material.uniforms.uT.value = beamPivot.userData.beam.material.uniforms.uT.value = performance.now() * 0.001; }
+  if (beamPivot.userData.haze) { const H = beamPivot.userData.haze; H.visible = true; H.material.uniforms.uI.value = (0.016 + 0.039 * isleMagicK) * (1 + flash * 0.8);   /* (2026-11-27, the owner: "the walk up ... cinematic with the moonlight ... and the lighthouse as well": its beam in a faint sheet of lit air the whole walk, not only on the island) */ H.material.uniforms.uT.value = beamPivot.userData.beam.material.uniforms.uT.value = performance.now() * 0.001; }
   const cll = city.userData.lights;
   if (cll) cll.material.opacity = 0.30 + 0.05 * Math.sin(oceanUniforms.uTime.value * 2.3);
 
@@ -57284,6 +58625,7 @@ function update(dt, rawDt = dt) {
   updateSmileWatch(dt);
   updateBleedRig(dt);
   updateRockSurf();
+  updateShoreBreaks();        // the waves heard breaking on the shore (`tools/wave_sounds.py`)
   seaLiftOff();             // the sea's wave holds things up in the air: taken off before they update...
   updateCrab(dt);
   updateMutant(dt);
@@ -58322,7 +59664,7 @@ function perfHudTick(ts, cpu) {
   if (ts - H.t0 < 500 || !H.iv.length) return;
   const iv = [...H.iv].sort((a, b) => a - b), cp = [...H.cpu].sort((a, b) => a - b), med = iv[iv.length >> 1];
   H.el.textContent = (1000 / med).toFixed(0) + ' fps   frame ' + med.toFixed(1) + ' ms (worst ' + iv[iv.length - 1].toFixed(0) + ')   game ' + cp[cp.length >> 1].toFixed(1) + ' ms\n'
-    + 'scale ' + drs.k.toFixed(2) + '  ' + renderer.domElement.width + 'x' + renderer.domElement.height + '   graphics ' + (gfxLow ? 'LOW' : 'high') + '\n' + H.gpu;
+    + 'scale ' + drs.k.toFixed(2) + '  ' + renderer.domElement.width + 'x' + renderer.domElement.height + '   graphics ' + (gfxLow ? 'LOW' : 'high') + '   effects ' + FX_Q.level + (drs.paced ? '   browser caps at ' + Math.round(1000 / drs.paced) + ' fps' : '') + '\n' + H.gpu;
   H.iv.length = 0; H.cpu.length = 0; H.t0 = ts;
 }
 /* THE VIEW IS NEVER LOST (2026-11-22, the owner, with a screenshot of nothing but fog behind the HUD: "i went to my inventory
@@ -58391,7 +59733,7 @@ function cameraWatchdog() {
 const DRS_MIN = 0.42, DRS_STEP = 0.9, DRS_UP = 1.06, DRS_BUDGET = 19.5, DRS_OK = 17.6;
 const DRS_GPU_HI = 13.5, DRS_GPU_OK = 9.0;          // ms of GPU a frame: over this is the GPU; under it there is room
 const drs = { k: RETRO_SCALE, last: 0, iv: [], cpu: [], t0: 0, good: 0, bad: 0, ceil: RETRO_SCALE, coolUntil: 0,
-  ext: null, gl: null, qs: [], active: null, gpu: [], n: 0 };
+  trial: null, paced: 0, pacedAt: 0, ext: null, gl: null, qs: [], active: null, gpu: [], n: 0 };
 try { localStorage.removeItem('beachwalk.drs'); } catch (e) {}
 try {
   drs.gl = renderer.getContext();
@@ -58418,6 +59760,7 @@ function drsApply(k) {
 }
 function setGfx(mode, keep = true) {
   gfxLow = mode === 'low';
+  setFxLevel(gfxLow ? 'low' : 'high');          // (the new effects with it: `FX_Q`)
   if (keep) { try { localStorage.setItem('beachwalk.gfx', gfxLow ? 'low' : 'high'); } catch (e) {} }
   drs.ceil = drsCeil(); drs.coolUntil = 0; drs.good = 0; drs.bad = 0;
   drsApply(Math.min(drsCeil(), Math.max(drsFloor(), gfxLow ? GFX_LOW_K : RETRO_SCALE)));
@@ -58425,7 +59768,7 @@ function setGfx(mode, keep = true) {
 }
 { let m = null; try { m = localStorage.getItem('beachwalk.gfx'); } catch (e) {}
   if (m === 'low' || m === 'high') setGfx(m, false); }
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { setGfx, gfxS: () => ({ low: gfxLow, k: +drs.k.toFixed(3), floor: drsFloor(), ceil: drsCeil(), gpu: gpuName() }) }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { OCEAN_FINE, oceanFine, bwBreakHJS, rkSizeSJS, BRK_L, RK_F, shoreLineJS, waveHeightJS, RS_STAT, drsTick, setGfx, setFxLevel, FX_Q, fxBudgetTick, drsFloor, drsCeil, drs, gfxS: () => ({ low: gfxLow, k: +drs.k.toFixed(3), paced: drs.paced, floor: drsFloor(), ceil: drsCeil(), gpu: gpuName() }) }));
 try { const v = parseFloat(localStorage.getItem('beachwalk.drs2')); if (v >= drsFloor() && v < drsCeil()) drsApply(v); } catch (e) {}
 // one timer in flight at a time, every fourth frame, read back when the GPU has it
 function drsQueryBegin() {
@@ -58475,23 +59818,60 @@ function drsTick(ts, cpu) {
     const p50 = si[si.length >> 1];
     slow = p75 > DRS_BUDGET && cpuMed < p75 * 0.55 && (worst < 60 || p50 > DRS_BUDGET);
     room = p75 < DRS_OK;
+    /* AND A BROWSER THAT PACES AT THIRTY IS NOT A SLOW GPU EITHER (2026-11-28: the owner's M5, in Chrome, sat at exactly
+     * 33.3 ms a frame with 5 ms of our own work — Chrome's Energy Saver, which caps a page at 30 — and with no GPU timer on
+     * a Mac that read as GPU-bound: the scale stepped down to 0.45 and was remembered, and the effects would have followed,
+     * for a cap that no resolution changes). So every step down is a TRIAL: the next window must be quicker by 8 %, or it
+     * was not the GPU — the step is undone and the interval it held at is taken as the browser's pace (`drs.paced`). While
+     * frames sit at that pace nothing steps down, and a step UP that keeps them there is room (so a level lost to the cap
+     * comes back); only frames slower than the pace by 12 % are slow again. The pace is forgotten when frames get well under
+     * it (the cap lifted) or after five minutes, when one more trial is allowed. */
+    if (drs.trial) {
+      const tr = drs.trial; drs.trial = null;
+      /* (one step that did not help may still be a GPU: frames come in whole refreshes, so a GPU at 24 ms a frame stays at
+       * 33.3 after a 10 % step and only reaches 16.7 two steps down. So before calling it the browser, one window at the
+       * floor: if even that is no quicker it is the pace; if it is, it was the GPU, and the climb back is the usual one,
+       * under the level that failed) */
+      if (tr.down && !tr.deep && p75 > tr.p75 * 0.92 && drs.k > drsFloor() + 0.004) { drs.trial = { down: true, deep: true, from: tr.from, p75: tr.p75 }; drsApply(drsFloor()); return; }
+      if (tr.down && tr.deep && p75 <= tr.p75 * 0.92) { drs.ceil = tr.from * DRS_STEP; drs.coolUntil = ts + 30000; drs.bad = 0; drs.good = 0; fxBudgetTick(ts, false, false, drs.k); try { localStorage.setItem('beachwalk.drs2', drs.k.toFixed(3)); } catch (e) {} return; }
+      if (tr.down && p75 > tr.p75 * 0.92) { drs.paced = tr.p75; drs.pacedAt = ts; drs.bad = 0; drs.good = 0; drs.ceil = drsCeil(); drs.coolUntil = 0; fxBudgetTick(ts, false, false, tr.from); drsApply(tr.from); try { localStorage.setItem('beachwalk.drs2', tr.from.toFixed(3)); } catch (e) {} return; }
+      if (!tr.down && drs.paced && p75 > drs.paced * 1.05) { drs.good = 0; fxBudgetTick(ts, false, false, tr.from); drsApply(tr.from); try { localStorage.setItem('beachwalk.drs2', tr.from.toFixed(3)); } catch (e) {} return; }
+    }
+    if (drs.paced && (p75 < drs.paced * 0.85 || ts - drs.pacedAt > 300000)) drs.paced = 0;
+    if (drs.paced) { slow = p75 > drs.paced * 1.12 && cpuMed < p75 * 0.55; room = !slow && p75 <= drs.paced * 1.05; }
   }
   if (slow) {
     if (drs.ext || ++drs.bad >= 3) {
       drs.bad = 0;
-      if (k > drsFloor() + 0.004) { drs.ceil = k; drs.coolUntil = ts + 30000; }
+      if (k > drsFloor() + 0.004) { drs.ceil = k; drs.coolUntil = ts + 30000; if (!drs.ext) drs.trial = { down: true, from: k, p75 }; }
       k = Math.max(drsFloor(), k * DRS_STEP); drs.good = 0;
     }
   } else {
     drs.bad = 0;
     if (room) {
-      if (++drs.good >= 3) { drs.good = 0; const up = Math.min(drsCeil(), k * DRS_UP); if (ts > drs.coolUntil || up < drs.ceil * 0.985) k = up; }
+      if (++drs.good >= 3) { drs.good = 0; const up = Math.min(drsCeil(), k * DRS_UP); if (ts > drs.coolUntil || up < drs.ceil * 0.985) { if (drs.paced && up > k + 0.004) drs.trial = { down: false, from: k, p75 }; k = up; } }
     } else drs.good = 0;
   }
+  fxBudgetTick(ts, slow, room, k);
   if (Math.abs(k - drs.k) > 0.004) {
     drsApply(k);
     try { localStorage.setItem('beachwalk.drs2', k.toFixed(3)); } catch (e) {}
   }
+}
+/* THE EFFECTS BUDGET MOVES ONLY WHEN THE RESOLUTION HAS NOTHING LEFT TO GIVE (`FX_Q`): two slow windows in a row with the
+ * scale already at its floor take the new effects down a level (high -> mid -> low); a long run of easy windows at the
+ * scale's ceiling brings them back up one, but not for a minute after a step down, so it does not see-saw. Never under
+ * the menu's Low graphics mode (that IS 'low'). */
+const fxB = { bad: 0, good: 0, downAt: -1e9 };
+function fxBudgetTick(ts, slow, room, k) {
+  if (gfxLow) return;
+  if (slow && k <= drsFloor() + 0.004) {
+    fxB.good = 0;
+    if (++fxB.bad >= 2 && FX_Q.level !== 'low') { fxB.bad = 0; fxB.downAt = ts; setFxLevel(FX_Q.level === 'high' ? 'mid' : 'low'); }
+  } else if (room && k >= drsCeil() - 0.004) {
+    fxB.bad = 0;
+    if (++fxB.good >= 8 && FX_Q.level !== 'high' && ts - fxB.downAt > 60000) { fxB.good = 0; setFxLevel(FX_Q.level === 'low' ? 'mid' : 'high'); }
+  } else { fxB.bad = 0; fxB.good = 0; }
 }
 /* EVERY TEXTURE GOES UP BEFORE IT IS NEEDED, A FEW A FRAME. The hitch past
  * Bradly was the dock house coming into range: seventy-two textures uploaded
@@ -59065,7 +60445,7 @@ function cutMusicTick() {
   if (!deepLive || !audioCtx || !introDone || dying || ended || replaying || applyingSave || bootHold > 0) { cutMus.on = false; return; }
   const op = parseFloat(blackoutEl.style.opacity || '0'), room = saveRoom() || 'beach';
   if (!cutMus.on) {
-    if (op >= 0.5) Object.assign(cutMus, { on: true, room, done: false, P: { musicSrc, samScore, passSrc, minoSong, skrimSong, skrimFightM, wlSrc, wrTh } });
+    if (op >= 0.5) Object.assign(cutMus, { on: true, room, done: false, P: { musicSrc, samScore, passSrc, minoSong, skrimSong, skrimFightM, wlSrc, wrTh, erase: ERASE.src } });
     return;
   }
   if (op < 0.3) { cutMus.on = false; cutMus.P = null; return; }
@@ -59080,6 +60460,7 @@ function cutMusicTick() {
   if (P.skrimFightM && skrimFightM === P.skrimFightM) { stopSkrimFightMusic(0.8); out.push('skrim fight'); }
   if (P.wlSrc && wlSrc === P.wlSrc) { wlFade(0.6); out.push('wl'); }
   if (P.wrTh && wrTh === P.wrTh) { stopWreckTheme(0.6); out.push('wreck'); }
+  if (P.erase && ERASE.src === P.erase) { eraseStop(0.6); out.push('erasing'); }
   if (out.length) musicNote('loading screen ' + cutMus.room + ' -> ' + room + ': out ' + out.join(', '), 0);
 }
 let blackSince = 0;
@@ -59171,10 +60552,11 @@ function musicGuard() {
   fix(skrimFightVol, Math.min(SKRIM_FIGHT_MAX, v * SKRIM_FIGHT_LEVEL));
   for (const k in LOOP_SONGS) { const L = LOOP_SONGS[k]; fix(L.vol, Math.min(L.max, v * L.level)); }
   fix(wlVol, v * WL_LEVEL);
+  fix(ERASE.vol, hidden ? 0 : v * ERASE_LEVEL);
   fix(wreckThemeVol, v * WRECK_THEME_LEVEL);
   fix(IC.vol, hidden ? 0 : icGain());                                // the call at the desk (his voice: the master's level)
   fix(TB.bus, hidden ? 0 : settings.volume);                          // and the bedroom's storm under it
-  const playing = musicSrc || samScore || passSrc || endSong || wlSrc || (minoSong && !minoSong.done) || (skrimSong && !skrimSong.done) || !!skrimFightM || !!LOOP_SONGS.marauder.cur || !!LOOP_SONGS.farmers.cur || !!LOOP_SONGS.tavern.cur || (IC.on && !IC.ended && !!IC.src);
+  const playing = musicSrc || samScore || passSrc || endSong || wlSrc || ERASE.src || (minoSong && !minoSong.done) || (skrimSong && !skrimSong.done) || !!skrimFightM || !!LOOP_SONGS.marauder.cur || !!LOOP_SONGS.farmers.cur || !!LOOP_SONGS.tavern.cur || (IC.on && !IC.ended && !!IC.src);
   if (playing && ctx.state === 'suspended' && started && !frozen()) ctx.resume().catch(() => {});
 }
 function animateFrame() {
@@ -59352,6 +60734,7 @@ function animateFrame() {
   lodTick();                 // (far meshes drawn coarse: see FAR DETAIL)
   const _fm = farMaskBegin();
   const _cutCam = keyCut && keyCut.ship && keyCut.live && shipKeyCam ? shipKeyCam : null;   // (the ship's key, seen from her deck: `updateShipKeyCut`)
+  try { wsimStep(dt); } catch (e) { bwFrameErr(e); }        // the live water, a step on before the sea is drawn reading it
   lodBegin();
   try { renderer.render(scene, _cutCam || camera); } finally { lodEnd(); }   // (the coarse shapes live only for this draw)
   farMaskEnd(_fm);
@@ -65231,7 +66614,7 @@ function magFire() {
 function magRoundHits(h, k, pass) {
   if (!h) return false;
   if (h.kind === 'plio') { plioHurt(MAG_DMG * PLIO_GUN_K * k, 0.5, h.point); hitstop = Math.max(hitstop, 0.07); return false; }
-  if (h.kind === 'gull') { isleBirdPoof(h.B, 46); return false; }
+  if (h.kind === 'gull') { isleBirdPoof(h.B, 100); return false; }
   if (h.kind === 'hglass') { elvBreakPane(h.P, camera.position); return false; }
   if (h.kind === 'cry') { _aimD.copy(_mgSp); cryKill(h.h, 1); return false; }   // one of his crabs: killed, and the round stops in it
   if (h.kind === 'foe') {
@@ -66251,7 +67634,7 @@ function sgFire() {
     else if (H.kind === 'gull') gulls.add(H.B);
     else if (H.kind === 'hglass') hpanes.add(H.P);
   }
-  for (const B of gulls) isleBirdPoof(B, 52);
+  for (const B of gulls) isleBirdPoof(B, 100);
   for (const P of hpanes) elvBreakPane(P, camera.position);
   if (plioSg > 0) plioHurt(plioSg * PLIO_GUN_K, 0.6, plioPt);
   sgWave(fwd, foes);
@@ -77382,6 +78765,7 @@ function updateWhaleBeach(dt) {
       if (W.tlT <= 0) { W.tlState = 'down'; W.tlT = 20 + Math.random() * 16; }
     }
     wbU.uTail.value = W.tail;
+    if (!wbFareCut && WSIM.on && W.G.position.distanceTo(camera.position) < 140) wbWaterTouch(W.G, dt, 0.8, true);   // (what moves of it, in the water it lies in)
     // the jaw eases to where it is wanted; opening is slow and closing is a snap
     const k = W.jawTarget > W.jaw ? W.jawK : (W.closeK || 5.5);
     W.jaw = wbEase(W.jaw, W.jawTarget, k, dt);
@@ -77543,8 +78927,11 @@ function wfBuildFx() {
         float reveal = smoothstep(front - 0.06, front, h) * smoothstep(uLift, uLift + 0.12, h);
         float edge = exp(-pow((h - front) / 0.025, 2.0)) * (1.0 - step(0.995, uDrop)) * 2.2;
         float up = (mix(0.5, 1.0, smoothstep(1.0, 0.3, h)) * reveal + edge) * smoothstep(0.0, 0.04, h) * smoothstep(1.0, 0.94, h);
-        float streak = 0.55 + 0.45 * sin(vAng * 14.0 + vY * 0.06 + uT * 1.7) * sin(vAng * 5.0 - uT * 0.9);
-        float fall = 0.6 + 0.4 * sin(vY * 0.22 + uT * 7.0);
+        /* (2026-11-28, the owner, of a still of the heal: "what are these rods that come out of the whale's head in the leaving
+         * cutscene? get rid of them" — they were this column's own stripes, fourteen bright ribs round it running up into the
+         * sky from its head. Now a soft column: no ribs, only a slow breath of light drifting down it) */
+        float streak = 1.0;
+        float fall = 0.88 + 0.12 * sin(vY * 0.05 + uT * 1.6);
         vec3 col = mix(vec3(0.45, 0.80, 1.0), vec3(1.0, 0.88, 0.62), face);
         gl_FragColor = vec4(col * face * up * streak * fall * uA, 1.0); }`,
   }));
@@ -77625,6 +79012,15 @@ function wfBuildFx() {
 }
 // water thrown up: n drops from a patch of radius r round (x, y, z), `up` its speed, `mist` how much hangs over it
 function wfSplash(x, y, z, n, up, r, size = 1.6, mist = 0.25) {
+  /* (2026-11-27, the owner's breach photographs) the GPU water with it: a small one is water POURING off its body as it
+   * rises — sheets and drops let go and falling — and a big one is the whole crown, column and hanging mist (`waterSlam`) */
+  if (n < 20) {
+    for (let i = 0; i < n * 3; i++) wfxEmit(i % 3 ? 0 : 1, x + _wfxR() * r, y + _wfxR() * 0.4, z + _wfxR() * r, _wfxR() * 1.4, Math.random() * up * 0.6, _wfxR() * 1.4,
+      i % 3 ? 0.03 + Math.random() * 0.04 : 0.5 + Math.random() * 0.9, 1.2 + Math.random() * 0.8, -0.3, i % 3 ? 0 : 1.2);
+  } else waterSlam(x, Math.max(y, -0.1), z, r * 0.7, Math.min(2.4, 0.3 + n / 300 + up / 25));
+  /* (2026-11-27, "fix the whale") the old soft round sprites thrown with it are gone: they drew as a cloud of discs over
+   * the GPU water's sheets and streaks, the whale's splash looking like two effects at once */
+  return;
   const F = wfFx; if (!F) return;
   for (let i = 0; i < n; i++) {
     const P = F.SP[F.sNext]; F.sNext = (F.sNext + 1) % F.SP.length;
@@ -77681,6 +79077,10 @@ function wfUpdateFx(dt) {
 }
 // the sea's light stirred up where it swims
 function wfWake(x, z, n, spread) {
+  /* (2026-11-28, the owner: the whale's wake must not be "just pixels and particle effects" — the glowing motes it laid read
+   * as grey squares drifting on the sea. Its wake is the water's now (`wfWaterBody` into the live field, drawn by `oceanFine`):
+   * what it stirs up here is foam laid in that field, which rides it and thins.) */
+  if (WSIM.on) { for (let i = 0; i < Math.min(n, 4); i++) { const a = Math.random() * 6.283, r = spread * Math.sqrt(Math.random()); waterHit(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8 + spread * 0.3, 0.004, 0.5); } return; }
   const F = wfFx; if (!F) return;
   for (let i = 0; i < n; i++) {
     const P = F.WK[F.wNext]; F.wNext = (F.wNext + 1) % F.WK.length;
@@ -77820,6 +79220,127 @@ function wfBars(on) {
 }
 const smoothPulse = (x, c, w) => Math.exp(-Math.pow((x - c) / w, 2));
 
+/* THE WHALE IN THE LIVE WATER (2026-11-27, the owner: "fix the whale and all overall water physics"). From the moment it
+ * backs into the sea the field goes out with it (`wsimMode('far')`, centred between you and it, so the bay from your
+ * feet to where it breaches is all live), and its body is a displacer down its spine wherever the spine is near the
+ * surface: so it pushes a bow wave off its head and leaves a real wake as it swims out, the fluke's slap and the breach
+ * punch holes the crown falls back into, and the white it churns lies on the water where it went. */
+const _wfFoc = new THREE.Vector3(), _wfA = new THREE.Vector3(), _wfB = new THREE.Vector3();
+function wfWaterBody(G, k = 1, dt = 1 / 60) {
+  if (!G.visible) return;
+  wbWaterTouch(G, dt, k);                                   // (every section that crosses the surface: above)
+  // how fast its head is going through the water: the bow and the wash off its flanks are its speed's, not its being there
+  G.localToWorld(_wfA.set(0, 0, 3));
+  const hp = WBT.head, spd = hp && dt > 0 ? Math.min(1, Math.hypot(_wfA.x - hp.x, _wfA.z - hp.z) / dt / 4) : 0;
+  WBT.head = (WBT.head || new THREE.Vector3()).copy(_wfA);
+  k *= 0.25 + 0.75 * spd;
+  /* AND THE WATER IT SHOULDERS ASIDE (2026-11-28, the owner: the whale's swimming must look like "something is really moving
+   * and creating a disturbance in the water"): heaped up ahead of its head — the bow of it, which the field carries off as
+   * the arms of its wake — and white water breaking off both flanks while its back is at the surface */
+  G.localToWorld(_wfA.set(0, 0, 3)); G.localToWorld(_wfB.set(0, 0, 7.5));
+  const nearH = 1 - THREE.MathUtils.smoothstep(Math.abs(_wfA.y - (OCEAN_Y + 0.6)), 1.2, 4.0);
+  if (nearH > 0.02) waterDisturb(_wfA.x, _wfA.z, _wfB.x, _wfB.z, 3.4, -0.24 * nearH * k, 0.85 * nearH * k, 1);
+  for (const sx of [-3.3, 3.3]) {
+    G.localToWorld(_wfA.set(sx, 0, 1)); G.localToWorld(_wfB.set(sx * 0.8, 0, -12));
+    const nearF = 1 - THREE.MathUtils.smoothstep(Math.abs((_wfA.y + _wfB.y) * 0.5 - (OCEAN_Y + 0.4)), 1.0, 3.5);
+    if (nearF > 0.02) waterDisturb(_wfA.x, _wfA.z, _wfB.x, _wfB.z, 1.6, -0.12 * nearF * k, 1.0 * nearF * k, 1);
+  }
+}
+/* EVERYWHERE ITS BODY TOUCHES THE WATER (2026-11-28, the owner: "make sure all of the movement the whale makes creates ripples and
+ * movement in the water wherever its body touches in the water like real life"). The three spine pieces above asked one height
+ * each — a piece half in and half out read as wholly one or the other, and a steep breach touched the water nowhere. Now the
+ * body is cut into sections down its length (`WB_BODY`: its half-width and its top and bottom, measured off the model in its
+ * own frame — `whaleShape` in probes.js), each bent the way the shader bends it (the back half's sag, the tail's bend and
+ * lift: `wbBent`), and where a section crosses the surface its width AT the waterline is what is in the water. Each pair of
+ * neighbours in the water is a capsule in the field: held down as it lies (the displacement that makes the bow, the wake and
+ * the wash), foam where it moves through the water fast, and a push wherever it goes in or comes out (down for in, the water
+ * dragged up with it for out) — so a section breaking the surface rings, a back rolling over rings, a tail lifting off the
+ * shallows rings. The flipper tips and the flukes' tips the same, as points. From the beach as well: the tail lifting and
+ * falling on the sand and a flipper stirring move the water they are in (`moving`: only what is moving there, the beached
+ * body itself is a wall in the field already). */
+const WB_BODY = [   // [local z, half-width, bottom, top] — measured off the model, 2026-11-28 (the head's tip at 0, the flukes at -30..-32; the flippers, -10..-16, are tips below)
+  [0, 1.0, -0.3, 1.7], [-2, 2.05, -0.6, 2.5], [-4, 2.6, -0.7, 3.5], [-6, 3.0, -0.7, 4.2], [-8, 3.2, -0.45, 4.4], [-11, 3.2, -0.5, 4.45],
+  [-14, 3.0, -0.7, 4.5], [-17, 2.7, -0.6, 4.2], [-20, 2.26, -0.42, 3.7], [-22, 1.8, -0.5, 3.7], [-24, 1.3, -0.7, 2.5], [-26, 0.86, -1.1, 1.6], [-28, 0.9, -1.85, 0.34]];
+const _wbB = new THREE.Vector3(), _wbBL = new THREE.Vector3(), _wbBR = new THREE.Vector3(), _wbBT = new THREE.Vector3(), _wbBD = new THREE.Vector3();
+const WBT = { prev: [], tips: null, prevT: [], t: 0 };
+// a point of its own frame, bent as the shader bends it (the sag of the back half; the tail's bend off to the side and its lift)
+function wbBent(x, y, z, out) {
+  const wS = smooth01(-8, -19, z);
+  if (wS > 0) { const a = -0.13 * wS, c = Math.cos(a), sn = Math.sin(a), dy = y - 0.5, dz = z + 8; y = 0.5 + dy * c - dz * sn; z = -8 + dy * sn + dz * c; }
+  const wT = smooth01(-15, -26, z);
+  if (wT > 0) {
+    const bend = (0.20 + 0.025 * Math.sin(wbU.uT.value * 0.13)) * wT, c = Math.cos(bend), sn = Math.sin(bend), dx = x, dz = z + 15;
+    x = dx * c + dz * sn; z = -15 - dx * sn + dz * c;
+    const lift = (-0.10 + wbU.uTail.value * 0.40) * wT, c2 = Math.cos(lift), s2 = Math.sin(lift), dy = y - 0.6, dz2 = z + 15;
+    y = 0.6 + dy * c2 - dz2 * s2; z = -15 + dy * s2 + dz2 * c2;
+  }
+  return out.set(x, y, z);
+}
+function wbWaterTouch(G, dt, k = 1, moving = false) {
+  if (!WSIM.on || !G.visible || dt <= 0) return;
+  G.updateMatrixWorld(true);
+  const M = G.matrixWorld, n = WB_BODY.length, P = WBT.prev, t = performance.now();
+  if (t - WBT.t > 250) P.length = 0;                                  // (a gap — a cut, a pause — is not a speed)
+  WBT.t = t;
+  const S = [];
+  for (let i = 0; i < n; i++) {
+    const [z, w, lo, hi] = WB_BODY[i], ym = (lo + hi) * 0.5;
+    const c = wbBent(0, ym, z, new THREE.Vector3()).applyMatrix4(M);
+    wbBent(0, hi, z, _wbBT).applyMatrix4(M); wbBent(0, lo, z, _wbBD).applyMatrix4(M);
+    wbBent(-w, ym, z, _wbBL).applyMatrix4(M); wbBent(w, ym, z, _wbBR).applyMatrix4(M);
+    const ymin = Math.min(_wbBT.y, _wbBD.y, _wbBL.y, _wbBR.y), ymax = Math.max(_wbBT.y, _wbBD.y, _wbBL.y, _wbBR.y);
+    const hh = Math.max(0.2, (ymax - ymin) * 0.5), yc = (ymax + ymin) * 0.5, wW = Math.max(0.3, _wbBL.distanceTo(_wbBR) * 0.5);
+    const wl = waterSurfaceAt(c.x, c.z), u = (wl - yc) / hh;
+    let r = 0, sub = 0;
+    if (Math.abs(u) < 1) { r = wW * Math.sqrt(1 - u * u); sub = 1; }
+    else if (u >= 1 && u < 1 + 1.2 / hh) { r = wW * 0.8; sub = -(1 - (u - 1) * hh / 1.2); }   // just under: the water humped over it
+    const v = P[i] ? _wbB.subVectors(c, P[i]).divideScalar(dt) : _wbB.set(0, 0, 0);
+    S.push({ c, r, sub, vh: Math.hypot(v.x, v.z), vy: v.y });
+    P[i] = c;
+  }
+  WBT.last = S;
+  for (let i = 0; i < n; i++) {
+    const A = S[i], B = S[i + 1];
+    if (A.r <= 0) continue;
+    const sp = Math.max(A.vh, Math.abs(A.vy));
+    if (moving && sp < 0.15) continue;
+    const foam = k * Math.min(1, A.vh / 5) * (A.sub > 0 ? 0.9 : 0.4);
+    if (B && B.r > 0) waterDisturb(A.c.x, A.c.z, B.c.x, B.c.z, (A.r + B.r) * 0.5, (A.sub > 0 ? 0.20 : -0.08 * -A.sub) * k, foam, 1);
+    else waterDisturb(A.c.x, A.c.z, A.c.x, A.c.z, A.r, (A.sub > 0 ? 0.20 : -0.08 * -A.sub) * k, foam, 1);
+    // going in or coming out through the surface: a push the rings run from
+    if (A.sub > 0 && Math.abs(A.vy) > 1.0 && i % 2 === 0) waterHit(A.c.x, A.c.z, A.r * 0.9 + 0.6, -Math.sign(A.vy) * 0.022 * Math.min(1, Math.abs(A.vy) / 5) * k, 0.5 * Math.min(1, Math.abs(A.vy) / 3) * k);
+  }
+  // the flipper tips and the flukes' two tips: points that sweep through the water
+  if (!WBT.tips && wb && wb.B) {
+    const tips = [];
+    for (const side of [1, -1]) { let best = null, bx = -1; wb.B.P.forEach((q, i) => { if (wb.B.isFlip[i] === side && Math.abs(q.x) > bx) { bx = Math.abs(q.x); best = q; } }); if (best) tips.push({ p: best.clone(), flip: side }); }
+    tips.push({ p: new THREE.Vector3(4.3, -2.3, -31.5) }, { p: new THREE.Vector3(-4.3, -2.3, -31.5) }, { p: new THREE.Vector3(0, -2.0, -30) });   // (the flukes' tips and their middle)
+    WBT.tips = tips;
+  }
+  if (WBT.tips) WBT.tips.forEach((T, j) => {
+    let q;
+    if (T.flip) {
+      // (turned about its root as the shader turns it)
+      const R = T.flip > 0 ? wbU.uFlipPR.value : wbU.uFlipPL.value, a = T.flip * (T.flip > 0 ? wbU.uFlipR.value : wbU.uFlipL.value);
+      const dx = T.p.x - R.x, dy = T.p.y - R.y, c = Math.cos(a), sn = Math.sin(a);
+      q = wbBent(R.x + dx * c - dy * sn, R.y + dx * sn + dy * c, T.p.z, new THREE.Vector3()).applyMatrix4(M);
+    } else q = wbBent(T.p.x, T.p.y, T.p.z, new THREE.Vector3()).applyMatrix4(M);
+    const prev = WBT.prevT[j]; WBT.prevT[j] = q;
+    if (!prev || P.length === 0) return;
+    const vx = (q.x - prev.x) / dt, vy = (q.y - prev.y) / dt, vz = (q.z - prev.z) / dt, sp = Math.hypot(vx, vy, vz);
+    const wl = waterSurfaceAt(q.x, q.z), d = q.y - wl;
+    if (Math.abs(d) > 1.0 || sp < 0.3) return;
+    const near = 1 - Math.abs(d);
+    waterDisturb(prev.x, prev.z, q.x, q.z, 1.0, (d < 0 ? 0.18 : 0.06) * near * k, k * near * Math.min(1, sp / 3), 1);
+    if (Math.abs(vy) > 0.8 && Math.random() < 0.5) waterHit(q.x, q.z, 1.4, -Math.sign(vy) * 0.03 * near * Math.min(1, Math.abs(vy) / 4) * k, 0.6 * near * k);
+  });
+}
+function wfWaterFocus(C, S) {
+  // halfway between you and it (the field is 230 m across in 'far'), and out to where it will come up once it is under
+  const p = C.B && S > 46 ? C.B : C.C;
+  _wfFoc.set((camera.position.x + p.x) * 0.5, 0, (camera.position.z + p.z) * 0.5);
+  wsimMode('far', _wfFoc);
+}
 function updateWhaleFarewell(dt) {
   if (!wb) return;
   if (inWhale && !wbGone) wlLoad();                         // it is asked for while you are fighting in the belly
@@ -77846,6 +79367,11 @@ function updateWhaleFarewell(dt) {
     // the black holds for the song if it is still coming off the network (two seconds at most)
     if (!wlBuf && (C.waitT = (C.waitT || 0) + dt) < 2.0) { wlLoad(); blackoutEl.style.opacity = '1'; C.t = T.cut; return; }
     cue.cut = true; blackoutEl.style.opacity = '1'; wfPlaceOut(); wfBars(true);
+    /* (2026-11-27, the owner: "there are these random lines that go out of the whale's forehead while in the leaving
+     * cutscene … and go up into the sky": the hook's chain is a hanging rope pinned at the hook, and when the whale backs
+     * off down the beach and breaches, the pinned end ran away from the rest and its links stretched into the sky. Gone
+     * with the cut; the hook itself is still thrown out of the wound by the heal, as before) */
+    try { wbChainGone(); } catch (e) {}
     C.songOK = wlStart(WL_START); C.cutAt = C.t;
   }
   /* THE CLOCK IS THE SONG'S: S is seconds into the file. It runs on the frame
@@ -77916,8 +79442,10 @@ function updateWhaleFarewell(dt) {
     else if (!cue.flash) { W.brState = 'out'; W.brT = 1.9; }
     if (S < 30) { W.blink = 0; wbU.uBlink.value = 0; }
     // the rays off its body, through the mist, gathering to the swell and spent after it
-    wfRay.k = smooth01(10.5, 17.5, S) * 0.45 + 0.9 * smoothPulse(S, WL.flash + 0.15, 0.6);
-    wfRay.k *= 1 - smooth01(WL.flash + 1.5, WL.flash + 6.0, S);
+    /* (2026-11-27, the owner: "there are these random lines that go out of the whale's forehead while in the leaving
+     * cutscene that look strange and go up into the sky. get rid of them": the gold rays — screen-space shafts thrown from
+     * a point over its head — are off. The beam, the motes, the ring and the flash carry the heal) */
+    wfRay.k = 0;
     wfRay.p.copy(Cw).setY(Cw.y + 3.5);
     // the sea: its light round the whale, then a front of it going out across the bay on the swell
     oceanUniforms.uGlowSea.value.set(Cw.x, Cw.z, 26, 0.55 * smooth01(8, 14, S) * (1 - smooth01(WL.flash + 2, WL.flash + 9, S)));
@@ -78001,7 +79529,9 @@ function updateWhaleFarewell(dt) {
     if (flashD > 0 && !cue.flash) {
       cue.flash = true;
       sfxHealBloom(); addTrauma(0.5);
-      F.ring.position.set(Cw.x, 0.15, Cw.z); F.ring.visible = true;
+      /* (the ring mesh stays off — 2026-11-28: a flat disc's edge at 0.15 m, cut by the waves, showed only as stray white dashes
+       * along the waterline either side of the whale; the light going out across the bay is the sea's own, `uHealSea`) */
+      F.ring.position.set(Cw.x, 0.15, Cw.z);
       wbExhale(); setTimeout(() => { if (wb) wbExhale(); }, 380);
       C.flashT = 0;
     }
@@ -78011,7 +79541,7 @@ function updateWhaleFarewell(dt) {
       const rr = 2 + 110 * (1 - Math.exp(-C.flashT * 1.1));
       F.ring.scale.setScalar(rr);
       F.ring.material.uniforms.uA.value = 1.5 * Math.max(0, 1 - C.flashT / 3.4);
-      F.ring.visible = C.flashT < 3.5;
+      F.ring.visible = false;
       if (C.flashT > 4) { flashEl.style.opacity = '0'; C.flashT = null; }
     }
     // it lifts its flippers like wings on the swell, and its flukes, and lets them down
@@ -78076,6 +79606,7 @@ function updateWhaleFarewell(dt) {
     oceanUniforms.uHealSea.value.w = 0;
   }
   const BAR = 4.55;                                          // the song's phrase, measured
+  if (b > 0 && !C.skip) wfWaterFocus(C, S);
   if (b > 0 && S < WL.swim) {
     const u = smooth01(0, 8.8, b);
     C.C.copy(C.C0).addScaledVector(WB_DIR, -46 * u);
@@ -78083,6 +79614,12 @@ function updateWhaleFarewell(dt) {
     C.pitch = -WB_PITCH * (1 - u);
     C.roll = Math.sin(b * Math.PI * 2 / BAR) * 0.04;
     wfPose(C.C, C.yaw, C.pitch, C.roll);
+    wfWaterBody(G, 0.8, dt);
+    // each flipper's heave a push on the water either side
+    if (Math.abs(Math.sin(b * Math.PI * 2 / BAR)) > 0.92 && (C.flipW = (C.flipW || 0) - dt) <= 0) {
+      C.flipW = BAR / 2 - 0.3;
+      for (const side of [3.4, -3.4]) { const q = G.localToWorld(_wfV.set(side, 0, -4)); waterHit(q.x, q.z, 2.2, 0.12, 0.8); }
+    }
     wbU.uFlipR.value = 0.22 * Math.max(0, Math.sin(b * Math.PI * 2 / BAR));
     wbU.uFlipL.value = 0.22 * Math.max(0, -Math.sin(b * Math.PI * 2 / BAR));
     wbU.uTail.value = 0.18 + 0.14 * Math.sin(b * 1.3);
@@ -78127,6 +79664,7 @@ function updateWhaleFarewell(dt) {
       C.pitch = 0.55 * dive + Math.sin(sw * 1.25) * 0.02;
       C.roll = THREE.MathUtils.clamp((C.yaw - prevYaw) / Math.max(dt, 1e-3) * -0.35, -0.3, 0.3);
       wfPose(C.C, C.yaw, C.pitch, C.roll);
+      wfWaterBody(G, 1, dt);
       const fluke = smooth01(FL - 1.8, FL - 0.6, sw) * (1 - smooth01(FL - 0.15, FL + 0.5, sw));
       wbU.uTail.value = Math.max(0.28 + 0.30 * Math.sin(sw * 2.4), fluke);
       wbU.uFlipR.value = wbU.uFlipL.value = 0.06;
@@ -78135,6 +79673,15 @@ function updateWhaleFarewell(dt) {
         C.wakeT = 0.05;
         const q = G.localToWorld(_wfV.set(0, 0, -22 - Math.random() * 10));
         wfWake(q.x, q.z, 3, 3.2);
+        /* (2026-11-27) and the water it shoulders aside while its back is out: a bow wave rolling off its head, the
+         * wash along its flanks, white where the tail stock drives */
+        if (C.C.y > -2.6) {
+          const hd = G.localToWorld(_wfV.set(0, 0, 3)), hx = hd.x, hz = hd.z, f = G.localToWorld(_wfV.set(0, 0, 4));
+          const fx = f.x - hx, fz = f.z - hz;
+          if (Math.random() < 0.5) waterCrash(hx, -0.15, hz, fx, fz, 2.4, 0.35, -0.3);
+          for (const side of [2.4, -2.4]) { const w = G.localToWorld(_wfV.set(side, 0, -3 - Math.random() * 14)); waterChurn(w.x, -0.15, w.z, 0.6, side > 0 ? fz : -fz, side > 0 ? -fx : fx); }
+          if (Math.random() < 0.3) { const t = G.localToWorld(_wfV.set(0, 0, -24 - Math.random() * 4)); waterChurn(t.x, -0.15, t.z, 1.2); }
+        }
       }
       if (sw > FL && !cue.fluke) { cue.fluke = true; const p = G.localToWorld(_wfV.set(0, 0, -30)); wfSplash(p.x, 0, p.z, 110, 9, 5, 1.4, 0.3); sfxWhaleSplash(p.x, p.z, 0.5); wfWake(p.x, p.z, 40, 6); }
       C.look.lerp(_wfV.copy(wfCentre()).setY(Math.max(1.5, wfCentre().y + 3)), 1 - Math.exp(-dt * 1.4));
@@ -78176,6 +79723,7 @@ function updateWhaleFarewell(dt) {
       C.pitch = up > 0 ? -1.22 + 0.08 * (1 - up) : -1.14 + 1.24 * smooth01(0, 1, -up * 1.35);
       C.roll = 0.5 * smooth01(0, 3.2, k) + 1.35 * (up < 0 ? smooth01(0, 1, -up * 1.3) : 0);
       wbU.uFlipR.value = wbU.uFlipL.value = 0.30;
+      wfWaterBody(G, 1.2, dt);
       wbU.uTail.value = 0.35 + 0.2 * Math.sin(k * 3);
       wbU.uGlow.value = 0.18 * (1 - smooth01(0, 5, k));
       if (!cue.out && C.C.y > -9) { cue.out = true; wfSplash(C.B.x + C.hd.x * 8, 0, C.B.z + C.hd.z * 8, 420, 16, 7, 1.9, 0.35); sfxWhaleSplash(C.B.x, C.B.z, 0.9); addTrauma(0.1); }
@@ -78197,6 +79745,7 @@ function updateWhaleFarewell(dt) {
       }
     } else {
       C.slamT += dt;
+      if (C.slamT < 3.6) wfWaterBody(G, 1.4 * (1 - C.slamT / 3.6) + 0.4, dt);
       C.C.addScaledVector(C.vel.multiplyScalar(Math.exp(-dt * 2.2)), dt);
       C.C.y -= dt * (3 + C.slamT * 4);
       C.pitch += (0.25 - C.pitch) * (1 - Math.exp(-dt * 1.5));
@@ -78238,6 +79787,7 @@ function updateWhaleFarewell(dt) {
     C.pitch = -0.04 * (1 - down) + 0.62 * down;
     C.roll = Math.sin(f * 0.7) * 0.03;
     wfPose(C.C, C.yaw, C.pitch, C.roll);
+    if (G.visible) wfWaterBody(G, 0.9, dt);                    // (its back in the moon's road, and its flukes going down: in the water too)
     const flukes = smooth01(WL.down + 2.2, WL.down + 3.6, S) * (1 - smooth01(WL.gone - 1.4, WL.gone - 0.3, S));
     wbU.uTail.value = Math.max(0.22 + 0.2 * Math.sin(f * 1.8), flukes);
     wbU.uFlipR.value = wbU.uFlipL.value = 0.08;
@@ -78290,6 +79840,7 @@ function wfEyeWorld(out) {
 function wfFinish(skipped) {
   const C = wbFareCut; if (!C) return;
   wbGone = true;
+  wsimMode('near');                                          // the live water comes home to you
   wbU.uWbFog.value = 1;
   wbU.uGlow.value = 0; wbU.uGlowK.value = 0; wbU.uHealGlow.value = 0; wbU.uHeal.value = 1;
   oceanUniforms.uHealSea.value.w = 0; oceanUniforms.uGlowSea.value.w = 0; oceanUniforms.uBlood.value.w = 0;
@@ -85747,9 +87298,8 @@ function pushOutOfKeep(p, r, feet, up, S = KEEP_SITE) {
  * the prompt is up for as long as you are aboard. `mid`, because this is a
  * prompt that takes you somewhere. */
 function findBeachBoat() {
-  let mesh = null;
-  dock.traverse((o) => { if (!mesh && o.isMesh && o.material && o.material.name === 'Boat') mesh = o; });
-  if (!mesh) { beachBoat = false; return; }
+  const mesh = rowboatG;                      // (the rowboat since 2026-11-27: a group, her hull, fittings and lantern)
+  if (!mesh) return;
   mesh.updateWorldMatrix(true, false);
   beachBoat = mesh;
   beachBoatBox = new THREE.Box3().setFromObject(mesh);
@@ -85799,8 +87349,7 @@ function ensureKeepBoat() {
    * — and under a sunset that came out as a white cut-out. `Material.clone`
    * drops `onBeforeCompile`, which is exactly the lift; what is left is the
    * dock's own map. */
-  c.material = beachBoat.material.clone();
-  c.material.emissiveIntensity = 0.5;
+  c.traverse((o) => { if (!o.isMesh) return; o.material = o.material.clone(); if (o.name !== 'glass') o.material.emissiveIntensity = 0.5; });
   c.matrixAutoUpdate = false;
   c.matrix.copy(beachBoat.matrixWorld)
     .premultiply(new THREE.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2));
@@ -86672,7 +88221,7 @@ function warmKeep() {
 function updateKeep(dt) {
   cullWorldInHall();
 
-  if (beachBoat === null && dock.children.length) findBeachBoat();
+  if (beachBoat === null && rowboatG) findBeachBoat();
   updateBoatStand();
   if (!inKeep) {
     if (!keepWorld && Math.hypot(camera.position.x - DOCK_X, camera.position.z - DOCK_Z) < KEEP_LOAD_NEAR) loadKeep();
@@ -87308,7 +88857,7 @@ function placeBackOnBoat() {
   camera.position.set(x, groundY + playerEye(), z);
   camBaseY = camera.position.y; vy = 0; onGround = true;
   // facing back along the pier at the shed
-  const door = dock.localToWorld(new THREE.Vector3(-1.94, 1.03, -0.93));
+  const door = PIER.lamps.door;
   lookEuler.set(0, Math.atan2(-(door.x - x), -(door.z - z)), 0, lookEuler.order);
   camera.quaternion.setFromEuler(lookEuler);
   velocity.set(0, 0, 0); knockback.set(0, 0, 0);
@@ -102520,39 +104069,85 @@ function buildSewer(got) {
   {
     const WN = 24;
     sewP.wake = { pts: Array.from({ length: WN }, () => new THREE.Vector4(0, 0, 99, 0)), t: { value: 0 } };
+    sewP.simOn = { value: 0 };                                       // (1 while the live water is laid over the sewer: `wsimStep`)
+    sewP.tunU = { value: new THREE.Color(0, 0, 0) };                 // the lamplit tunnel a wave's face catches (by how many lamps burn)
     sewP.shockU = { value: new THREE.Vector4(0, 0, 0, 0) };
     sewP.chanLive = { value: new THREE.Vector4(0, 0, 0, 0) };      // (all the water live when it is electrocuted: `sewElectrocute`)
+    /* THE WATER MOVES, FOR REAL (2026-11-28, the owner: "the ripples that come from … the monster movement in the sewer …
+     * need to look real and not just pixels and particle effects but look like something is really moving and creating a
+     * disturbance in the water"). The live water (`WSIM`, its 'sewer' mode) is laid over all of the sewer's water at 12 cm:
+     * the wave equation between the channel's own walls, so what moves in it pushes the water up ahead and to the sides, a
+     * V spreads behind it and comes back off the stone, a splash rings out and slops against the walls, and the white it
+     * churns rides the channel's current. The sheet is cut fine (15 cm) and the field LIFTS it — the waves are a shape in
+     * the water, catching the lamps and your torch on their faces — and its slope bends the normal, its churn lays a grey
+     * scum of foam (noise, torn: never rings). Without float targets the old packets (`uWake`) are drawn instead. */
     waterMat.onBeforeCompile = (sh) => {
       sewWebPatch(sh, sewP.shockU, 0.16, sewP.chanLive);
       sh.uniforms.uWake = { value: sewP.wake.pts }; sh.uniforms.uSwT = sewP.wake.t;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSwXZ;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSwXZ = position.xz;');
+      sh.uniforms.uWSim = oceanUniforms.uWSim; sh.uniforms.uWSimP = oceanUniforms.uWSimP; sh.uniforms.uWSimK = oceanUniforms.uWSimK;
+      sh.uniforms.uSewO = { value: new THREE.Vector2(SEW_X, SEW_Z) }; sh.uniforms.uSewSim = sewP.simOn; sh.uniforms.uSewTun = sewP.tunU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSwXZ; uniform sampler2D uWSim; uniform vec4 uWSimP; uniform vec2 uSewO; uniform float uSewSim;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vSwXZ = position.xz;
+  if (uSewSim > 0.5) {
+    vec2 su = (position.xz + uSewO - uWSimP.xy) * uWSimP.z;
+    if (su.x > 0.0 && su.y > 0.0 && su.x < 1.0 && su.y < 1.0) transformed.y += textureLod(uWSim, su, 0.0).r;
+  }`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vSwXZ; uniform vec4 uWake[${WN}]; uniform float uSwT;`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  vec2 swG = vec2(0.0); float swL = 0.0, swC = 0.0;
-  for (int i = 0; i < ${WN}; i++) {
-    vec4 w = uWake[i];
-    if (w.w <= 0.001) continue;
-    vec2 d = vSwXZ - w.xy; float r = length(d) + 1e-4;
-    float front = 0.12 + w.z * 0.85, x = r - front;
-    float band = exp(-x * x * 9.0), inner = (1.0 - smoothstep(0.0, front, r)) * exp(-w.z * 2.2);
-    float f = w.w * exp(-w.z * 1.15) / (1.0 + r * 1.4);
-    swG += (d / r) * (cos(x * 20.0) * band + sin(r * 31.0 - w.z * 9.0) * inner * 0.5) * f;
-    swL += (band + inner * 0.6) * f;
-    swC += max(0.0, cos(x * 20.0)) * band * f;      // the crests: what catches the light
+varying vec2 vSwXZ; uniform vec4 uWake[${WN}]; uniform float uSwT;
+uniform sampler2D uWSim; uniform vec4 uWSimP, uWSimK; uniform vec2 uSewO; uniform float uSewSim; uniform vec3 uSewTun;
+float swH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float swN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(swH(i), swH(i + vec2(1, 0)), u.x), mix(swH(i + vec2(0, 1)), swH(i + vec2(1, 1)), u.x), u.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 swG = vec2(0.0); float swL = 0.0, swC = 0.0, swF = 0.0;
+  if (uSewSim > 0.5) {
+    vec2 su = (vSwXZ + uSewO - uWSimP.xy) * uWSimP.z;
+    float e = uWSimK.x;
+    vec4 s0 = textureLod(uWSim, su, 0.0);
+    float hx = textureLod(uWSim, su + vec2(e, 0.0), 0.0).r - textureLod(uWSim, su - vec2(e, 0.0), 0.0).r;
+    float hz = textureLod(uWSim, su + vec2(0.0, e), 0.0).r - textureLod(uWSim, su - vec2(0.0, e), 0.0).r;
+    swG = -vec2(hx, hz) / (2.0 * uWSimK.y) * 1.5;
+    swF = clamp(s0.b, 0.0, 1.3);
+    swL = clamp(length(swG) * 1.4 + swF * 0.3, 0.0, 1.0);
+    swC = max(0.0, s0.r) * 6.0;
+    // the scum it churns up: torn rafts of grey bubbles, drifting, thick where it was worked hardest
+    float fn = swN(vSwXZ * 3.1 + vec2(uSwT * 0.05, -uSwT * 0.21)) * 0.6 + swN(vSwXZ * 8.3 - vec2(0.0, uSwT * 0.3)) * 0.4;
+    float fA = smoothstep(0.62 - 0.4 * min(swF, 1.0), 0.70 - 0.4 * min(swF, 1.0), fn) * smoothstep(0.03, 0.25, swF);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.14, 0.12), fA * 0.75);
+  } else {
+    for (int i = 0; i < ${WN}; i++) {
+      vec4 w = uWake[i];
+      if (w.w <= 0.001) continue;
+      vec2 d = vSwXZ - w.xy; float r = length(d) + 1e-4;
+      float front = 0.12 + w.z * 0.85, x = r - front;
+      float band = exp(-x * x * 9.0), inner = (1.0 - smoothstep(0.0, front, r)) * exp(-w.z * 2.2);
+      float f = w.w * exp(-w.z * 1.15) / (1.0 + r * 1.4);
+      swG += (d / r) * (cos(x * 20.0) * band + sin(r * 31.0 - w.z * 9.0) * inner * 0.5) * f;
+      swL += (band + inner * 0.6) * f;
+      swC += max(0.0, cos(x * 20.0)) * band * f;      // the crests: what catches the light
+    }
   }
   // the channel's own flow: long low swells running down it, broken across
-  swG.y += (sin(vSwXZ.y * 2.3 + uSwT * 1.1 + sin(vSwXZ.x * 3.1) * 0.8) * 0.05 + sin(vSwXZ.y * 5.7 + uSwT * 2.3) * 0.025);
-  roughnessFactor = mix(roughnessFactor, 0.03, clamp(swL * 0.8, 0.0, 1.0));`)
+  swG.y += (sin(vSwXZ.y * 2.3 + uSwT * 1.1 + sin(vSwXZ.x * 3.1) * 0.8) * 0.05 + sin(vSwXZ.y * 5.7 + uSwT * 2.3) * 0.025);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = uSewSim > 0.5 ? mix(roughnessFactor, 0.24, clamp(swL, 0.0, 1.0)) : mix(roughnessFactor, 0.03, clamp(swL * 0.8, 0.0, 1.0));`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   normal = normalize(normal + (viewMatrix * vec4(swG.x, 0.0, swG.y, 0.0)).xyz * 2.2);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   // (measured: the water is near-black, and a bent normal alone showed only where a lamp happened to mirror in it —
   // the crests get a faint sheen of their own, the more so near a light, so a wake reads as lines moving on the water)
-  totalEmissiveRadiance += vec3(0.05, 0.062, 0.058) * clamp(swC, 0.0, 1.2) + vec3(0.004, 0.005, 0.005) * clamp(swL, 0.0, 1.5);`);
+  totalEmissiveRadiance += vec3(0.05, 0.062, 0.058) * clamp(swC, 0.0, 1.2) * (uSewSim > 0.5 ? 0.35 : 1.0) + vec3(0.004, 0.005, 0.005) * clamp(swL, 0.0, 1.5) + vec3(0.004, 0.0045, 0.004) * swF;
+  /* AND THE LIT TUNNEL IN IT: still water here mirrors almost nothing (no map of the tunnel to mirror), so a wave is seen
+   * by how much MORE of the lamplit brick its tilted face catches than the flat water round it — bands of warm light that
+   * move with the waves, and nothing at all where the water lies still */
+  if (uSewSim > 0.5) {
+    vec3 vd = normalize(vViewPosition), nf = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    float fp = pow(1.0 - clamp(dot(normal, vd), 0.0, 1.0), 4.0), ff = pow(1.0 - clamp(dot(nf, vd), 0.0, 1.0), 4.0);
+    totalEmissiveRadiance += uSewTun * clamp((fp - ff) * 2.2, 0.0, 1.0);
+  }`);
     };
-    waterMat.customProgramCacheKey = () => 'sewWake';
+    waterMat.customProgramCacheKey = () => 'sewWakeSim';
   }
   const floodMat = new THREE.MeshStandardMaterial({ color: 0x171b13, roughness: 0.12, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.3, 0.3),
     emissive: new THREE.Color(0x2a5a9a), emissiveIntensity: 0 });
@@ -102562,8 +104157,9 @@ varying vec2 vSwXZ; uniform vec4 uWake[${WN}]; uniform float uSwT;`)
   floodMat.customProgramCacheKey = () => 'sewFloodWeb';
   const worldUV = (g, k) => { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * k, p.getZ(i) * k); return g; };
   const sheet = (x0, z0, x1, z1, y) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); return worldUV(g, 0.45); };
-  const water = new THREE.Mesh(mergeGeometries([sheet(-1.07, S.CH_END, 1.07, 16.9, S.WATER), sheet(1.08, S.T_Z - 1.07, S.BEYOND_END, S.T_Z + 1.07, S.WATER),
-    sheet(S.T2_X - 1.07, S.T_Z + 1.08, S.T2_X + 1.07, S.T_Z + S.SIDE_END, S.WATER)].map(prep), false), waterMat);
+  const fsheet = (x0, z0, x1, z1, y) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 0.15), Math.ceil((z1 - z0) / 0.15)); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); return worldUV(g, 0.45); };
+  const water = new THREE.Mesh(mergeGeometries([fsheet(-1.07, S.CH_END, 1.07, 16.9, S.WATER), fsheet(1.08, S.T_Z - 1.07, S.BEYOND_END, S.T_Z + 1.07, S.WATER),
+    fsheet(S.T2_X - 1.07, S.T_Z + 1.08, S.T2_X + 1.07, S.T_Z + S.SIDE_END, S.WATER)].map(prep), false), waterMat);
   W.add(water);
   {
     const F = [[2.66, -7.315], [4.36, -7.315], [4.36, -8.025], [S.ROOM_X0, -8.025], [S.ROOM_X0, S.ROOM_Z0], [S.ROOM_X1, S.ROOM_Z0], [S.ROOM_X1, S.ROOM_Z1],
@@ -104866,6 +106462,8 @@ const sewMonFootY = (h) => SEW.WATER + h - SEWMON.TOP * SEWMON.SCALE;
 const sewMonEyeY = (h) => SEW.WATER + h - (SEWMON.TOP - SEWMON.EYE_Y) * SEWMON.SCALE;
 // a disturbance in the water at (x, z) of strength k: into the wake pool, the oldest one reused
 function sewMonRing(x, z, k) {
+  // in the live water: a push on it where it happened (its ring, its slop off the walls, its white come out of the field)
+  if (WSIM.on && WSIM.mode === 'sewer') { waterHit(SEW_X + x, SEW_Z + z, 0.18 + 0.32 * Math.min(1.6, k), 0.012 + 0.05 * Math.min(1.6, k), 0.25 + 0.5 * Math.min(1.2, k)); return; }
   if (!sewP.wake) return;
   const P = sewP.wake.pts, w = P.reduce((a, v) => (v.z > a.z ? v : a));
   w.set(x, z, 0, k);
@@ -105342,7 +106940,26 @@ function sewMonTick(dt) {
     aud.g.gain.setTargetAtTime(M.g.visible ? 0.035 * wet : 0, t, 0.25);
     aud.tin.gain.setTargetAtTime(0.0025 * M.press * M.press, t, 0.4);
   }
+  sewMonBody(dt);
   sewMonWater(dt);
+}
+/* ITS BODY IN THE WATER (the live water, 2026-11-28): swept through the field from where it was to where it is, every frame.
+ * Swimming under the surface it lifts a low hump over itself that runs with it — the bow of it — and the V spreads behind and
+ * comes back off the walls; boiling under one spot (stirring) it heaves the water there; stood up in it, its waist holds the
+ * water round it and parts it as it moves. Never while it is gone or deep. */
+function sewMonBody(dt) {
+  const M = sewMon;
+  const px = M.bx === undefined ? M.x : M.bx, pz = M.bz === undefined ? M.z : M.bz;
+  M.bx = M.x; M.bz = M.z;
+  if (!(WSIM.on && WSIM.mode === 'sewer') || !M.placed || !inSewer) return;
+  const mv = Math.hypot(M.x - px, M.z - pz); if (mv > 2) return;          // (a jump: it was put somewhere, it did not swim there)
+  const sp = mv / Math.max(dt, 1e-3), moving = mv > 1e-4;
+  if (M.st === 'swim' || M.st === 'stir') {
+    const k = M.st === 'stir' ? 0.6 + 0.4 * Math.sin(performance.now() * 0.009) : Math.min(1, sp / 3.5);
+    waterDisturb(SEW_X + px, SEW_Z + pz, SEW_X + M.x, SEW_Z + M.z, 0.45, -(0.008 + 0.022 * k) * (moving || M.st === 'stir' ? 1 : 0.25), moving ? 0.10 + 0.25 * k : 0.02, 1);
+  } else if (M.g.visible && M.h > SEWMON.HID + 0.25 && M.st !== 'dive') {
+    waterDisturb(SEW_X + px, SEW_Z + pz, SEW_X + M.x, SEW_Z + M.z, 0.34, 0.02 + 0.03 * Math.min(1, sp / 2), moving ? 0.35 : 0.05, 1);
+  }
 }
 /* THE LEAP: out of the water at you. The lens is turned onto it, it comes the distance in a third of a second and a bit,
  * its face fills the screen, it screams, and you are dead. */
@@ -108678,21 +110295,41 @@ function cpFortDoorMats() {
   console.log('[cprops] the first castle\'s door materials', [...S].join(','));
   return (CP.fortDoorMats = S.size ? S : null);
 }
-function cpFeatNear(world, lx, ly, lz, r, ry, mats = null) {
-  let F = _cpFeat.get(world);
-  if (!F) {
-    F = new Set(); _cpFeat.set(world, F);
+/* (the set is built a few thousand vertices at a time where it can be — `cpFeatStep`, from the braziers' settling job: built whole
+ * on its first ask it was 50 ms in one frame, in the middle of the whale's farewell, 2026-11-28 — and whole here if asked first) */
+const _cpFeatJob = new Map(), _cpFeatM = new THREE.Matrix4(), _cpFeatV = new THREE.Vector3();
+function cpFeatStep(world, mats = null, budget = 4000) {
+  if (_cpFeat.has(world)) return true;
+  let J = _cpFeatJob.get(world);
+  if (!J) {
     world.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(world.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3();
+    const list = [];
     world.traverse((o) => {
       if (!o.isMesh || !o.material || o.userData.bwGhost || !o.geometry.attributes.position) return;
       if (mats ? !mats.has(o.material.name) : !/^acmat_(1|3|9|10|11|12|13|14|16|19|23)$/.test(o.material.name)) return;
-      M.multiplyMatrices(inv, o.matrixWorld);
-      const p = o.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); F.add(Math.floor(v.x / 0.6) + ',' + Math.floor(v.y / 0.6) + ',' + Math.floor(v.z / 0.6)); }
+      list.push(o);
     });
-    console.log('[cprops] features of', world.name, F.size);
+    J = { list, oi: 0, vi: 0, F: new Set(), inv: new THREE.Matrix4().copy(world.matrixWorld).invert() };
+    _cpFeatJob.set(world, J);
   }
+  const M = _cpFeatM, v = _cpFeatV;
+  let n = 0;
+  while (J.oi < J.list.length && n < budget) {
+    const o = J.list[J.oi], p = o.geometry.attributes.position;
+    M.multiplyMatrices(J.inv, o.matrixWorld);
+    const end = Math.min(p.count, J.vi + budget - n);
+    for (let i = J.vi; i < end; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); J.F.add(Math.floor(v.x / 0.6) + ',' + Math.floor(v.y / 0.6) + ',' + Math.floor(v.z / 0.6)); }
+    n += end - J.vi; J.vi = end;
+    if (J.vi >= p.count) { J.oi++; J.vi = 0; }
+  }
+  if (J.oi < J.list.length) return false;
+  _cpFeat.set(world, J.F); _cpFeatJob.delete(world);
+  console.log('[cprops] features of', world.name, J.F.size);
+  return true;
+}
+function cpFeatNear(world, lx, ly, lz, r, ry, mats = null) {
+  if (!_cpFeat.has(world)) while (!cpFeatStep(world, mats, 1e9)) { /* the rest of it, at once */ }
+  const F = _cpFeat.get(world);
   for (let i = Math.floor((lx - r) / 0.6); i <= Math.floor((lx + r) / 0.6); i++)
     for (let k = Math.floor((lz - r) / 0.6); k <= Math.floor((lz + r) / 0.6); k++)
       for (let j = Math.floor((ly - ry) / 0.6); j <= Math.floor((ly + ry) / 0.6); j++) if (F.has(i + ',' + j + ',' + k)) return true;
@@ -108824,6 +110461,8 @@ function* cpScanSite(D, out) {
   for (let lz = w.z0 + 0.5; lz < w.z0 + w.gh * w.cell; lz += 0.5) {
     if (performance.now() - t0 > 2.5) { yield; t0 = performance.now(); }
     for (let lx = w.x0 + 0.5; lx < w.x0 + w.gw * w.cell; lx += 0.5) {
+      // (and inside the row: one row of a castle's court was 66 ms in one frame, mid whale-farewell — 2026-11-28)
+      if (performance.now() - t0 > 2.5) { yield; t0 = performance.now(); }
       const x = X + lx, z = Z + lz;
       if (!D.open(x, z, !!D.sky)) continue;       // (the strip along a house wall is under its eaves: allowed where the walk is honest about it)
       const fy = D.floor(x, z); if (fy === null) continue;
@@ -108901,16 +110540,23 @@ function cpBuildSite(id) {
   const D = CP_SITE_DEFS[id];
   let site = CP.sites[id];
   if (!site) site = CP.sites[id] = { id, D, props: [], built: false, job: null, group: null };
-  if (id === 'fort' && !bzSettled && D.ready()) bzSettle();   // (the braziers out of anything they stand in, before a prop is laid)
+  // (the braziers out of anything they stand in, before a prop is laid — as a job too: done whole it was 53 ms in one frame, mid whale-farewell, 2026-11-28)
+  if (id === 'fort' && !bzSettled && D.ready() && bzSettleSlice(3)) return;
   if (site.built || !CP.ready || !D.ready()) return;
   if (!site.job) site.job = cpBuildSteps(site);
   const t0 = performance.now();
-  while (performance.now() - t0 < 3) { if (site.job.next().done) { site.built = true; site.job = null; break; } }
+  while (performance.now() - t0 < 3) {
+    const a = performance.now(), done = site.job.next().done, d = performance.now() - a;
+    if (d > 12) bwLag.push([Math.round(a), Math.round(d), 'cpBuild ' + id + ' ' + (site.phase || '?')]);   // (a slice that ran long says which step)
+    if (done) { site.built = true; site.job = null; break; }
+  }
 }
 function* cpBuildSteps(site) {
   const id = site.id, D = site.D;
   const all = [];
+  site.phase = 'scan';
   yield* cpScanSite(D, all);
+  site.phase = 'lay';
   _cpSeed = { fort: 1117, c13: 1313, thr: 4477 }[id];
   const cand = all;
   // shuffle, seeded
@@ -108975,7 +110621,12 @@ function* cpBuildSteps(site) {
     const n = cpLayScene(site, s, [{ k, p: [0, CP.kinds[k] ? Math.max(CP.kinds[k].hx, CP.kinds[k].hz) + 0.12 : 0.5], yaw: cpRand() * 6.3 }]);
     if (n >= 1) singles++; else site.props.length = before;
   }
+  site.phase = 'batch';
   cpBatch(site);
+  /* (and its programs compiled now, off the main thread where the driver allows: the castle's crates, apples and trim were
+   * compiled on the frame they first came into view — four 30-40 ms frames in the middle of the whale's farewell, 2026-11-28.
+   * three's compile takes what is under the group whether it is shown or not.) */
+  try { if (renderer.compileAsync) renderer.compileAsync(site.group, camera, scene).catch(() => {}); else renderer.compile(site.group, camera, scene); } catch (e) { /* a warm is never fatal */ }
   site.placed = placed;
   console.log('[cprops]', id, 'scenes', placed.length, 'props', site.props.length, 'from', cand.length, 'spots', JSON.stringify(CP.why)); CP.why = {};
 }
@@ -109397,6 +111048,7 @@ function cpTick(dt) {
     }
     if (b.wait > 0) { b.wait -= dt; continue; }
     b.age += dt;
+    if (b.age > 60 && !b.fade) { b.fade = 0.0001; continue; }   // (a minute, and they go: the owner, 2026-11-27)
     // your feet: a still piece you walk through is kicked on
     if (psp > 1.0 && Math.abs(b.m.position.y - feet) < 0.5) {
       const dx = b.m.position.x - camera.position.x, dz = b.m.position.z - camera.position.z, d = Math.hypot(dx, dz);
@@ -109769,24 +111421,35 @@ function bzSpotOk(lx, lz, i) {
   for (let j = 0; j < fortBraziers.length; j++) if (j !== i && Math.hypot(fortBraziers[j].x - lx, fortBraziers[j].z - lz) < 4.5) return false;
   return true;
 }
-function bzSettle() {
-  if (bzSettled || !fortLife || !fortBraziers.length || !FORT_SITE.walls) return;
-  bzSettled = true;
+let bzJob = null;
+function bzSettle() { while (!bzSettled && bzSettleSlice(1e9)) { /* the whole of it at once */ } }
+// a slice of the settling, `ms` long at most (a brazier at a time); false once there is nothing (more) to do
+function bzSettleSlice(ms) {
+  if (bzSettled || !fortLife || !fortBraziers.length || !FORT_SITE.walls) return false;
+  if (!bzJob) bzJob = bzSettleSteps();
+  const t0 = performance.now();
+  do { if (bzJob.next().done) { bzJob = null; bzSettled = true; return false; } } while (performance.now() - t0 < ms);
+  return true;
+}
+function* bzSettleSteps() {
   const log = [];
-  fortBraziers.forEach((B, i) => {
-    if (bzSpotOk(B.x, B.z, i)) { log.push('kept'); return; }
+  const mats = cpFortDoorMats(); while (!cpFeatStep(fortWorld, mats)) yield;     // (the doors' set every spot is asked against, a slice at a time)
+  for (let i = 0; i < fortBraziers.length; i++) {
+    yield;
+    const B = fortBraziers[i];
+    if (bzSpotOk(B.x, B.z, i)) { log.push('kept'); continue; }
     let mx = B.x, mz = B.z, md = Infinity;
     for (let t = 0; t <= 1; t += 0.02) { const P = fortStreetAt(t); if (!P) continue; const d = Math.hypot(P.x - B.x, P.z - B.z); if (d < md) { md = d; mx = P.x; mz = P.z; } }
     let best = null, bd = Infinity;
-    for (let r = 0.25; r <= 3.5 && !best; r += 0.25) for (let k = 0; k < 16; k++) {
+    for (let r = 0.25; r <= 3.5 && !best; r += 0.25) { yield; for (let k = 0; k < 16; k++) {
       const lx = B.x + Math.cos(k * Math.PI / 8) * r, lz = B.z + Math.sin(k * Math.PI / 8) * r;
       if (!bzSpotOk(lx, lz, i)) continue;
       const d = Math.hypot(lx - mx, lz - mz); if (d < bd) { bd = d; best = [lx, lz]; }
-    }
-    if (!best) { log.push('STUCK'); return; }
+    } }
+    if (!best) { log.push('STUCK'); continue; }
     log.push('moved ' + Math.hypot(best[0] - B.x, best[1] - B.z).toFixed(2));
     bzMoveTo(B, i, best[0], best[1]);
-  });
+  }
   fortLife.bzLog = log;
 }
 function bzMoveTo(B, i, lx, lz) {
@@ -113341,6 +115004,118 @@ function isleTidyPlan(root) {
   }
   return { drop, dy };
 }
+/* THE ISLAND, LIT (2026-11-28, the owner: "this whole lighthouse area needs to be updated it is so primitive and looks so dark
+ * compared to the rest of the game"). Measured from the probe `isleLook` before: the tower's door 26 (mean luma of the frame,
+ * 0-255), the deck 17, inside the tower 3.7 — near black. The scene's six pooled point lights could not cover it: the posts'
+ * lamps took them (`lpAlways`) and the stair's own lamps inside got none, and nothing lit the walls between. So the island's
+ * materials carry their own light (`isleLookApply`, an `onBeforeCompile` on every standard material under it):
+ *  - the LAMPS, in the shader, never in the pool: every bulb on the island — the posts' heads, the stair's lamps, the lift's
+ *    lantern, the hatch, the lantern at the top — is a warm falloff (soft wrap, so a wall beside a lamp is lit, not a
+ *    terminator line), the nearest `ISLE_LOOK.N` sent each frame (`isleLookTick`);
+ *  - the NIGHT: a sky fill, the aurora's cold green-blue from above and the sea's dark from below, so a wall facing away from
+ *    every lamp is a dim moonlit wall and not a hole;
+ *  - WEATHER on the surfaces: salt and grime from a noise field in world space (never circles), so the diorama's flat
+ *    painted faces have a grain to them close to, and their foot darker where the damp stands. */
+const ISLE_LOOK = { N: 12, lamps: [], uLamp: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uLampC: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
+  uLampR: { value: new Array(12).fill(1) }, uFill: { value: 0 }, uSky: { value: new THREE.Color(0.30, 0.44, 0.48) }, uGround: { value: new THREE.Color(0.07, 0.075, 0.09) }, uWeather: { value: 1 }, done: new Set() };
+function isleLookAddLamp(p, k = 1, R = 9, col = null) {
+  for (const L of ISLE_LOOK.lamps) if (L.p.distanceTo(p) < 0.6) return;
+  ISLE_LOOK.lamps.push({ p: p.clone(), k, R, c: col || new THREE.Vector3(1.0, 0.76, 0.50), d: 0 });
+}
+function isleLookApply(root) {
+  const L = ISLE_LOOK;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (!m.isMeshStandardMaterial || L.done.has(m) || m.userData.noIsleLook) continue;
+      L.done.add(m);
+      /* RELIEF (2026-11-29, after a walk round it: the island's rock was one smooth pale lump with its map stretched thin over
+       * it, and the stair and the jetty flat grey slabs). Each material a profile: the rock cracked and stratified, lichen in
+       * its hollows; the stone and wood walked on (walkway, stair, rail) grained; the rest a little; leaves none */
+      const nm = m.name || '';
+      const R = /^Island$/.test(nm) ? { b: 1.0, s: 0.75, lich: 1 } : /walkway|stair|Rail|Doors|lambert/i.test(nm) ? { b: 0.5, s: 2.4, lich: 0 }
+        : /Leaf/i.test(nm) ? { b: 0, s: 1, lich: 0 } : { b: 0.22, s: 3.2, lich: 0 };
+      const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
+      m.onBeforeCompile = (sh, r) => {
+        if (prev) prev.call(m, sh, r);
+        sh.uniforms.uIsleLamp = L.uLamp; sh.uniforms.uIsleLampC = L.uLampC; sh.uniforms.uIsleLampR = L.uLampR;
+        sh.uniforms.uIsleFill = L.uFill; sh.uniforms.uIsleSky = L.uSky; sh.uniforms.uIsleGround = L.uGround; sh.uniforms.uIsleWeather = L.uWeather;
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>
+            uniform vec4 uIsleLamp[${L.N}]; uniform vec3 uIsleLampC[${L.N}]; uniform float uIsleLampR[${L.N}];
+            uniform float uIsleFill, uIsleWeather; uniform vec3 uIsleSky, uIsleGround;
+            float isleH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+            float isleN(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+              return mix(mix(isleH(i), isleH(i + vec2(1,0)), u.x), mix(isleH(i + vec2(0,1)), isleH(i + vec2(1,1)), u.x), u.y); }`)
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            float isleRelief = 0.5;
+            {
+              // weather: salt and grime in world space, broken (two scales, warped), and the damp at the foot of things
+              vec3 pW = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+              vec2 q = pW.xz * 0.55 + vec2(pW.y * 0.41, -pW.y * 0.29);
+              float g = isleN(q + isleN(q * 0.37 + 7.1) * 1.7) * 0.65 + isleN(q * 3.1 + 2.3) * 0.35;
+              float grime = mix(1.08, 0.80, smoothstep(0.42, 0.80, g));
+              diffuseColor.rgb *= mix(1.0, grime, uIsleWeather);
+              ${R.b > 0 ? `
+              // the relief's own height here (shared with the normal below): cracks are dark, and on the rock lichen and strata
+              vec2 rq = pW.xz * ${R.s.toFixed(2)} + vec2(pW.y * ${(R.s * 0.9).toFixed(2)}, -pW.y * ${(R.s * 0.6).toFixed(2)});
+              float r1 = isleN(rq), r2 = isleN(rq * 2.7 + 5.3), cr = 1.0 - abs(r1 * 2.0 - 1.0);
+              isleRelief = cr * 0.7 + r2 * 0.3;
+              diffuseColor.rgb *= mix(0.62, 1.04, smoothstep(0.35, 0.85, isleRelief));
+              ${R.lich ? `
+              float strata = 0.5 + 0.5 * sin(pW.y * 3.1 + isleN(pW.xz * 0.3) * 4.0);
+              diffuseColor.rgb *= mix(0.86, 1.06, strata);
+              float lich = smoothstep(0.55, 0.78, isleN(pW.xz * 0.45 + pW.y * 0.2 + 11.0)) * smoothstep(0.2, 0.7, 1.0 - isleRelief);
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.86, 0.62), lich * 0.6);
+              diffuseColor.rgb *= vec3(0.86, 0.85, 0.82);       // (darker stone: the map read as ice under the night's fill)` : ''}` : ''}
+            }`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            ${R.b > 0 ? `
+            {
+              // bumped by the relief's slope on screen (a surface gradient off the derivatives: no tangents needed)
+              vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+              float hh = isleRelief * ${(R.b * 0.06).toFixed(3)};
+              float hx = dFdx(hh), hy = dFdy(hh);
+              vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+              vec3 gr = sign(det) * (hx * r1 + hy * r2);
+              normal = normalize(abs(det) * normal - gr);
+            }` : ''}`)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            {
+              vec3 pV = -vViewPosition;
+              for (int i = 0; i < ${L.N}; i++) {
+                vec4 Lp = uIsleLamp[i]; if (Lp.w <= 0.0) continue;
+                vec3 lv = (viewMatrix * vec4(Lp.xyz, 1.0)).xyz - pV;
+                float d = length(lv), R = uIsleLampR[i]; if (d >= R) continue;
+                float fall = 1.0 - d / R; fall *= fall;
+                float att = Lp.w * fall / (1.0 + d * d * 0.18);
+                float ndl = max(dot(normal, lv / max(d, 1e-3)), 0.0) * 0.72 + 0.28;      // (wrapped: a wall beside the lamp is lit round its corner)
+                reflectedLight.directDiffuse += diffuseColor.rgb * uIsleLampC[i] * att * ndl;
+              }
+              // the night's own light: the aurora's cold from above, the sea's dark from below
+              vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(uIsleGround, uIsleSky, nW.y * 0.5 + 0.5) * uIsleFill;
+            }`);
+      };
+      m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|isleLook|' + R.b + R.s + R.lich;
+      m.needsUpdate = true;
+    }
+  });
+}
+// the nearest lamps to you each frame, the night's fill on while the island is near
+function isleLookTick(dt) {
+  const L = ISLE_LOOK; if (!isleReady || !L.lamps.length) return;
+  const c = camera.position, near = Math.hypot(c.x - ISLE_AXIS.x, c.z - ISLE_AXIS.z) < 320 && !inRoom();
+  L.uFill.value = near ? 0.55 : 0;
+  for (const lp of L.lamps) lp.d = lp.p.distanceToSquared(c) - lp.R * lp.R * 0.5;
+  const list = L.lamps.slice().sort((a, b) => a.d - b.d), t = performance.now() * 0.001;
+  for (let i = 0; i < L.N; i++) {
+    const lp = list[i];
+    if (!lp || !near) { L.uLamp.value[i].w = 0; continue; }
+    const fl = 0.94 + 0.06 * Math.sin(t * 7.3 + i * 2.1) * Math.sin(t * 3.1 + i);           // a little life in each flame
+    L.uLamp.value[i].set(lp.p.x, lp.p.y, lp.p.z, lp.k * fl); L.uLampC.value[i].copy(lp.c); L.uLampR.value[i] = lp.R;
+  }
+}
 function loadIsle() {
   if (isleWorld) return;
   isleWorld = new THREE.Group(); isleWorld.name = 'isle';
@@ -113483,6 +115258,14 @@ function loadIsle() {
     isleFindBark(barkMeshes);
     isleMoveLight();
     isleBirdsExtract();
+    // the island's own light (`isleLookApply`): every lamp on it, and its materials taught to take them
+    for (const c of lampHeads) isleLookAddLamp(c, 1.6, 11);
+    isleWorld.updateMatrixWorld(true);
+    isleWorld.traverse((o) => { if (o.isPointLight && !lampHeads.some((c) => c.distanceTo(o.getWorldPosition(_isleLkV)) < 0.6)) isleLookAddLamp(o.getWorldPosition(_isleLkV), 1.2, 7.5, new THREE.Vector3(0.96, 0.92, 0.88)); });   // (near white inside: warm on the red stair in the brick went all one red, as the old tower taught)
+    if (BR.lantern) isleLookAddLamp(BR.lantern, 1.2, 8);
+    if (typeof lighthouse !== 'undefined' && lighthouse) { lighthouse.updateMatrixWorld(true); isleLookAddLamp(lighthouse.getWorldPosition(_isleLkV), 1.5, 14, new THREE.Vector3(1.0, 0.84, 0.60)); }
+    isleLookApply(isleWorld);
+    console.log('[isle] lit: lamps', ISLE_LOOK.lamps.length, 'materials', ISLE_LOOK.done.size);
     // its shaders built now, off the walk, rather than on the frame it first comes out of the fog
     try { if (renderer.compileAsync) renderer.compileAsync(isleWorld, camera, scene); else renderer.compile(isleWorld, camera, scene); } catch (e) {}
     isleReady = true;
@@ -114850,8 +116633,10 @@ function crabSoundStop(s) {
 /* ---- THE WALK. On the island: the castle's walk on the island's site.
  * Near it on the sand: the rock is in the way. In the tower: the stair. On
  * the gallery: a ring round the light. */
+const _isleLkV = new THREE.Vector3();
 function updateIsle(dt) {
   updateIsleMagic(dt);
+  isleLookTick(dt);
   isleGullsTick(dt);
   updateVista(dt);
   if (!islePosternDone) isleFitThroneDoor();
@@ -123931,34 +125716,42 @@ function artFlameMaps() {
   });
   return { map, glow };
 }
+/* THE FLAME IS THE OWNER'S LUMP OF COAL (2026-11-27, the owner: "replace the fire artifact with this lump of coal"): "Coal" by
+ * EDUROCK (CC-BY-4.0), `assets/coal.glb` (`tools/coal_pack.py`: the scan vertex for vertex, its map at 2048). It replaces the
+ * drawn black glass, its frozen fire and its iron strap, and nothing is added to it. Every copy (the inspect model, the one in
+ * the tavern's chest) is a group the scan is put in when it lands; 7.5 cm across, centred on its middle. */
+const COAL_W = 0.075;
+var coalSrc, coalWaiting;      // (var, and filled lazily: the tavern may build its copy before this line has run)
+function coalFill(g) { g.add(coalSrc.clone(true)); }
 function makeFlameArtifact() {
   const g = new THREE.Group(); g.name = 'flameArtifact';
-  const geo = new THREE.IcosahedronGeometry(0.031, 0), P = geo.attributes.position;
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 0.86 + 0.22 * artJit(x, y, z, 5);
-    P.setXYZ(i, x * k * 1.08, y * k, z * k * 0.86);
-  }
-  geo.computeVertexNormals();
-  const M = artFlameMaps();
-  const glass = new THREE.MeshStandardMaterial({ map: M.map, flatShading: true, roughness: 0.3, metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: M.glow, emissiveIntensity: 1.5 });
-  g.add(new THREE.Mesh(geo, glass));
-  // the fire, frozen as it broke out: three tongues of it, the middle one tallest
-  const fireM = artGem(0xffa040, 0xff5a10, 1.9), tipM = artGem(0xffe2a0, 0xffb040, 1.6);
-  let core = null;
-  for (const [x, h, lean, z] of [[0, 0.03, 0.05, 0.006], [-0.009, 0.018, 0.42, 0.004], [0.010, 0.02, -0.36, 0.005]]) {
-    const t = new THREE.Mesh(new THREE.OctahedronGeometry(0.0055, 0), x === 0 ? fireM : tipM);
-    t.scale.set(1, h / 0.011, 0.75); t.position.set(x, 0.022 + h * 0.32, z); t.rotation.z = lean; g.add(t);
-    if (!core) core = t;
-  }
-  // the strap: black iron round its middle, and a ring at the top to hang it by
-  const iron = artFlat(0x2b2724, { lift: 0.3, rough: 0.6 });
-  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.0315, 0.0019, 3, 10), iron);
-  strap.rotation.x = Math.PI / 2; strap.scale.set(1.06, 0.86, 1); strap.position.y = -0.004; g.add(strap);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0014, 3, 8), iron); ring.position.set(-0.026, 0.012, 0); ring.rotation.y = 0.5; g.add(ring);
-  g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
-  g.userData.pearl = core;
+  if (coalSrc) coalFill(g); else (coalWaiting || (coalWaiting = [])).push(g);
   return g;
 }
+function coalBuilt(root) {
+  bwCapTextures(root, TEX_CAP);
+  /* (the scan comes UNLIT — KHR_materials_unlit, a MeshBasicMaterial — and lit like the other scans it needs a standard one:
+   *  an emissive set on a basic material broke the render, `refreshUniformsCommon`) */
+  const done = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    let m = done.get(o.material);
+    if (!m) {
+      const src = o.material;
+      m = new THREE.MeshStandardMaterial({ map: src.map || null, color: src.color ? src.color.clone() : 0xffffff, roughness: 0.8, metalness: 0 });
+      if (m.map) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.16; }
+      done.set(o.material, m);
+    }
+    o.material = m; o.frustumCulled = false;
+  });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root, true), sz = box.getSize(new THREE.Vector3()), s = COAL_W / Math.max(sz.x, sz.y, sz.z);
+  const fit = new THREE.Group(); fit.name = 'coal'; fit.scale.setScalar(s);
+  fit.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-s); fit.add(root);
+  coalSrc = fit;
+  for (const g of (coalWaiting || []).splice(0)) coalFill(g);
+}
+bwGlb('assets/coal.glb', (gltf) => bwSpan('coal', () => coalBuilt(gltf.scene)), (e) => console.warn('[bw] coal', e));
 
 /* THE SEA IS THE OWNER'S FOSSIL (2026-11-24, the owner: "replace the artifact of the sea with this fossilized shell i
  * found"): "Fossilized Scallop Shell" by NaRoCreations (CC-BY-4.0), `assets/fossil-shell.glb` (`tools/fossil_pack.py`: the
@@ -125404,7 +127197,7 @@ const flameArtModel = makeFlameArtifact();
 flameArtItem = {
   id: 'flameArtifact', name: 'Artifact of the Flame', icon: makeFlameArtIcon(), artifact: true, svg: ART_FLAME_SVG,
   desc: 'Set into a weapon · Shift Heavies Produce Fire Damage.',
-  inspectModel: flameArtModel, iconRot: { x: 0.12, y: -0.35 },
+  inspectModel: flameArtModel, iconRot: { x: 0.12, y: -0.35 }, iconV: 'coal1',   // (the owner's coal: a new model, a new icon)
   use: () => {
     if (isArtWeapon(equipped)) attachArtifact(flameArtItem, equipped);
     else artSay('Hold a weapon to set it in');
@@ -125422,7 +127215,7 @@ function flameRestoreTick() {
     w.artifact = flameArtItem; flameArtItem.on = w; renderHotbar(); renderPack();
   } else if (!restore) { flameAttachPending = null; if (!inventory.includes(flameArtItem) && !flameArtItem.on) addToInventory(flameArtItem); }
 }
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { flameArtItem, flame, flameVM, flameWorld, flameWeapon, flameRelease, flameBurn, flameTick, makeFlameArtifact }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { flameArtItem, flame, flameVM, flameWorld, flameWeapon, flameRelease, flameBurn, flameTick, makeFlameArtifact, coalIn: () => !!coalSrc }));
 
 /* ---- THE ARTIFACT OF THE SEA (rebuilt 2026-10-17) ----
  * The owner's partner made the first one, and it went with the Ring of Connection's commit (e7e7e6a) without
@@ -126110,7 +127903,7 @@ function seaBallTick(dt) {
       const at = h.point || B.prev.clone().addScaledVector(_sbN, h.t);
       if (h.kind === 'foe') seaImpact(at, h.u, _sbN);
       else if (h.kind === 'plio') { plioHurt(SEA_BALL.dmg * 0.8, 0.5, at); seaImpact(at, null, _sbN); }
-      else if (h.kind === 'gull' && h.B) { isleBirdPoof(h.B, 46); seaImpact(at, null, _sbN); }
+      else if (h.kind === 'gull' && h.B) { isleBirdPoof(h.B, 100); seaImpact(at, null, _sbN); }
       else if (h.kind === 'hglass') { elvBreakPane(h.P, camera.position); seaImpact(at, null, _sbN); }
       else if (h.kind === 'cry') { _aimD.copy(_sbN); cryKill(h.h, 1); seaImpact(at, null, _sbN); }
       else seaImpact(at, null, _sbN);
@@ -136682,6 +138475,7 @@ function sfxPupBreak(x, z, k = 1) {
   src.connect(lp).connect(gn).connect(dst); src.start(ctx.currentTime);
 }
 // a puppet's death: no blood — he breaks, with a crack, and the dust comes off him
+const CP_STRIKE_P = 0.04;
 function cpDie(u) {
   if (u.cpBench) celBenchDead = true;
   const V = u.cpKillV, L = V ? Math.hypot(V.x, V.z) || 1 : Math.hypot(u.hitDir.x, u.hitDir.z) || 1;
@@ -136691,6 +138485,10 @@ function cpDie(u) {
     cpEyes(u.model, 1); cpEyesLinger(u.model);         // (the blue goes on in his eyes in the pieces a little while: `cpEyeFade`)
     const r = cpShatter(u.model, u.cpB, CP_PAINTS[u.cpPal || 0], dir, sp);
     sfxPupBreak(r.mid.x, r.mid.z, 1); sfxCpCrack(r.mid.x, r.mid.z, 0.75);
+    /* STRIKE (2026-11-27, the owner: "add this bowling strike sound effect to the puppet fight in the basement but have it be
+     * super rare … when you kill a puppet and destroy it into pieces"): one break in twenty-five, the pins going down over
+     * the wood's crack (`CP_STRIKE_P`) */
+    if (Math.random() < CP_STRIKE_P) playSampleAt('pupStrike', r.mid.x, r.mid.z, { gain: 1.3, ref: 8, far: 50, jitter: 0, delay: 0.05 });
     spawnPuffs(r.mid.x, r.mid.z, 7, dir.x * 0.8, dir.z * 0.8, r.mid.y, 0x6a5e50);
     cpBurstLight(r.mid);
   }
@@ -138427,7 +140225,7 @@ window.__bw = {
   renderHotbar, renderPack,
   poseRig, UMBRA_JOINTS,   buildTavMoon, tavMoonState: () => tavMoon, tavMoonU, tavTorchState: () => tavTorches, tavLightU, keepLightState: () => keepLights, tavWallRay, babyUnit, placeCatBaby, babyHoldLeg, setBabyLegK: (k) => { BABY_LEG_K = k; }, catEnrage, setCatAvOff: (v) => { catAvOff = !!v; }, FOG_GROUND, CLOUD_SHADE_GLSL, SAND_EDGE_K, airState: () => air, cliffLipX, catWebs: () => catWebs, catWebShreds: () => catWebShreds, buildCatWebs, breakCatWeb, catLimbs: () => ({ tpl: limbsTpl, spots: catLimbSpots, gone: catBabyGone, eatGain: babyEatGain ? +babyEatGain.gain.value.toFixed(3) : null, eatSrc: !!babyEatSrc }),
   breakBonePile, catPiles: () => catSpots.eatRaw, catPilesGone, catSkullMeshes,
-  demonUnits, demonPack, updateDemonPack, parasiteUnits, startWhaleFarewell, wfState: () => wbFareCut, CAT_SITE, CAT_DOOR, catSolid, setCatSolidOff: (v) => { catSolidOff = v; }, catLegBlocked, catDoorBody, gunStun, gunBlocks, blowWalled, blowLands, wbGoneG: () => wbGone, wbObj: () => wb, placeInWhale, placeInBunker, bunkerHomeG: () => bunkerHome, bleedRigG: () => bleedRig, sfxLockOpen, keyUsed,
+  demonUnits, demonPack, updateDemonPack, parasiteUnits, startWhaleFarewell, wfState: () => wbFareCut, wfStartable: () => !!wb && !wbGone, CAT_SITE, CAT_DOOR, catSolid, setCatSolidOff: (v) => { catSolidOff = v; }, catLegBlocked, catDoorBody, gunStun, gunBlocks, blowWalled, blowLands, wbGoneG: () => wbGone, wbObj: () => wb, placeInWhale, placeInBunker, bunkerHomeG: () => bunkerHome, bleedRigG: () => bleedRig, sfxLockOpen, keyUsed,
   crawlerUnit, CRAWL_X, CRAWL_Z, crawlerProvoke, makeMutant, startCaveIn, placeInCatacombs, placeOutsideCatDoor, startCatExit, startCatReturn, placeInsideCatDoor, fitCatSandDoor, catWallDoor, catRoute, catSees, catNodeAt, CAT_X, CAT_Y, CAT_Z, CAT_SITE, CAT_LAND, CAT_DOOR, CAVE_Z,
   TRADER_X, TRADER_Z, TRADER_H, TRADER_POSE, traderPose, TRADER_STOCK, traderBuy, TRADER_NPC, traderWorld, trader2World, TRADER2_X, TRADER2_Z, get shopAt() { return shopAt; }, get traderRig() { return traderRig; },
   magnumItem, magModel, magFire, magReload, magTrace, MAG_CAP,
@@ -138593,7 +140391,7 @@ window.__bw = {
   drinkWater, gainWater, get waterSips() { return waterSips; }, set waterSips(v) { waterSips = v; }, get drinking() { return drinking; }, get drinkT() { return drinkT; },
   get hp() { return hp; }, set hp(v) { hp = v; },
   get parryCool() { return parryCool; }, get blockStart() { return blockStart; },
-  onPier, deckHeightAt, fisherman, FISHERMAN_SCRIPT,
+  onPier, deckHeightAt, fisherman, FISHERMAN_SCRIPT, MOON_SHADOW_U, MOON_CASTERS, sandMat, get PIER() { return PIER; }, waterCrash, waterSlam, waterChurn, WSIM, waterDisturb, waterHit, wsimMode,
   get crouching() { return crouching; }, set crouching(v) { crouching = v; },
   set airborne(v) { onGround = !v; vy = 0; },
   get ucVerb() { return ucVerbGain ? ucVerbGain.gain.value : null; },   // in the ORIGINAL literal: Object.assign copies a getter's value     // the harness dropping the player from a height: a fall off a ledge is never a landing here, only a jump is
@@ -138970,6 +140768,9 @@ const TMP_STUMP = { x: 10.5, z: WB_Z - 35 };        // the crow's stump: on the 
 let tmpWorld = null, tmpReady = false, tmpLoading = false, tmpG = null, tmpSky = null, tmpClouds = null, tmpRays = null;
 let tmpLastFloor = null, _tmpLight = null, _tmpFogSaved = null;
 const tmpLastSpot = { x: 0, z: 0 };
+// the storm the crow's song brings up on the horizon, and its lightning (`eraseTick`, `tmpBoltStrike`): shared with the sky's shader
+const TMP_BOLT = { uStorm: { value: 0 }, uStormD: { value: new THREE.Vector2(0.8, -0.6) }, uBoltD: { value: new THREE.Vector3(1, 0.1, 0) }, uBoltK: { value: 0 },
+  storm: 0, next: 0, flash: 0, meshes: [], mi: 0, strikes: [] };
 const _tmpV = new THREE.Vector3(), _tmpW = new THREE.Vector3(), _tmpQ = new THREE.Quaternion(), _tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
 const tmpEyeY = () => tmpSandRaw(TMP_VIEW.x, TMP_VIEW.z) + EYE_HEIGHT;     // the viewpoint's eye, room frame
 // the yaw that faces from the viewpoint to the temple, and the screenshot's own
@@ -139247,9 +141048,11 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
     const g = new THREE.SphereGeometry(4200, 32, 16);
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uT: { value: 0 }, uHor: { value: new THREE.Color(0xc4c6c9) }, uTop: { value: new THREE.Color(0x8b9097) }, uK: { value: 1 }, uSun: { value: TMP_SUN } },
+      uniforms: { uT: { value: 0 }, uHor: { value: new THREE.Color(0xc4c6c9) }, uTop: { value: new THREE.Color(0x8b9097) }, uK: { value: 1 }, uSun: { value: TMP_SUN },
+        uStorm: TMP_BOLT.uStorm, uStormD: TMP_BOLT.uStormD, uBoltD: TMP_BOLT.uBoltD, uBoltK: TMP_BOLT.uBoltK },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
       fragmentShader: `uniform float uT; uniform vec3 uHor; uniform vec3 uTop; uniform float uK; uniform vec3 uSun; varying vec3 vD;
+        uniform float uStorm, uBoltK; uniform vec2 uStormD; uniform vec3 uBoltD;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -139265,6 +141068,23 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
           vec3 sunC = vec3(1.0, 0.84, 0.6);
           c = mix(c, c * vec3(1.1, 1.0, 0.86), pow(sd, 4.0) * 0.6 * (1.0 - y));
           c += sunC * (pow(sd, 10.0) * 0.16 + pow(sd, 90.0) * 0.32 * veil + smoothstep(0.99955, 0.99975, sd) * 1.4 * veil);
+          /* THE STORM ON THE HORIZON (the crow's song, "erasing": TMP_BOLT): a dark front banked low over the far dunes ahead
+           * and to the left of the sun, its tops ragged with their own noise, and the lightning in it lighting the cloud round
+           * each stroke from inside, lumpy as the cloud is — never a disc */
+          if (uStorm > 0.001 || uBoltK > 0.001) {
+            vec2 hz = normalize(vD.xz + vec2(1e-5));
+            float ang = atan(hz.y, hz.x);
+            float az = dot(hz, uStormD) + 0.22 * (n(vec2(ang * 3.0, 2.0) + uT * 0.004) - 0.5);
+            float sector = smoothstep(0.22, 0.78, az);
+            float tops = 0.11 + 0.15 * n(vec2(ang * 5.0, 1.7) + vec2(uT * 0.003, 0.0)) + 0.06 * n(vec2(ang * 19.0, 4.2) - vec2(uT * 0.006, 0.0));
+            float bank = sector * smoothstep(tops + 0.015, tops - 0.03, vD.y) * smoothstep(-0.08, 0.0, vD.y);
+            float lump = n(vec2(ang * 11.0, vD.y * 40.0) + vec2(uT * 0.01, 0.0)) * 0.6 + n(vec2(ang * 31.0, vD.y * 90.0)) * 0.4;
+            c = mix(c, c * vec3(0.20, 0.22, 0.25) * (0.7 + 0.6 * lump), bank * uStorm);
+            c = mix(c, c * 0.86, sector * smoothstep(0.35, 0.0, vD.y) * uStorm * 0.5);           // the light going out of the sky over it
+            float bd = max(dot(normalize(vD), uBoltD), 0.0);
+            float lit = pow(bd, 40.0) * (0.35 + 0.9 * lump) + pow(bd, 9.0) * 0.30 * lump * (0.4 + bank);
+            c += vec3(0.86, 0.90, 1.0) * uBoltK * (lit * (0.5 + 0.8 * bank) + 0.035);
+          }
           gl_FragColor = vec4(c * uK, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -139751,7 +141571,7 @@ function updateTemple(dt) {
   if (!tmpModuleIn) return;
   if (!tmpWorld) {
     // fetched from the stump's reach (or straight away when a save is in the desert: `ROOM_BACK.tmp`)
-    if (!inRoom() && Math.abs(camera.position.z - TMP_STUMP.z) < 200) loadTemple();
+    if (!inRoom() && Math.abs(camera.position.z - TMP_STUMP.z) < 200) { loadTemple(); if (!tmpFlown) eraseLoad(); }
     return;
   }
   const flying = tmpCut && tmpCut.room;
@@ -139902,6 +141722,8 @@ function startTempleFlight(fromTop = false) {
   const p = camera.position;
   const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
   document.body.classList.add('tmp-cine');
+  eraseLoad();                                       // (the crow's song: decoded long before the grab)
+  try { const P = tmpPassBuild(); if (renderer.compileAsync) renderer.compileAsync(P.g, camera, scene).catch(() => {}); } catch (e) { /* a warm is never fatal */ }   // (the cloud it carries you through, compiled now)
   lazyBuf(CROW_SCREAM_URL);                          // (his scream, decoded before the drop)
   tmpCut = { t: 0, room: false, P0: p.clone(), yaw0: e.y, pitch0: e.x, fov: settings.fov, fovRate: 3, ph: '', white: 0, wind: null, crowFrom: TC.crow.position.clone(), shaken: {}, fromTop };
   blocking = false;
@@ -139988,6 +141810,197 @@ function tmpCrowAway(dt) {
  * feet (29 before). The crow's wings, the wind and the sounds run on real time. And across the cloud sea, far ahead of you,
  * its cry once more (`tmpScreech`, low) — the world you came from behind you. */
 const TMP_STRETCH = [[TMP_T.grab + 0.4, TMP_T.climb - 0.5, 0.62], [TMP_T.deck + 0.5, TMP_T.part, 0.45], [TMP_T.part, TMP_T.down - 3, 0.8]];
+/* ==== THE CROW'S SONG, "ERASING" (2026-11-28, the owner: "add this music … to the end part of the game when the crow grabs
+ * you. I want it to start fading in as you crow grabs you and lifts you up and as the end area … come[s] into view it plays
+ * and when the first kick come[s] in around 14 seconds there will be lightning in the clouds in the distance on beat to the
+ * drop … play through and fade out as you get closer to the structure in the sand where the end boss is … before you meet
+ * him"). Started at the grab (off the stump or the lighthouse's top), up over 5 s, the lighthouse's track out under it.
+ * 109.7 s; its kick band measured (`tools/erasing_beats.py`): a boom every bar from 14.18 s, 3.4448 s apart, the last at
+ * 100.3, each with a second hit ~0.25 s after it — a stroke and its re-strike. The flight lifts the cloud's cover off the
+ * sunlit cloud sea 12.3-13.9 s after the grab, so the first boom comes as the desert opens under you. Faded by your distance
+ * from the temple once you stand (whole past 68 m, gone by 33 — the podium's edge is 31, the king comes at 28) and let go when
+ * gone: once a game. Both fades are shaped in decibels (`eraseGain`), so they swell and die evenly, never popping in or out.
+ * ==== */
+const ERASE_T0 = 14.18, ERASE_BAR = 3.4448, ERASE_LAST = 100.31, ERASE_R1 = 68, ERASE_R0 = 33, ERASE_IN = 8;
+// eased 0..1 → a gain even in loudness: -36 dB to whole, the ends eased (a linear gain from silence jumps in, then hangs; -48 was gone to the ear by halfway)
+function eraseGain(e) { e = Math.min(1, Math.max(0, e)); e = e * e * (3 - 2 * e); const f = 0.015849; return Math.max(0, (Math.pow(10, 1.8 * (e - 1)) - f) / (1 - f)); }
+function eraseLoad() {
+  if (ERASE.buf || ERASE.loading || !audioCtx || ERASE.done) return;
+  ERASE.loading = true;
+  fetch('assets/erasing.m4a').then((r) => r.arrayBuffer()).then((b) => audioCtx.decodeAudioData(b))
+    .then((buf) => { if (ERASE.done) return; ERASE.buf = buf; if (ERASE.want && !ERASE.src) startEraseSong(); })
+    .catch(() => {}).finally(() => { ERASE.loading = false; });
+}
+// at the grab: from its first note (or, if the file came in late, from where it would be by now, so the drop still falls on the cloud's lifting)
+function startEraseSong() {
+  const ctx = audioCtx; if (!ctx || ERASE.done || ERASE.src) return;
+  if (!ERASE.want) {
+    ERASE.want = true; ERASE.grabAt = ctx.currentTime;
+    if (lhGain) { holdParam(lhGain.gain, ctx.currentTime); lhGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.9); }   // (the lighthouse's, if the crow took you off its top)
+  }
+  if (!ERASE.buf) { eraseLoad(); return; }
+  const off = Math.max(0, ctx.currentTime - ERASE.grabAt);
+  if (off > ERASE.buf.duration - 2) { ERASE.done = true; ERASE.buf = null; return; }
+  if (!ERASE.vol) { ERASE.vol = ctx.createGain(); ERASE.vol.gain.value = settings.volume * settings.musicVolume * ERASE_LEVEL; ERASE.vol.connect(ctx.destination); }
+  ERASE.dist = ctx.createGain(); ERASE.dist.gain.value = 1; ERASE.dist.connect(ERASE.vol);
+  ERASE.env = ctx.createGain(); ERASE.env.connect(ERASE.dist);
+  const t = ctx.currentTime;
+  // in over the lift and the climb out over the sea, a slow swell (from where it would be, if the file came late)
+  const u0 = Math.min(0.9, off / ERASE_IN), dur = Math.max(0.8, ERASE_IN * (1 - u0)), cv = new Float32Array(64);
+  for (let i = 0; i < 64; i++) cv[i] = Math.max(0.0001, eraseGain(u0 + (1 - u0) * i / 63));
+  ERASE.env.gain.setValueCurveAtTime(cv, t, dur);
+  const src = ctx.createBufferSource(); src.buffer = ERASE.buf; src.connect(ERASE.env); src.start(t, off);
+  src.onended = () => { if (ERASE.src === src) { ERASE.src = null; ERASE.done = true; ERASE.buf = null; } };
+  ERASE.src = src; ERASE.t0 = t - off; ERASE.distK = 1; TMP_BOLT.next = 0;
+  musicNote('erasing (the crow)', ERASE.vol.gain.value);
+}
+// where the song is, seconds into its file (`fake`: a probe on a fake clock says where)
+function eraseTime() { if (ERASE.fake !== null) return ERASE.fake; return ERASE.src && audioCtx ? audioCtx.currentTime - ERASE.t0 : -1; }
+function eraseStop(secs) {
+  ERASE.want = false; ERASE.done = true;
+  const s = ERASE.src; ERASE.src = null; ERASE.buf = null;
+  if (s && audioCtx && ERASE.env) {
+    holdParam(ERASE.env.gain, audioCtx.currentTime); ERASE.env.gain.setTargetAtTime(0, audioCtx.currentTime, secs / 5);   // (a decay even in dB: -43 by `secs`)
+    try { s.stop(audioCtx.currentTime + secs * 1.2 + 0.05); } catch (e) {}
+  }
+}
+function eraseTick(dt) {
+  const B = TMP_BOLT, room = inTemple || !!(tmpCut && tmpCut.room);
+  let k = 0;
+  if (ERASE.src || ERASE.fake !== null) {
+    if (!room && !tmpCut) eraseStop(1.5);                    // out of the desert some other way (a load, a dev jump): it goes with it
+    else if (inTemple && !tmpCut) {
+      const r = Math.hypot(camera.position.x - TMP_X, camera.position.z - TMP_Z), lin = Math.min(1, Math.max(0, (r - ERASE_R0) / (ERASE_R1 - ERASE_R0))), dk = smooth01(ERASE_R0, ERASE_R1, r);
+      if (Math.abs(dk - ERASE.distK) > 0.002) { ERASE.distK = dk; if (ERASE.dist && audioCtx) ERASE.dist.gain.setTargetAtTime(Math.max(0.0001, eraseGain(lin)), audioCtx.currentTime, 0.4); }
+      if (dk <= 0.002 && ERASE.src) eraseStop(2.0);
+    }
+    k = ERASE.distK;
+  }
+  const pos = eraseTime();
+  // the storm comes up on the horizon with the drop, and goes as the song does
+  const want = room && pos >= 0 ? k * smooth01(ERASE_T0 - 2.5, ERASE_T0 + 0.3, pos) : 0;
+  B.storm += (want - B.storm) * Math.min(1, dt * (want > B.storm ? 1.6 : 0.45));
+  B.uStorm.value = B.storm;
+  // a stroke on every boom
+  if (room && k > 0.04 && pos >= ERASE_T0 - 0.05) {
+    const i = Math.round((pos - ERASE_T0) / ERASE_BAR), at = ERASE_T0 + i * ERASE_BAR;
+    if (i >= B.next && pos >= at && pos - at < 0.2 && at <= ERASE_LAST + 0.1) { B.next = i + 1; tmpBoltStrike(i, k); }
+  }
+  tmpBoltTick(dt);
+}
+/* THE LIGHTNING: a stroke from the storm's cloud to the far dunes, 1.9-3 km off in the storm's quarter (ahead and left of the
+ * line to the temple, away from the sun) — a jagged path by midpoint displacement with a few branches, drawn as a ribbon
+ * turned to you (a hot core, a soft glow), additive and fog-free, behind anything nearer; the cloud round its head lit from
+ * inside (the sky's `uBoltD`/`uBoltK`) and the whole picture a breath brighter (`tmpFilter`). Every fourth bar a big one;
+ * while you are looking up into the overcast (the cloud sea, the crow over you) the flash is in the cloud where you look.
+ * Each flickers: the stroke, a second, and the re-strike on the song's second hit. */
+function tmpBoltMesh() {
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide, uniforms: { uK: { value: 0 } },
+    vertexShader: 'attribute float aS; attribute float aK; varying float vS; varying float vK; void main(){ vS = aS; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uK; varying float vS; varying float vK; void main(){ float c = exp(-vS * vS * 22.0), g = exp(-vS * vS * 2.4) * 0.2; gl_FragColor = vec4(vec3(0.88, 0.92, 1.0) * (c * 2.0 + g) * vK * uK, 1.0); }',
+  }));
+  m.frustumCulled = false; m.renderOrder = 2; m.visible = false; m.raycast = () => {};
+  tmpWorld.add(m);
+  return m;
+}
+const _tbA = new THREE.Vector3(), _tbB = new THREE.Vector3(), _tbX = new THREE.Vector3(), _tbV = new THREE.Vector3();
+function tmpBoltPath(a, b, depth, rough, side, rnd) {
+  let P = [a.clone(), b.clone()];
+  for (let d = 0; d < depth; d++) {
+    const N = [P[0]];
+    for (let j = 0; j < P.length - 1; j++) {
+      const p = P[j], q = P[j + 1], L = p.distanceTo(q), m = p.clone().add(q).multiplyScalar(0.5);
+      m.addScaledVector(side, (rnd() - 0.5) * L * rough); m.y += (rnd() - 0.5) * L * rough * 0.25;
+      N.push(m, q);
+    }
+    P = N;
+  }
+  return P;
+}
+function tmpBoltGeo(paths, eye) {
+  let nv = 0; for (const p of paths) nv += p.pts.length * 2;
+  const pos = new Float32Array(nv * 3), aS = new Float32Array(nv), aK = new Float32Array(nv), idx = [];
+  let v = 0;
+  for (const { pts, w, k0, k1, fadeLow } of paths) {
+    const base = v;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)];
+      _tbA.subVectors(q, o).normalize(); _tbV.subVectors(p, eye).normalize();
+      _tbX.crossVectors(_tbA, _tbV).normalize();
+      const u = i / (pts.length - 1), kk = THREE.MathUtils.lerp(k0, k1, u) * (fadeLow ? 1 - smooth01(0.86, 1.0, u) : 1);
+      for (const s of [-1, 1]) {
+        pos[v * 3] = p.x + _tbX.x * w * s; pos[v * 3 + 1] = p.y + _tbX.y * w * s; pos[v * 3 + 2] = p.z + _tbX.z * w * s;
+        aS[v] = s; aK[v] = kk; v++;
+      }
+      if (i < pts.length - 1) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aS', new THREE.BufferAttribute(aS, 1)); g.setAttribute('aK', new THREE.BufferAttribute(aK, 1));
+  g.setIndex(idx);
+  return g;
+}
+function tmpBoltStrike(i, k) {
+  const B = TMP_BOLT; if (!tmpWorld || !tmpReady) return;
+  const rnd = Math.random, big = i % 4 === 0;
+  // the line to the temple from where the crow lands, and the storm's quarter to its left (the sun is to its right)
+  const fl = Math.hypot(TMP_VIEW.x, TMP_VIEW.z) || 1, fx = -TMP_VIEW.x / fl, fz = -TMP_VIEW.z / fl;
+  const eye = _tbB.set(camera.position.x - TMP_X, camera.position.y - TMP_Y, camera.position.z - TMP_Z);
+  _tmpE.setFromQuaternion(camera.quaternion, 'YXZ');
+  const lookUp = _tmpE.x > 0.32 && !(inTemple && !tmpCut);
+  let peak = (big ? 1.0 : 0.62 + 0.2 * rnd()) * Math.max(0.35, k);
+  if (lookUp) {
+    // in the cloud where you are looking: no stroke, the overcast lit from inside
+    const yaw = _tmpE.y + (rnd() - 0.5) * 0.9, el = Math.max(0.25, _tmpE.x + (rnd() - 0.5) * 0.4);
+    B.uBoltD.value.set(-Math.sin(yaw) * Math.cos(el), Math.sin(el), -Math.cos(yaw) * Math.cos(el)).normalize();
+    B.strikes.push({ t: 0, peak: peak * 0.8, glow: peak * 1.25, mesh: null, re: 0.22 + rnd() * 0.08 });
+    return;
+  }
+  // where in the storm's quarter (0.15-1.25 rad left of the line in): inside your view of it if any of it is in view
+  const cfx = -Math.sin(_tmpE.y), cfz = -Math.cos(_tmpE.y), aCam = Math.atan2(cfx * fz - cfz * fx, cfx * fx + cfz * fz);
+  const hh = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect) * 0.8;
+  let a0 = Math.max(0.15, aCam - hh), a1 = Math.min(1.25, aCam + hh); if (a1 - a0 < 0.12) { a0 = 0.15; a1 = 1.25; }
+  const az = a0 + rnd() * (a1 - a0), dx = fx * Math.cos(az) + fz * Math.sin(az), dz = fz * Math.cos(az) - fx * Math.sin(az);
+  const D = 1300 + rnd() * 800, elT = 0.24 + rnd() * 0.12;     // (its head up in the storm's bank: the far dunes stand ~5-9° over your eye from the landing, and a stroke under that was behind them)
+  // never thinner than a few of the picture's pixels (at 2-3 km a real stroke is under one, and a sub-pixel strip draws nothing)
+  const pix = THREE.MathUtils.degToRad(camera.fov) / Math.max(120, renderer.domElement.height), wMin = D * pix * 2.3;
+  const top = new THREE.Vector3(eye.x + dx * D, eye.y + D * elT, eye.z + dz * D);
+  const bot = new THREE.Vector3(eye.x + dx * D + (rnd() - 0.5) * D * 0.03, eye.y - D * 0.004, eye.z + dz * D + (rnd() - 0.5) * D * 0.03);
+  const side = new THREE.Vector3(-dz, 0, dx), H = top.y - bot.y;
+  B.uBoltD.value.set(dx, elT * 0.85, dz).normalize();
+  const inCloud = !big && rnd() < 0.3;              // now and then only the cloud flickers, deep in the bank
+  if (inCloud) { B.strikes.push({ t: 0, peak: peak * 0.7, glow: peak * 1.1, mesh: null, re: 0.22 + rnd() * 0.08 }); return; }
+  const main = tmpBoltPath(top, bot, 5, 0.5, side, rnd);
+  const paths = [{ pts: main, w: Math.max(D * (big ? 0.0034 : 0.0026), wMin * (big ? 1.15 : 1)), k0: 1, k1: 0.85, fadeLow: true }];
+  const nb = big ? 3 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 2);
+  for (let b = 0; b < nb; b++) {
+    const j = Math.floor(main.length * (0.1 + rnd() * 0.5)), s = main[j], len = H * (0.18 + rnd() * 0.3);
+    const e = s.clone().addScaledVector(side, (rnd() < 0.5 ? -1 : 1) * len * (0.35 + rnd() * 0.5)); e.y -= len;
+    paths.push({ pts: tmpBoltPath(s, e, 3, 0.6, side, rnd), w: Math.max(D * 0.0022, wMin * 0.75), k0: 0.6, k1: 0.0, fadeLow: false });
+  }
+  if (B.meshes.length < 2) B.meshes.push(tmpBoltMesh());
+  const m = B.meshes[B.mi]; B.mi = (B.mi + 1) % B.meshes.length;
+  m.geometry.dispose(); m.geometry = tmpBoltGeo(paths, eye); m.visible = true;
+  for (const S of B.strikes) if (S.mesh === m) S.mesh = null;
+  B.strikes.push({ t: 0, peak, glow: peak * (big ? 1.2 : 0.9), mesh: m, re: 0.22 + rnd() * 0.08 });
+}
+// the flicker: the stroke, a second on its heels, the re-strike (on the second hit) and its tail
+function tmpBoltEnv(t, re) {
+  const p = (t0, a) => (t < t0 ? 0 : a * Math.min(1, (t - t0) / 0.014) * Math.exp(-(t - t0) * 17));
+  return p(0, 1) + p(0.065, 0.55) + p(re, 0.8) + p(re + 0.07, 0.3);
+}
+function tmpBoltTick(dt) {
+  const B = TMP_BOLT; let glow = 0, flash = 0;
+  for (let j = B.strikes.length - 1; j >= 0; j--) {
+    const S = B.strikes[j]; S.t += dt;
+    const e = tmpBoltEnv(S.t, S.re);
+    if (S.mesh) S.mesh.material.uniforms.uK.value = e * S.peak;
+    glow = Math.max(glow, e * S.glow); flash = Math.max(flash, e * S.peak);
+    if (S.t > 0.9) { if (S.mesh) S.mesh.visible = false; B.strikes.splice(j, 1); }
+  }
+  B.uBoltK.value = Math.min(1.6, glow); B.flash = Math.min(1, flash);
+}
 function tmpCutRate(t) {
   let r = 1;
   for (const [a, b, k] of TMP_STRETCH) r = Math.min(r, 1 - (1 - k) * smooth01(a - 0.5, a, t) * (1 - smooth01(b, b + 0.5, t)));
@@ -139997,6 +142010,7 @@ function updateTempleCut(dt) {
   if (!tmpModuleIn) return;
   updateStumpCrow(dt);
   tmpCrowAway(dt);
+  eraseTick(dt);
   const T = tmpCut; if (!T || menuOpen) return;
   T.t += dt * tmpCutRate(T.t);
   if (!T.farCry && T.room && T.t > TMP_T.deck + 2.6) { T.farCry = true; tmpScreech(0.32); }   // (over the cloud sea: its cry, far)
@@ -140065,6 +142079,7 @@ function updateTempleCut(dt) {
     // ---- taken
     if (!T.shaken.grab) {
       T.shaken.grab = true; addTrauma(0.75); try { sfxGasp(); } catch (e) { /* */ }   // (no scream: that is the drop's)
+      try { startEraseSong(); } catch (e) { console.warn('erasing', e); }            // the crow's song, in as it lifts you
       try { sfxCrowWings(); } catch (e) { /* */ }
       T.wind = tmpWindStart(); _tmpE.setFromQuaternion(cam.quaternion, 'YXZ'); T.yawG = _tmpE.y; T.pitchG = _tmpE.x; T.P0.copy(cam.position);
       if (!tmpReady) loadTemple();
@@ -140088,8 +142103,9 @@ function updateTempleCut(dt) {
     // left as it is: tinted, it made the sea a flat pale plane with a hard edge on the stars)
     tmpNightClouds(T, cam.position, u);
     T.white = smooth01(TMP_T.climb, TMP_T.white, t);
-    whiteEl.style.background = '#1c222c';
-    whiteEl.style.opacity = T.white.toFixed(3);
+    tmpPassTick(smooth01(TMP_T.climb - 2.2, TMP_T.white - 0.2, t), 0.12 * smooth01(TMP_T.climb, TMP_T.white + 0.25, t), dt, 14 + 10 * T.white);
+    { const c = tmpPassColor(0.12 * T.white); whiteEl.style.background = `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`; }
+    whiteEl.style.opacity = smooth01(TMP_T.white - 0.45, TMP_T.white + 0.05, t).toFixed(3);   // (only the cut's own breath: the cloud has the rest)
     if (t >= TMP_T.white + 0.25) tmpToRoom(T);
     return;
   }
@@ -140102,8 +142118,12 @@ function updateTempleCut(dt) {
     [0, -fx * 150, 318, -fz * 150], [3.0, -fx * 138, 306, -fz * 138], [6.0, -fx * 118, 246, -fz * 118],
     [8.5, -fx * 92, 150, -fz * 92], [10.2, -fx * 50, 62, -fz * 50], [11.0, -fx * 18, 20, -fz * 18], [11.4, -fx * 4, 4.6, -fz * 4], [11.5, -fx * 1.0, 3.4, -fz * 1.0]]);
   const down = TMP_T.down - TMP_T.white - 0.25;
-  { const k = smooth01(0, 0.9, R); whiteEl.style.background = `rgb(${Math.round(28 + (201 - 28) * k)},${Math.round(34 + (204 - 34) * k)},${Math.round(44 + (209 - 44) * k)})`; }
-  whiteEl.style.opacity = (1 - smooth01(0.9, 2.3, R)).toFixed(3);
+  {
+    const light = 0.12 + 0.88 * smooth01(0.1, 1.9, R);
+    const c = tmpPassColor(light); whiteEl.style.background = `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`;
+    whiteEl.style.opacity = (1 - smooth01(0.05, 0.55, R)).toFixed(3);                    // the cut's breath, and away: the cloud has the rest
+    tmpPassTick(R < 6 ? 1 - smooth01(1.2, 4.2, R) : 0, light, dt, 24 - 10 * smooth01(1.5, 4.5, R));   // brightening from inside, then torn apart over the deck
+  }
   tmpClouds.show = 1 - smooth01(down - 3.5, down - 0.3, R);     // (gone by the dune: the screenshot's sky has no ceiling, and a sheet 230 m up crossed the far colonnades)
   tmpClouds.part = smooth01(TMP_T.deck - TMP_T.white, TMP_T.part - TMP_T.white, R);
   tmpRays.userData.m.uniforms.uK.value = 0;   // (the rays down through the gap — out, 2026-11-21, the owner: "TAKE THOSE RAYS OF LIGHT OUT FROM THE SKY")
@@ -140193,6 +142213,77 @@ function tmpNightClouds(T, at, u) {
   if (!T.fog0) T.fog0 = scene.fog.density;
   scene.fog.density = THREE.MathUtils.lerp(T.fog0, 0.0028, smooth01(0.6, 4.0, u));
 }
+/* THROUGH THE CLOUD (2026-11-28, the owner: "for the crow flying you cutscene make it more cinematic and seem like you are
+ * flying through a cloud and not just the screen going all whiter as you pass through. it needs to be a smooth cinematic
+ * transition"). It was a flat CSS fill: dark grey up to solid over a second, the cut, then pale grey and away. Now the cloud
+ * is IN FRONT OF THE LENS: sheets of it at depths from 46 m to under a metre, each its own torn noise, coming at you at the
+ * crow's speed and past (each one grows to fill the view as it nears and thins out before it touches the lens, so nothing
+ * pops), drifting a little sideways and turned a little each, so the eye reads depth and speed. Moonlit and dark on the
+ * climb, thickening until it is all there is; at the cut it is solid for a breath (and the old fill, the cloud's own colour
+ * at that instant, only covers that breath); then it brightens from inside as you climb toward the sun, and tears apart
+ * into wisps over the cloud sea. `tmpPassTick(k thickness, light 0 night → 1 sunlit, dt)`. */
+const TMP_PASS = { g: null, sheets: [], t: 0, k: 0, light: 0, N: 16, FAR: 46 };
+const _tpF = new THREE.Vector3(), _tpR = new THREE.Vector3(), _tpUp = new THREE.Vector3();
+function tmpPassBuild() {
+  const P = TMP_PASS; if (P.g) return P;
+  P.g = new THREE.Group(); P.g.name = 'tmpCloudPass';
+  const geo = new THREE.PlaneGeometry(1, 1);
+  for (let i = 0; i < P.N; i++) {
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, fog: false,
+      uniforms: { uA: { value: 0 }, uSeed: { value: i * 7.31 + 3.1 }, uT: { value: 0 }, uLight: { value: 0 }, uDark: { value: new THREE.Color() }, uLit: { value: new THREE.Color() } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uA, uSeed, uT, uLight; uniform vec3 uDark, uLit; varying vec2 vUv;
+        ${SK_NOISE_ALU}
+        float fb(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * skN(p); p = p * 2.07 + vec2(13.7, 7.9); a *= 0.5; } return s; }
+        void main(){
+          vec2 p = (vUv - 0.5) * vec2(3.2, 2.0) + uSeed;
+          vec2 wp = vec2(fb(p * 0.7 + uT * 0.05), fb(p * 0.7 + 4.3 - uT * 0.04)) - 0.5;
+          float n = fb(p + wp * 1.6);
+          float body = smoothstep(0.38, 0.72, n);                        // torn: holes and wisps, never a sheet
+          float edge = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x) * smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
+          float a = body * edge * uA;
+          if (a < 0.004) discard;
+          // lit from above (the moon, then the sun through it), darker in its thick and its underside
+          float lit = smoothstep(0.45, 0.95, n) * 0.55 + vUv.y * 0.45;
+          vec3 col = mix(uDark, uLit, lit);
+          gl_FragColor = vec4(col, a);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.raycast = () => {}; mesh.userData.bwGhost = true; mesh.visible = false;
+    P.sheets.push({ mesh, ph: i / P.N, ox: (Math.random() - 0.5) * 0.5, oy: (Math.random() - 0.5) * 0.35, roll: (Math.random() - 0.5) * 0.6, sx: 1.3 + Math.random() * 0.6 });
+    P.g.add(mesh);
+  }
+  scene.add(P.g);
+  return P;
+}
+const _tpNight0 = new THREE.Color(0.045, 0.055, 0.08), _tpNight1 = new THREE.Color(0.30, 0.34, 0.45), _tpDay0 = new THREE.Color(0.52, 0.55, 0.61), _tpDay1 = new THREE.Color(1.0, 0.98, 0.94);
+// thickness `k` (0 none, 1 all there is), `light` (0 the moonlit night cloud, 1 sunlit from above), `speed` metres a second
+function tmpPassTick(k, light, dt, speed = 22) {
+  const P = tmpPassBuild();
+  P.k = k; P.light = light;
+  if (k <= 0.002) { if (P.g.visible) { P.g.visible = false; for (const S of P.sheets) S.mesh.visible = false; } return; }
+  P.g.visible = true; P.t += dt;
+  const cam = camera, tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov) * 0.5);
+  cam.getWorldDirection(_tpF); _tpR.set(1, 0, 0).applyQuaternion(cam.quaternion); _tpUp.set(0, 1, 0).applyQuaternion(cam.quaternion);
+  const dark = _tpNight0.clone().lerp(_tpDay0, light), lit = _tpNight1.clone().lerp(_tpDay1, light);
+  for (const S of P.sheets) {
+    const u = (S.ph - P.t * speed / P.FAR) % 1, f = u < 0 ? u + 1 : u;            // 1 far → 0 at the lens
+    const d = 0.6 + f * P.FAR;
+    const h = d * tanH * 2, w = h * cam.aspect;
+    const m = S.mesh;
+    m.position.copy(cam.position).addScaledVector(_tpF, d).addScaledVector(_tpR, S.ox * w).addScaledVector(_tpUp, S.oy * h);
+    m.quaternion.copy(cam.quaternion); m.rotateZ(S.roll);
+    m.scale.set(w * S.sx, h * S.sx, 1);
+    // in out of the distance, and thinned before it reaches the lens (a sheet a metre off fills the view: it must already be faint)
+    const fade = smooth01(1.0, 0.82, f) * smooth01(0.0, 0.10, f);
+    const U = m.material.uniforms;
+    U.uA.value = Math.min(1, k * 1.15) * fade * 0.85; U.uT.value = P.t; U.uLight.value = light; U.uDark.value.copy(dark); U.uLit.value.copy(lit);
+    m.renderOrder = 2000 + Math.round((1 - f) * 100);
+    m.visible = U.uA.value > 0.003;
+  }
+}
+function tmpPassColor(light) { return _tpNight0.clone().lerp(_tpDay0, light).lerp(_tpNight1.clone().lerp(_tpDay1, light), 0.45); }
 function tmpWhiteEl() {
   let el = document.getElementById('tmp-white');
   if (!el) { el = document.createElement('div'); el.id = 'tmp-white'; el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:#c9ccd1'; document.body.appendChild(el); }
@@ -140212,6 +142303,7 @@ function tmpToRoom(T) {
 function tmpFinish(T) {
   tmpFlown = true;
   tmpWhiteEl().style.opacity = '0'; tmpWhiteEl().style.background = '#c9ccd1';
+  tmpPassTick(0, 0, 0);
   tmpClouds.show = 0; tmpRays.userData.m.uniforms.uK.value = 0;
   if (T.wind) tmpWindStop(T.wind);
   placeInTemple();
@@ -140225,7 +142317,9 @@ function tmpFinish(T) {
 }
 // a load: the crow on its stump, or gone; a cut in the air is never resumed (a save is never written in one)
 function tmpReset() {
+  if (ERASE.src) eraseStop(0.3);
   if (tmpCut) { if (tmpCut.wind) tmpWindStop(tmpCut.wind); if (tmpCut.night) scene.remove(tmpCut.night); tmpCut = null; tmpWhiteEl().style.opacity = '0'; }
+  tmpPassTick(0, 0, 0);
   document.body.classList.remove('tmp-cine');
   if (tmpClouds) tmpClouds.show = 0;
   if (tmpRays) tmpRays.userData.m.uniforms.uK.value = 0;
@@ -142172,8 +144266,8 @@ function kingAtmos(dt) {
  * its own on top as he comes: the contrast up a little and the blacks a little deeper. Written only when it changes. */
 let _tmpFilt = '';
 function tmpFilter() {
-  const k = KA.k;
-  const f = k > 0.002 ? `grayscale(1) contrast(${(1 + 0.24 * k).toFixed(3)}) brightness(${(1 - 0.06 * k).toFixed(3)})` : 'grayscale(1)';
+  const k = KA.k, fl = TMP_BOLT.flash;       // (and the lightning's flash: the whole picture a breath brighter)
+  const f = k > 0.002 || fl > 0.01 ? `grayscale(1) contrast(${(1 + 0.24 * k).toFixed(3)}) brightness(${(1 - 0.06 * k + 0.2 * fl).toFixed(3)})` : 'grayscale(1)';
   if (f !== _tmpFilt || renderer.domElement.style.filter !== f) { renderer.domElement.style.filter = f; _tmpFilt = f; }
 }
 function kingAtmosOff() {
@@ -142210,6 +144304,7 @@ queueMicrotask(() => window.__bw && Object.assign(window.__bw, {
   TMP_X, TMP_Y, TMP_Z, TMP_VIEW, TMP_T, TMP_FOG, TMP_WALK_R, TMP_SCALE, TMP_POD_R, TMP_FLOOR, TC, ocean, oceanFar, loadTemple, placeInTemple, placeOutOfTemple, devTemple, startTempleFlight, crowCallFromTop, trader3World, tmpFloorAt, tmpSandRaw, tmpCellTop, tmpViewYaw, tmpEyeY,
   tmpS: () => ({ ready: tmpReady, inTemple, flown: tmpFlown, cut: tmpCut ? +tmpCut.t.toFixed(2) : -1, room: !!(tmpCut && tmpCut.room), solid: tmpG ? tmpG.solidN : 0, fz: frozen(), why: { bootHold, pack: packCut, mut: mutCut, wb: !!wbSw, hatch: hatchBusy, portal: portalCut, crab: !!crabCut, hj: !!hjCut, well: wellLook.on, key: !!keyCut, thr: !!thrCut, fare: !!wbFareCut } }),
   tmpG: () => ({ world: tmpWorld, G: tmpG, clouds: tmpClouds, rays: tmpRays, sky: tmpSky }),
+  ERASE, TMP_BOLT, eraseTime, startEraseSong, eraseStop, tmpBoltStrike, ERASE_T0, ERASE_BAR, eraseGain, ERASE_R0, ERASE_R1, TMP_PASS, wbWaterTouch, WBT, WB_BODY, wbBent,
   kingDied, KING, KFX, KA, TMP_ATM, tmpAirS: () => tmpAir, scarTexS: scarTex, makeSpaceIR, WHALE_VERB, CLIFF_BLOCK_X, CLIFF_X, kingRunStart, kingTornStart, kingDust, kingOnRay, KD, tmpStepOnStone, sfxStepTemple, packSlotsS: () => packSlots, UCS: () => UC, MUSH_XS: () => MUSH_X, dunDoorMeshS: () => dunDoorMesh, dunBusyS: () => dunBusy, hookZipAtS: (x, y, z) => { HK.p.set(x, y, z); HK.airThrow = true; return hookZipStart(); }, HKS: () => HK, setHgSink: (v) => { HG_SINK = v; }, DRAIN_XS: () => DRAIN_X, DRAIN_ZS: () => DRAIN_Z, insideDrainS: () => insideDrain, toolDmgBaseS: (heavy) => toolDmgBase(heavy), keepLiftS: () => keepLift ? { state: keepLift.state, proxies: keepLiftParts && keepLiftParts.proxies } : null, hookThrowS: (c) => hookThrow(c), c13ThriveS: () => c13Thrive, magTraceS: (d) => magTrace(d), hookDrawnHitS: (O, d, l) => hookDrawnHit(O, d, l), castleSiteHereS: () => castleSiteHere(), c13WallMeshesS: () => C13_SITE._wb && C13_SITE._wb.ms, tavInfoS: () => ({ walk: !!tavWalk, last: tavLastSpot ? [tavLastSpot.x, tavLastSpot.z] : null, floor: (x, z, f) => keepFloorAt(x, z, f, TAV_STEP, TAV_SITE) }), MGATES: () => MGATE, gateOpenS: () => gateOpen, wellGS: () => wellG, wellPartsS: () => wellParts, wellBucketDownS: () => wellBucketDown(), wellSetBucketS: (d) => wellSetBucket(d), sampleLogS: () => sampleLog.slice(), takeNowS: (it) => takeNow(it), handUsesS: (label, kind) => handUses({ label, kind: kind || "default", onActivate: () => {} }), MUSH_ZS: () => MUSH_Z, loadDungeonS: () => loadDungeon(), ucIdolS: () => ({ touched: ucTouched, tip: +ucTipT.toFixed(2), broke: ucBroke, at: ucIdolProxy ? ucIdolProxy.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)) : null }), ucIdolStrikeS: (P) => { camera.getWorldDirection(_aimD); return ucIdolStrike(P); }, ucIdolNearS: (x, y, z) => ucIdolNear(new THREE.Vector3(x, y, z), 0.1), inUndercroftS: () => inUndercroft, enterUndercroft, MOUNT_FRONT_X, MOUNT_MOUTH_Z, UC_X, UC_Y, UC_Z, bottleSloshS: () => bottleSloshN, smokeSpliffS: () => smokeSpliff(), lightAtS: (x, y, z) => lightAt(new THREE.Vector3(x, y, z), new THREE.Color()).toArray().map((v) => +v.toFixed(3)), HG, SNORK_X, SNORK_Z, snorkS: () => ({ met: snorkMet, want: snorkWant, up: +snorkUp.toFixed(2) }), waterPlaneOf, drinkWaterS: () => drinkWater(), farmVoxTrackedS: () => farmVoxTracked, kingS: () => ({ cut: kingCut ? +kingCut.t.toFixed(2) : -1, down: kingDown, mode: KING.mode, hp: KING.u ? KING.u.st.hp : -1, alive: KING.u ? KING.u.st.alive : null, atk: KING.u ? KING.u.st.atk : null, swing: KING.u ? KING.u.st.swing : null }), KING_TRIGGER, KING_PILLARS, setKingDown: (v) => { kingDown = !!v; KING.placed = false; }, devTeleportTemple, kingFlipStart, kingRunStart, kingExplode, kingBlowsS: () => KING.blows, kingLineBlockedS: (u) => kingLineBlocked(u), blowLandsS: (u) => blowLands(u), blowHeightOKS: (u) => blowHeightOK(u), camBaseS: () => camBaseY, kingFeetAtS: kingFeetAt, mutTokenS: () => mutToken,
 }));
 

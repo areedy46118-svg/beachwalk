@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ship pack</title>
+<!-- THE WRECK'S TEXTURES FROM THE OWNER'S MATERIALS (2026-11-27, the owner: "an overhaul on all of the textures you've made, more
+     detailed and real ... I am giving you a bunch of textures to use"). Every planked map is cut BOARD BY BOARD out of the
+     photographed planks of "Substance Designer - Old Wood" (soidev, CC-BY-4.0): the board bands are found in the photograph
+     (its seams are the darkest columns), and every board of a map is one band of it, at its own offset and flip. Her timber is
+     "Rustic Wood Material 1" (chrisg4919), her iron "PBR material rust" (Bessarabian Femboy) with "Rust05"
+     (Publicdomaintextures) in its worst places — all CC-BY-4.0. The sources stay out of the repo (`incoming/ship/`).
+       deck   2048x1024  6 x 3 m, boards along her          plank  2048x512  her bulwark's courses (18 a tile), paint flaking
+       hull   4096x1024  rail to keel once, white paint, the boot-top, antifouling, weed, the salt line
+       paint  1024x1024  the wheelhouse: boards standing, sea-green paint chalking off them
+       inner  2048x1024  her lining, the tide two thirds down     sole  2048x1024  her floor, wet and worn
+       wood   1024x512   timber grain        steel  1024x1024  a metre of her iron      stores 1024x1024  the pirate set's trim sheet
+     Run: PB_PAGE=ship_pack.html PB_PORT=4350 PB_WAIT=400 sh tools/probe.sh x /tmp/ship ; then x.jpg, x_n.jpg -> assets/wreck-x.jpg, wreck-x-n.jpg -->
+<body style="margin:0;background:#000">
+<script>
+(async () => {
+  const log = (...a) => console.log('[PB]', ...a), src = '../incoming/ship/', old = '../incoming/wreck-rust/';
+  const load = (f) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error(f)); im.src = f; });
+  const cl = (x) => Math.max(0, Math.min(1, x)), ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
+  const emit = async (name, data, w, h, q) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
+    const d = c.toDataURL('image/jpeg', q).split(',')[1], n = Math.ceil(d.length / 8000); for (let i = 0; i < n; i++) { console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000)); if (i % 40 === 39) await new Promise((r) => setTimeout(r, 10)); } };
+  const pixels = (im, w = im.width, h = im.height) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); return { d: g.getImageData(0, 0, w, h).data, w, h }; };
+  const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const noise = (seed) => { const R = rng(seed), T = new Float32Array(65536); for (let i = 0; i < 65536; i++) T[i] = R(); const at = (x, y, o) => T[(x * 157 + y * 1013 + o * 7919) & 65535];
+    return (u, v, fx, fy, oct = 4) => { let s = 0, a = 1, n = 0; for (let o = 0; o < oct; o++) { const X = u * fx, Y = v * fy, x0 = Math.floor(X), y0 = Math.floor(Y), tx = X - x0, ty = Y - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), m = (k, f) => ((k % f) + f) % f;
+      s += a * mix(mix(at(m(x0, fx), m(y0, fy), o), at(m(x0 + 1, fx), m(y0, fy), o), sx), mix(at(m(x0, fx), m(y0 + 1, fy), o), at(m(x0 + 1, fx), m(y0 + 1, fy), o), sx), sy); n += a; a *= 0.5; fx *= 2; fy *= 2; } return s / n; }; };
+  const normal = (H, w, h, K) => { const o = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) { const a = ((y - 1 + h) % h) * w, b = y * w, c = ((y + 1) % h) * w; for (let x = 0; x < w; x++) { const l = (x - 1 + w) % w, r = (x + 1) % w;
+    const dx = H[a + r] + 2 * H[b + r] + H[c + r] - H[a + l] - 2 * H[b + l] - H[c + l], dy = H[c + l] + 2 * H[c + x] + H[c + r] - H[a + l] - 2 * H[a + x] - H[a + r], nx = -dx * K, ny = dy * K, q = Math.hypot(nx, ny, 1), i = (b + x) * 4;
+    o[i] = (nx / q * 0.5 + 0.5) * 255; o[i + 1] = (ny / q * 0.5 + 0.5) * 255; o[i + 2] = (1 / q * 0.5 + 0.5) * 255; o[i + 3] = 255; } } return o; };
+  try {
+    const [Gi, Di, Bi, RUi, R2i, R5i, MOi, STi, SMi] = await Promise.all([src + 'oldwood-grey.png', src + 'oldwood-dark.png', src + 'oldwood-brown.png', src + 'rustic.png', src + 'rust2.png', src + 'rust05.png', old + 'mottle.jpg', old + 'streaks.jpg', old + 'smudge.jpg'].map(load));
+    // a planked photograph: its pixels, and its boards (the photograph's boards stand up it: a band of columns each)
+    const photo = (im, nm) => {
+      const P = pixels(im), { d, w, h } = P, col = new Float32Array(w);
+      for (let x = 0; x < w; x++) { let s = 0; for (let y = 0; y < h; y += 4) s += d[(y * w + x) * 4] + d[(y * w + x) * 4 + 1]; col[x] = s; }
+      const sm = new Float32Array(w); for (let x = 0; x < w; x++) { let s = 0; for (let k = -6; k <= 6; k++) s += col[(x + k + w) % w]; sm[x] = s; }
+      const seams = []; for (let x = 0; x < w; x++) { let min = true; for (let k = -40; k <= 40; k++) if (k && sm[(x + k + w) % w] < sm[x]) { min = false; break; } if (min) seams.push(x); }
+      const bands = []; for (let i = 0; i < seams.length; i++) { const a = seams[i], b = i + 1 < seams.length ? seams[i + 1] : seams[0] + w; if (b - a > 40) bands.push([a + 3, b - 3]); }
+      let mean = 0; for (let i = 0; i < d.length; i += 16) mean += (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11); mean /= d.length / 16;
+      log(nm, 'boards found', bands.length, 'widths', bands.slice(0, 6).map((b) => b[1] - b[0]).join(','), 'mean', mean.toFixed(0));
+      // a pixel of the photograph, bilinear, wrapping
+      const at = (x, y, o) => { x = ((x % w) + w) % w; y = ((y % h) + h) % h; const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, x1 = (x0 + 1) % w, y1 = (y0 + 1) % h;
+        for (let k = 0; k < 3; k++) o[k] = mix(mix(d[(y0 * w + x0) * 4 + k], d[(y0 * w + x1) * 4 + k], fx), mix(d[(y1 * w + x0) * 4 + k], d[(y1 * w + x1) * 4 + k], fx), fy); return o; };
+      return { at, bands, w, h, mean };
+    };
+    const GREY = photo(Gi, 'grey'), DARK = photo(Di, 'dark'), BROWN = photo(Bi, 'brown');
+    const scan = (im, n = 512) => { const { d } = pixels(im, n, n); let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 4) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); } return (u, v) => { const x = Math.floor((((u % 1) + 1) % 1) * n) % n, y = Math.floor((((v % 1) + 1) % 1) * n) % n; return (d[(y * n + x) * 4] - lo) / (hi - lo); }; };
+    const mo = scan(MOi), st = scan(STi), sm = scan(SMi);
+    /* PLANKS: `rows` courses across a w x h tile, each cut into boards; every board one band of the photograph (`PH`), its
+     * grain along the board, a random offset along the band, flipped or not, its own tone. `vertical`: the boards stand up the
+     * tile (the wheelhouse). `fn(i, c, ht, ctx)` weathers each pixel. */
+    const planks = (w, h, rows, minL, maxL, seed, PH, vertical, fn) => {
+      const R = rng(seed), col = new Uint8ClampedArray(w * h * 4), H = new Float32Array(w * h), N = noise(seed + 1);
+      const A = vertical ? h : w, C = vertical ? w : h;                 // along the boards, across them
+      const B = []; for (let r = 0; r < rows; r++) { const L = [], ph = R() * A; let a = 0; while (a < A) { let l = minL + R() * (maxL - minL); if (A - a - l < minL * 0.6) l = A - a; L.push({ a, b: a + l, band: PH.bands[(R() * PH.bands.length) | 0], off: R() * PH.h, flip: R() < 0.5, tone: 0.86 + R() * 0.26, warm: (R() - 0.5) * 0.08, odd: R() }); a += l; } B.push({ ph, L }); }
+      const o = [0, 0, 0], ctx = { N, R };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const al = vertical ? y : x, ac = vertical ? x : y, r = Math.min(rows - 1, Math.floor(ac / C * rows)), c0 = r / rows * C, ch = C / rows, t = (ac - c0) / ch, row = B[r];
+        const aa = ((al - row.ph) % A + A) % A, bd = row.L.find((q) => aa < q.b) || row.L[row.L.length - 1];
+        const bw = bd.band[1] - bd.band[0], k = bw / ch;                         // photo px per tile px (isotropic)
+        PH.at(bd.band[0] + (bd.flip ? 1 - t : t) * bw, bd.off + (aa - bd.a) * k, o);
+        const g = (o[0] * 0.3 + o[1] * 0.59 + o[2] * 0.11) / PH.mean;
+        const dj = Math.min(aa - bd.a, bd.b - aa), joint = 1 - ss(0.8, 2.6, dj), edge = Math.min(t, 1 - t) * ch, seam = 1 - ss(0.6, 2.2, edge);
+        let c = [o[0] * bd.tone * (1 + bd.warm), o[1] * bd.tone, o[2] * bd.tone * (1 - bd.warm)], ht = 0.5 + (g - 1) * 0.28 - 0.06 * (1 - Math.sin(t * Math.PI));
+        ctx.u = x / w; ctx.v = y / h; ctx.g = g; ctx.bd = bd; ctx.t = t; ctx.seam = seam; ctx.joint = joint; ctx.x = x; ctx.y = y;
+        ({ c, ht } = fn(c, ht, ctx));
+        const dk = Math.max(joint * 0.85, seam * 0.5); c = c.map((q) => mix(q, 14, dk)); ht -= joint * 0.3 + seam * 0.18;
+        const i = y * w + x; col[i * 4] = c[0]; col[i * 4 + 1] = c[1]; col[i * 4 + 2] = c[2]; col[i * 4 + 3] = 255; H[i] = ht;
+      }
+      return { col, H, w, h, R, N };
+    };
+    // nails along the frames, their heads gone to scale and bleeding down the boards
+    const nails = (M, step, rows, run, vertical) => { const { col, H, w, h, R, N } = M, ch = (vertical ? w : h) / rows;
+      for (let f = step / 2; f < (vertical ? h : w); f += step) for (let r = 0; r < rows; r++) for (const fy of [0.28, 0.72]) {
+        if (R() < 0.2) continue; const along = f + (R() - 0.5) * 6, across = (r + fy) * ch + (R() - 0.5) * 3, cx = vertical ? across : along, cy = vertical ? along : across, len = run * (0.2 + R() * R() * 1.5);
+        for (let dy = -4; dy < len; dy++) for (let dx = -5; dx <= 5; dx++) { const x = ((Math.round(cx + dx) % w) + w) % w, y = Math.round(cy + dy); if (y < 0 || y >= h) continue; const i = y * w + x, e = Math.hypot(dx, Math.min(dy, 0) * 1.0 + (dy > 0 ? 0 : dy * 0)), head = 1 - ss(1.2, 2.4, Math.hypot(dx, dy));
+          const run1 = dy > 0 ? (1 - ss(0, 1.8 + R() * 0.3, Math.abs(dx + (N(x / w, y / h, 128, 64, 2) - 0.5) * 2))) * Math.pow(1 - dy / len, 1.5) * 0.5 * (0.5 + st(x / w * 3, y / h)) : 0;
+          const a = Math.max(run1, (1 - ss(1.5, 4, Math.hypot(dx, dy))) * 0.35);
+          for (let q = 0; q < 3; q++) { col[i * 4 + q] = mix(col[i * 4 + q], [92, 46, 28][q], a); col[i * 4 + q] = mix(col[i * 4 + q], [40, 26, 20][q], head); } H[i] += head * 0.14; } } };
+    const out = async (nm, M, K, q = 0.82) => { let m = 0; for (let i = 0; i < M.col.length; i += 4) m += M.col[i] * 0.3 + M.col[i + 1] * 0.59 + M.col[i + 2] * 0.11; log(nm, 'lum', (m / (M.col.length / 4)).toFixed(1)); await emit(nm, M.col, M.w, M.h, q); await emit(nm + '_n', normal(M.H, M.w, M.h, K), M.w, M.h, 0.8); };
+    /* WHERE OLD PAINT HOLDS on a board: in long flakes along its grain (a field stretched six to one along the board), lost at
+     * its edges first (where water gets under), held on its raised grain — and a few big bare patches where a sheet came off */
+    const holds = (X, wpx, hpx, N) => {
+      const aspect = wpx / hpx, fy = 70, fx = fy * aspect / 6;
+      const flake = N(X.u, X.v, fx, fy, 4) * 0.55 + N(X.u + 0.3, X.v, fx * 4, fy * 4, 2) * 0.15 + N(X.u, X.v + 0.5, 6 * aspect / 2, 6, 4) * 0.30;
+      const edge = 1 - Math.min(X.t, 1 - X.t) * 2;
+      return flake + (X.g - 1) * 0.35 - edge * edge * 0.18;
+    };
+    const grime = (c, u, v, k) => { const gm = 0.82 + mo(u * 3, v * 3) * 0.26; return c.map((q) => q * mix(1, gm, k)); };
+    // ---- her deck: silver, salt where it dried, dark where it lies wet, a stain of rust off the old fittings
+    await out('deck', planks(2048, 1024, 16, 700, 1500, 101, GREY, false, (c, ht, X) => {
+      const { u, v, N, g } = X; c = grime(c, u, v, 0.8);
+      const salt = ss(0.58, 0.76, N(u, v, 6, 3, 4)) * cl(g * 1.3 - 0.4) * 0.35; c = c.map((q, k) => mix(q, [178, 178, 170][k], salt));
+      const wet = ss(0.56, 0.70, N(u + 0.3, v, 8, 4, 5)); c = c.map((q) => q * (1 - wet * 0.32));
+      const ru = ss(0.70, 0.82, N(u + 0.6, v + 0.2, 10, 5, 4)) * 0.4; c = c.map((q, k) => mix(q, [96, 52, 32][k], ru));
+      return { c, ht }; }), 3.0);
+    // ---- her bulwark's courses: 18 a tile (the old map's own count, so her uv still lands on whole courses); white paint going
+    await out('plank', planks(2048, 512, 18, 520, 1100, 202, GREY, false, (c, ht, X) => {
+      const { u, v, N, g } = X; c = grime(c, u, v, 0.7);
+      const m = holds(X, 2048, 512, N), paint = ss(0.44, 0.47, m) * (X.bd.odd > 0.12 ? 1 : 0);
+      c = c.map((q, k) => mix(q, [150, 146, 134][k] * (0.8 + g * 0.25) * (0.85 + mo(u * 4, v * 4) * 0.25), paint * 0.8)); ht += paint * 0.04;
+      if (m > 0.44 && m < 0.452) c = c.map((q) => q * 0.72);
+      return { c, ht }; }), 3.0);
+    // ---- her side: rail at the top, keel at the bottom (the old hull map's layout: BOOT 0.47, WET 0.635)
+    { const BOOT = 0.47, WET = 0.635;
+      await out('hull', planks(4096, 1024, 18, 1100, 2600, 303, GREY, false, (c, ht, X) => {
+        const { u, v, N, g } = X; c = grime(c, u, v, 0.8); const m = holds(X, 4096, 1024, N);
+        if (v < BOOT) { const lose = 0.40 + 0.12 * ss(0.10, BOOT, v) + (X.bd.odd < 0.08 ? 0.5 : 0); if (m > lose) { const dirt = 0.9 - 0.12 * v / BOOT + (N(u, v, 300, 60, 2) - 0.5) * 0.12; c = c.map((q, k) => mix(q, [160, 155, 142][k] * dirt * (0.8 + g * 0.25) * (0.85 + mo(u * 8, v * 2) * 0.25), 0.85)); ht += 0.05; if (m < lose + 0.012) c = c.map((q) => q * 0.66); } }
+        else if (v < WET) { if (v < BOOT + 0.011) { c = [30, 30, 32]; ht += 0.03; } else if (m > 0.42) { const ch = 0.85 + N(u, v, 200, 40, 2) * 0.3; c = c.map((q, k) => mix(q, [104, 46, 34][k] * ch, 0.85)); ht += 0.04; if (m < 0.436) c = c.map((q) => q * 0.7); } }
+        else { const a = N(u + 0.1, v, 60, 12, 4), dk = 0.56 - 0.26 * ss(WET, 0.86, v); c = c.map((q) => q * dk); if (a > 0.47) { c = c.map((q, k) => mix(q, [36, 50, 36][k], 0.72)); ht += (a - 0.47) * 0.5; } }
+        const salt = WET - 0.012 + (N(u, 0.3, 90, 1, 3) - 0.5) * 0.02; if (Math.abs(v - salt) < 0.006) c = c.map((q, k) => mix(q, [190, 192, 186][k], 0.65)); else if (v > salt && v < salt + 0.05) c = c.map((q, k) => mix(q, [150, 152, 146][k], 0.22 * (1 - (v - salt) / 0.05)));
+        const drip = (1 - ss(0.08, 0.5, st(u * 9, v * 1.5))) * 0.22 * ss(0.05, 0.4, v); c = c.map((q) => q * (1 - drip));
+        return { c, ht }; }), 3.2); }
+    // ---- the wheelhouse: brown boards standing, sea-green paint chalking off them (8 boards a tile, the old map's count)
+    await out('paint', planks(1024, 1024, 8, 2000, 2001, 404, BROWN, true, (c, ht, X) => {
+      const { u, v, N, g } = X; c = grime(c, u, v, 0.6);
+      const m = N(u, v, 6, 10, 5) * 0.7 + N(u + 0.2, v, 30, 50, 3) * 0.3, chalk = N(u, v, 60, 60, 2);
+      if (m > 0.40) { c = c.map((q, k) => mix(q, [(66 + chalk * 28), (104 + chalk * 22), (92 + chalk * 18)][k] * (0.85 + g * 0.15), 0.9)); ht += 0.05; if (m < 0.415) c = c.map((q) => q * 0.62); }
+      const run = (1 - ss(0.1, 0.45, st(u * 4, v))) * 0.2; c = c.map((q, k) => mix(q, [80, 46, 30][k], run));
+      return { c, ht }; }), 2.8);
+    // ---- her lining: 13 courses, the tide two thirds down — the dark photograph's boards under it
+    { const L1 = planks(2048, 1024, 13, 620, 1300, 505, GREY, false, (c, ht, X) => ({ c: grime(c, X.u, X.v, 0.8), ht })), L2 = planks(2048, 1024, 13, 620, 1300, 505, DARK, false, (c, ht) => ({ c, ht }));
+      const N = noise(77);
+      for (let y = 0; y < 1024; y++) for (let x = 0; x < 2048; x++) { const i = y * 2048 + x, u = x / 2048, v = y / 1024;
+        const tide = 0.665 + (N(u, 0.3, 9, 1, 5) - 0.5) * 0.06, d = v - tide, wet = ss(-0.04, 0.18, d + (N(u, v, 60, 30, 4) - 0.5) * 0.14);
+        for (let k = 0; k < 3; k++) L1.col[i * 4 + k] = mix(L1.col[i * 4 + k], L2.col[i * 4 + k] * 0.9, wet);
+        const band = Math.exp(-Math.pow((d + 0.004) / 0.007, 2)) * ss(0.40, 0.62, N(u, v, 70, 60, 3)) * 0.5; for (let k = 0; k < 3; k++) L1.col[i * 4 + k] = mix(L1.col[i * 4 + k], [160, 158, 148][k], band);
+        L1.H[i] = mix(L1.H[i], L2.H[i], wet); }
+      nails(L1, 2048 / 12, 13, 40, false);
+      await out('inner', L1, 3.0); }
+    // ---- her floor: the dark boards, worn grey down the walk, sand in the seams
+    { const M = planks(2048, 1024, 14, 560, 1250, 606, DARK, false, (c, ht, X) => {
+        const { u, v, N, g } = X; c = grime(c, u, v, 0.6);
+        const we = ss(0.48, 0.72, N(u, v, 6, 4, 4)); const G = [0, 0, 0]; GREY.at(X.x * 1.3, X.y * 1.3, G); c = c.map((q, k) => mix(q, G[k] * 0.95, we * 0.6));
+        const sand = X.seam * ss(0.45, 0.6, N(u, v, 90, 40, 3)) * 0.7; c = c.map((q, k) => mix(q, [126, 118, 100][k], sand)); ht += sand * 0.15;
+        return { c, ht }; });
+      await out('sole', M, 3.0); }
+    // ---- timber: the rustic grain, crossfaded into itself so it tiles
+    { const P = pixels(RUi), w = 1024, h = 512, col = new Uint8ClampedArray(w * h * 4), H = new Float32Array(w * h), F = 80, N = noise(88);
+      const px = (x, y, o) => { const X = ((Math.round(x) % P.w) + P.w) % P.w, Y = ((Math.round(y) % P.h) + P.h) % P.h, i = (Y * P.w + X) * 4; o[0] = P.d[i]; o[1] = P.d[i + 1]; o[2] = P.d[i + 2]; return o; };
+      const a = [0, 0, 0], b = [0, 0, 0], c2 = [0, 0, 0], d2 = [0, 0, 0];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = 1.6, ax = ss(w - F, w, x), ay = ss(h - F, h, y); px(x * s, y * s, a); px((x - w) * s, y * s, b); px(x * s, (y - h) * s, c2); px((x - w) * s, (y - h) * s, d2);
+        const c = [0, 1, 2].map((k) => mix(mix(a[k], b[k], ax), mix(c2[k], d2[k], ax), ay) * 0.62); const g = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 70;
+        const gm = 0.86 + mo(x / w * 2, y / h) * 0.22, L = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11), gr = [mix(L, c[0], 0.45) * 1.08 * gm, mix(L, c[1], 0.45) * 1.06 * gm, mix(L, c[2], 0.45) * 0.98 * gm];       // greyed toward her weathered timber (hue 30-35, `wreckTones`)
+        const i = y * w + x; col[i * 4] = gr[0]; col[i * 4 + 1] = gr[1]; col[i * 4 + 2] = gr[2]; col[i * 4 + 3] = 255; H[i] = 0.5 + (g - 1) * 0.3; }
+      await out('wood', { col, H, w, h }, 3.2); }
+    // ---- her iron: the PBR rust, Rust05's flaking scale where it is worst, both pulled toward her palette
+    { const A = pixels(R2i, 1024, 1024), B = pixels(R5i, 1024, 1024), N = noise(99), w = 1024, h = 1024, col = new Uint8ClampedArray(w * h * 4), H = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) { const x = i % w, y = (i / w) | 0, u = x / w, v = y / h;
+        const k = ss(0.56, 0.72, N(u, v, 6, 6, 5)) * 0.75;
+        let c = [0, 1, 2].map((q) => mix(A.d[i * 4 + q], B.d[i * 4 + q] * 0.78, k));
+        const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; c = c.map((q) => mix(l, q, 0.72) * 0.72);                 // less orange, darker: a wreck at night
+        for (let q = 0; q < 3; q++) col[i * 4 + q] = c[q]; col[i * 4 + 3] = 255; H[i] = 0.5 + (l - 90) / 255 * 0.5 + (B.d[i * 4] - 120) / 255 * 0.1 * k; }
+      await out('steel', { col, H, w, h }, 3.4); }
+    // ---- the stores' trim sheet, band for band (its UVs untouched): the brown boards, the iron, a rope, a brass band
+    { const n = 1024, col = new Uint8ClampedArray(n * n * 4), H = new Float32Array(n * n), N = noise(111), A = pixels(R2i, 1024, 1024);
+      const band = (f) => f < 0.118 ? 'red' : f < 0.150 ? 'rope' : f < 0.4235 ? 'iron' : f < 0.722 ? 'wood' : f < 0.756 ? 'brass' : 'wood2';
+      const W1 = planks(n, n, 12, 700, 1500, 707, BROWN, false, (c, ht, X) => { c = grime(c, X.u, X.v, 0.7); const L = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return { c: [mix(L, c[0], 0.5) * 1.05, mix(L, c[1], 0.5) * 1.03, mix(L, c[2], 0.5) * 0.98], ht }; });
+      for (let y = 0; y < n; y++) { const f = (y + 0.5) / n, bd = band(f); for (let x = 0; x < n; x++) { const i = y * n + x, u = x / n; let c, ht;
+        if (bd === 'wood' || bd === 'wood2' || bd === 'red') { c = [W1.col[i * 4], W1.col[i * 4 + 1], W1.col[i * 4 + 2]]; ht = W1.H[i];
+          if (bd === 'red') { const pt = ss(0.46, 0.52, N(u, f, 24, 40, 4)); c = c.map((q, k) => mix(q, [96, 36, 30][k], pt * 0.8)); }
+          const e = Math.min(...[0, 0.118, 0.4235, 0.525, 0.602, 0.722, 0.756, 1].map((s) => Math.abs(f - s))) * n; const s = 1 - ss(0.8, 2.2, e); c = c.map((q) => mix(q, 14, s * 0.85)); ht -= s * 0.26; }
+        else if (bd === 'iron') { const L0 = A.d[i * 4] * 0.3 + A.d[i * 4 + 1] * 0.59 + A.d[i * 4 + 2] * 0.11; c = [0, 1, 2].map((q) => mix(L0, A.d[i * 4 + q], 0.6) * 0.7); ht = 0.5 + (c[0] - 70) / 255 * 0.4; }
+        else if (bd === 'rope') { const t = (f - 0.118) / 0.032, lay = Math.sin((u * 96 + t * 1.6) * Math.PI * 2), fb = N(u, f, 256, 512, 2), k = 0.74 + lay * 0.18 + (fb - 0.5) * 0.4; c = [112 * k, 98 * k, 74 * k]; ht = 0.5 + lay * 0.14; }
+        else { const k = 0.7 + sm(u * 3, f * 3) * 0.4, t = ss(0.48, 0.7, N(u, f, 30, 60, 4)); c = [mix(112 * k, 90, t), mix(92 * k, 50, t), mix(52 * k, 30, t)]; ht = 0.5; }
+        for (let q = 0; q < 3; q++) col[i * 4 + q] = c[q]; col[i * 4 + 3] = 255; H[i] = ht; } }
+      await out('stores', { col, H, w: n, h: n }, 3.0); }
+  } catch (e) { log('FAILED', e && e.stack || e); }
+  log('DONE');
+})();
+</script>

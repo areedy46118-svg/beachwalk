@@ -721,3 +721,66 @@ never NaN (an action with no weight mixes the stale accumulator in and NaNs the 
   0.04, `sizeUp` 0.01, `KING_HUNT.from` 5.2, the tail 3 s apart.
 - Measured after: `kingstudy.js &secs=60` 23 swings, 28 health taken, every blow 0.05-0.3 m off your face; `kingfight.js` end to
   end 0 errors (descent, knockdown/rise, the flown pillar run, climb, slam, death, credits).
+
+## 2026-11-28 — the crow's song, "erasing", and lightning on its booms (`ERASE`, `eraseTick`, `TMP_BOLT`)
+The owner: start the song fading in as the crow grabs you; as the desert comes into view, lightning in the clouds in the
+distance on the beat from the first kick (~14 s); play through and fade out approaching the temple, before the boss.
+- **The song**: `assets/erasing.m4a` (his wav, 128 kbps, 1.78 MB, 109.7 s), a decoded buffer (`eraseLoad` from the stump's 200 m
+  or `startTempleFlight`), started at the grab (`startEraseSong`, off the stump or the lighthouse's top — the lighthouse's track
+  goes out under it), up over 5 s on `ERASE.env`; `ERASE.dist` is the distance fade (`ERASE_R1` 100 m whole → `ERASE_R0` 45 gone,
+  the king's trigger is 28), then `eraseStop` and never again that game (`ERASE.done`); out of the desert any other way it goes
+  too; `tmpReset` (a load) stops it. On `musicGuard`, `applySettings`, `cutMusicTick`. If the file comes in late it starts at
+  the offset it would have reached, so the first boom still falls where it should.
+- **Its booms** (`tools/erasing_beats.py`, kick band): the first at 14.18 s, one per bar every 3.4448 s to 100.31, each with a
+  second hit 0.2-0.3 s after. Started at the grab, the first boom lands 14.2 s later — the cut is then just past the cloud cover
+  lifting off the sunlit cloud sea (`TMP_T.deck`, 12.3-13.9 s of real time after the grab, `tmpCutRate`).
+- **The storm** (`tmpSky`: `uStorm`, `uStormD`): a dark bank low over the horizon ahead-LEFT of the line to the temple (the low sun
+  is ahead-right), its tops ragged noise up to ~19°, coming up over the 2.5 s before the first boom and going as the song does.
+- **A stroke on every boom** (`tmpBoltStrike`): midpoint-displaced path (5 levels, roughness 0.5) + 1-4 branches, a ribbon turned to
+  the eye, additive, fog-free, 1.3-2.1 km off, its head 14-20° up in the bank; every fourth bar big; 30 % of the small ones only
+  the cloud flickers; looking up (the cloud sea, the crow over you) the flash is in the overcast where you look. The flicker
+  (`tmpBoltEnv`): the stroke, a second on its heels, the re-strike ~0.25 s later on the song's second hit. The sky lit round its
+  head (`uBoltD`/`uBoltK`, lumpy with the cloud's noise) and the picture a breath brighter (`tmpFilter`'s brightness, `TMP_BOLT.flash`).
+- **Traps found** (`tools/probes.js` `boltHold`: one stroke held at full, its ends projected; `eraseFlight`: the whole flight on
+  the fake clock with `ERASE.fake` driving the song's clock, stills through the canvas's own CSS filter):
+  1. **a strip thinner than a pixel draws NOTHING** — at 2-3 km a real stroke is a fraction of one of the game's low-res pixels;
+     the ribbon is never under ~2.3 px a side (`wMin` from `camera.fov` / the drawing buffer's height);
+  2. **the ribbon's winding flips along a jagged path** — FrontSide culled most of it: `side: DoubleSide`;
+  3. **the far dunes stand 5-9° over your eye at the landing** (`TMP_CMP` pulls the far sand in) — strokes whose heads were 6-9° up
+     were behind them; heads now 14-20° up;
+  4. probe stills drawn straight off the canvas lose its CSS filter (grey, the flash): `eraseFlight` draws through it.
+- `tools/musictest.js` 'erasing': the flight from the stump, PASS at 2 s in.
+
+### erasing, quieter and its fade moved in (2026-11-28)
+The owner: "lower the volume of the music a little and have it fade out closer to the structure. The fade in and out must feel
+smooth and cinematic."
+- `ERASE_LEVEL` 0.9 → 0.7 (about -2 dB).
+- The distance fade is whole past `ERASE_R1` 68 m and gone by `ERASE_R0` 33 (was 100 → 45). The podium's edge is 31 m
+  (`TMP_POD_R` 13.1 × `TMP_SCALE` 2.4) and the king's trigger 28, so it is gone a step before the podium. The crow sets you
+  down 130 m out.
+- BOTH FADES ARE SHAPED IN DECIBELS, `eraseGain(e)`: smoothstep, then -36 dB → 0 dB, offset so 0 is silence. A linear gain from
+  silence jumps in (−80 → −20 dB in its first tenth) and then hangs; a linear fade-out hangs and then drops off a cliff.
+  The swell in is `setValueCurveAtTime` over `ERASE_IN` 8 s (was a 5 s linear ramp), started partway along if the file came
+  late. The distance fade feeds `eraseGain` the LINEAR distance (smoothing it twice was steep in the middle). `eraseStop`
+  decays with `setTargetAtTime(0, secs/5)`, even in dB. The final let-go is 2 s.
+- The measured walk in (`eraseFlight`, &only=land): r 62 → -3.8 dB, 56 → -13, 50 → -26, 44 → -40 with the first -48 dB
+  curve, which was gone to the ear by 48 m. With -36: 56 → -10, 50 → -19, 44 → -27, 38 → -34, so you hear it to about 40 m.
+- `cancelAndHoldAtTime` (`holdParam`) holds a value curve mid-way in Chrome, so `eraseStop` during the swell is clean.
+
+### Through the cloud, not a fade (2026-11-28)
+The owner: "for the crow flying you cutscene make it more cinematic and seem like you are flying through a cloud and not just
+the screen going all whiter as you pass through. it needs to be a smooth cinematic transition."
+- `TMP_PASS` / `tmpPassTick(k, light, dt, speed)`: 16 camera-facing sheets of torn noise cloud (`fb` of warped `skN`, holes
+  and wisps, never a sheet), at depths from 46 m down to 0.6 m. Each comes at the lens at the crow's speed and is sized to the
+  frustum at its depth (× 1.3-1.9, offset and rolled a little), so it grows to fill the view and then passes. Faded in from
+  the distance, and THINNED BEFORE IT REACHES THE LENS (`smooth01(0, 0.10, f)`): a sheet a metre off fills the view, so it
+  must already be faint. `depthTest` off, `renderOrder` 2000 + nearness.
+- Colour: night (0.045, 0.055, 0.08) to moonlit edges (0.30, 0.34, 0.45); day (0.52, 0.55, 0.61) to sunlit (1.0, 0.98,
+  0.94), lit from the top of each sheet and its thick.
+- The climb: `k` rises from climb − 2.2 to white − 0.2 and the speed from 14 to 24 m/s. The old CSS fill (`#tmp-white`)
+  now covers only the cut's own breath (white − 0.45 → white + 0.05), in `tmpPassColor` of that instant, so it matches
+  the cloud. Over the desert: the fill is gone by R 0.55. The sheets brighten from inside (`light` 0.12 → 1 over R 0.1-1.9)
+  and tear apart (k → 0 over R 1.2-4.2) as the cloud sea opens.
+- Compiled at `startTempleFlight` (`compileAsync` of the group). Hidden in `tmpFinish` and `tmpReset`.
+- `cloudPass` (probes.js): a still every 0.35 s from climb − 2.6 to R 4.6, with the CSS fill painted over the canvas as the
+  player sees it.

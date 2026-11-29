@@ -1071,3 +1071,71 @@ he leaves down the lighthouse; the achievement then; the crow call only after.
   while he is still being made after a load). Covers all three ways it is blown up top.
 - Saved: `marLh` (`MAR.lhDone`) beside `crustyLight`. `tools/marlh.js` (&ans=k|amazing, &shots=1): the placing, each line and
   answer, the horn refused before and during, the achievement, the walk off, home, the horn after.
+
+## 2026-11-28 — the island lit (`isleLookApply`, `ISLE_LOOK`)
+The owner, with a still of the tower's door: "this whole lighthouse area needs to be updated it is so primitive and looks so
+dark compared to the rest of the game."
+- Measured (`isleLook`, probes.js: six stills, each frame's mean luma 0-255). Before: door 26, deck 17, arrival 29, inside the
+  tower 3.7, gallery 29. The scene's six pooled point lights were spent on the posts' lamps (`lpAlways`); the stair's lamps
+  got none, and nothing reached the walls between.
+- Every standard material under `isleWorld` (40 of them, the trader's too) gets an `onBeforeCompile` chained onto any it had,
+  cache key `|isleLook`:
+  - LAMPS IN THE SHADER, not the pool. The island's 13 bulbs, each added once within 0.6 m:
+    - the posts' heads: 1.6, R 11, warm;
+    - the stair's point lights inside: 1.2, R 7.5, NEAR WHITE (0.96, 0.92, 0.88), because warm on the red stair in the brick
+      goes all one red;
+    - the lift's lantern: 1.2, R 8;
+    - the lantern at the top: 1.5, R 14. At 2.6 / R 18 the gallery's grating went flat white.
+    Each falls off as (1 − d/R)² / (1 + 0.18 d²), with WRAPPED diffuse (0.72 ndl + 0.28) so a wall beside a lamp is lit
+    round its corner. View space throughout: `viewMatrix * lamp` against `-vViewPosition`. `isleLookTick` (from `updateIsle`)
+    sends the nearest 12 each frame, with a small flicker.
+  - THE NIGHT'S FILL: `indirectDiffuse += albedo × mix(ground (0.07, 0.075, 0.09), sky (0.30, 0.44, 0.48), n.y) × 0.55`
+    while within 320 m of the axis and not in a room.
+  - WEATHER: albedo × mix(1.08, 0.80) by a warped two-scale noise in world space. World position is
+    `cameraPosition + (vec4(−vViewPosition, 0) * viewMatrix).xyz`, the transpose rotation (three's
+    `inverseTransformDirection` normalises).
+- After: door 60, deck 32, arrival 44, inside 22, gallery 38. The tower shows its white and blue bands and the house its red;
+  the door and deck are lit warm; the stair's brick is visible. 6.3 ms a frame at the door (p95 13), headless 1600×1000.
+
+## 2026-11-29 — the owner's seagull on every perch, and a real burst of feathers
+The owner: "use this one and have them poof in a bunch of feathers when you kill them" ("Seagull" by Bwinji Shamutete,
+CC-BY-4.0, a standing gull with its wings folded, 6,484 vertices, no rig).
+- `tools/seagull_pack.py` → `assets/seagull.glb` (666 KB): the mesh as it came, colour 1024 px and normal map 512 px
+  JPEGs, the metallic-roughness/occlusion PNG dropped (metalness 0, roughness 0.85). Credited in README.
+- `isleGullSwap`, asked from `isleBirdsExtract`. For each of the 12 diorama birds: its feet (box floor), height and facing
+  (middle → crown; a standing gull's head is its highest point) are measured where it sits. The scanned gull, measured the
+  same way in its own frame (node matrices taken in), is stood there as tall × 1.08, turned to match ± 0.17 rad.
+  - `B.m` BECOMES the new mesh. Everything that asks a bird asks it: hits, the hook's tight test, the head turn
+    (`isleGullHead` found 1,630 head vertices of 6,484), the Seagull Slayer, a save's fallen ones. `B.c` and `B.r` are
+    measured again; the old mesh is hidden as `B.old`.
+  - PARENTED UNDER THE OLD BIRD'S PARENT (`isle_props`), with its matrix set by hand (the island's statics are frozen). Under
+    `isleWorld` directly, the fog cull shows and hides each child by distance, and a gull's `visible` IS whether it is
+    alive: a killed one would come back.
+  - `isleLookApply` takes its material, so the island's lamps and night light it.
+- THE BURST (`isleBirdPoof`): two `featherBurst`s out of the body's volume (`spread` = 0.7 and 0.9 × `B.r`) rather than a
+  point. Big ones (n), then a cloud of down (0.8 n at 0.55 size, 0.6 speed). n is 90-120 by the blade, 90-100 by rounds, 100
+  by the shotgun (was 30-52). `FEATHER_N` is 480 (was 140). Each feather is a vane cut out of its quad by an alpha-tested
+  canvas map: widest a third along, tapering, barbs ragged at the edge, a darker quill and a grey tip. The plain white
+  quads read as torn paper.
+- Probe `isleGulls`: three looks of three birds, then one killed, five moments of its burst. `&poofOnly=1` for the burst
+  alone. The island at the door: 6.8 ms a frame (was 6.3), headless 1600×1000.
+
+## 2026-11-29 — a walk round it, and relief on its surfaces
+The owner: "walk around the lighthouse area and see for yourself what needs to be worked on and updated". `isleWalk`
+(probes.js) is a still at each stop: the drawbridge arrival, the terrace and its view back, the stair's head and foot, the
+jetty and out to sea, the deck's seaward side, the house's side. `&only=a,b` picks some.
+- What it showed: THE ROCK was the most primitive thing in nearly every view, one smooth pale lump with its 2048 map
+  stretched thin (it read as ice under the night's fill). The stair down to the jetty and the jetty deck were flat grey
+  slabs. Paths and ground were smeared.
+- `isleLookApply` now gives each material a relief profile by name:
+  - `Island`: strength 1.0, scale 0.75 /m, lichen;
+  - walkway/stair/rail/doors/lambert: 0.5, 2.4 /m;
+  - leaves: none;
+  - the rest: 0.22, 3.2 /m.
+  `isleRelief` is ridged noise (1 − |2n − 1|) plus a finer octave, in world space. It darkens the cracks (× 0.62-1.04) and
+  BUMPS THE NORMAL by its own screen-space slope (a surface gradient from `dFdx`/`dFdy`, no tangents). On the rock it also
+  lays strata bands (sin of height, wandered by noise), lichen in the hollows (× (0.78, 0.86, 0.62) at 0.6) and darkens the
+  stone overall (× (0.86, 0.85, 0.82)). The cache key carries the profile.
+- Still to do, as seen on the walk: the stair's treads are blocks of one plain material (they want real steps, edges and
+  wear); the jetty's deck is one slab (it wants planks); the terrace grass is a smeared map; the castle walls seen from the
+  terrace are untouched by any of this.

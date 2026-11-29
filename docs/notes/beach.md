@@ -4027,3 +4027,154 @@ front of the moon as much as the air beside it. Now each pixel's own luminance s
 pass's threshold it keeps 0.16, near the threshold all of it. NOT confirmed at the owner's exact view (`tools/castlerays.js`'s
 spots did not put the moon in frame); if it is still seen, ask for a screenshot — the other candidate is a pooled lamp lighting a
 wall face through stone (point lights cast no shadows here).
+
+## The moon casts shadows on the sand (2026-11-27)
+
+"recheck and fix all shadows that are out of place". Nothing shaded the sand: the wreck stood between you and a moon 7°
+up and the sand at her foot carried the moon's road. `MOON_CASTERS` (boxes turned about the vertical: the wreck lofted in
+nine stations off `deckHalf` plus her house and mast, the rocks' cylinders as squares, the pier's deck, shed, roof, piles
+and the boat) — the nearest `MS_N` (24) go to the shader each 8 frames (`updateMoonCasters`), and `bwMoonVis` traces a ray
+toward the moon through each: slab test, the chord softened into a penumbra that widens with distance (the half-degree
+disc). The sand is lit MOSTLY BY ITS EMISSIVE, so a shadow has to do two things: `moonShadeLights` opens the lights loop
+and scales the light pointing at the moon (found by direction, not slot) — its specular IS the wet-sand glint that lay in
+the wreck's shade — and the finished colour is taken to 0.62. Each caster is rejected in a few operations first (off to
+the side of the ray, behind it, under where the ray passes); without that the loop was most of a frame's fragment cost on
+a screen of sand. The gull shadows are still straight under the birds — a deliberate cue for the stoop, not the moon's.
+
+## The water thrown, on the GPU (2026-11-27)
+
+The owner, with photographs of a humpback breaching and waves bursting on rock: "all splashes and water movement more
+fluid and real". `wfxMesh` is one Points of `WFX_N` (9000): every particle is written once (origin, velocity, birth,
+life, floor y, growth, kind, size) and flies in the vertex shader with an exact drag-and-gravity solution — nothing is
+stepped on the CPU, a burst is a few attribute writes (`wfxEmit`, `addUpdateRange` over just what changed). Kinds: drops
+(streaks along their screen velocity, never under 1.8 px so a far spray still reads), sheets (torn lobed white, stretched
+along their throw, holes opening with age), mist (big, slow, landward on `WIND`). Shapes: `waterCrash` (a wave on a stone
+or post: sheet up the face, drops fanned out, mist left), `waterSlam` (the whale: crown, a tall column, a long mist),
+`waterChurn` (a stir). `spawnSplash` and `spawnSpray` throw into it now, so every splash in the game is this one.
+White water is the BRIGHTEST thing in a night sea: grey-blue sheets vanished against the moonlit swash.
+
+**AND IT WAS FOG-CULLED.** `cullBeyondFog` measures a unit's reach once from its geometry, and an empty particle buffer
+measures as a speck at the origin: the mesh was hidden a few hundred metres down the beach and the bursts at the rocks
+and the pier simply did not draw (the slam near the spawn did). `userData.bwCullR = -1` is not enough on its own — the cull
+throws a stored reach away when `bwCullN` differs from the child count — so both are set.
+
+The rocks' surf (`updateRockSurf`) bursts with `waterCrash` on each wash, within 60-70 m, scaled by the stone and by a
+per-spot `k` (the wreck's stem 2.2, her flanks 1.35, the rowboat's bow and quarter added as spots). The whale's
+`wfSplash` slams (or, small, lets water pour off its body), and while its back is out it pushes a bow wave and churns its
+flanks. Measured under the game's own frames (`waterRaf`): 60 fps among the rocks, on the jetty and by the wreck, at
+most ~5,500 live particles. Probes: `waterLook`, `waterNatural`, `whaleWater`, `wfxDebug`.
+
+## The live water (`WSIM`, 2026-11-27)
+
+The owner: "look at other games like gta and red dead redemption on how interactive the water should act … when the
+player walks in it it should create ripples and waves … apply to all objects connected to water … such as the dock".
+- **What it is.** The wave equation on a 512² half-float field, 0.2 m a texel (102 m), ping-ponged between two render
+  targets and stepped at a fixed 60 Hz (≤ 3 steps a frame) by `wsimStep`, called in `animateFrame` just before the
+  world's draw (NOT in `update`: `__bw.step` never runs it — probe it with `__adv`/`frame`). The sea shader reads
+  `uWSim` (slope → normal, height → a little light, foam → `fCov`, so it is cut by the same `bwFoamT` lace). It follows
+  the camera in whole-texel shifts; a jump of more than half the field clears it. Off in rooms. No float targets → off,
+  and `addRipple`'s analytic rings serve as before.
+- **Inputs.** `waterDisturb(x0,z0,x1,z1,r,s,foam,kind)`: kind 0 an impulse (once), kind 1 a body that holds the water
+  down under a swept segment (queue it every frame it is there). `addRipple` goes here inside the field, so every old
+  caller rings for real. `wsimHit`/`wsimLater` are the try-wrapped forms the GPU splashes use (`waterCrash`,
+  `waterSlam`, `waterChurn`); `wsimLater` lands the thrown water back after a delay.
+- **Walls.** `wsimGatherObs` (every 12 frames): `rockSurfList` (formations, wreck spots, rowboat spots), the pier's
+  piles (`PIER.colliders` r < 0.4), `rockColliders` with `whale`, and `WSIM_EXTRA` (the rowboat's hull circles).
+  Inside a wall h = 0; its rim is LED toward a lap whose phase runs with x (the seaward face first) — a single phase
+  round the rim sent perfect circles off a 6 m stone.
+- **Traps found building it.** (1) An ADDITIVE force at a rim is an integrator: the laps grew to 0.26 m in a second.
+  Lead the rim toward a target instead. (2) Advecting the field with the swash by a bilinear re-read every step blurred
+  a 0.6 m ring flat within a second — the rings are read on texel centres and only the FOAM rides the current.
+  (3) The rim's own forced motion counted as "moving hard" and laid a solid white disc round every pile — motion foam is
+  masked by `rim`. (4) The wading splash's `addRipple` + `waterChurn` hit the field 15 times a second on top of the legs'
+  body: |h| 0.6. `spawnSplash` now never hits the field through `waterChurn` (`field` false), and the wade's splash
+  passes `ripple` false while the field is on (`wsimPlayer` is the legs).
+- **Measured.** Walking: a trough under you, a V and rings behind (|h| ~0.2 at the wake, 0.035 standing); a stone
+  (`waterHit` 0.08) rings out ~2 m by 1.3 s. Real rAF loop 16.7 ms median, worst 17, on the rocks, the jetty and the
+  wreck (`waterRaf`). Probes: `wadeSim` (walk/run/drop/pile/rock, `dumpField` writes the field as an image: green-blue
+  height, red foam), `whaleSim`.
+- **The whale** (`wfWaterBody`, `wfWaterFocus`): from the back-down on, `wsimMode('far', focus)` — 0.45 m texels
+  (230 m), ripple speed 3.2, foam lasting (0.9975/step) — centred between you and it (and its breach point once it is
+  under). Its spine is three swept bodies wherever within a few metres of the surface; flipper heaves push the water
+  either side. `wfFinish` puts the field back to 'near'. The old soft round sprites `wfSplash` threw are gone (two
+  effects at once), the GPU water's fog is let through with the whale's (`uFogK` from `uWbFog`) or a breach 116 m out
+  was haze, and `waterSlam`'s sheets and mist scale with its radius.
+- **The rowboat rides the wash** (`rowboatRide`, from `updateDock`): a few centimetres on `submersionAt` at bow, middle,
+  stern (bow pitch first, a roll only afloat); her lantern light, halo, `uLampP[3]` and stowed box go with her; her
+  floors stay where measured.
+- **Brightness (the owner: "make sure the lighting for all isnt overpowering")**: GPU spray capped at the sea foam's
+  white (it reached 1.4 against the moon); the lamp road (`lampGlitter`) at 0.55 and dark right under the lamp (it was a
+  white blot at the post's foot); the stones'/piles' surf ring thinner at its peak and a shade under the sea's foam.
+
+## 2026-11-27 (later) — waves with sizes, breakers, the sea heard, no water indoors
+
+- **Every wave its own size** (`rkSize(n, z)`, GLSL and JS in lockstep): per front (n is the same front at every stone it
+  reaches), `(0.22 + 0.95 h²)(0.55 + 0.75 set)` — most small, a set of bigger ones every ~9 fronts, varying by 60 m reach.
+  Under 0.45 a wave only washes round a stone (a ripple, no burst). `rkStrength` was 0.7-1.0 every wave.
+- **Only when the water comes into it**: a stone within 2 m of the waterline is struck only while `shoreLineJS` is still
+  climbing over it; one further out takes every front.
+- **What it hits** (`addSurfSpots(list, kind)`; `rockSurfList[].kind`): 'rock' a face-wide burst (and over a low one);
+  'pile' a narrow column (+ a churn on a big wave); 'hull' (her bow planking spots) a wide sheet climbing her, a second
+  on a big wave; 'boat' a low slap.
+- **The breakers** in the sea shader: the same fronts drawn — a face that tilts the normal shoreward (`rg.x`) as it comes
+  in, breaking where `dist` < 4 + 13 size (big waves out at ~16 m) into a white crest with a torn tail (into `fCov`, so
+  the sea's own foam lace), an unbroken big one's crest catching a thin line further out, ragged along z. Offshore caps
+  start lower (0.55 / 0.60, were 0.62 / 0.66).
+- **The sea heard** (the owner's three recordings, `tools/wave_sounds.py`: `wave-crash1..4`, `wave-lap1..2`): a burst near
+  you plays a crash (a big one on a stone or her hull) or a lap, rate by kind (pile 1.12, boat 1.2, hull 0.9), one per
+  0.45-0.9 s (`rockCrashSound`); and each time the swash turns up the beach a break is heard on the waterline in front of
+  you, crash or lap by how far that run will reach (`updateShoreBreaks`). Both on the WAVES bus (`playSampleAt(..., { bus:
+  'wave' })`, new). The synthesised surf bed stays under them.
+- **No water inside anything** (`wfxDry`): the stem's spray flew on into the hold through her planking.
+- **The whale's farewell**: the gold screen-space rays off a point over its head (`wfRay`) are off — they read as "random
+  lines out of its forehead into the sky". The hook's chain also goes at the cut (`wbChainGone`).
+- **The cellar puppets**: `CP_STRIKE_P` 0.04 — one break in twenty-five plays the owner's bowling strike (`pup-strike`).
+
+## 2026-11-28 — the breakers SHAPED, and the near sea drawn fine (`BRK_GLSL`, `oceanFine`)
+The owner: "upgrade the waves of the water on the beach to [be] like real waves with white caps and it crashing … fits in with
+the games style", and the whale's / sewer monster's ripples must look like "something is really moving".
+- **The sea is 9.2 m facets**, so nothing smaller than a swell could move it: the breakers were a shading (`rg.x` lean + foam) and
+  the live water (`WSIM`) only tilted normals. **`oceanFine`**: a 150 × 220 strip (0.5 m across the beach, 0.7 along) over the
+  near sea — x −62 … 12, 150 m of z round you; in the whale's farewell the 170 m square round `WSIM.focus` — standing EXACTLY
+  on the coarse facets (`faceted()`: the same corners and diagonal as `oceanGeo`), plus the breakers' displacement and the
+  field's height, both eased out over its last 6 m. Drawn with the sea's own fragment shader (`defines: { OCEAN_FINE }`), both
+  sides; the coarse sea discards inside `uFineCut` (0.5 m inside the strip, so the two overlap and no crack shows). Placed by
+  `oceanFineTick` after the sea's snap; off in rooms and when `FX_Q.brk` is 0.
+- **`rkPhase` is UNWRAPPED** (−x·0.11 + z·0.021, no fract): `floor(t·RK_F + ph)` is then the same front all the way in. With
+  the fract, a front's number (its size) changed every 9.1 m it travelled — invisible as foam, a cliff in geometry. Every
+  use takes fract/floor of `t·RK_F + ph`, so the stones' climb is unchanged.
+- **The shape** (`bwFront`, two fronts a point: the one coming and the one past): `dB` = 2.2 + 9 s (ragged ±2.5 s along z) where
+  it breaks; a low swell far out rising to `H` = 0.22 + 0.72 s at the break; steepening over 16 m (front width 2.6 → 0.75 m,
+  a trough drawn up in front); through the break (`p` 0 → 1 over 1.4-5.6 m) the lip thrown forward 0.85 H off the top and
+  dropped — an overhang; then a bore at 0.38 H, rough (skN), dying into the swash. Size smoothed between the 60 m reaches
+  (`rkSizeS`). Foam (`fl` the falling lip, `fb` the bore and a short torn tail, `fs` a big one's crest spilling) and the lit
+  face come from the same numbers; the face is darker green through its body, lit green through its thin top.
+- **The crash** (`updateBreakSpray`): where a lip lands within 48 m, once per front per ~6 m of beach, three low `waterCrash`
+  sheets along the lip (one burst read as an explosion). Sizes under 0.32 only spill.
+- **`waterSurfaceAt` adds the breakers' height inside the strip** (`bwBreakHJS`, height only, no bore noise).
+- **TRAP: a comment inside the sea's shader template literal with `backticks` in it ends the string** — "Unexpected identifier"
+  with the page dead. Escape them (\`like this\`), as the file does elsewhere.
+- Probes: `breakers` (a big front found and followed: rise, pitch, lip, land, bore, run-up, from the beach, along it and low in
+  the surf), `beachLook` (the player's eye along and out).
+
+### Smooth water, lower spray (2026-11-28)
+The owner, with a screenshot of the breakers' white puffs: "the beach waves don't need to splash as much and go as high up
+when it does". Then: "you can see the polys in the water when it is moving especially on the wave caps. make it smoother and
+more detailed water that doesn't look as plastic and triangle."
+- THE SEA'S NORMAL IS NO LONGER THE TRIANGLE'S. It was `cross(dFdx(vWorld), dFdy(vWorld))`, one slab of colour per facet, and
+  the facets flicked as the swell moved them. Now it is per pixel, from the swell's own slope: `oceanWave` a step `ge` either
+  way, where `ge = max(0.3, fw * 1.4)`. The step grows with the pixel's footprint, which is a low-pass, so far off the short
+  terms average out and nothing sparkles. In the fine strip the breakers' shape adds its own normal, `vBrkN`. That is worked
+  out in the fine vertex shader from `bwBreak` a quarter metre on in x and z (the lip's forward throw included), then combined
+  as `normalize(nB + (-g.x, 0, -g.y) * nB.y)`. The swell's `wh` is the same `oceanWave` call, moved up and reused.
+- In the fine strip the swell itself is smooth too: `mix(faceted, oceanWave, edge)`, so it is exact `faceted` only at the strip's
+  edge, where it meets the coarse sea. Gameplay already read the smooth wave (`waveHeightJS` is `oceanWave`), so floating
+  things now match the drawn water better there, not worse.
+- The moon's banding `ndlB` is mixed at 0.08 (was 0.25): on smooth normals it drew plastic steps.
+- `seaGrad` has two finer waves, 0.48 m and 0.31 m. Its own `aa` fades them by the footprint.
+- Spray off a landing lip (`updateBreakSpray`): only fronts with size ≥ 0.42 (was 0.32), 55 % of them (was 75 %), two sheets (three
+  for size > 0.8), each smaller (`w` 0.55 + 0.45 s, `pw` 0.025 + 0.06 s). `waterCrash` takes a 9th argument `hk`, which scales
+  the upward speed and (as 0.35 + 0.65 hk) the counts. The breakers pass 0.45: up at about 2 m/s, a rise of about 0.2 m,
+  where it was about 1 m. Every other caller keeps 1.
+- Probes: `beachLook` and `breakers`, as before. Side by side with the old flat normal (patched into the served copy only), the
+  near water now has no facet edges.

@@ -1749,3 +1749,67 @@ rust" (two Substance smart materials, `~/Downloads/MS_Collection_metal_84.spsm` 
 - **Collision audit (`wreckStuck`)**: every solid box has geometry in it (dense rays: a chair or a wire basket is mostly
   air); a grid of standing places in the hold, on deck and in the wheelhouse, eight walks from each: no traps; one pocket
   with a single way out (hold 3.7, -3.3, by the quarters' chairs).
+
+### 2026-11-27: the owner's materials, moon-true light, pots and furniture that break, a minute's life
+
+- **Textures** (`tools/ship_pack.html`, sources in `incoming/ship/`): every planked map is cut board by board out of the
+  "Old Wood" photographs — its seams found as the darkest columns, each board one band at its own offset, flip and tone.
+  Same layouts and uv scales as the drawn maps they replace (`loadedMap(..., px = the OLD size, rep)`), so nothing moved.
+  Old paint: `holds()` — flakes six times longer along the board, lost at its edges, kept on its raised grain (plain noise
+  read as camouflage). The photo maps are darker: material colours re-balanced with `wreckTones` (deck x1.75, lining x1.45).
+- **Light from the moon's real angle**: 7 degrees up, straight down the beach. On deck (`wlOnDeck`, `wlDeckMoon`): her rail
+  on the moon's side traced per pixel from its real heights (`uRailN/P`, every course `bulwarkWear` took out is a gap) and
+  the wheelhouse as a box — bars of moon across the boards, the rest in the rail's shadow. Outside (`M.hull`, `M.paint`): the
+  lift falls on faces turned from the moon and holds on those turned to it, and a rim on grazing edges when you look toward
+  it — so the side you walk up to is a backlit hull. The beach fog (main.js `fog_fragment`) has a stronger forward lobe and a
+  long horizon haze under the moon (`fogH`); the lighthouse's haze cone is on the whole walk (faint off the island).
+- **The hold toned down**: moon 0.78 (was 1.15), mist scatter 0.34, and NO dither in the in-scatter march (12 fixed steps):
+  dither per pixel at 0.62 render scale is grit.
+- **Crab pots rebuilt** (`basket`): round-bar frame, `netTex` alpha mesh, two funnels, a bridle; same 0.62 x 0.34. They break
+  ('pot' in `shatterStore`): bars whole (`add(..., whole)`: a bar bends), mesh panels torn. Tables, chairs, benches go to
+  'planks' with `geoSkin` off their own triangles. Their pools are warmed when the stores/furniture land (250/110 ms hitches).
+- **A minute's life**: boards shrink out after `DEB_LIFE` (60 s); the castles' other pieces fade at 60 s; the ship's
+  remaining gibs live 60 s.
+- **Rot holes outside her hold** have her ceiling planks behind them (`M.dark`, 0.11 inside the skin) — they looked into an
+  empty shell. `wreckHoles` (rays through her skin) lists every other opening; the rest are under the beach's drifts.
+- **The coal** (main.js `coalBuilt`): the scan is KHR_materials_unlit — a MeshBasicMaterial; an emissive set on it broke the
+  render in `refreshUniformsCommon`. Convert an unlit glTF material to standard before lifting it.
+
+## 2026-11-27 — the stern at the dune, her deck light, three props gone
+
+- **"This back part of the boat looks disconnected"** (her port quarter where the dune runs through her): two things. A rot
+  hole (`HOLES`, was x 9.2) straddled the dune's face, so half of it went into the sand and a patch sheet hung beside it —
+  moved forward to x 7.0 with its sheet (`SHEETS` id 3, u 7.45). And the pale vertical strip from rail to sand was the AFT
+  END'S LINING coming out through her planking: six rows 0.44 m apart off `halfAtY` without her rake, lofted up past the
+  deck into the flare. Now 18 rows on `hullPt` (rake and all), 0.14 m in, stopping under the deck. How it was found: a
+  ray from the camera hit `wreck.inner` 2 cm OUTSIDE `wreck.hull`; the first-hit geometry's bbox (x 7.10..12.60, y
+  0.85..3.50) named the mesh. Probe `sternLook` (`&v=` local views, `&ndc=` rays with the first hit's geometry,
+  `&hidecliff=`), and `S.userData.hullDbg` / `sheetList` (her functions and where each sheet is, for probes).
+- **Her deck's moonlight** (`wlDeckMoon`): the rail's shadow edge was 10 cm wide at any distance, so bars of full moon lay
+  across her whole deck at 1.05 x N.L^0.35 — "none of the shadows make sense". The edge now widens with the distance the
+  shadow falls (0.06 + 0.05 t), the wheelhouse's the same, and the lit term is 0.55 x (0.35 + 0.65 N.L): a grazing moon,
+  a shade over the shaded boards. The wheelhouse's window patches are softer (`wlPanes` edges 0.12 / 0.08, the sill and
+  head 0.10) and 0.34 (was 0.62).
+- **Gone from the wheelhouse** (the owner: "the rope in the corner and the fire extinguisher and the storm monitor gauge
+  thing make no sense"): the coil on the floor, the extinguisher on its bracket (and its solid), the barometer. The clock
+  stays.
+
+## The breach's slot, its walkable span, the hull's surf (2026-11-28)
+
+- **The thickness of her side at a tear has to be closed.** Lining at HOLD_HZ (3.70) and plating at `halfAtY` (4.44
+  amidships): cutting both left a 0.7 m slot between them, open at every edge of the breach and the far tear and running
+  the length of her — from inside the breach you looked straight down it (the owner's "big gap in the hull that goes down
+  the side"). The skin's turned lips are 10-26 cm and never closed it. `holdSide` now builds `wreck.tearJamb`: a quad from
+  the lining out to the plating on every edge of the lining's cut, cell by cell, both faces with their own vertices (one
+  set of vertices wound both ways gets cancelled normals from `computeVertexNormals`). `holdGap` (tools/probes.js) scans
+  for see-through rays and walks every side; its only "gaps" are at y 3.90, over the bulwark.
+- **The breach was walkable along its whole BREACH_X0..X1, but it arches shut** — 0.44 m high at its aft end, 0.76 at
+  its forward one — so near either end you walked out through her plating. `BREACH_SPAN` in main.js samples
+  `breachTopAt` once: the way through is where the lowest edge within ±0.15 m clears the eye by 6 cm AND within a body's
+  radius clears 1.35 m (shoulders): lx about -6.3..-3.8. `atBreachX` and both clamps that held x in the hole use it. The
+  rocks' `clearBreach` and the light's tear boxes still use BREACH_X0/X1 (they are about the hole, not the body).
+- **Her hull's surf**: every spot down both flanks went up as a 4 m sheet on every front over 0.45, her stem 10 m. The
+  fronts run ALONG her flanks, so a flank mostly takes a wash; a burst is a draw per spot on size × uprush speed
+  (`runIn`, the shoreline's own speed over 0.3 s): stem `smoothstep(ss, 0.25, 0.85)`, flank `0.3 × smoothstep(ss, 0.45,
+  1.1)`. Measured over 60 s (`holdGap&surf=1`, `RS_STAT`): 30 fronts reached her, 2 stem bursts, no flank burst; most
+  fronts are 0.18-0.31 in size × speed.

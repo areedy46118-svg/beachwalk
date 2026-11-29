@@ -206,7 +206,10 @@ const HOLES = [
   { x: -11.2, v: 0.62, rx: 1.5, rv: 0.19, side: 1 },
   { x: -9.0, v: 0.34, rx: 1.0, rv: 0.13, side: -1 },
   { x: 5.4, v: 0.56, rx: 1.3, rv: 0.17, side: -1 },
-  { x: 9.2, v: 0.44, rx: 1.1, rv: 0.14, side: 1 },
+  /* (2026-11-27, the owner: "this back part of the boat looks disconnected": it was at x 9.2, across the line where the
+   * dune runs through her quarter — half of it went into the sand and the lining behind it stood at the dune's face as
+   * a pale post with a patch sheet hanging beside it. Forward of the dune now, with its patch over it) */
+  { x: 7.0, v: 0.44, rx: 1.0, rv: 0.14, side: 1 },
   { x: -0.4, v: 0.80, rx: 1.4, rv: 0.12, side: -1 },
   { x: 11.0, v: 0.66, rx: 1.2, rv: 0.15, side: -1 },
 ];
@@ -962,247 +965,28 @@ export function wreckPaintJobs() { return _paintJobs.splice(0); }
  * so `repeat.x` 0.25): almost no repeat down a 26 m side, at the same
  * density the old 512 had. Rail at the top of the canvas, keel at the
  * bottom; the sand cuts her at about 0.69 of the way down. */
-function hullMaps() {
-  /* In FIVE steps — four bands of rows, then the seams, nails and streaks —
-   * because a third of a second in one frame is a hitch even behind a
-   * loading screen; what the steps share is kept on `S.hu`. */
-  return defineMap('hull', 2048, 512, [0.25, 1], 3.2, { smooth: true, rot: { k: 1.1, rust: 1.2, seed: 11 } }, '#8f897d', (S, step) => {
-    const w = S.w, h = S.h;
-    if (!S.hu) {
-      const R = srng(2916), N = vnoise(11), N2 = vnoise(23);
-      const fineF = field(N2, 512, 128, 96, 18, 3);
-      const WET = 0.635, saltY = new Float32Array(w);
-      for (let x = 0; x < w; x++) saltY[x] = WET - 0.012 + (fineF((x / w) * 4, 0.3) - 0.5) * 0.02;
-      S.hu = {
-        R, fineF, saltY, BOOT: 0.47, WET, ROWS: 18,
-        paintF: field(N, 512, 128, 24, 4, 4),        // where the paint holds (fineF is its ragged edge)
-        algaeF: field(N2, 256, 64, 40, 8, 3),
-        boards: courses(S, 18, 330, 640, R),
-      };
-    }
-    const { R, fineF, saltY, BOOT, WET, ROWS, paintF, algaeF, boards } = S.hu;
-    if (step < 4) for (let y = (step * h) >> 2; y < ((step + 1) * h) >> 2; y++) {
-      const f = y / h;
-      for (let x = 0; x < w; x++) {
-        const i = y * w + x, u = x / w;
-        const b = boardAt(boards, ROWS, h, w, x, y);
-        const inB = (y - b.y0) / (b.y1 - b.y0);           // 0 at the plank's upper edge
-        // bare weathered timber: silver-grey, its own tone, its own grain
-        const gr = grain(b, x, y);
-        let r = 108 * b.tone * b.warm, g = 102 * b.tone, bl = 92 * b.tone / b.warm;
-        const gk = 0.86 + gr * 0.26;
-        r *= gk; g *= gk; bl *= gk;
-        S.set(i, r, g, bl);
-        // each plank rounds away from the light, and is lapped onto the one below
-        S.hgt[i] = 0.50 + 0.10 * Math.sin(inB * Math.PI) + (gr - 0.5) * 0.05;
-        const m = paintF(u, f) * 0.75 + fineF(u, f) * 0.25;
-        if (f < BOOT) {
-          // THE PAINT: a sun-bleached white that fails in islands, more of it gone low and toward the ends
-          const lose = 0.43 + 0.16 * sstep(0.10, BOOT, f) + (b.odd < 0.08 ? 0.5 : 0);   // a replaced plank never got painted
-          if (m > lose) {
-            const dirt = 0.92 - 0.10 * f / BOOT + (fineF(u * 3, f * 2) - 0.5) * 0.10;
-            S.set(i, 204 * dirt, 199 * dirt, 186 * dirt);
-            S.hgt[i] += 0.05;
-            if (m < lose + 0.018) { S.mul(i, 0.62); S.hgt[i] += 0.06; }   // the broken lip of it
-          }
-        } else if (f < WET) {
-          // the boot-top stripe, then faded antifouling, chalky, with the timber showing through
-          if (f < BOOT + 0.012) { S.set(i, 30, 30, 32); S.hgt[i] += 0.03; }
-          else if (m > 0.40) {
-            const ch = 0.85 + fineF(u * 2, f * 3) * 0.3;
-            S.set(i, 104 * ch, 46 * ch, 34 * ch); S.hgt[i] += 0.04;
-            if (m < 0.418) S.mul(i, 0.7);
-          }
-        } else {
-          // under the tide: dark, slimed, the weed taking it
-          const a = algaeF(u, f);
-          const dk = 0.55 - 0.25 * sstep(WET, 0.85, f);
-          S.mul(i, dk);
-          if (a > 0.46) { S.mix(i, 34, 48, 34, 0.75); S.hgt[i] += (a - 0.46) * 0.6; }
-        }
-        // the salt line: chalk left where the tide stands, a ragged band
-        const salt = saltY[x];
-        if (Math.abs(f - salt) < 0.008) S.mix(i, 190, 192, 186, 0.7);
-        else if (f > salt && f < salt + 0.05) S.mix(i, 150, 152, 146, 0.25 * (1 - (f - salt) / 0.05));
-      }
-    }
-    if (step < 4) return;
-    // SEAMS, and caulking: dark and deep, pale where the oakum still is, open where it has gone
-    for (let r = 1; r < ROWS; r++) {
-      const y0 = Math.round((r / ROWS) * h);
-      for (let x = 0; x < w; x++) {
-        const caulk = Math.sin(x * 0.0071 + r * 1.7) + Math.sin(x * 0.019 + r) * 0.5;
-        for (const [dy, a, dh] of [[-1, 0.55, -0.22], [0, 0.85, -0.40], [1, 0.35, -0.10]]) {
-          const i = (y0 + dy) * w + x;
-          if (dy === 0 && caulk > 1.0) { S.mix(i, 150, 140, 118, 0.45); S.hgt[i] -= 0.15; continue; }
-          S.mix(i, 20, 16, 13, a); S.hgt[i] += dh;
-        }
-      }
-    }
-    // BUTT JOINTS, and the four fastenings in each
-    for (const row of boards) for (const b of row) {
-      const x = ((b.x0 % w) + w) % w;
-      for (let y = b.y0 + 1; y < b.y1 - 1; y++) { const i = y * w + x; S.mix(i, 20, 16, 13, 0.8); S.hgt[i] -= 0.35; }
-      for (const dx of [-5, 5]) for (const fy of [0.3, 0.7]) S.nail(x + dx, b.y0 + (b.y1 - b.y0) * fy, 1);
-    }
-    /* FRAMES AND THEIR NAILS. She is fastened to a frame every 0.55 m (54 px)
-     * — two nails a plank — and it is the rust out of these, running down
-     * white paint, that every reference boat is recognised by from a distance. */
-    for (let fx = 22; fx < w; fx += 54) {
-      for (let r = 0; r < ROWS; r++) {
-        const y0 = (r / ROWS) * h, y1 = ((r + 1) / ROWS) * h;
-        for (const fy of [0.32, 0.70]) {
-          const x = fx + (R() - 0.5) * 2, y = y0 + (y1 - y0) * fy;
-          S.nail(x, y, 1);
-          const f = y / h;
-          if (f < 0.66 && R() < (f < BOOT ? 0.42 : 0.25)) {
-            S.streak(x, y + 2, 8 + R() * (f < BOOT ? 70 : 30), 1 + (R() < 0.3 ? 1 : 0), 132, 62, 26, 0.55 + R() * 0.25);
-          }
-        }
-      }
-    }
-    // grime run down off the rail and the scuppers: long, faint, grey
-    for (let k = 0; k < 90; k++) S.streak(R() * w, R() * 8, 40 + R() * 150, 1 + Math.floor(R() * 3), 70, 66, 60, 0.18 + R() * 0.14);
-    for (let k = 0; k < 9; k++) S.streak(R() * w, 2, 110 + R() * 90, 4 + Math.floor(R() * 4), 118, 60, 30, 0.35);   // the big ones, under a fitting
-    // BARNACLES: clusters along the tide line and below it
-    for (let k = 0; k < 160; k++) {
-      const cx = R() * w, cy = h * (WET + 0.005 + R() * 0.06), n = 3 + Math.floor(R() * 9);
-      for (let j = 0; j < n; j++) {
-        const x = cx + (R() - 0.5) * 22, y = cy + (R() - 0.5) * 10, r = 1.2 + R() * 2.4;
-        S.disc(x, y, r, 176, 172, 160, 0.9, 0.35);
-        S.disc(x, y, r * 0.4, 40, 38, 34, 0.9, -0.25);
-      }
-    }
-    // WEED hanging off the hull below the tide: short dark strands
-    for (let k = 0; k < 420; k++) S.streak(R() * w, h * (WET + 0.01 + R() * 0.12), 6 + R() * 22, 1, 26, 40, 28, 0.6, 0.05);
-    // a few split planks: a dark crack along the grain
-    for (let k = 0; k < 14; k++) {
-      const r = Math.floor(R() * ROWS * 0.6), y = (r + 0.3 + R() * 0.4) * (h / ROWS), x0 = R() * w, L = 40 + R() * 160;
-      for (let x = 0; x < L; x++) { const yy = Math.round(y + Math.sin(x * 0.08) * 1.5), i = yy * w + ((Math.round(x0 + x)) % w); S.mix(i, 18, 14, 11, 0.85); S.hgt[i] -= 0.3; }
-    }
-  }, 5);
-}
+/* HER PAINTED AND PLANKED MAPS ARE FILES NOW (2026-11-27, the owner: "an overhaul on all of the textures you've made ... more detailed
+ * and real"): cut board by board out of the owner's "Substance Designer - Old Wood" photographs by `tools/ship_pack.html` (hull, deck,
+ * bulwark, wheelhouse, lining, sole, timber, iron, stores). Each keeps its old layout and its old uv scale, so nothing on her moved. */
+const hullMaps = () => loadedMap('hull', 'assets/wreck-hull.jpg', 'assets/wreck-hull-n.jpg', [2048, 512], false, [0.25, 1]);   // (4096 x 1024 on disk; px is the uv's own scale)
 
 /* ---- HER DECK ---------------------------------------------------------
  * Its u runs a tile every 3 m along her and v a tile every 3 m across; this
  * tile is 6 m by 3 m (`repeat` 0.5, 1). Planks fore and aft, 15 cm, pitch in
  * the seams, a pair of nails at every beam, salt and sand. */
-function deckMaps() {
-  return defineMap('deck', 1024, 512, [0.5, 1], 2.4, { smooth: true, rot: { k: 1.0, rust: 0.9, seed: 13 } }, '#6e6a62', (S) => {
-    const w = S.w, h = S.h, R = srng(1931);
-    const N = vnoise(41), saltF = field(N, 256, 128, 16, 8, 4), wetF = field(vnoise(43), 256, 128, 8, 4, 3);
-    const ROWS = 20, boards = courses(S, ROWS, 280, 720, R);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, u = x / w, v = y / h;
-      const b = boardAt(boards, ROWS, h, w, x, y), inB = (y - b.y0) / (b.y1 - b.y0);
-      const gr = grain(b, x, y), gk = 0.84 + gr * 0.30;
-      // decks go SILVER: salt and sun take the brown out of exposed timber
-      S.set(i, 116 * b.tone * gk * b.warm, 112 * b.tone * gk, 104 * b.tone * gk / b.warm);
-      S.hgt[i] = 0.5 + 0.06 * Math.sin(inB * Math.PI) + (gr - 0.5) * 0.06;
-      if (b.odd < 0.10) S.mul(i, 0.74);                    // the odd board that holds water and has gone dark
-      const s = saltF(u, v);
-      if (s > 0.62) S.mix(i, 176, 178, 172, 0.30 + (s - 0.62) * 1.4);   // salt crust
-      const wt = wetF(u, v);
-      if (wt > 0.66) S.mul(i, 0.80 - (wt - 0.66) * 0.8);   // and where it lies wet
-    }
-    for (let r = 0; r <= ROWS; r++) {                      // pitch in the seams
-      const y0 = Math.round((r / ROWS) * h) % h;
-      for (let x = 0; x < w; x++) for (const [dy, a] of [[-1, 0.5], [0, 0.95], [1, 0.45]]) {
-        const y = (y0 + dy + h) % h, i = y * w + x;
-        S.mix(i, 16, 15, 14, a); S.hgt[i] -= dy === 0 ? 0.35 : 0.12;
-        if (dy === 0 && Math.sin(x * 0.05 + r * 3.1) > 0.92) S.mix(i, 160, 150, 128, 0.7);   // sand blown into the seam
-      }
-    }
-    for (const row of boards) for (const b of row) {
-      const x = ((b.x0 % w) + w) % w;
-      for (let y = b.y0 + 1; y < b.y1 - 1; y++) { const i = y * w + x; S.mix(i, 16, 15, 14, 0.85); S.hgt[i] -= 0.3; }
-    }
-    for (let bx = 30; bx < w; bx += 86) for (let r = 0; r < ROWS; r++) {   // a beam under every 0.5 m
-      const y0 = (r / ROWS) * h, y1 = ((r + 1) / ROWS) * h;
-      for (const fy of [0.3, 0.7]) {
-        const x = bx + (R() - 0.5) * 3, y = y0 + (y1 - y0) * fy;
-        S.nail(x, y, 1);
-        if (R() < 0.18) S.disc(x, y, 3 + R() * 4, 110, 54, 26, 0.35, 0);   // rust stain round it
-      }
-    }
-    for (let k = 0; k < 60; k++) S.disc(R() * w, R() * h, 1 + R() * 2.5, 206, 204, 196, 0.8, 0.05);   // gulls
-    for (let k = 0; k < 24; k++) S.streak(R() * w, R() * h, 10 + R() * 30, 2, 30, 26, 22, 0.5);         // tar drips
-  });
-}
+const deckMaps = () => loadedMap('deck', 'assets/wreck-deck.jpg', 'assets/wreck-deck-n.jpg', [1024, 512], false, [0.5, 1]);
 
 /* ---- HER BULWARKS AND RAILS -------------------------------------------
  * The bulwark samples a thin band of whatever map it wears (v 0.88..1 at a
  * repeat of 1.4), so the planking here is UNIFORM — eighteen courses evenly
  * spaced — and any band of it is planks. Painted like her side. */
-function plankMaps() {
-  return defineMap('plank', 1024, 256, [2, 1.4], 2.6, { rot: { k: 0.9, rust: 1.0, seed: 17 } }, '#8a8578', (S) => {
-    const w = S.w, h = S.h, R = srng(707);
-    const paintF = field(vnoise(71), 256, 128, 20, 18, 4), fineF = field(vnoise(73), 256, 128, 80, 72, 3);
-    const ROWS = 18, boards = courses(S, ROWS, 240, 560, R);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, u = x / w, v = y / h;
-      const b = boardAt(boards, ROWS, h, w, x, y), inB = (y - b.y0) / (b.y1 - b.y0);
-      const gk = 0.86 + grain(b, x, y) * 0.26;
-      S.set(i, 104 * b.tone * gk, 99 * b.tone * gk, 90 * b.tone * gk);
-      S.hgt[i] = 0.5 + 0.10 * Math.sin(inB * Math.PI);
-      const m = paintF(u, v) * 0.72 + fineF(u, v) * 0.28;
-      if (m > 0.47 && b.odd > 0.10) {
-        S.set(i, 198, 194, 182); S.hgt[i] += 0.05;
-        if (m < 0.488) { S.mul(i, 0.62); S.hgt[i] += 0.05; }
-      }
-    }
-    for (let r = 0; r <= ROWS; r++) {
-      const y0 = Math.round((r / ROWS) * h) % h;
-      for (let x = 0; x < w; x++) for (const [dy, a, dh] of [[0, 0.85, -0.4], [1, 0.4, -0.1]]) { const i = ((y0 + dy) % h) * w + x; S.mix(i, 22, 18, 15, a); S.hgt[i] += dh; }
-    }
-    for (const row of boards) for (const b of row) {
-      const x = ((b.x0 % w) + w) % w;
-      for (let y = b.y0 + 1; y < b.y1 - 1; y++) { const i = y * w + x; S.mix(i, 22, 18, 15, 0.8); S.hgt[i] -= 0.3; }
-    }
-    for (let fx = 14; fx < w; fx += 46) for (let r = 0; r < ROWS; r++) {
-      const y = ((r + 0.5) / ROWS) * h; S.nail(fx, y, 1);
-      if (R() < 0.35) S.streak(fx, y + 2, 6 + R() * 22, 1, 132, 62, 26, 0.6);
-    }
-  });
-}
+const plankMaps = () => loadedMap('plank', 'assets/wreck-plank.jpg', 'assets/wreck-plank-n.jpg', [1024, 256], false, [2, 1.4]);
 
 /* ---- HER WHEELHOUSE ---------------------------------------------------
  * Tongue-and-groove boards standing upright, in the sea-green every one of
  * the reference boats wears, chalked by the sun and blistered back to grey
  * timber; rust out of the window corners and the screws. */
-function paintMaps() {
-  return defineMap('paint', 512, 512, [2, 1.4], 2.6, { rot: { k: 0.7, rust: 1.3, seed: 19 } }, '#56786a', (S) => {
-    const w = S.w, h = S.h, R = srng(4477);
-    const paintF = field(vnoise(91), 128, 128, 6, 6, 4), fineF = field(vnoise(93), 128, 128, 28, 28, 3);
-    const COLS = 8;
-    const tone = Array.from({ length: COLS }, () => 0.88 + R() * 0.24);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, u = x / w, v = y / h;
-      const c = Math.floor(u * COLS), inC = u * COLS - c, t = tone[c];
-      const gr = 0.5 + 0.2 * Math.sin(x * 2.3 + c * 7 + Math.sin(y * 0.02 + c) * 3);
-      S.set(i, 100 * t * (0.88 + gr * 0.24), 96 * t * (0.88 + gr * 0.24), 86 * t * (0.88 + gr * 0.24));
-      S.hgt[i] = 0.5 + 0.08 * Math.sin(inC * Math.PI);
-      const m = paintF(u, v) * 0.7 + fineF(u, v) * 0.3;
-      const chalk = fineF(u * 2, v * 2);
-      if (m > 0.40) {
-        S.set(i, (66 + chalk * 26) * t, (106 + chalk * 22) * t, (92 + chalk * 18) * t); S.hgt[i] += 0.05;
-        if (m < 0.418) { S.mul(i, 0.6); S.hgt[i] += 0.05; }
-      }
-      /* (the grime at the foot of every board is gone, 2026-11-23: laid in metres a tile is 0.96 m up the wall, and a
-       * band in the tile came round mid-wall) */
-    }
-    for (let c = 0; c <= COLS; c++) {                       // the grooves between the boards
-      const x0 = Math.round((c / COLS) * w) % w;
-      for (let y = 0; y < h; y++) for (const [dx, a, dh] of [[0, 0.85, -0.45], [1, 0.45, -0.15]]) { const i = y * w + ((x0 + dx) % w); S.mix(i, 20, 26, 24, a); S.hgt[i] += dh; }
-    }
-    for (let k = 0; k < 26; k++) {
-      const x = R() * w, y = R() * h * 0.5;
-      S.nail(x, y, 1);
-      S.streak(x, y + 2, 20 + R() * 90, 1 + (R() < 0.4 ? 1 : 0), 130, 62, 28, 0.6);
-    }
-    for (let k = 0; k < 30; k++) S.streak(R() * w, 0, 30 + R() * 120, 1 + Math.floor(R() * 2), 50, 58, 54, 0.22);
-  });
-}
+const paintMaps = () => loadedMap('paint', 'assets/wreck-paint.jpg', 'assets/wreck-paint-n.jpg', [512, 512], false, [2, 1.4]);
 
 /* ---- INSIDE HER: THE LINING --------------------------------------------
  * The ceiling planks of the hold, tarred dark; every board its own tone;
@@ -1231,11 +1015,12 @@ function metalMaps() {
    * the stove, the rails and stanchions, the stays, the gaff and its hook and chain, the bow roller, the pots — laid in
    * metres (`layInMetres`, 'upright': the runs run down). Loaded, not painted: nothing in the paint chain waits on it, and
    * it is in long before the card lifts. `userData.px` is its size for the metres pass, read before it has loaded. */
-  return loadedMap('metal', 'assets/wreck-rust.jpg', 'assets/wreck-rust-n.jpg', 512);
+  /* (2026-11-27: the owner's "PBR material rust" with "Rust05" in its worst places, `tools/ship_pack.html` — 1024 px on disk, still a metre a tile) */
+  return loadedMap('metal', 'assets/wreck-steel.jpg', 'assets/wreck-steel-n.jpg', 512);
 }
 /* Maps that are files: LINEAR, like her timber's (2026-11-24: at nearest the photographed iron was blocks beside the smooth
  * planking it is bolted to). `mirror`: mirrored up the tile, for a map with a head and a foot. */
-function loadedMap(key, url, nurl, px, mirror) {
+function loadedMap(key, url, nurl, px, mirror, rep) {
   if (_texCache.has(key)) return _texCache.get(key);
   const ld = new THREE.TextureLoader();
   const mk = (u) => {
@@ -1243,6 +1028,7 @@ function loadedMap(key, url, nurl, px, mirror) {
     t.wrapS = THREE.RepeatWrapping; t.wrapT = mirror ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8;
     t.userData.px = Array.isArray(px) ? px : [px, px];
+    if (rep) t.repeat.set(rep[0], rep[1]);
     return t;
   };
   const pair = { map: mk(url), normal: nurl ? mk(nurl) : null };
@@ -1426,14 +1212,14 @@ export function makeShipwreck(opts = {}) {
      * And every one of them carries its own NORMAL MAP now: she is lit by
      * one low moon, and without relief a hull drawn with eighteen strakes
      * on it is a smooth brown wall. */
-    hull: new THREE.MeshStandardMaterial(Object.assign({ color: 0xbdb6ab, roughness: 0.94, metalness: 0.06, emissive: 0x8d8478, emissiveIntensity: 0.23, side: THREE.DoubleSide }, drawn(hullMaps()))),
-    deck: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa89e92, roughness: 0.97, metalness: 0.05, emissive: 0x7d7468, emissiveIntensity: 0.25, side: THREE.DoubleSide }, drawn(deckMaps()))),
-    plank: new THREE.MeshStandardMaterial(Object.assign({ color: 0x9a9184, roughness: 0.95, metalness: 0.05, emissive: 0x6c6459, emissiveIntensity: 0.22, side: THREE.DoubleSide, flatShading: true }, drawn(plankMaps()))),
+    hull: new THREE.MeshStandardMaterial(Object.assign({ color: 0xece4d6, roughness: 0.94, metalness: 0.06, emissive: 0x8d8478, emissiveIntensity: 0.29, side: THREE.DoubleSide }, drawn(hullMaps()))),
+    deck: new THREE.MeshStandardMaterial(Object.assign({ color: 0xffffff, roughness: 0.97, metalness: 0.05, emissive: 0x7d7468, emissiveIntensity: 0.44, side: THREE.DoubleSide }, drawn(deckMaps()))),
+    plank: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa2988b, roughness: 0.95, metalness: 0.05, emissive: 0x6c6459, emissiveIntensity: 0.23, side: THREE.DoubleSide, flatShading: true }, drawn(plankMaps()))),
     paint: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa8b0a6, roughness: 0.93, metalness: 0.06, emissive: 0x5c6b60, emissiveIntensity: 0.25, side: THREE.DoubleSide, flatShading: true }, drawn(paintMaps()))),
-    inner: new THREE.MeshStandardMaterial(Object.assign({ color: 0xb4aca0, roughness: 0.96, metalness: 0, emissive: 0x8a8274, emissiveIntensity: 0.52, side: THREE.DoubleSide }, drawn(innerMaps()))),
+    inner: new THREE.MeshStandardMaterial(Object.assign({ color: 0xfff9e8, roughness: 0.96, metalness: 0, emissive: 0x8a8274, emissiveIntensity: 0.75, side: THREE.DoubleSide }, drawn(innerMaps()))),
     /* (the rusted iron, 2026-11-23: metalness 0.30 → 0 — no environment to reflect, so it only darkened her iron to black
      * and the rust in the owner's scans never showed — and lifted off its own map like her timber, `emissive` x map) */
-    steel: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.46), roughness: 0.84, metalness: 0, emissive: ironCol(0.058), flatShading: true }, drawn(metalMaps()))),
+    steel: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.34), roughness: 0.84, metalness: 0, emissive: ironCol(0.043), flatShading: true }, drawn(metalMaps()))),
     plate: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.27, PLATE_C), roughness: 0.82, metalness: 0, emissive: ironCol(0.044, PLATE_C), side: THREE.DoubleSide }, drawn(plateMaps()))),
     dark: new THREE.MeshStandardMaterial({ map: innerMaps().map, color: 0x6c665e, roughness: 1, metalness: 0, emissive: 0x2c2822, emissiveMap: innerMaps().map, emissiveIntensity: 0.9, side: THREE.DoubleSide }),
     wood: new THREE.MeshStandardMaterial(Object.assign({ color: 0x948c80, roughness: 0.98, metalness: 0, emissive: 0x5c554a, emissiveIntensity: 0.58, flatShading: true }, drawn(woodMaps()))),
@@ -1506,6 +1292,21 @@ export function makeShipwreck(opts = {}) {
 
   // ---- shell ---------------------------------------------------------
   const HULL = new THREE.Group(); S.add(HULL);
+  /* A ROT HOLE SHOWS WHAT IS BEHIND IT (2026-11-27, the owner: "no hollow gaps that make no sense, especially in the hull"): forward
+   * and aft of her hold there was nothing behind her skin, and a hole there looked into an empty shell. She is double-planked, as a
+   * boat like her is: behind each such hole, her ceiling planks a hand inside the skin (lofted off her own lines, invariant 6). */
+  for (const H of HOLES) {
+    if (H.x > HOLD_X0 + 0.5 && H.x < HOLD_X1 - 0.5) continue;           // (in the hold the lining is already there)
+    const n = 12, pos = [], uv = [], idx = [], x0 = H.x - H.rx * 1.45, x1 = H.x + H.rx * 1.45;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+      const x = x0 + (x1 - x0) * i / n, v = Math.max(0.02, Math.min(0.98, H.v + (j / n - 0.5) * H.rv * 2.9)), y = KEEL_Y + v * (railY(x) - KEEL_Y);
+      if (y > DECK_Y - 0.05) { pos.push(...hullPt(x, DECK_Y - 0.05, H.side, -0.11)); } else pos.push(...hullPt(x, y, H.side, -0.11));
+      uv.push((x + HALF) / 5.9, y / 2.95);
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j, b = a + n + 1; if (H.side > 0) idx.push(a, b, b + 1, a, b + 1, a + 1); else idx.push(a, b + 1, b, a, a + 1, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, M.dark); m.userData.noBake = true; m.userData.uvLaid = true; S.add(m);
+  }
   for (const [geo, mat] of [[hullGeo(), M.hull], [deckGeo(), M.deck]]) {
     const m = new THREE.Mesh(geo, mat); m.userData.noBake = true; HULL.add(m);
   }
@@ -1684,7 +1485,53 @@ export function makeShipwreck(opts = {}) {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx); g.computeVertexNormals();
-      return new THREE.Mesh(g, M.inner);
+      const lining = new THREE.Mesh(g, M.inner);
+      /* THE THICKNESS OF HER SIDE AT EACH TEAR, CLOSED (2026-11-28, the owner: "a big gap in the hull that goes down the side
+       * of the ship"). Amidships the lining stands at HOLD_HZ, 3.70 m out, and her plating at 4.44: cut through both, the
+       * breach and the far tear opened on a 0.7 m slot between them that ran the whole length of her — from the breach you
+       * looked straight down it, and the skin's turned lips (10-26 cm) only began to close it. Every edge of the lining's cut
+       * gets a jamb out to her plating now, cell by cell like the cut itself: broken timber ends round the hole and a sill under
+       * it, faced both ways (two sets of vertices, so their normals do not cancel). */
+      {
+        const jp = [], jn = [], ju = [], ji = [];
+        const xAt = (i) => HOLD_X0 + (i / n) * (HOLD_X1 - HOLD_X0);
+        const cutAt = (i, j) => i >= 0 && i < n && j >= 0 && j < rows && breached((xAt(i) + xAt(i + 1)) / 2, (yAt(j) + yAt(j + 1)) / 2, sg);
+        const zIn = (x, y) => Math.min(HOLD_HZ, halfAtY(x, y) - 0.10), zOut = (x, y) => halfAtY(x, y) - 0.035;
+        const quad = (xa, ya, xb, yb, nx, ny) => {
+          const a0 = zIn(xa, ya), b0 = zIn(xb, yb), a1 = zOut(xa, ya), b1 = zOut(xb, yb);
+          if (a1 - a0 < 0.02 && b1 - b0 < 0.02) return;
+          const P = [[xa, ya, sg * a0], [xb, yb, sg * b0], [xb, yb, sg * b1], [xa, ya, sg * a1]];
+          const along = Math.abs(xb - xa) > 1e-6;   // a sill or head runs along her; an end stands up her side
+          const U = P.map((q) => along ? [(q[0] - HOLD_X0) / (HOLD_X1 - HOLD_X0), (Math.abs(q[2]) - a0) / 3.06] : [(Math.abs(q[2]) - a0) / 15.2 + (q[0] - HOLD_X0) / (HOLD_X1 - HOLD_X0), (q[1] - HOLD_Y) / 3.06]);
+          // the winding that faces (nx, ny, 0)
+          const e1 = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]], e2 = [P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]];
+          const fx = e1[1] * e2[2] - e1[2] * e2[1], fy = e1[2] * e2[0] - e1[0] * e2[2];
+          const fwd = fx * nx + fy * ny > 0;
+          for (const side of [1, -1]) {
+            const o = jp.length / 3;
+            for (let k = 0; k < 4; k++) { jp.push(...P[k]); jn.push(nx * side, ny * side, 0); ju.push(...U[k]); }
+            if (fwd === (side > 0)) ji.push(o, o + 1, o + 2, o, o + 2, o + 3); else ji.push(o, o + 2, o + 1, o, o + 3, o + 2);
+          }
+        };
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < rows; j++) {
+            if (!cutAt(i, j)) continue;
+            const x0 = xAt(i), x1 = xAt(i + 1), y0 = yAt(j), y1 = yAt(j + 1);
+            if (i > 0 && !cutAt(i - 1, j)) quad(x0, y0, x0, y1, 1, 0);          // its forward end, facing aft into the hole
+            if (i < n - 1 && !cutAt(i + 1, j)) quad(x1, y0, x1, y1, -1, 0);
+            if (j > 0 && !cutAt(i, j - 1)) quad(x0, y0, x1, y0, 0, 1);          // a sill
+            if (j < rows - 1 && !cutAt(i, j + 1)) quad(x0, y1, x1, y1, 0, -1);  // the head
+          }
+        if (ji.length) {
+          const jg = new THREE.BufferGeometry();
+          jg.setAttribute('position', new THREE.Float32BufferAttribute(jp, 3));
+          jg.setAttribute('normal', new THREE.Float32BufferAttribute(jn, 3));
+          jg.setAttribute('uv', new THREE.Float32BufferAttribute(ju, 2));
+          jg.setIndex(ji);
+          const jm = new THREE.Mesh(jg, M.inner); jm.name = 'wreck.tearJamb'; jm.userData.noBake = true; lining.add(jm);
+        }
+      }
+      return lining;
     };
     for (const sg of [1, -1]) { const m = holdSide(sg); m.userData.noBake = true; HULL.add(m); }
 
@@ -1965,13 +1812,18 @@ export function makeShipwreck(opts = {}) {
       const m = new THREE.Mesh(g, M.dark); m.userData.noBake = true; HULL.add(m);
     }
     for (const sg of [1, -1]) {   // and the lining above it
-      const rows = 6, pos = [], idx = [], uv = [];
-      const yAt = (j) => SOLE + (j / rows) * (DECK_Y + 0.3 - SOLE);
+      /* (2026-11-27, the owner: "this back part of the boat looks disconnected": six rows 0.44 m apart, off halfAtY
+       * without her rake, and up past her deck into the flare — at her quarter, x 9.1, it came out through her planking
+       * as a pale strip from the rail to the sand. Rows every 0.15 m now, on her own points (`hullPt`, rake and all),
+       * 0.14 m in, and no higher than her deck) */
+      const rows = 18, pos = [], idx = [], uv = [];
+      const yAt = (j) => SOLE + (j / rows) * (DECK_Y - 0.02 - SOLE);
       for (let i = 0; i <= n; i++) {
         const x = x0 + (i / n) * (x1 - x0);
         for (let j = 0; j <= rows; j++) {
           const y = yAt(j);
-          pos.push(x, y, sg * Math.max(0.05, halfAtY(x, y) - 0.08));
+          const hp = hullPt(x, y, sg, -Math.min(0.14, halfAtY(x, y) - 0.05));
+          pos.push(hp[0], y, hp[2]);
           uv.push((x + HALF) / 4.0, j / rows);
         }
       }
@@ -2766,21 +2618,15 @@ export function makeShipwreck(opts = {}) {
       faceM.name = 'wreck.clock';
       S.userData.whMats.push(dialM, faceM);
       const wx = BR_X1 - 0.075;
-      [[-0.95, 0], [0.95, 1]].forEach(([z, k]) => {
+      // (2026-11-27, the owner: "get rid of … the storm monitor gauge thing … the fire extinguisher … the rope in the corner": the
+      // barometer, the extinguisher and the coil of line on the wheelhouse floor are gone; the clock stays)
+      [[-0.95, 0]].forEach(([z, k]) => {
         BR.add(cyl(0.125, 0.13, 0.05, 24, M.brass, wx - 0.025, F + 1.60, z, 0, 0, Math.PI / 2));
         const geo = new THREE.CircleGeometry(0.105, 28), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (k + uv.getX(i)) / 2);
         const f = new THREE.Mesh(geo, faceM); f.rotation.y = -Math.PI / 2; f.position.set(wx - 0.051, F + 1.60, z); BR.add(f);
         const gl = new THREE.Mesh(new THREE.CircleGeometry(0.11, 24), M.glass); gl.rotation.y = -Math.PI / 2; gl.position.set(wx - 0.056, F + 1.60, z); BR.add(gl);
       });
-      const red = new THREE.MeshStandardMaterial({ map: wearMap(), emissiveMap: wearMap(), color: 0x8a2a1e, emissive: 0x3a120c, emissiveIntensity: 0.5, roughness: 0.7, metalness: 0 });
-      red.name = 'wreck.extinguisher'; S.userData.whMats.push(red);
-      const ex = BR_DOOR_C - BR_DOOR_W / 2 - 0.42, ez = zc - 0.17;
-      BR.add(cyl(0.075, 0.075, 0.46, 16, red, ex, F + 0.40, ez));
-      BR.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), red).translateX(ex).translateY(F + 0.63).translateZ(ez));
-      BR.add(cyl(0.02, 0.025, 0.07, 8, M.steel, ex, F + 0.72, ez));
-      BR.add(slab(0.12, 0.012, 0.04, M.rubber, ex - 0.03, F + 0.75, ez));
-      BR.add(slab(0.18, 0.05, 0.02, M.steel, ex, F + 0.50, zc - 0.075));                // the bracket
-      solid(ex, ez, 0.2, 0.2, F - 0.1, F + 0.8); }
+    }
     /* ---- AND FURNISHED (2026-11-24, the owner: "up in the wheel house it looks very bare"). What a skipper leaves on a
      * working boat, kept off the centreline forward of the wheel and clear of the glass (invariants 9 and 10): the chart he
      * was on, held down by a mug and the dividers; the logbook and the binoculars at the port end of the console, the VHF
@@ -2842,8 +2688,6 @@ export function makeShipwreck(opts = {}) {
       BR.add(cyl(0.05, 0.065, 0.03, 10, M.brass, lX, T - 0.32, lZ));
       BR.add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.14, 12, 1, true), M.glass).translateX(lX).translateY(T - 0.41).translateZ(lZ));
       BR.add(cyl(0.07, 0.06, 0.04, 10, M.brass, lX, T - 0.50, lZ));
-      // a coil of line in the after corner, flat on her boards
-      for (let k = 0; k < 4; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.21 - k * 0.035, 0.018, 5, 18), M.rope); r.rotation.x = Math.PI / 2; r.position.set(BR_X1 - 0.42, F + 0.018 + (k % 2) * 0.012, zc - 0.62); BR.add(r); }
     }
     BR.add(cyl(0.09, 0.10, 0.85, 7, M.steel, BR_X1 - 0.7, T + 0.50, 0.9));
     BR.add(cyl(0.13, 0.13, 0.10, 7, M.steel, BR_X1 - 0.7, T + 0.95, 0.9));
@@ -3125,17 +2969,52 @@ export function makeShipwreck(opts = {}) {
    * She was worked hard and then she sat here a long time. Everything
    * placed here goes into PROPS, so you walk into it, not through it. */
   {
+    /* HER CRAB POTS, REBUILT (2026-11-27, the owner: "update these crabbing crates"). They were a slab and sixteen square posts.
+     * A pot is a frame of round bar — twelve edges — skinned in galvanised wire mesh gone to rust (`netTex`: diamond mesh, the
+     * air between the wires cut out), with a mesh funnel let into two opposite sides for the crab to walk in by, and a rope
+     * bridle from its top corners. Same size as before (0.62 x 0.34): every box and every stack stands where it stood. */
+    const netMat = (() => {
+      const S2 = 256, c = document.createElement('canvas'); c.width = c.height = S2; const g = c.getContext('2d');
+      g.clearRect(0, 0, S2, S2); g.lineCap = 'round';
+      const R2 = srng(4242);
+      for (let k = -S2; k <= S2 * 2; k += 32) for (const sgn of [1, -1]) {        // diamond mesh, 4 cells a tile
+        g.strokeStyle = `rgb(${88 + R2() * 30},${56 + R2() * 18},${38 + R2() * 12})`; g.lineWidth = 3.2;
+        g.beginPath(); g.moveTo(k, 0); g.lineTo(k + sgn * S2, S2); g.stroke();
+      }
+      g.globalCompositeOperation = 'source-atop';
+      for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${130 + R2() * 50},${60 + R2() * 30},${25},${0.25 + R2() * 0.35})`; g.fillRect(R2() * S2, R2() * S2, 2 + R2() * 6, 2 + R2() * 6); }   // scale on the wires
+      g.globalCompositeOperation = 'source-over';
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+      const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, color: 0x8a8070, emissive: 0x5a4c3c, emissiveIntensity: 0.35, roughness: 0.85, metalness: 0, transparent: false, alphaTest: 0.42, side: THREE.DoubleSide });
+      m.name = 'wreck.net';
+      return m;
+    })();
+    const NET_K = 0.20;                                     // metres a tile of mesh (5 cm diamonds)
+    S.userData.potMats = { net: netMat, netK: NET_K, steel: M.steel };
+    const netPlane = (w2, h2) => { const g = new THREE.PlaneGeometry(w2, h2), U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * w2 / NET_K, U.getY(i) * h2 / NET_K); return g; };
     const basket = (x, y, z, ry) => {
       const g2 = new THREE.Group(); g2.position.set(x, y, z); g2.rotation.y = ry;
-      const w = 0.62, h = 0.34;
-      g2.add(slab(w, 0.05, w, M.steel, 0, -h / 2, 0));
-      for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        for (let k = 0; k < 4; k++) {
-          const o = -w / 2 + 0.06 + k * (w - 0.12) / 3;
-          g2.add(slab(0.035, h, 0.035, M.steel, ax ? ax * w / 2 : o, 0, az ? az * w / 2 : o));
-        }
-        g2.add(slab(ax ? 0.05 : w, 0.05, az ? 0.05 : w, M.steel, ax * w / 2, h / 2, az * w / 2));
+      const w = 0.62, h = 0.34, hw = w / 2 - 0.012, hh = h / 2 - 0.012, R0 = 0.011;
+      // the frame: twelve edges of round bar, each landing at its corners (invariant 12)
+      const C = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) C.push([sx * hw, sy * hh, sz * hw]);
+      const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+      for (const [i, j] of E) g2.add(strut(C[i], C[j], R0, M.steel, 6));
+      g2.add(strut([-hw, 0, -hw], [hw, 0, -hw], R0 * 0.8, M.steel, 5)); g2.add(strut([-hw, 0, hw], [hw, 0, hw], R0 * 0.8, M.steel, 5));   // a mid rail on the funnel sides
+      // the mesh: the four sides, the top and the bottom
+      for (const s2 of [-1, 1]) {
+        const a = new THREE.Mesh(netPlane(w - 0.02, h - 0.02), netMat); a.position.set(0, 0, s2 * hw); g2.add(a);
+        const b2 = new THREE.Mesh(netPlane(w - 0.02, h - 0.02), netMat); b2.position.set(s2 * hw, 0, 0); b2.rotation.y = Math.PI / 2; g2.add(b2);
+        const c2 = new THREE.Mesh(netPlane(w - 0.02, w - 0.02), netMat); c2.position.set(0, s2 * hh, 0); c2.rotation.x = Math.PI / 2; g2.add(c2);
       }
+      // the funnels, into two opposite sides: mesh cones narrowing inward to a hard ring
+      for (const s2 of [-1, 1]) {
+        const cone = new THREE.CylinderGeometry(0.055, 0.13, 0.20, 10, 1, true), U = cone.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * 0.6 / NET_K, U.getY(i) * 0.2 / NET_K);
+        const f = new THREE.Mesh(cone, netMat); f.rotation.z = s2 * Math.PI / 2; f.position.set(s2 * (hw - 0.10), -0.02, 0); g2.add(f);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.006, 4, 12), M.steel); ring.rotation.y = Math.PI / 2; ring.position.set(s2 * (hw - 0.20), -0.02, 0); g2.add(ring);
+      }
+      // the bridle: rope from two top corners to a knot over the middle
+      const knot = [0, hh + 0.14, 0];
+      for (const k of [2, 7]) g2.add(strut([C[k][0] * 0.98, hh, C[k][2] * 0.98], knot, 0.008, M.rope, 4));
       return bakeGroup(g2);
     };
     /* NOTHING STANDS IN EITHER WAIST. The route through her is breach →
@@ -3170,7 +3049,7 @@ export function makeShipwreck(opts = {}) {
       solidLow(x, z, span, span);
       if (isCatch) {
         bk.name = 'catchBasket'; bk.userData.noBake = true;   // it rocks when he lands in it
-        S.userData.catchBasket = { group: bk, x, z, ry, floor: y - 0.145, lo, box: PROPS[PROPS.length - 1] };   // the top of its base
+        S.userData.catchBasket = { group: bk, x, z, ry, floor: y - 0.145, lo, box: PROPS[PROPS.length - 1], pots: [[x, y, z, ry]] };   // the top of its base
       }
     }
 
@@ -3200,13 +3079,15 @@ export function makeShipwreck(opts = {}) {
     for (const [x, z, n] of [[-1.4, -3.50, 3], [0.2, -3.50, 2], [9.2, -3.00, 2]]) {
       const stack = new THREE.Group(); stack.name = 'potStack'; stack.userData.noBake = true;
       for (let i = 0; i < n; i++) {
-        const bk = basket(x + (rnd(x * 2.2 + i) - 0.5) * 0.10, DECK_Y + 0.20 + i * 0.36, z, rnd(z + x + i) * 1.2);
+        const px = x + (rnd(x * 2.2 + i) - 0.5) * 0.10, py = DECK_Y + 0.20 + i * 0.36, pry = rnd(z + x + i) * 1.2;
+        (stack.userData.pots || (stack.userData.pots = [])).push([px, py, z, pry]);
+        const bk = basket(px, py, z, pry);
         bk.updateMatrix();
         for (const m of [...bk.children]) { m.geometry = m.geometry.clone().applyMatrix4(bk.matrix); stack.add(m); }
       }
       S.add(bakeGroup(stack));
       solid(x, z, 0.8, 0.8, undefined, undefined, DECK_Y + 0.03 + n * 0.36);
-      BREAKABLE.push({ kind: 'pot', group: stack, box: PROPS[PROPS.length - 1], x, z, ry: 0, floor: DECK_Y, deck: true });
+      BREAKABLE.push({ kind: 'pot', group: stack, box: PROPS[PROPS.length - 1], x, z, ry: 0, floor: DECK_Y, deck: true, pots: stack.userData.pots });
     }
 
     /* NO FENDERS. Tyres hung over her side are a 0.4 m torus that has to
@@ -3416,7 +3297,7 @@ export function makeShipwreck(opts = {}) {
     }
     if (S.userData.catchBasket) {
       const cb = S.userData.catchBasket;
-      cb.unit = { kind: 'basket', group: cb.group, x: cb.x, z: cb.z, ry: cb.ry, deck: false, lie: false, box: cb.box, pieces: [], floor: cb.lo, walk: true };
+      cb.unit = { kind: 'basket', group: cb.group, x: cb.x, z: cb.z, ry: cb.ry, deck: false, lie: false, box: cb.box, pieces: [], floor: cb.lo, walk: true, pots: cb.pots };
       BREAKABLE.push(cb.unit);
     }
     /* AND THE BENCHES AND THE CHAIRS (2026-11-14, the owner, with a picture of the quarters: "make this wood bench and
@@ -3565,7 +3446,7 @@ export function makeShipwreck(opts = {}) {
           out.roughness = 1; out.metalness = 0;
           out.metalnessMap = null; out.roughnessMap = null;
           out.side = THREE.FrontSide;
-          if (below) S.userData.holdLight.lit(out);
+          S.userData.holdLight.lit(out);   // (below decks and on deck alike: the light is by where it is)
           mats.set(key, out);
         }
         return out;
@@ -3692,7 +3573,7 @@ export function makeShipwreck(opts = {}) {
       [10, sideOut(1), -8.75, 2.15, { a: 0.04, c: 0.12, deck: 1 }],
       [6, sideOut(1), 1.9, 2.30, { h: 1, a: -0.03, deck: 1 }],
       [14, sideOut(1), 3.5, 2.25, { h: 1, a: 0.05, c: 0.10, deck: 1 }],
-      [3, sideOut(1), 8.75, 1.45, { a: -0.06, deck: 1 }],
+      [3, sideOut(1), 7.45, 1.45, { a: -0.06, deck: 1 }],
       [12, sideOut(-1), 5.05, 1.60, { a: 0.05, c: 0.10, deck: 1 }],
       [18, sideOut(-1), -4.6, 2.30, { h: 1, deck: 1 }],
       [2, sideOut(-1), 10.35, 2.15, { a: 0.03, deck: 1 }],
@@ -3709,6 +3590,8 @@ export function makeShipwreck(opts = {}) {
         }
     }
     solidLow(bxB - 0.18, 2.35, 0.36, 0.86, HOLD_Y + 1.7);
+    S.userData.hullDbg = { halfAtY, hullPt, rakeAt, railY, KEEL_Y, holed, breached };
+    S.userData.sheetList = SHEETS.map(([id, at, cu, cw, o]) => ({ id, cu, cw, o, p: at(cu, cw, 0) }));   // (for the probes: where each one is)
     S.userData.dressSheets = (root) => {
       const G = new THREE.Group(); G.name = 'shipSheets';
       const src = new Map();
@@ -3727,7 +3610,7 @@ export function makeShipwreck(opts = {}) {
             q.emissive = new THREE.Color(...SHT); q.emissiveMap = q.map; q.emissiveIntensity = lift; q.side = THREE.DoubleSide; q.transparent = false;
             return q;
           };
-          mD = mk(0.19); mD.name = 'wreck.sheetDeck';
+          mD = mk(0.19); mD.name = 'wreck.sheetDeck'; S.userData.holdLight.lit(mD);
           mB = mk(0.22); mB.name = 'wreck.sheetHold'; S.userData.holdLight.lit(mB);
         }
         const g = new THREE.BufferGeometry(), P = m.geometry.attributes.position, bb = new THREE.Box3().setFromBufferAttribute(P);
@@ -3875,16 +3758,39 @@ export function makeShipwreck(opts = {}) {
     }
     // the wheelhouse: the moon in through its port windows and its front, the frames between the panes standing in it
     bool wlInHouse(vec3 P) { return P.x > ${f3(BR_X0 + 0.02)} && P.x < ${f3(BR_X1 - 0.02)} && P.y > ${f3(DECK_Y + BR_STEP - 0.15)} && P.y < ${f3(DECK_Y + BR_STEP + BR_H)} && abs(P.z) < ${f3(BR_HZ - 0.02)}; }
-    float wlPanes(float u, float a, float b, float m1, float m2) { return wlEdge(min(u - a, b - u), 0.03) * wlEdge(abs(u - m1) - 0.04, 0.025) * wlEdge(abs(u - m2) - 0.04, 0.025); }
+    float wlPanes(float u, float a, float b, float m1, float m2) { return wlEdge(min(u - a, b - u), 0.12) * wlEdge(abs(u - m1) - 0.04, 0.08) * wlEdge(abs(u - m2) - 0.04, 0.08); }
     float wlWin(vec3 P) {
       vec3 d = uMoonL; float m = 0.0, y0 = ${f3(DECK_Y + BR_STEP + 0.95)}, y1 = ${f3(DECK_Y + BR_STEP + 2.28)};
       if (d.z < -0.01) { float t = (-${f3(BR_HZ)} - P.z) / d.z; vec3 Q = P + d * t;
-        m = max(m, wlPanes(Q.x, ${f3(BR_X0 + 0.10)}, ${f3(BR_X1 - 0.10)}, ${f3(BR_X0 + (BR_X1 - BR_X0) * 0.34)}, ${f3(BR_X0 + (BR_X1 - BR_X0) * 0.68)}) * wlEdge(min(Q.y - y0, y1 - Q.y), 0.03)); }
+        m = max(m, wlPanes(Q.x, ${f3(BR_X0 + 0.10)}, ${f3(BR_X1 - 0.10)}, ${f3(BR_X0 + (BR_X1 - BR_X0) * 0.34)}, ${f3(BR_X0 + (BR_X1 - BR_X0) * 0.68)}) * wlEdge(min(Q.y - y0, y1 - Q.y), 0.10)); }
       if (d.x < -0.01) { float t = (${f3(BR_X0)} - P.x) / d.x; vec3 Q = P + d * t;
-        m = max(m, wlPanes(Q.z, ${f3(-BR_HZ + 0.03)}, ${f3(BR_HZ - 0.03)}, ${f3(-BR_HZ * 0.44)}, ${f3(BR_HZ * 0.44)}) * wlEdge(min(Q.y - y0, y1 - Q.y), 0.03)); }
+        m = max(m, wlPanes(Q.z, ${f3(-BR_HZ + 0.03)}, ${f3(BR_HZ - 0.03)}, ${f3(-BR_HZ * 0.44)}, ${f3(BR_HZ * 0.44)}) * wlEdge(min(Q.y - y0, y1 - Q.y), 0.10)); }
       return m;
     }
     float wlMoonAll(vec3 P) { return wlInHouse(P) ? wlWin(P) : wlMoon(P); }
+    /* ON HER DECK (2026-11-27, the owner: "make sure the whole boat has cascading light over it, like on the deck"): the moon is
+     * seven degrees up beyond her rail, so most of her deck lies in the rail's long shadow and the light comes ACROSS it through
+     * every gap in the bulwark — bars of moonlight laid over the boards — and her wheelhouse throws its own long shadow. */
+    uniform float uRailN[105]; uniform float uRailP[105]; uniform float uHalfD[105];
+    float wlArr(float x, int which) { float f = clamp((x + ${f3(HALF)}) / ${f3(LEN)}, 0.0, 1.0) * 104.0; int i = int(floor(f)); int j = min(i + 1, 104); float t = f - float(i);
+      if (which == 0) return mix(uRailN[i], uRailN[j], t); if (which == 1) return mix(uRailP[i], uRailP[j], t); return mix(uHalfD[i], uHalfD[j], t); }
+    bool wlOnDeck(vec3 P) { return P.y > ${f3(DECK_Y - 0.06)} && P.x > ${f3(-HALF - 2.0)} && P.x < ${f3(HALF + 0.3)} && abs(P.z) < wlArr(P.x, 2) + 0.05 && !wlInHouse(P); }
+    float wlDeckMoon(vec3 P) {
+      vec3 d = uMoonL; float m = 1.0;
+      if (abs(d.z) > 0.01) {                                    // the rail on the moon's side
+        float side = d.z < 0.0 ? -1.0 : 1.0, t = (side * wlArr(P.x, 2) * 0.99 - P.z) / d.z;
+        /* (2026-11-27, the owner: "none of the lighting shadows are correct on the boat … they dont even make sense": a hard
+         * edge 10 cm wide at any distance laid bars of full moonlight across her whole deck. A shadow's edge widens the further
+         * it falls from what casts it — and at seven degrees the rail's falls metres — so the bars are soft gradients now) */
+        if (t > 0.0) { vec3 Q = P + d * t; float top = wlArr(Q.x, d.z < 0.0 ? 0 : 1), pw = 0.06 + t * 0.05; m *= smoothstep(-pw, pw, Q.y - top); }
+      }
+      // the wheelhouse, and its roof's overhang: a slab test along the ray
+      vec3 b0 = vec3(${f3(BR_X0 - 0.2)}, ${f3(DECK_Y)}, ${f3(-BR_HZ - 0.2)}), b1 = vec3(${f3(BR_X1 + 0.2)}, ${f3(DECK_Y + BR_STEP + BR_H + 0.2)}, ${f3(BR_HZ + 0.2)});
+      vec3 inv = 1.0 / (d + vec3(1e-5)), ta = (b0 - P) * inv, tb = (b1 - P) * inv, tn = min(ta, tb), tf = max(ta, tb);
+      float t0 = max(max(tn.x, tn.y), tn.z), t1 = min(min(tf.x, tf.y), tf.z);
+      if (t1 > max(t0, 0.02)) m *= 1.0 - smoothstep(0.0, 0.25 + max(t0, 0.0) * 0.06, min(t1 - max(t0, 0.0), 1.0)) * 0.95;
+      return m;
+    }
     bool wlInHold(vec3 P) { return P.y < ${f3(DECK_Y - 0.03)} && P.x > ${f3(HOLD_X0 - 0.6)} && P.x < ${f3(HOLD_X1 + 0.3)} && abs(P.z) < 4.8; }
     // the even lift, taken down away from where light comes in: her bow, her corners
     float wlAmb(vec3 P) {
@@ -3912,16 +3818,21 @@ export function makeShipwreck(opts = {}) {
       float k = exp(-distance(P.xz, hatch) / 1.8) + 0.7 * exp(-distance(P.xz, well) / 1.4);
       return vec3(0.34, 0.42, 0.60) * k * (0.55 + 0.45 * smoothstep(${f3(HOLD_Y)}, ${f3(DECK_Y - 0.4)}, P.y));
     }`;
-  const LU = { uShipInv: { value: new THREE.Matrix4() }, uMoonL: { value: new THREE.Vector3(-0.27, 0.117, -0.96) }, uMoonK: { value: 1.15 }, uTime: { value: 0 } };
+  /* HER RAIL AND HER WIDTH, for the deck's moonlight: the top of her bulwark on each side every quarter metre (her sheer, her cap
+   * rail, and every course `bulwarkWear` takes out — the gaps the moon comes through), and her half-width at the deck */
+  const RN = 105, railA = [], railB = [], halfA = [];
+  for (let i = 0; i < RN; i++) { const x = -HALF + i * LEN / (RN - 1), w1 = bulwarkWear(x, -1), w2 = bulwarkWear(x, 1);
+    railA.push(DECK_Y + sheerAt(x) + BULWARK - w1 + (w1 ? 0 : RAIL_H)); railB.push(DECK_Y + sheerAt(x) + BULWARK - w2 + (w2 ? 0 : RAIL_H)); halfA.push(halfAtY(x, DECK_Y)); }
+  const LU = { uMoonW: new THREE.Vector3(-0.27, 0.117, -0.96), uRailN: { value: railA }, uRailP: { value: railB }, uHalfD: { value: halfA }, uShipInv: { value: new THREE.Matrix4() }, uMoonL: { value: new THREE.Vector3(-0.27, 0.117, -0.96) }, uMoonK: { value: 0.78 }, uTime: { value: 0 }, uMistN: { value: 12 } };   // (uMistN: the mist's march, the game's effects budget sets it)
   const holdLit = (mat) => {
     if (!mat || mat.userData.holdLit) return mat;
     mat.userData.holdLit = true;
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = (sh, r) => {
       if (prev) prev(sh, r);
-      Object.assign(sh.uniforms, { uShipInv: LU.uShipInv, uMoonL: LU.uMoonL, uMoonK: LU.uMoonK });
+      Object.assign(sh.uniforms, { uShipInv: LU.uShipInv, uMoonL: LU.uMoonL, uMoonK: LU.uMoonK, uRailN: LU.uRailN, uRailP: LU.uRailP, uHalfD: LU.uHalfD, uMistN: LU.uMistN });
       sh.vertexShader = 'varying vec3 vWlW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  { vec4 wlT = vec4(transformed, 1.0);\n  #ifdef USE_INSTANCING\n  wlT = instanceMatrix * wlT;\n  #endif\n  vWlW = (modelMatrix * wlT).xyz; }');
-      sh.fragmentShader = 'varying vec3 vWlW;\n' + WL + '\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      sh.fragmentShader = 'varying vec3 vWlW;\nuniform float uMistN;\n' + WL + '\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   {
     vec3 wlP = (uShipInv * vec4(vWlW, 1.0)).xyz;
     if (wlInHold(wlP)) {
@@ -3929,12 +3840,19 @@ export function makeShipwreck(opts = {}) {
       float wlM = wlMoon(wlP), wlL = max(dot(wlN, uMoonL), 0.0);   // (^0.35 below: a 7-degree moon only grazes her sole, and a film would cheat it a pool)
       totalEmissiveRadiance *= wlAmb(wlP);
       totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.62, 0.74, 1.0) * uMoonK * wlM * pow(wlL, 0.35) + wlSky(wlP) * (0.25 + 0.75 * max(wlN.y, 0.0)) * 0.55
-        + vec3(0.42, 0.52, 0.78) * wlSkyCol(wlP) * (0.12 + 0.88 * max(wlN.y, 0.0)) * 0.62);   /* the hatch's pool, on what faces up to it (at 1.15 it lit the whole hold) */
+        + vec3(0.42, 0.52, 0.78) * wlSkyCol(wlP) * (0.12 + 0.88 * max(wlN.y, 0.0)) * 0.40);   /* the hatch's pool, on what faces up to it (at 1.15 it lit the whole hold) */
     } else if (wlInHouse(wlP)) {
       vec3 wlN = normalize(mat3(uShipInv) * (vec4(normal, 0.0) * viewMatrix).xyz);
       float wlM = wlWin(wlP), wlL = max(dot(wlN, uMoonL), 0.0);
-      totalEmissiveRadiance *= 0.58;
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.74, 1.0) * uMoonK * 0.62 * wlM * pow(wlL, 0.5);   // (at 1.15 the panes' light blew her sea-green paint out to white)
+      totalEmissiveRadiance *= 0.66;
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.74, 1.0) * uMoonK * 0.34 * wlM * pow(wlL, 0.5);   // (softer panes: wlEdge widened below)   // (at 1.15 the panes' light blew her sea-green paint out to white)
+    } else if (wlOnDeck(wlP)) {
+      vec3 wlN = normalize(mat3(uShipInv) * (vec4(normal, 0.0) * viewMatrix).xyz);
+      float wlM = wlDeckMoon(wlP + wlN * 0.03), wlL = max(dot(wlN, uMoonL), 0.0);
+      totalEmissiveRadiance *= mix(0.80, 1.0, wlM);              // the rail's shadow, the house's
+      /* (and a moon seven degrees up is a grazing light, not a floodlight: N.L as it is, not ^0.35, and half what it was — the
+       * lit boards a shade over the shaded ones, the way the sand beside her is) */
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.66, 0.77, 1.0) * uMoonK * 0.55 * wlM * (0.35 + 0.65 * wlL);
     }
   }`).replace('#include <fog_fragment>', `#include <fog_fragment>
   {
@@ -3943,15 +3861,17 @@ export function makeShipwreck(opts = {}) {
     vec3 wlP2 = (uShipInv * vec4(vWlW, 1.0)).xyz;
     bool wlH = wlInHold(wlP2), wlW = wlInHouse(wlP2);
     if (wlH || wlW) {
-      float wlD = distance(vWlW, cameraPosition), wlF = (1.0 - exp(-wlD * (wlH ? 0.11 : 0.05))) * 0.85;
+      float wlD = distance(vWlW, cameraPosition), wlF = (1.0 - exp(-wlD * (wlH ? 0.09 : 0.05))) * 0.70;
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.040, 0.046, 0.058) + (wlH ? wlSky(wlP2) * 0.05 : vec3(0.0)), wlF);
       /* AND THE MIST CATCHES THE MOON: eight steps along the eye's ray, each asking whether the moon reaches it, dithered per
        * pixel so the steps do not band — the beam stands in the air wherever it really passes, not only on what it lands on */
-      vec3 wlC = (uShipInv * vec4(cameraPosition, 1.0)).xyz; float wlS = 0.0, wlJ = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-      float wlK = 0.0;
-      for (int i = 0; i < 8; i++) { vec3 Q = mix(wlC, wlP2, (float(i) + wlJ) / 8.0); if (wlInHold(Q) || wlInHouse(Q)) { wlS += wlMoonAll(Q); wlK += wlSkyCol(Q); } }
-      gl_FragColor.rgb += vec3(0.50, 0.60, 0.82) * (wlS / 8.0) * (1.0 - exp(-wlD * 0.35)) * (wlH ? 0.75 : 0.16);
-      gl_FragColor.rgb += vec3(0.34, 0.42, 0.62) * (wlK / 8.0) * (1.0 - exp(-wlD * 0.35)) * 0.20;   /* and the hatch's column of sky, in the mist */
+      /* (SMOOTH, NOT DITHERED, 2026-11-27, the owner: "the mist seems very pixelated, which takes you out of the atmosphere": a
+       *  random offset per pixel hides the steps at full resolution, and at this game's 0.62 it is grit. Twelve fixed steps,
+       *  each the middle of its slice, and the beams' own soft edges do the rest.) */
+      vec3 wlC = (uShipInv * vec4(cameraPosition, 1.0)).xyz; float wlS = 0.0, wlK = 0.0;
+      for (int i = 0; i < 12; i++) { if (float(i) >= uMistN) break; vec3 Q = mix(wlC, wlP2, (float(i) + 0.5) / uMistN); if (wlInHold(Q) || wlInHouse(Q)) { wlS += wlMoonAll(Q); wlK += wlSkyCol(Q); } }
+      gl_FragColor.rgb += vec3(0.50, 0.60, 0.82) * (wlS / uMistN) * (1.0 - exp(-wlD * 0.35)) * (wlH ? 0.34 : 0.10);
+      gl_FragColor.rgb += vec3(0.34, 0.42, 0.62) * (wlK / uMistN) * (1.0 - exp(-wlD * 0.35)) * 0.11;   /* and the hatch's column of sky, in the mist */
     }
   }`);
     };
@@ -3961,6 +3881,28 @@ export function makeShipwreck(opts = {}) {
   };
   for (const k of ['inner', 'sole', 'wood', 'deck', 'plank', 'steel', 'plate', 'dark', 'wetsand', 'rope', 'paint', 'brass', 'rubber', 'gold']) holdLit(M[k]);
   holdLit(S.userData.moundMat);
+  /* AND HER OUTSIDE, BACKLIT (2026-11-27): you walk toward the low moon, so the side of her you come up to faces away from it and
+   * is dark — right — but what grazes the light, her rail and the edges of every strake turned to it, catches a cold rim, the
+   * way a backlit wreck does: strongest seen at a graze, and only when you are looking toward the moon. */
+  for (const mm of [M.hull, M.paint]) {
+    const prev = mm.onBeforeCompile;
+    mm.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r);
+      sh.uniforms.uMoonW = { value: LU.uMoonW };
+      sh.fragmentShader = 'uniform vec3 uMoonW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  {
+    vec3 rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rV = normalize(cameraPosition - vWorldPositionRim);
+    float graze = pow(1.0 - abs(dot(rN, rV)), 3.0), toward = pow(max(dot(-rV, uMoonW), 0.0), 3.0), side = smoothstep(-0.3, 0.4, dot(rN, uMoonW) + 0.3);
+    // (and the even lift itself by which way the face turns: toward the moon it holds, away from it it falls — a backlit hull reads dark)
+    totalEmissiveRadiance *= mix(0.55, 1.08, smoothstep(-0.45, 0.55, dot(rN, uMoonW)));
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.66, 0.92) * graze * toward * side * 0.9;
+  }`);
+      sh.vertexShader = 'varying vec3 vWorldPositionRim;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vWorldPositionRim = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'varying vec3 vWorldPositionRim;\n' + sh.fragmentShader;
+    };
+    mm.customProgramCacheKey = ((k) => () => (k ? k() : '') + '|rim')(mm.customProgramCacheKey && mm.customProgramCacheKey.bind(mm));
+    mm.needsUpdate = true;
+  }
+  holdLit(S.userData.potMats.net);
   /* GLASS THAT IS GLASS (2026-11-24, the owner: "less tinted and more realistic and reflective like real glass"). It was
    * a grey-blue film at 38 %: now nearly clear (14 %) and it REFLECTS — Fresnel (Schlick, 4 % face on, all of it at a
    * graze), of the night it stands in: the sky dark to its zenith and paler to the horizon, the sea below it, the moon
@@ -4002,7 +3944,7 @@ export function makeShipwreck(opts = {}) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 1)); g.setIndex(idx); return g;
     };
     const shaftMat = new THREE.ShaderMaterial({
-      uniforms: Object.assign({ uK: { value: 1.25 } }, LU), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: Object.assign({ uK: { value: 0.55 } }, LU), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
       vertexShader: `attribute float aT; uniform vec3 uMoonL; varying vec3 vP; varying float vT; varying vec3 vN; varying vec3 vV;
         void main() { vec3 p = position - uMoonL * aT; vP = p; vT = aT; vec4 w = modelMatrix * vec4(p, 1.0); vV = w.xyz; vN = vec3(0.0); gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: WL + `
@@ -4029,7 +3971,7 @@ export function makeShipwreck(opts = {}) {
     HOLD_SHAFTS.add(new THREE.Mesh(prism(ring, 13), shaftMat));
     const rect = (x0, z0, x1, z1) => [[x0, DECK_Y - 0.01, z0], [x1, DECK_Y - 0.01, z0], [x1, DECK_Y - 0.01, z1], [x0, DECK_Y - 0.01, z1]];
     // dust: four hundred motes drifting in the hold, lit only where the moon is
-    const DN = 900, dp = new Float32Array(DN * 3), ds = new Float32Array(DN);
+    const DN = 500, dp = new Float32Array(DN * 3), ds = new Float32Array(DN);
     for (let i = 0; i < DN; i++) { dp[i * 3] = HOLD_X0 + 0.3 + rnd(i * 1.3) * (3.0 - HOLD_X0 - 0.3); dp[i * 3 + 1] = HOLD_Y + 0.1 + rnd(i * 2.9) * (DECK_Y - HOLD_Y - 0.2); dp[i * 3 + 2] = (rnd(i * 4.7) - 0.5) * 7.0; ds[i] = rnd(i * 7.1); }
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3)); dg.setAttribute('aS', new THREE.BufferAttribute(ds, 1));
     const dustMat = new THREE.ShaderMaterial({
@@ -4038,7 +3980,7 @@ export function makeShipwreck(opts = {}) {
         attribute float aS; uniform float uTime; varying float vA;
         void main() { vec3 p = position + vec3(sin(uTime * 0.11 + aS * 40.0) * 0.35, sin(uTime * 0.07 + aS * 23.0) * 0.22 - mod(uTime * 0.012 + aS * 3.0, 0.6), cos(uTime * 0.09 + aS * 31.0) * 0.35);
           vA = max(wlMoon(p), wlSkyCol(p) * 0.35) * (0.4 + 0.6 * fract(aS * 7.3)); /* in the moon's beam and the hatch's column */ vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = min(2.2, (1.0 + 1.2 * fract(aS * 13.1)) * (2.0 / -mv.z)); vA *= smoothstep(0.4, 1.6, -mv.z); /* specks, never flakes: a mote a hand from the eye is not drawn the size of a coin */ gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying float vA; void main() { if (vA < 0.02) discard; vec2 c = gl_PointCoord - 0.5; gl_FragColor = vec4(vec3(0.62, 0.72, 0.92) * vA * 0.95 * (1.0 - smoothstep(0.2, 0.5, length(c))), 1.0); }` });
+      fragmentShader: `varying float vA; void main() { if (vA < 0.02) discard; vec2 c = gl_PointCoord - 0.5; gl_FragColor = vec4(vec3(0.62, 0.72, 0.92) * vA * 0.45 * (1.0 - smoothstep(0.2, 0.5, length(c))), 1.0); }` });
     dustMat.name = 'wreck.dust';
     const dust = new THREE.Points(dg, dustMat); dust.frustumCulled = false; HOLD_SHAFTS.add(dust);
     HOLD_SHAFTS.children[0].onBeforeRender = () => { LU.uTime.value = performance.now() / 1000; };
@@ -4049,6 +3991,7 @@ export function makeShipwreck(opts = {}) {
   S.userData.holdLight = { U: LU, lit: holdLit, place: (ship, moonDirWorld) => {
     ship.updateMatrixWorld(true); LU.uShipInv.value.copy(ship.matrixWorld).invert();
     LU.uMoonL.value.copy(moonDirWorld).transformDirection(LU.uShipInv.value).normalize();
+    LU.uMoonW.copy(moonDirWorld).normalize();
   } };
 
   S.userData.wheel = wheel;

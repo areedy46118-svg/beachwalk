@@ -40,7 +40,7 @@ class Handler(SimpleHTTPRequestHandler):
         return self.path.split("?")[0].endswith(self.CODE)
 
     def end_headers(self):
-        if self.path.split("?")[0] in ("/", "/index.html"):
+        if self.path.split("?")[0] in ("/", "/index.html", "/tools/probe.html"):
             # lets the JS Self-Profiling API run on the page (new Profiler(...)): how a
             # hitch is traced to the function that made it. Dev server only; no effect otherwise.
             self.send_header("Document-Policy", "js-profiling")
