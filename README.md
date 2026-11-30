@@ -1075,6 +1075,14 @@ the altar (`assets/cave.glb`, decimated and packed with its walk by
 `tools/undercroft_pack.py`). One of its three materials carries no texture at
 all — it is the lamps on the posts, not rock.
 
+This work is based on ["Joe realistic male face"](https://sketchfab.com/3d-models/joe-realistic-male-face-f1cb433dcc954222b19e2ae5512b8d9c)
+by [Fred Drabble](https://sketchfab.com/FredDrabble) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the strong knight's
+head under his helm, seen once it is knocked off (`assets/strong-face.glb`:
+its two halves joined, cut under the collarbones, decimated to 4,500 triangles,
+its normal map's creases baked into a 512 px colour map by
+`tools/face/strong_face_pack.py`).
+
 The song that comes up faintly as you climb out of the church by the way
 behind the altar is the owner's own "passing theme"
 (`assets/passing-theme.m4a`), not redistributable.

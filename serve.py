@@ -36,6 +36,30 @@ class Handler(SimpleHTTPRequestHandler):
 
     CODE = (".html", ".js", ".css", ".json")
 
+    # THE POSER SAVES ITS POSES (2026-11-30, `tools/stk_pose.html`): a POST of JSON to /tools/poses/<name>.json from this machine
+    # writes that one file and nothing else — no other folder, no other kind of file, nothing over 4 MB, nothing that is not JSON
+    def do_POST(self):
+        import json, re
+        path = self.path.split("?")[0]
+        m = re.fullmatch(r"/tools/poses/([A-Za-z0-9_\-]{1,64})\.json", path)
+        # (and the strong knight's moves the owner saves from the poser into the game, that one file only: tools/stk_pose.html)
+        game = path in ("/assets/strong-anims.json", "/assets/samurai-anims.json")
+        if not (m or game) or self.client_address[0] not in ("127.0.0.1", "::1"):
+            self.send_error(403); return
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > (16 if game else 4) * 1024 * 1024:
+            self.send_error(413); return
+        body = self.rfile.read(n)
+        try: json.loads(body)
+        except Exception:
+            self.send_error(400); return
+        out = os.path.join(ROOT, "assets", path.rsplit("/", 1)[1]) if game else os.path.join(ROOT, "tools", "poses", m.group(1) + ".json")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        tmp = out + ".tmp"
+        with open(tmp, "wb") as f: f.write(body)
+        os.replace(tmp, out)
+        self.send_response(204); self.end_headers()
+
     def _is_code(self):
         return self.path.split("?")[0].endswith(self.CODE)
 

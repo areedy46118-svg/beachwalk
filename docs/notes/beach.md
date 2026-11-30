@@ -4310,3 +4310,15 @@ Saved as `fishSpot` beside `crustyLight`; the ninth entry of `RARE_ACHIEVEMENTS`
 - **The waves "very loud near elvedors"**: measured (`tools/wavewalk.js`): the wave bus is 0.120 everywhere on the beach (by the
   water, by Elvédor, the gully mouth) and falls on his land (0.086, 0.05 at the yard gate, 0.013 in the house). Nothing else plays the
   sea there. Not changed — asked the owner where.
+
+## Smaller waves; the crabs' wake (2026-11-30)
+
+- **Waves**, from the owner: "make waves less big on the beach". `WAVE_K` 0.75 scales the swell (`oceanWave` GLSL and
+  `waveHeightJS`), and `BRK_K` 0.6 scales the breakers' height (`bwFront`, `bwFrontHJS`, and the lip spray's x). They sit beside
+  `OCEAN_Y` because the GLSL template reads them at load.
+- **The crabs' water**, from the owner: "when the crabs come in the water shoots up insanely high". `packWake` ran every frame
+  for each crab: a 1.0-1.5 `addRipple` at the crab, two behind it, and a splash half the time, sixty a second into the live water
+  (`WSIM`) at the same moving spot. Now it runs every 0.13-0.18 s, at 0.55-0.75 at the crab and 0.35-0.55 behind, with a splash
+  30% of the time at 0.45. The surfacing burst went from 30 at 1.4 to 14 at 0.8.
+  - `tools/crabwater.js` reads the WSIM render target, decoding the half floats, through the swim-in. Its highest point peaked at
+    0.62. With the old wake's pushes added back (`&old=1`) it climbed to 39.9.
