@@ -253,10 +253,14 @@
   /* and the Ancient King's cutscenes (his coming down, the perch, his death): the HUD away, and the picture framed in bars */
   body.king-cine #hud, body.king-cine #vitals, body.king-cine #stamwrap, body.king-cine #crosshair, body.king-cine #promptmid, body.king-cine #prompt,
   body.king-cine #blood, body.king-cine #ehp, body.king-cine #fighttip, body.king-cine #digtip, body.king-cine #packtip, body.king-cine #hotbar, body.king-cine #rings,
-  body.king-cine #health, body.king-cine #ammo, body.king-cine #gear, body.king-cine #dread, body.king-cine #hurt, body.king-cine #hurt-blood { opacity: 0 !important; }
+  body.king-cine #health, body.king-cine #ammo, body.king-cine #gear, body.king-cine #dread, body.king-cine #hurt, body.king-cine #hurt-blood,
+  body.stk-cine #hud, body.stk-cine #vitals, body.stk-cine #stamwrap, body.stk-cine #crosshair, body.stk-cine #promptmid, body.stk-cine #prompt,
+  body.stk-cine #blood, body.stk-cine #ehp, body.stk-cine #fighttip, body.stk-cine #digtip, body.stk-cine #packtip, body.stk-cine #hotbar, body.stk-cine #rings,
+  body.stk-cine #health, body.stk-cine #ammo, body.stk-cine #gear, body.stk-cine #dread, body.stk-cine #hurt, body.stk-cine #hurt-blood { opacity: 0 !important; }
   body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 8; pointer-events: none; transition: height 1.4s cubic-bezier(.4, 0, .2, 1); }
   body::before { top: 0; } body::after { bottom: 0; }
-  body.king-cine::before, body.king-cine::after { height: 10.5vh; }
+  body.king-cine::before, body.king-cine::after, body.stk-cine::before, body.stk-cine::after { height: 10.5vh; }
+  #stk-eyes { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 7; pointer-events: none; opacity: 0; display: none; background: #000; object-fit: cover; }
   #intro {
     position: fixed;
     inset: 0;
@@ -2934,7 +2938,7 @@
     (function () {
       var LOAD_TIPS = ['Try harder', 'Do better', 'Do not miss', 'You can parry if blocks are timed correctly', 'Water bottles heal you to full health',
         'Wax spliffs increase stamina recovery for 4 minutes', 'Kick with Q', 'Jump kicks can knock most enemies down', 'You can free Henry',
-        'No tip this time', 'Shift + heavy swings hit hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air'];
+        'No tip this time', 'Shift + heavy swings hit hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air', "It's not lagging"];
       var last = -1; try { last = +(sessionStorage.getItem('beachwalk.tip') || -1); } catch (e) { }
       var i = Math.floor(Math.random() * LOAD_TIPS.length); if (i === last) i = (i + 1 + Math.floor(Math.random() * (LOAD_TIPS.length - 1))) % LOAD_TIPS.length;
       try { sessionStorage.setItem('beachwalk.tip', String(i)); } catch (e) { }

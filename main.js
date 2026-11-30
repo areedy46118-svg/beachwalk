@@ -356,6 +356,8 @@ const ASSET_REACH = {
   'assets/gargoyle.glb': 1060 + BEACH_EXT,       // and the four on the walls of Castle XIII's east court (2026-10-28)
   'assets/knight-man.glb': 1085 + BEACH_EXT,       // and the two swordsmen who hold its west court (the flail knight's, 2026-10-19)
   'assets/knight-iron.glb': 1085 + BEACH_EXT,
+  'assets/strong-knight.glb': 1085 + BEACH_EXT,    // and the strong knight between them (2026-11-29)
+  'assets/strong-moves.json': 1085 + BEACH_EXT,
   'assets/sawnoff.glb': 1085 + BEACH_EXT,          // the sawn-off, sold by the castle's trader
   'assets/castle.glb': 1000 + BEACH_EXT,           // the castle across the beach at the foot of the headland, where he waits             // the four-armed thing past the five, on the open sand
   'assets/grass-clumps.glb': 300,      // the tufts in the pavilion's cracks
@@ -12096,6 +12098,7 @@ let packCut = false;            // the three coming in: the player watches
  * follows the key to the sand, so where it lands is not a thing you can miss.
  * Declared up here because frozen() reads it on the first frame. */
 let keyCut = null;
+let stkCut = null;          // the strong knight's standoff (`stkCutTick`): up here because `frozen()` reads it from the first frame
 let thrCut = null;          // the throne room's two takes: the chain cut, and the marauder getting up (`updateThroneScene`)
 // the whale's farewell (`updateWhaleFarewell`): up here because `frozen()` and the lens read them from the first frame
 let wbFareCut = null, wbGone = false;
@@ -12438,7 +12441,7 @@ function updateHurt(dt) {
 let sewScare = null;
 // (a probe's: which of the reasons below is holding the world still)
 queueMicrotask(() => window.__bw && Object.assign(window.__bw, { endDialogS: () => endDialog(), frozenWhyS: () => Object.entries({ bootHold: bootHold > 0, castGate: !!(castGate && castGate.fade < 0), sewScare: !!sewScare, noteOpen, menuOpen, dialogOpen, invOpen, shopOpen, inspecting, peeking, wellLook: wellLook.on, packCut, keyCut: !!keyCut, thrCut: !!thrCut, mutCut, hatchBusy, ucBusy, portalCut, sailBusy, tavBusy, fortBusy, caveBusy, catBusy, pipeBusy, whaleBusy, thrBusy, dunBusy, celBusy, roomRestore: !!roomRestore, dying, ended, notIntro: !introDone, tmpCut: !!tmpCut, kingCut: !!kingCut }).filter(([, v]) => v).map(([k]) => k) }));
-function frozen() { return bootHold > 0 || !!(castGate && castGate.fade < 0) || !!sewScare || (!!crabCut && crabCut.t >= CRAB_T.cut) || (!!hjCut && !hjCut.released) || noteOpen || menuOpen || dialogOpen || invOpen || shopOpen || inspecting || peeking || wellLook.on || packCut || !!keyCut || !!thrCut || !!wbFareCut || mutCut || hatchBusy || ucBusy || portalCut || sailBusy || tavBusy || fortBusy || caveBusy || catBusy || pipeBusy || whaleBusy || thrBusy || dunBusy || celBusy || !!wbSw || roomRestore || dying || ended || !introDone || deepCutOn || !!tmpCut || !!kingCut; }
+function frozen() { return bootHold > 0 || !!(castGate && castGate.fade < 0) || !!sewScare || (!!crabCut && crabCut.t >= CRAB_T.cut) || (!!hjCut && !hjCut.released) || noteOpen || menuOpen || dialogOpen || invOpen || shopOpen || inspecting || peeking || wellLook.on || packCut || !!keyCut || !!thrCut || !!wbFareCut || mutCut || hatchBusy || ucBusy || portalCut || sailBusy || tavBusy || fortBusy || caveBusy || catBusy || pipeBusy || whaleBusy || thrBusy || dunBusy || celBusy || !!wbSw || roomRestore || dying || ended || !introDone || deepCutOn || !!tmpCut || !!kingCut || !!stkCut; }
 function refreshUI() {
   const playing = started && !menuOpen && !noteOpen && !dialogOpen && !invOpen && !shopOpen && !inspecting && !dying && !ended;
   hotbarEl.classList.toggle('hidden', !playing || inventory.length === 0);
@@ -14205,7 +14208,7 @@ if (mQuitBtn) mQuitBtn.addEventListener('click', () => {
  * the trader, facing him. It refuses in the middle of a cut, and in the hall
  * in the saucer, whose fight is a sequence with no exit but winning it. */
 const devShopBusy = () => hatchBusy || ucBusy || portalCut || sailBusy || tavBusy || fortBusy || caveBusy
-  || catBusy || pipeBusy || whaleBusy || thrBusy || dunBusy || celBusy || !!wbSw || roomRestore || packCut || mutCut || !!keyCut || !!thrCut || !!wbFareCut || dying || ended || !introDone;
+  || catBusy || pipeBusy || whaleBusy || thrBusy || dunBusy || celBusy || !!wbSw || roomRestore || packCut || mutCut || !!keyCut || !!thrCut || !!stkCut || !!wbFareCut || dying || ended || !introDone;
 /* AND THE CASTLE'S MERCHANT (the owner's word): the same, to the second
  * trader on the sand sixteen metres short of the first castle's gate. The
  * walk's once-only events between here and there are marked as passed the
@@ -14304,7 +14307,7 @@ syncMenuInputs();
  * sound's clock stops (the call at the desk runs on it, and so does every sound a cut has scheduled), and the intro's song, its
  * cues and his waves wait (`introHold`). All of it goes on from where it was when the menu shuts. */
 function cutNow() {
-  return !!(kingCut || tmpCut || packCut || keyCut || thrCut || wbFareCut || (hjCut && !hjCut.released) || mutCut || portalCut || hatchBusy || ucBusy || wbSw || crabCut
+  return !!(kingCut || stkCut || tmpCut || packCut || keyCut || thrCut || wbFareCut || (hjCut && !hjCut.released) || mutCut || portalCut || hatchBusy || ucBusy || wbSw || crabCut
     || sailBusy || tavBusy || fortBusy || caveBusy || catBusy || pipeBusy || whaleBusy || thrBusy || dunBusy || celBusy || deepCutOn || cineHold
     || (IC.on && !IC.ended) || (introStarted && !introDone));
 }
@@ -23476,7 +23479,7 @@ function slashHit(u, P) {
   for (const pt of C.pts) if (pt) along.push(o.worldToLocal(pt.clone()));
   cutMarks.push({ m: o, t: 0, u, heavy, drip: 0, along, bleed: heavy ? 2.8 : 2.2 });
 }
-const noBloodKind = (u) => !!(u.kind.stone || u.kind.wood || u.kind.noBlood);
+const noBloodKind = (u) => !!(u.kind.stone || u.kind.wood || u.kind.noBlood || (noBlood && u.stkArm && u.stkArm.lastArmored));   // (a blow the strong knight's plate turned: `stkArmorTake`)
 function cutMarkGone(o) { if (o.m.parent) o.m.parent.remove(o.m); }
 const _cutDrip = new THREE.Vector3();
 function slashTick(dt) {
@@ -34555,20 +34558,29 @@ function celPupMusic() {
   if (!inCel || inj || dying || !celWorld) { celMusSeen = false; return false; }
   if (celMusSeen) return true;
   const now = performance.now(); if (now < celMusT) return false; celMusT = now + 200;
-  if (!_cmMeshes || _cmMeshes.n !== celWorld.children.length) { _cmMeshes = []; _cmMeshes.n = celWorld.children.length; celWorld.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.bwGhost && o.name !== 'hitProxy' && o.visible) _cmMeshes.push(o); }); }
+  /* (ONLY WHAT HIDES A MAN: a wall, not a bench — 2026-11-29, the owner: "the music didnt … work for the cellar … it has to always
+   * work". Every mesh in the room stood between the eye and one point on each puppet's chest; from where you stand down there a
+   * plank, the kitchen door's fittings, a bench was in that line for all of them (`tools/musictest.js cellarLoad`). Pieces under
+   * 1.2 m across are seen past, and a puppet is seen if its head, chest or hips is.) */
+  if (!_cmMeshes || _cmMeshes.n !== celWorld.children.length) { _cmMeshes = []; _cmMeshes.n = celWorld.children.length; const _cmB = new THREE.Box3(), _cmS = new THREE.Vector3(); celWorld.updateMatrixWorld(true); celWorld.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.bwGhost && o.name !== 'hitProxy' && o.visible && Math.max(..._cmB.setFromObject(o).getSize(_cmS).toArray()) >= 1.2) _cmMeshes.push(o); }); }
   _cmM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _cmF.setFromProjectionMatrix(_cmM);
   const eye = camera.position;
   for (const u of cpUnits) {
     if (!u.model || !u.g.visible || u.cpHidden) continue;
-    u.g.getWorldPosition(_cmP); _cmP.y += 0.9;
-    const d = _cmP.distanceTo(eye); if (d > 12 || !_cmF.containsPoint(_cmP)) continue;
-    _cmR.set(eye, _cmD.subVectors(_cmP, eye).normalize()); _cmR.far = Math.max(0.1, d - 0.45);
-    if (_cmR.intersectObjects(_cmMeshes, false).length) continue;
-    celMusSeen = true; return true;
+    for (const up of [1.3, 0.9, 0.5]) {
+      u.g.getWorldPosition(_cmP); _cmP.y += up;
+      const d = _cmP.distanceTo(eye); if (d > 12 || !_cmF.containsPoint(_cmP)) continue;
+      _cmR.set(eye, _cmD.subVectors(_cmP, eye).normalize()); _cmR.far = Math.max(0.1, d - 0.3);
+      if (_cmR.intersectObjects(_cmMeshes, false).length) continue;
+      celMusSeen = true; return true;
+    }
   }
   return false;
 }
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { startCellarSong, celPupMusicS: () => ({ seen: celMusSeen, on: !!LOOP_SONGS.cellar.cur }) }));   // (musictest `cellar`)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { kingDownS: () => { let K = null; try { K = KING; } catch (e) { /* */ } return { down: kingDown, mode: K && K.mode, dead: K && K.dead, inTemple, buf: !!lazyBuf(LOOP_SONGS.scourger.url), cur: !!LOOP_SONGS.scourger.cur, deepLive, dying, ended, replaying, applyingSave }; }, loopSongsS: () => Object.fromEntries(Object.entries(LOOP_SONGS).map(([k, L]) => [k, { cur: !!L.cur, vol: L.vol ? +L.vol.gain.value.toFixed(3) : null }])), startCellarSong, celPupMusicS: () => ({ seen: celMusSeen, on: !!LOOP_SONGS.cellar.cur }),
+  celPupMusicDbg: () => { let inj = '?'; try { inj = celPupFight + '/' + !!cpInj; } catch (e) { /* */ }
+    camera.updateMatrixWorld(true); _cmM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _cmF.setFromProjectionMatrix(_cmM);
+    return 'inCel ' + inCel + ' inj ' + inj + ' world ' + !!celWorld + ' meshes ' + (_cmMeshes ? _cmMeshes.length : '-') + ' | ' + cpUnits.map((u) => { if (!u.model) return 'nomodel'; u.g.getWorldPosition(_cmP); _cmP.y += 0.9; const d = _cmP.distanceTo(camera.position); _cmR.set(camera.position, _cmD.subVectors(_cmP, camera.position).normalize()); _cmR.far = Math.max(0.1, d - 0.45); const h = _cmMeshes ? _cmR.intersectObjects(_cmMeshes, false) : []; return d.toFixed(1) + (u.g.visible ? '' : ' hid') + (u.cpHidden ? ' cpHid' : '') + (_cmF.containsPoint(_cmP) ? ' inview' : ' out') + (h.length ? ' blocked:' + (h[0].object.name || h[0].object.parent && h[0].object.parent.name || '?') : ''); }).join(', '); } }));   // (musictest `cellar`, `cellarLoad`)   // (musictest `cellar`)
 function startScourgerFight() {
   const ctx = audioCtx, L = LOOP_SONGS.scourger; if (!ctx || L.cur || !lazyBuf(L.url)) return;
   if (!L.vol) { L.vol = ctx.createGain(); L.vol.connect(ctx.destination); }
@@ -47396,6 +47408,7 @@ function mutFoePos(u) {
 function mutLandBlow(u, dmg) {
   const f = u.st.foe;
   // the minotaur's blows on the castle's men, and theirs on him (he goes down at the end, not in the fight: `MINO_FLOOR`)
+  if (f && f.st.alive && f.kind.mino && u.knKind === 'knStrong' && MINO.charge) { stkLayMylesFlat(u, f); return; }   // (the strong knight's blow on Myles as he charges: `stkLayMylesFlat`)
   if (f && f.st.alive && u.kind.mino) { minoLand(u, f, dmg); return; }
   if (f && f.st.alive && f.kind.mino) { hurtMutant(f, Math.max(0, Math.min(dmg, f.st.hp - Math.ceil(f.kind.hp * MINO_FLOOR))), 0, u); return; }
   if (f && f.st.alive && kindIs(u.kind, MUT_KINDS.darkKnight) && f.kind.farmer) { dkFling(u, f); return; }
@@ -47878,6 +47891,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
   if (u.kind.skrim && skrimHung(u)) return false;   // Skrim up his chain, out of reach (`SK_HANG`)
   if (u.kind.struckHung && u.kind.struckHung(u, P, from)) return false;   // a puppet on its strings: it swings (`cpStruckHung`)
   if (u.farmShieldM && farmShieldTake(u, P, from)) return false;           // a rare knight's shield, struck from behind: it comes off instead (`farmShield`)
+  if (u.stkArm && u.stkArm.body && u.st.alive) dmg = stkArmorTake(u, dmg, P, from);   // the strong knight's plate: sparks and a fifth, or the flesh under it (`stkArmorTake`)
   u.hbT = performance.now();                          // its health bar comes up when it is hit
   if (u.kind.baby) return babyHurt(u, P);            // the young one counts blows, it does not spend health
   /* WHOEVER YOU HIT LOCKS ON TO YOU. `from` is the creature that threw the
@@ -60387,7 +60401,7 @@ function saveCheckpoint(spot) {
       star: !!(helmStar && helmStar.solved),
       boatKey: boatKeyTaken,          // the key off the hook: taken (in the pack, or spent in the chest)
       // the island's gulls you have put down, and the achievement for all of them
-      gullsDown: isleBirds.length ? isleBirds.map((B, i) => (B.m.visible ? -1 : i)).filter((i) => i >= 0) : (isleBirdsDown || []), gullSlayer, crustyLight, fishSpot: fishSpotFound ? 1 : 0, digs: digSave(), c13Jar: c13JarTaken ? 1 : 0, skDone, skDead, skName, skInk, marLh: MAR.lhDone ? 1 : 0,
+      gullsDown: isleBirds.length ? isleBirds.map((B, i) => (B.m.visible ? -1 : i)).filter((i) => i >= 0) : (isleBirdsDown || []), gullSlayer, crustyLight, fishSpot: fishSpotFound ? 1 : 0, digs: digSave(), c13Jar: c13JarTaken ? 1 : 0, stkSeen: stkSeen ? 1 : 0, skDone, skDead, skName, skInk, marLh: MAR.lhDone ? 1 : 0,
       // the snorkeler's key (0 not given, 1 on the sand, 2 taken) and the pavilion gate it opens
       lostKey: snorkKey.state, mushGate: mushGateUnlocked, gateFarm: GATE_FARM && GATE_FARM.talked ? 1 : 0,   // (`gateFarm`: you have talked to the two at it — on a load they are angry already)
       // and the catacombs' own, which the skull key turns
@@ -60635,7 +60649,7 @@ function beginRestoreQuiet() {
   else for (const k of f.deadUnits || []) if (k !== scp096.saveKey && !(k === babyUnit.saveKey && f.catBaby)) endStats.kill.add(k);   // a save from before the tally
   endStats.jars = f.stats && f.stats.jars != null ? f.stats.jars : (d.took || []).filter((id) => /^Take the jar[@#]/.test(id)).length;   // (a save from before the count: what it had picked up)
   for (const u of mutants) if (u.saveKey && deadUnitKeys.has(u.saveKey)) retireUnit(u);
-  for (const u of knUnits) if (!u.retired && [...deadUnitKeys].some((k) => k.startsWith(u.kind.glb === MUT_KINDS.knMan.glb ? 'knMan@' : 'knIron@'))) retireUnit(u);   // their keys move with the court's dressing
+  for (const u of knUnits) if (!u.retired && [...deadUnitKeys].some((k) => k.startsWith((u.knKind || (u.kind.glb === MUT_KINDS.knMan.glb ? 'knMan' : 'knIron')) + '@'))) retireUnit(u);   // their keys move with the court's dressing
   if (f.dealerWon) dealerWon = true;
   henryFree = f.henryFree || 0;
   celWash = f.celWash || 0; celLockBroke = celWash >= 2; celEsc = null; celPupFight = f.celPupFight === 3 || celWash > 0 ? 3 : 0;
@@ -60884,6 +60898,7 @@ function updateRestore(dt) {
   if (f.crustyLight) crustyLight = true;
   if (f.fishSpot) fishSpotFound = true;   // (a save that found it keeps it found: never shown again on a load)
   digLoad(f.digs);   // (the holes you dug stay dug: `digRecs`)
+  stkSeen = !!f.stkSeen;                             // (the strong knight's standoff: once a game)
   if (f.c13Jar) { c13JarTaken = true; if (c13Jar) { scene.remove(c13Jar); removeInteractable(c13Jar); c13Jar = null; } }   // (the passage's jar, taken)
   if (f.skDone) skDone = true; if (f.skDead) skDead = true; if (f.skName) skName = String(f.skName); if (Array.isArray(f.skInk)) skInk = f.skInk;   // (the sketchbook's: what you drew and its name)
   if (skInk && !skDead) queueMicrotask(skFigBuild);   // (after the module has run: its constants are below)
@@ -62318,7 +62333,7 @@ function animateFrame() {
   cullUnitModels();
   lodTick();                 // (far meshes drawn coarse: see FAR DETAIL)
   const _fm = farMaskBegin();
-  const _cutCam = keyCut && keyCut.ship && keyCut.live && shipKeyCam ? shipKeyCam : null;   // (the ship's key, seen from her deck: `updateShipKeyCut`)
+  const _cutCam = keyCut && keyCut.ship && keyCut.live && shipKeyCam ? shipKeyCam : (stkCut && stkCam ? stkCam : null);   // (and the strong knight's standoff: `stkCutTick`)   // (the ship's key, seen from her deck: `updateShipKeyCut`)
   try { wsimStep(dt); } catch (e) { bwFrameErr(e); }        // the live water, a step on before the sea is drawn reading it
   lodBegin();
   try { renderer.render(scene, _cutCam || camera); } finally { lodEnd(); }   // (the coarse shapes live only for this draw)
@@ -63059,7 +63074,10 @@ function ntarRetarget(u, m, bones, bind, J, hipUp, hipPos, src, opt) {
     /* (`kind.noAlign`, 2026-11-25, the Scourger: NO alignment — each bone takes the clip's motion on top of ITS OWN rest. He binds
      * in a T as Mixamo does, so the arms and the spine need none, and his legs are a bird's (thigh forward, shin back, a long
      * upright foot): aligned onto a man's they were folded straight and stood him on his heels.) */
-    if (u.kind.noAlign) {
+    /* (`kind.alignSkip`, 2026-11-29, the strong knight: the bones whose Mixamo names it matches are not aligned, as `noAlign` —
+     * his legs: the owner's Mesh2Motion takes measured from Mixamo's bind, lined up onto his own straight legs, folded a knee to his
+     * chest and splayed his walk; the rest of him, in an A-pose, is aligned as ever) */
+    if (u.kind.noAlign || (u.kind.alignSkip && mx && u.kind.alignSkip.test(mx))) {
       /* (but a HAND is aligned by its roll: his bind's fists are not a Mixamo hand's — measured against the owner's video skeleton,
        * `tools/scourgehand.js` + `rollcmp.py`, his knuckle line came out −79° (right) / +77° (left) about the wrist → middle knuckle
        * line on every frame of every clip, arms within 8°. `kind.alignRoll`: [degrees, the knuckle bone the axis runs to].) */
@@ -101435,7 +101453,9 @@ bwFetch(SWORD_MOVES_URL, 1085).then((buf) => {
   if (swordMovesLate) { swordMovesLate(); swordMovesLate = null; }
 }, () => {});
 /* CASTLE XIII'S COURT WAKES WHEN YOU COME THROUGH THE ARCH, and only while you are in the castle. */
-function c13MayWake() {
+// (and nobody in the west court wakes before the strong knight's standoff has played: `stkHoldWake`)
+function c13MayWake() { return c13MayWakeRaw() && !stkHoldWake(); }
+function c13MayWakeRaw() {
   if (!inC13 || fortBusy) return false;
   const lx = camera.position.x - C13_X;
   return lx < C13_ARCH.x - 1.0;
@@ -101679,15 +101699,17 @@ function placeSwordKnights() {
     }
     return find(cx, cz);
   };
-  for (const [kind, side] of [['knMan', -1], ['knIron', 1]]) {
-    const cx = D.x + nx * 3.0 - nz * side * 1.8, cz = D.z + nz * 3.0 + nx * side * 1.8;
+  // (and the strong knight between them, a metre further out — 2026-11-29: "he should be in the middle of the two other": the two
+  // stood 1.8 either side, 2.5 now, to leave him room)
+  for (const [kind, side, out, wd] of [['knMan', -1, 3.0, 2.5], ['knStrong', 0, 4.1, 0], ['knIron', 1, 3.0, 2.5]]) {
+    const cx = D.x + nx * out - nz * side * wd, cz = D.z + nz * out + nx * side * wd;
     const p = findG(cx, cz);
     const post = { x: p.x, z: p.z, yaw: Math.atan2(nx, nz) };
     KN_POSTS.push(post);
     const w = c13W(p.x, p.z);
     const u = makeMutant(+w.x.toFixed(1), +w.z.toFixed(1), kind, C13_Y + c13PaveAt(p.x, p.z));
     if (!u.retired && [...deadUnitKeys].some((k) => k.startsWith(kind + '@'))) retireUnit(u);   // (his key moves with the court's dressing: dead under any key is dead)
-    u.knPost = post;
+    u.knPost = post; u.knKind = kind;
     u.kind.voice.unit = u;                             // (where his voice comes from: `farmVox`)
     knUnits.push(u);
     if (u.retired) continue;
@@ -101703,6 +101725,7 @@ function knCalm(u) {
   if (u.model) u.model.rotation.y = 0;
 }
 function updateSwordKnights(dt) {
+  stkTick(dt);                                      // the strong knight's plate, bleed and standoff (before his warm: his materials change once)
   if (!knUnits.length) { if (inC13 || (c13World && c13World.visible)) placeSwordKnights(); return; }
   for (const u of knUnits) {
     if (u.retired) continue;
@@ -101710,7 +101733,7 @@ function updateSwordKnights(dt) {
     const W = u.texW || (u.texW = {});
     let texOK = !u.model || (!(u.clipsPending > 0) && texWarmStep(u.model, W));
     if (u.model && texOK && !W.compiled) {
-      if (!W.asked) { W.asked = true; try { renderer.compileAsync(u.model, camera, scene).then(() => { W.compiled = true; }, () => { W.compiled = true; }); } catch (e) { W.compiled = true; } }
+      if (!W.asked) { W.asked = true; setTimeout(() => { W.compiled = true; }, 4000); try { renderer.compileAsync(u.model, camera, scene).then(() => { W.compiled = true; }, () => { W.compiled = true; }); } catch (e) { W.compiled = true; } }   // (and never longer than 4 s: three's ready-poll throws on a material whose program is being rebuilt, and its promise then never settles)
       texOK = W.compiled;
     }
     // (only from inside the castle or within fifty metres of them: from the first castle's street they are behind two walls)
@@ -101720,7 +101743,7 @@ function updateSwordKnights(dt) {
       const p = u.g.position, f = c13CourtAt(p.x, p.z);
       if (f !== null) { const dy = f - p.y; p.y += Math.abs(dy) < 0.02 ? dy : Math.sign(dy) * Math.min(Math.abs(dy), Math.max(Math.abs(dy) * dt * 12, 3 * dt)); }
     }
-    if (u.g.visible) { knFreeHand(u, dt); knSwordTrail(u, dt); }
+    if (u.g.visible) { if (!u.kind.twoHand) knFreeHand(u, dt); else if (u.model && !(u.clipsPending > 0)) stkGrip(u, dt); knSwordTrail(u, dt); }   // (the strong knight's maul is in both hands: no free hand)
     // the two wake together: one of them seeing you is both of them seeing you
     if (u.st.awake) for (const o of knUnits) if (o !== u && o.st.alive && !o.st.awake && !o.retired && o.kind.provoke === undefined && inC13) { o.st.awake = true; o.st.roar = 0.9 + Math.random() * 0.5; o.st.cool = 0.6; }
   }
@@ -101969,6 +101992,1013 @@ MUT_KINDS.darkKnight = Object.assign({}, KN_BASE, {
   use: { dkCut: 0.19, dkSweep: 0.14, dkSpin: 0.10, dkRise: 0.16, dkTurn: 0.10, dkLeap: 0.07, dkLunge: 0.09 },
   rage: { aggr: 4.8, speedK: 1.1, press: 1.0, chainMax: 5, circle: 0.04 }, rageClip: 'sRoar', rageDur: 1.9,   // (3.0 / 1.1 / 0.95 / 3 until 2026-11-17: his rage was CALMER than him)
 });
+/* =====================================================================
+ * THE STRONG KNIGHT (2026-11-29, the owner: "put this strong knight make him big at the 3rd castle section before the
+ * throne room add this knight use the moves provided. he should be in the middle of the two other clearly taller and
+ * bigger then them. make when you get close to him it zooms in to a standoff the cutscene should then zoom into the strong
+ * knights face so close you see a hyper realistic shot of his eyes looking around and scared breaths then it zooms back
+ * out to you and the fight begins he should be scary and hard to fight. make his armor react different then other knights
+ * like more sparks like he has heavy armor but you can break each piece off of him then do more bleed damage. when you
+ * exspose under his armor you can bleed him. use jolt.").
+ * DJMaesen's "Strong Knight" (CC-BY-4.0, the paladin's maker) — `assets/strong-knight.glb` by `tools/strong_pack.py`: the
+ * paladin's rig names (`DK_JOINTS`/`DK_RAG`), his maul seated low in his right fist on `b_MF_Weapon_R` (`dkSeat` finds its
+ * head: `kn_tip`). His moves are the owner's Mesh2Motion set (`assets/strong-moves.json`, `ntar_moves.py -- strong`):
+ * the two-handed sweep and slam, the spear thrust (the haft driven out), the door-breaking kick, the heavy walk, the block
+ * and the draw; the sword pack's flinches, side-steps and deaths; the church knight's fall and get-up. He has no idle in
+ * the set: his stands on the sweep's own guard, breathing (`stkIdle`).
+ * He stands between the two at the throne room's door, a metre further out (`placeSwordKnights`), 3.15 m to their 1.9 and
+ * 2.15. Nobody in the court wakes until the standoff has played (`stkHoldWake`), and then all three come.
+ * ===================================================================== */
+const STK_MOVES_URL = 'assets/strong-moves.json';
+let stkMoves = null, stkMovesAsked = false;
+const stkMovesWait = [];
+function stkMovesWant() {
+  if (stkMovesAsked) return; stkMovesAsked = true;
+  bwFetch(window.__stkMovesUrl || STK_MOVES_URL).then((buf) => {   // (`__stkMovesUrl`: a probe's other build of the set)
+    try { stkMoves = JSON.parse(new TextDecoder().decode(buf)); } catch (e) { console.warn('[stk] the moves did not parse', e); return; }
+    for (const f of stkMovesWait.splice(0)) f();
+  }, (e) => console.warn('[stk] the moves did not load', e));
+}
+/* HIS TAKES FACE HIS FRONT (2026-11-29, the owner: "i can tell his rig is off look at his arms"). Each arm and leg bone of his, taken
+ * against the mannequin's in the same frames (`tools/probes.js stkArms` beside `scratchpad/sk/refnum.py`), came out 20-40° off — and
+ * all of it one turn of his WHOLE BODY about the upright, 38-40° in every take: with that turn taken out every bone is within a few
+ * degrees. So his chest, arms and the maul pointed 39° to one side of where he walks and strikes. The owner's Mesh2Motion takes are
+ * measured from Mixamo's bind, which rests turned in its file; the turn is put back here on his hips' track, in his hips' parent's
+ * frame, for these takes only (the sword pack's flinches and deaths face true). */
+const STK_TAKE_YAW = THREE.MathUtils.degToRad(39);
+function stkTurnTake(u, clip) {
+  const hip = u.model && u.model.getObjectByName(DKB('Pelvis')); if (!hip || !hip.parent) return;
+  u.model.updateMatrixWorld(true);
+  const Pq = u.model.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(hip.parent.getWorldQuaternion(new THREE.Quaternion()));
+  const Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), STK_TAKE_YAW);
+  const T = Pq.clone().invert().multiply(Y).multiply(Pq), q = new THREE.Quaternion(), v = new THREE.Vector3();
+  for (const tr of clip.tracks) {
+    if (tr.name === hip.name + '.quaternion') for (let i = 0; i < tr.values.length; i += 4) { q.fromArray(tr.values, i).premultiply(T); q.toArray(tr.values, i); }
+    else if (tr.name === hip.name + '.position') {
+      const r = hip.position;   /* (about his rest place: only the clip's own sway is turned) */
+      for (let i = 0; i < tr.values.length; i += 3) { v.fromArray(tr.values, i).sub(r).applyQuaternion(T).add(r); v.toArray(tr.values, i); }
+    }
+  }
+}
+// clips retargeted one a frame (the knights' way): `first` rides along in every call, as `authorKnClips` does
+function stkLay(u, mk, moves, names, then) {
+  const first = names[0]; let i = 0;
+  const step = () => {
+    if (u.retired || !u.mixer) { then(); return; }
+    const n = names[i++];
+    if (moves.clips[n]) {
+      const sub = Object.assign({}, moves, { clips: n === first ? { [first]: moves.clips[first] } : { [first]: moves.clips[first], [n]: moves.clips[n] } });
+      for (const c of mk(sub)) if (c.name === n) { if (moves === stkMoves) stkTurnTake(u, c); u.clips[c.name] = u.mixer.clipAction(c); }
+      if (moves.clips[n].haft) (u.stkGripD || (u.stkGripD = {}))[n] = stkHaftOf(moves.clips[n].haft);   // (the take's haft, Mesh2Motion's way: `stkGrip`)
+    }
+    if (i < names.length) bwTurn().then(step); else then();
+  };
+  bwTurn().then(step);
+}
+const STK_SWORD_USE = ['sHitB', 'sHitC', 'sDie', 'sDieB', 'sStr1', 'sStr2', 'sWalkB'];
+function authorStkClips(u, m) {
+  if (window.__stkAlignSkip !== undefined) u.kind.alignSkip = window.__stkAlignSkip ? new RegExp(window.__stkAlignSkip) : null;   // (a probe's)
+  const R = poseRig(u, m, null, DK_JOINTS, {});
+  const mk = (data) => ntarRetarget(u, m, R.bones, R.bind, R.J, R.hipUp, R.hipPos, data);
+  u.clipsPending = 1;
+  const finish = () => {
+    if (u.retired || !u.mixer) { u.clipsPending = 0; return; }
+    stkIdle(u);
+    if (u.kind.alias) for (const k in u.kind.alias) if (u.clips[u.kind.alias[k]]) u.clips[k] = u.clips[u.kind.alias[k]];
+    seatPackClips(u);                                 // (his own and the pack's on their feet: unseated he stood 0.6 m over the paving)
+    mutStartPose(u);
+    u.natDone = false; u.clipsPending = 0;
+  };
+  const knock = () => {
+    const go = () => {
+      if (!u.retired && u.mixer) { const K = knightMoves.clips; for (const c of mk({ ...knightMoves, clips: { knockOut: K.knockOut, getUp: K.getUp } })) if (c.name === 'knockOut' || c.name === 'getUp') u.clips[c.name] = u.mixer.clipAction(c); }
+      finish();
+    };
+    if (knightMoves) bwTurn().then(go); else { const prev = knightMovesLate; knightMovesLate = () => { if (prev) prev(); go(); }; }
+  };
+  const swords = () => {
+    const go = () => { const all = Object.keys(swordMoves.clips).filter((n) => KN_CLIPS.has(n)); stkLay(u, mk, swordMoves, [all[0], ...STK_SWORD_USE.filter((n) => swordMoves.clips[n] && n !== all[0])], knock); };
+    if (swordMoves) go(); else { const was = swordMovesLate; swordMovesLate = () => { if (was) was(); go(); }; }
+  };
+  const own = () => stkLay(u, mk, stkMoves, Object.keys(stkMoves.clips), swords);
+  if (stkMoves) own(); else { stkMovesWait.push(own); stkMovesWant(); }
+  return [];
+}
+/* HIS STAND: the sweep's guard (its first frame, the maul held across him in both hands), breathing — eased to its third
+ * frame and back over 3.2 s, a heave of the chest and shoulders the clip itself draws. */
+function stkIdle(u) {
+  const a = u.clips.gSwing; if (!a) return;
+  const src = a.getClip(), P = 3.2, tr = [];
+  for (const t of src.tracks) {
+    const n = t.getValueSize(), k = Math.min(t.times.length - 1, 3);
+    const v0 = Array.from(t.values.slice(0, n)), v1 = Array.from(t.values.slice(k * n, k * n + n));
+    tr.push(new t.constructor(t.name, [0, P / 2, P], [...v0, ...v1, ...v0]));
+  }
+  u.clips.gIdle = u.mixer.clipAction(new THREE.AnimationClip('gIdle', P, tr));
+  // (standing, walking, stepping aside, backing off, flinching he carries it in the authored hold across him: `stkGrip`'s carry)
+  if (u.stkGripD) for (const n of ['gWalk', 'sStr1', 'sStr2', 'sWalkB', 'gKick']) delete u.stkGripD[n];
+}
+/* HIS BLOWS, every one of them the owner's take at its own speed, drawn and HELD long enough to read (`natHold`), and
+ * every one of them costing you: the slam three of your four, the sweep two, the kick one (it throws you). Contacts are
+ * where the maul's head crosses in front of him with the grip line on and his takes turned to face true (`tools/probes.js
+ * stkBlows`): the sweep at 0.383, 2.15 m ahead at your eye; the slam at 0.467, 2.4 m ahead at your head; the kick at 0.45. (The take's spear thrust
+ * holds its haft low and across the hip: with a maul the head stays beside or behind him whichever end leads — packed, not
+ * thrown.) */
+MUT_ATTACKS.stkSwing  = { clip: 'gSwing',  hit: 0.383, cockF: 0.78, natHold: 0.40, rate: 0.92, fluid: true, strike: 0.16, reach: 3.3, lunge: 1.3, stop: 1.85, limbs: [0], dmg: 2, chain: 'stkSlam', chainP: 0.35, guardK: 2.0 };
+MUT_ATTACKS.stkSlam   = { clip: 'gSlam',   hit: 0.467, cockF: 0.80, natHold: 0.50, rate: 0.90, fluid: true, strike: 0.16, reach: 3.5, lunge: 1.3, stop: 2.1, limbs: [0], dmg: 3, chain: null, guardK: 2.4 };
+MUT_ATTACKS.stkThrust = { clip: 'gThrust', hit: 0.290, cockF: 0.80, natHold: 0.32, rate: 0.95, fluid: true, strike: 0.14, reach: 4.3, lunge: 1.7, stop: 2.7, limbs: [0], dmg: 2, chain: null, minDist: 2.6, guardK: 1.8 };
+MUT_ATTACKS.stkKick   = { clip: 'gKick',   hit: 0.450, cockF: 0.60, natHold: 0.22, rate: 1.00, strike: 0.14, reach: 2.3, lunge: 1.0, stop: 1.3, limbs: [2], dmg: 1, chain: 'stkSwing', chainP: 0.50, guardK: 1.4 };
+for (const k of ['stkSwing', 'stkSlam', 'stkThrust', 'stkKick']) MUT_ATTACKS[k].w = 0.1;
+MUT_KINDS.knStrong = Object.assign({}, KN_BASE, {
+  glb: 'assets/strong-knight.glb', joints: DK_JOINTS, rag: DK_RAG, pre: dkSeat, author: authorStkClips, twoHand: true, stkArmor: true, seatRe: /^[gs][A-Z]/,
+  use: { stkSwing: 0.42, stkSlam: 0.38, stkKick: 0.20 }, chainMax: 2, opening: 0.55, gapRate: 1.0, trailK: 0.22, reactK: 0,
+  rage: { aggr: 3.6, speedK: 1.05, press: 1.0, chainMax: 3, circle: 0.02, windK: 0.85 }, rageAt: 0.45, rageClip: 'gBlock', rageDur: 1.5,   // (two-handed: the block's haft thrown up across him, not the draw's one hand)
+  knockClip: 'knockOut', riseClip: 'getUp', knockAfter: 7, knockLapse: 9, knock: { fall: 1.27, lie: 0.34, rise: 1.33, land: 0.78, slide: null },
+  /* (3.45 m stood straight — 3.0 in his wide, low stance, measured `stkPose`: half again the iron knight, a head and a half over the man-at-arms. Most of him is plate — `stkArmorTake`) */
+  h: 3.45, hp: 170, hitR: 1.0, body: 0.85, lungeStop: 2.4, landSlop: 0.5, limbR: 0.45, foeLimbR: 0.7, lungeLead: 0.3, closeBody: true,
+  speedK: 0.85, aggr: 3.0, press: 1.0,
+  circle: 0.03, step: 0.05, feint: 0.04, sizeUp: 0.05,
+  turnMax: 3.0, yawK: 0.7,
+  poise: 60, poiseBack: 4.0, poiseWait: 1.2, parryK: 0.85, recoilK: 0.2, stunK: 0.45, blockCost: 0.9, block: 0.25, heavyBlock: true,
+  fidgetK: 0.05, fidgetGap: 4.0, aimK: 1.4,
+  rig: { arm: DKB('UpperArm_R'), fore: DKB('Forearm_R'), hand: DKB('Hand_R'), tip: 'kn_tip', armL: DKB('UpperArm_L'), foreL: DKB('Forearm_L'), handL: DKB('Hand_L'), head: DKB('Head'),
+         limbs: [[DKB('Thigh_R'), DKB('Calf_R'), DKB('Foot_R'), DKB('Toe_R')]] },
+  emis: 0.30, rim: [0.075, 0.075, 0.085], gamma: 0.82,   /* (black plate at night: the dark knight's lift) */
+  anim: { idle: 'gIdle', walk: 'gWalk', run: 'gWalk', roar: 'gBlock', die: 'sDie', back: 'sWalkB', rate: 1.0, lean: 0.02, strafeK: 0.9 },
+  gaits: { walk: ['gWalk'], run: ['gWalk'], idle: ['gIdle'], strafeL: ['sStr2'], strafeR: ['sStr1'] },
+  alias: { stkSwing: 'gSwing', stkSlam: 'gSlam', stkThrust: 'gThrust', stkKick: 'gKick',
+           idle: 'gIdle', idle2: 'gIdle', walk2: 'gWalk', run2: 'gWalk', roar: 'gBlock', roar2: 'gBlock', die2: 'sDieB', back: 'sWalkB', calm: 'gIdle',
+           strafeL: 'sStr2', strafeR: 'sStr1', hit: 'sHitB', hitBig: 'sHitC', hitSide: 'sHitB', hitBack: 'sHitB', hitHead: 'sHitB', parry: 'sHitC', block: 'gBlock' },
+  stunClip: 'sHitC', first: 'gIdle', sleepIdle: 'gIdle', wakeAt: 19,
+  voice: { f: 0.55, growl: 1.5, rasp: 1.3, throat: 'bellow', farm: true, pitch: 84 },
+  bloodK: 1.3,
+});
+
+/* ---- HIS PLATE (`stkArmorBuild`, `stkArmorTake`). The body's one skinned mesh is cut into eleven pieces by the bone each
+ * triangle hangs from — helm, cuirass, faulds, a pauldron, an arm, a cuisse and a greave a side — with the vertices on a seam
+ * between two pieces doubled, so a piece can go without tearing its neighbour. A piece gone is a bit in a uniform both his
+ * materials read: the plate's shader throws that piece's triangles out of the picture, and an UNDER-BODY — the same mesh
+ * drawn 3 cm in along its normals in quilted, blood-soaked padding — shows ONLY the pieces that are gone (one draw for all).
+ * A blow on plate: sparks, a ringing clang, a fifth of the damage, no blood; the piece takes it (a heavy, the mace, more).
+ * Broken, it comes off — the piece as it is on him this frame, a body of its own, on Jolt where Jolt holds the court — and
+ * under it he is flesh: blows there do 1.6x and open him, a bleed that runs on (`STK_BLEED_K` of each, over seconds) and
+ * cannot itself kill him: the last blow is yours. */
+const STK_PIECES = [
+  { n: 'helm',      bones: ['Head', 'Neck'], hp: 14 },
+  { n: 'cuirass',   bones: ['Spine_03', 'Spine_01'], hp: 26 },   // (the plate your blows reach most: 13 light blows)
+  { n: 'faulds',    bones: ['Pelvis'], hp: 12 },
+  { n: 'pauldronL', bones: ['Clavicle_L', 'UpperArm_L'], hp: 10 },
+  { n: 'pauldronR', bones: ['Clavicle_R', 'UpperArm_R'], hp: 10 },
+  { n: 'armL',      bones: ['Forearm_L', 'Hand_L'], hp: 9 },
+  { n: 'armR',      bones: ['Forearm_R', 'Hand_R'], hp: 9 },
+  { n: 'cuisseL',   bones: ['Thigh_L'], hp: 10 },
+  { n: 'cuisseR',   bones: ['Thigh_R'], hp: 10 },
+  { n: 'greaveL',   bones: ['Calf_L', 'Foot_L', 'Ball_L', 'Toe_L'], hp: 9 },
+  { n: 'greaveR',   bones: ['Calf_R', 'Foot_R', 'Ball_R', 'Toe_R'], hp: 9 },
+];
+const STK_PLATE_K = 0.2, STK_BARE_K = 1.6, STK_BLEED_K = 0.8, STK_INSET = 0.03, STK_SLIT_H = 0.66;   // (the slit: 0.66 of the helm up from its rim — at 0.58 the still had it over the middle)
+function stkPieceOfBone(name) {
+  for (let i = 0; i < STK_PIECES.length; i++) if (STK_PIECES[i].bones.some((b) => name === DKB(b))) return i;
+  if (/^L_/.test(name)) return 5;                  // (the left hand's fingers: the arm's)
+  if (/^R_/.test(name)) return 6;
+  return 1;                                        // (the root and anything else: the cuirass)
+}
+let _stkFleshTex = null;
+function stkFleshTex() {
+  if (_stkFleshTex) return _stkFleshTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#4a1a12'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) { const v = Math.random(); x.fillStyle = `rgba(${90 + v * 60},${20 + v * 18},${14 + v * 10},0.5)`; x.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+  x.strokeStyle = 'rgba(20,6,4,0.75)'; x.lineWidth = 2;
+  for (let k = -128; k < 256; k += 16) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + 128, 128); x.stroke(); x.beginPath(); x.moveTo(k, 128); x.lineTo(k + 128, 0); x.stroke(); }
+  for (let i = 0; i < 14; i++) { const r = 6 + Math.random() * 16; x.fillStyle = `rgba(${110 + Math.random() * 40},8,6,0.55)`; x.beginPath(); x.arc(Math.random() * 128, Math.random() * 128, r, 0, 7); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; retroTex(t);
+  return (_stkFleshTex = t);
+}
+const STK_GONE_DECL = '\nattribute float stkPiece;\nuniform float stkGone[11];\n';
+const STK_WEAR_DECL = '\nvarying float vStkPiece;\nuniform float stkWear[11];\nuniform float stkFlash[11];\n';
+function stkArmorBuild(u) {
+  let body = null, nv = 0;
+  u.model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && o.geometry.index && !/weapon|maul/i.test((o.material && o.material.name) || '') && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; body = o; } });
+  if (!body) return null;
+  const g = body.geometry, bones = body.skeleton.bones, bp = bones.map((b) => stkPieceOfBone(b.name));
+  const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, ix = g.index, nV = SI.count;
+  const vp = new Int8Array(nV);
+  for (let v = 0; v < nV; v++) { let bw = -1, bi = 0; for (let k = 0; k < 4; k++) { const w = SW.getComponent(v, k); if (w > bw) { bw = w; bi = SI.getComponent(v, k); } } vp[v] = bp[bi] ?? 1; }
+  const key = new Map(), src = [], idx = [];
+  for (let t = 0; t < ix.count; t += 3) {
+    const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2), pa = vp[a], pb = vp[b], pc = vp[c];
+    const p = pa === pb || pa === pc ? pa : pb === pc ? pb : pa;
+    for (const v of [a, b, c]) { const k = v * 16 + p; let n = key.get(k); if (n === undefined) { n = src.length; key.set(k, n); src.push([v, p]); } idx.push(n); }
+  }
+  const ng = new THREE.BufferGeometry();
+  for (const name in g.attributes) {
+    const A = g.attributes[name], n = A.itemSize, Ctor = A.normalized || A.isInterleavedBufferAttribute ? Float32Array : A.array.constructor, arr = new Ctor(src.length * n);
+    for (let i = 0; i < src.length; i++) for (let k = 0; k < n; k++) arr[i * n + k] = A.getComponent(src[i][0], k);
+    ng.setAttribute(name, new THREE.BufferAttribute(arr, n, false));
+  }
+  const pa = new Float32Array(src.length); for (let i = 0; i < src.length; i++) pa[i] = src[i][1];
+  ng.setAttribute('stkPiece', new THREE.BufferAttribute(pa, 1));
+  ng.setIndex(idx); ng.computeBoundingSphere(); ng.computeBoundingBox();
+  body.geometry = ng;
+  const uni = { value: new Array(STK_PIECES.length).fill(0) };
+  /* (EACH PLATE SHOWS WHAT IT HAS TAKEN — 2026-11-29, the owner: "make it satisfying to knock off the armor pieces": a piece's struck
+   * steel comes up scuffed and bright as its strength goes (`stkWear`, 0..1), and flashes hot on each blow (`stkFlash`), so you can
+   * see the one you are working on giving) */
+  const wear = { value: new Array(STK_PIECES.length).fill(0) }, flash = { value: new Array(STK_PIECES.length).fill(0) };
+  // the plate: a gone piece's triangles thrown out of the picture (every vertex to one point outside it)
+  const mat = body.material, prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.uniforms.stkGone = uni; sh.uniforms.stkWear = wear; sh.uniforms.stkFlash = flash;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + STK_GONE_DECL + STK_WEAR_DECL)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vStkPiece = stkPiece;\n  if (stkGone[int(stkPiece + 0.5)] > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + STK_WEAR_DECL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  { int pi = int(vStkPiece + 0.5); float w = stkWear[pi]; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.025, 0.022, 0.02), w * 0.55); }')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.62, 0.3) * stkFlash[int(vStkPiece + 0.5)] * 0.16;');
+  };
+  mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|stkPlate'; };
+  mat.needsUpdate = true;
+  // the padding under it, drawn only where a piece is gone
+  body.updateMatrixWorld(true);
+  const ws = body.getWorldScale(new THREE.Vector3()).x || 1;
+  const um = new THREE.MeshStandardMaterial({ map: stkFleshTex(), color: 0xffffff, roughness: 0.6, metalness: 0, flatShading: true, emissive: 0x2a0604, emissiveIntensity: 1 });
+  um.onBeforeCompile = (sh) => {
+    sh.uniforms.stkGone = uni; sh.uniforms.stkIn = { value: STK_INSET / ws };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + STK_GONE_DECL + 'uniform float stkIn;\n')
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  transformed -= normalize(objectNormal) * stkIn;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  if (stkGone[int(stkPiece + 0.5)] < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+  };
+  um.customProgramCacheKey = () => 'stkUnder';
+  const under = new THREE.SkinnedMesh(ng, um);
+  under.name = 'stkUnder'; under.bind(body.skeleton, body.bindMatrix); under.bindMode = body.bindMode;
+  under.position.copy(body.position); under.quaternion.copy(body.quaternion); under.scale.copy(body.scale);
+  under.frustumCulled = false; under.raycast = () => {};
+  body.parent.add(under);
+  // the plate that comes off: one material for every piece, compiled with him (the dummy goes once he is warm)
+  const B0 = body.material;
+  const drop = new THREE.MeshStandardMaterial({ map: B0.map || null, color: B0.color ? B0.color.clone() : 0xffffff, roughness: B0.roughness ?? 0.6, metalness: 0,
+    emissive: B0.emissive ? B0.emissive.clone() : 0x000000, emissiveMap: B0.emissiveMap || null, emissiveIntensity: B0.emissiveIntensity ?? 1, flatShading: true, side: THREE.DoubleSide });
+  const dummy = new THREE.Mesh(new THREE.TetrahedronGeometry(0.001), drop); dummy.name = 'stkDropWarm'; dummy.raycast = () => {};
+  body.parent.add(dummy);
+  const pb = STK_PIECES.map((P) => P.bones.map((n) => u.model.getObjectByName(DKB(n))).filter(Boolean));
+  /* HIS FACE, for the standoff to fly to: the front of the helm at the slit's height, in the head bone's own frame — read off
+   * the bind, where he faces +Z — so it is where the slit is whatever his head is doing (`stkCutTick`) */
+  let face = null;
+  const hb = bones.findIndex((b) => b.name === DKB('Head'));
+  if (hb >= 0) {
+    const inv = body.skeleton.boneInverses[hb], BM = body.bindMatrix;
+    const fl = new THREE.Vector3(0, 0, 1).transformDirection(BM).transformDirection(inv), ul = new THREE.Vector3(0, 1, 0).transformDirection(BM).transformDirection(inv);
+    const Pp = ng.attributes.position, pts = [];
+    for (let i = 0; i < src.length; i++) if (src[i][1] === 0) pts.push(new THREE.Vector3().fromBufferAttribute(Pp, i).applyMatrix4(BM).applyMatrix4(inv));
+    if (pts.length > 20) {
+      let lo = 1e9, hi = -1e9; for (const p of pts) { const h = p.dot(ul); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      const eye = lo + (hi - lo) * STK_SLIT_H, band = (hi - lo) * 0.07;
+      let bf = -1e9; for (const p of pts) if (Math.abs(p.dot(ul) - eye) < band) bf = Math.max(bf, p.dot(fl));
+      const mid = new THREE.Vector3(); let n = 0;
+      for (const p of pts) if (Math.abs(p.dot(ul) - eye) < band && p.dot(fl) > bf - (hi - lo) * 0.12) { mid.add(p); n++; }
+      if (n) {
+        mid.divideScalar(n); mid.addScaledVector(fl, bf - mid.dot(fl));
+        // (and the slit's two ends — the band's furthest points to either side — for the line it runs along)
+        const sl = new THREE.Vector3().crossVectors(ul, fl).normalize(); let lo2 = null, hi2 = null;
+        for (const p of pts) if (Math.abs(p.dot(ul) - eye) < band && p.dot(fl) > bf - (hi - lo) * 0.3) { const s = p.dot(sl); if (!lo2 || s < lo2.s) lo2 = { s, p }; if (!hi2 || s > hi2.s) hi2 = { s, p }; }
+        face = { p: mid, fl, ul, L: lo2 && lo2.p.clone(), R: hi2 && hi2.p.clone() };
+      }
+    }
+  }
+  /* EACH PIECE'S MIDDLE AND SIZE, on its main bone (its vertices' bind places in that bone's frame): where a blow fell is judged
+   * by them — the helm's bones are at his neck, and judged by bones a blow on the helm was the cuirass's (`stkFight`) */
+  const pc = STK_PIECES.map((Pc, i) => {
+    const bi = bones.findIndex((b) => b.name === DKB(Pc.bones[0])); if (bi < 0) return null;
+    const inv = body.skeleton.boneInverses[bi], Pp = ng.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3(), all = [];
+    for (let k = 0; k < src.length; k++) if (src[k][1] === i) { v.fromBufferAttribute(Pp, k).applyMatrix4(body.bindMatrix).applyMatrix4(inv); c.add(v); all.push(v.clone()); }
+    if (!all.length) return null;
+    c.divideScalar(all.length); let r = 0; for (const p of all) r += p.distanceToSquared(c); r = Math.sqrt(r / all.length);
+    return { bone: bones[bi], c, r: r * ws };
+  });
+  return { body, under, uni, wear, flash, drop, dummy, pb, pc, face, hp: STK_PIECES.map((P) => P.hp), gone: STK_PIECES.map(() => false), bleed: 0, drip: 0, bareAt: [], drops: [], lastArmored: false };
+}
+const _stkA = new THREE.Vector3(), _stkB = new THREE.Vector3(), _stkC = new THREE.Vector3(), _stkD = new THREE.Vector3(), _stkE = new THREE.Vector3(), _stkP = new THREE.Vector3();
+function stkPieceAt(u, P) {
+  const A = u.stkArm; let best = 1, bd = 1e9;
+  for (let i = 0; i < A.pc.length; i++) {
+    const q = A.pc[i]; if (!q) continue;
+    const d = _stkA.copy(q.c).applyMatrix4(q.bone.matrixWorld).distanceTo(P) / Math.max(0.08, q.r);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+function stkPieceMid(u, i, out) {
+  const q = u.stkArm.pc[i]; if (!q) return out.copy(u.g.position).setY(u.g.position.y + u.kind.h * 0.6);
+  return out.copy(q.c).applyMatrix4(q.bone.matrixWorld);
+}
+// a blow on him: where it fell (the contact on record), and what his plate makes of it
+function stkArmorTake(u, dmg, P, from) {
+  const A = u.stkArm; A.lastArmored = false;
+  let at = null;
+  if (BLOW.on && BLOW.u === u) at = _stkP.copy(BLOW.p);
+  else if (u.blow && performance.now() - u.blow.at < 700) at = _stkP.copy(u.g.position).add(u.blow.off);
+  const i = at ? stkPieceAt(u, at) : 1;
+  if (!at) at = stkPieceMid(u, i, _stkP);
+  if (A.gone[i]) {
+    // flesh: more, and it runs
+    A.bleed = Math.min(25, A.bleed + dmg * STK_BARE_K * STK_BLEED_K); A.bareAt.push(i); if (A.bareAt.length > 6) A.bareAt.shift();
+    /* (AND A CUT INTO HIM IS FELT — "then satisfying to cut him": the wet weight of it, a gout out along the edge's way and onto the
+     * stone, his body jolted round the blow, and as often as not his voice) */
+    if (!from) {
+      camera.getWorldPosition(_stkD); const dx = at.x - _stkD.x, dz = at.z - _stkD.z, dl = Math.hypot(dx, dz) || 1;
+      playSampleAt('fleshHit', at.x, at.z, { gain: 1.0 + P * 0.4, ref: 6, far: 40, rate: 0.62, jitter: 0.05 });
+      sprayBlood(at.x, at.y, at.z, dx / dl, dz / dl, Math.round(22 + P * 18), 1.3 + P * 0.6);
+      stampBlood(at.x + dx / dl * 0.6, at.z + dz / dl * 0.6, 0.35 + Math.random() * 0.25, u.g.position.y + 0.05);
+      hitstop = Math.max(hitstop, 0.05 + P * 0.04);
+      const fP = P + 0.5; setTimeout(() => { try { if (u.st.alive) mutFlinch(u, fP, null); } catch (e) { /* */ } }, 0);
+      if (Math.random() < 0.45 && u.kind.voice) try { farmVox('hurt', u.kind.voice, { x: u.g.position.x, z: u.g.position.z }); } catch (e) { /* */ }
+    }
+    return dmg * STK_BARE_K;
+  }
+  const mace = !from && equipped && (equipped.slam || equipped.dmgSlam);
+  const k = (P >= MUT_HEAVY ? 1.5 : 1) * (mace ? 1.6 : 1) * (gunRound ? 0.6 : 1) * (from ? 0.5 : 1);
+  A.hp[i] -= dmg * k;
+  noBlood = true; A.lastArmored = true;
+  A.wear.value[i] = THREE.MathUtils.clamp(1 - A.hp[i] / STK_PIECES[i].hp, 0, 1); A.flash.value[i] = 1;
+  camera.getWorldPosition(_stkD); const dx = _stkD.x - at.x, dz = _stkD.z - at.z, dl = Math.hypot(dx, dz) || 1;
+  const p = _stkA.copy(at); p.x += dx / dl * 0.12; p.z += dz / dl * 0.12;
+  if (A.hp[i] <= 0) { stkBreak(u, i, p, -dx / dl, -dz / dl); return dmg * STK_PLATE_K; }
+  // heavy plate rings: a fan of sparks toward you and both ways along the blow, a clang you feel
+  const n = Math.round(26 + P * 24);
+  worldSparks(p, n, dx / dl, dz / dl); worldSparks(p, Math.round(n * 0.5), -dz / dl, dx / dl); worldSparks(p, Math.round(n * 0.5), dz / dl, -dx / dl);
+  playSampleAt(P >= MUT_HEAVY ? 'metalHeavy' : 'metalHit', p.x, p.z, { gain: 0.75 + P * 0.35, ref: 6, far: 30, rate: 0.82, jitter: 0.05 });
+  if (!from) { hitstop = Math.max(hitstop, 0.045 + P * 0.03); addTrauma(0.06 + P * 0.05); }
+  return dmg * STK_PLATE_K;
+}
+function stkBreak(u, i, p, hx, hz) {
+  const A = u.stkArm; if (A.gone[i]) return;
+  A.gone[i] = true; A.uni.value[i] = 1;
+  /* (THE PLATE TEARS OFF HIM — "make it satisfying to knock off the armor pieces": a burst of sparks every way, the strap's tearing
+   * scrape under two clangs, a beat of stillness, the plate thrown, its bits ringing down after it, and HIM rocked — his footing gone
+   * for a moment (his poise broken: the stagger) and a roar of it) */
+  worldSparks(p, 110, -hx, -hz); worldSparks(p, 60, -hz, hx); worldSparks(p, 60, hz, -hx); worldSparks(p, 40, hx, hz);
+  playSampleAt('metalHeavy', p.x, p.z, { gain: 1.3, ref: 7, far: 45, rate: 0.68, jitter: 0.03 });
+  playSampleAt('metalScrape', p.x, p.z, { gain: 1.0, ref: 6, far: 40, rate: 0.85, jitter: 0.04, delay: 0.02 });
+  playSampleAt('metalHeavy', p.x, p.z, { gain: 0.8, ref: 7, far: 40, rate: 0.98, jitter: 0.03, delay: 0.06 });
+  for (const [dl, r] of [[0.28, 1.4], [0.43, 1.6], [0.61, 1.3]]) playSampleAt('metalClink', p.x, p.z, { gain: 0.55, ref: 6, far: 30, rate: r, jitter: 0.08, delay: dl });
+  hitstop = Math.max(hitstop, 0.15); addTrauma(0.3); fovKick = Math.max(fovKick, 2.5);
+  A.wear.value[i] = 0; A.flash.value[i] = 0;
+  u.st.poise = Math.min(u.st.poise ?? 1, 0.5);                       // (the same blow breaks him: a stagger, `hurtMutantCore`)
+  setTimeout(() => { try { if (u.st.alive) mutFlinch(u, 1.4, null); } catch (e) { /* */ } }, 0);
+  if (u.kind.voice) try { farmVox('shout', u.kind.voice, { x: u.g.position.x, z: u.g.position.z, boost: 1.2 }); } catch (e) { /* */ }
+  try { stkDrop(u, i, hx, hz); } catch (e) { console.warn('[stk] the plate did not come off', e); }
+}
+// the piece as it is on him this frame, into the world as a thing of its own (on Jolt where Jolt holds the court)
+function stkDrop(u, i, hx, hz) {
+  const A = u.stkArm, body = A.body, g = body.geometry, P = g.attributes.position, UV = g.attributes.uv, pc = g.attributes.stkPiece, ix = g.index;
+  body.updateMatrixWorld(true);
+  const pos = [], uv = [], v = _stkA;
+  for (let t = 0; t < ix.count; t++) {
+    const k = ix.getX(t); if (Math.round(pc.getX(k)) !== i) continue;
+    v.fromBufferAttribute(P, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld);
+    pos.push(v.x, v.y, v.z); if (UV) uv.push(UV.getX(k), UV.getY(k));
+  }
+  if (pos.length < 9) return;
+  const c = new THREE.Vector3(); for (let k = 0; k < pos.length; k += 3) { c.x += pos[k]; c.y += pos[k + 1]; c.z += pos[k + 2]; } c.divideScalar(pos.length / 3);
+  for (let k = 0; k < pos.length; k += 3) { pos[k] -= c.x; pos[k + 1] -= c.y; pos[k + 2] -= c.z; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, A.drop); m.position.copy(c); m.name = 'stkPlate'; m.frustumCulled = false;
+  scene.add(m);
+  const sz = geo.boundingBox.getSize(_stkB), r = Math.max(0.08, Math.max(sz.x, sz.y, sz.z) * 0.4);
+  const pr = new PhysProp(m, { radius: r, restH: Math.max(0.03, Math.min(sz.x, sz.y, sz.z) * 0.5), bounce: 0.22, friction: 0.8 });
+  pr.vel.set(hx * 4.6 + (Math.random() - 0.5) * 1.8, 3.2 + Math.random() * 1.8, hz * 4.6 + (Math.random() - 0.5) * 1.8);
+  pr.angVel.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+  pr.stkPlate = true;
+  A.drops.push(pr);
+  try { jphPropStrike(pr); pr.stkJolt = !!pr.jb; } catch (e) { /* the game's own step keeps it */ }
+}
+function stkDropsClear(A) {
+  for (const pr of A.drops) {
+    try { if (pr.jb) jphPropGive(pr); } catch (e) { /* */ }
+    pr.dead = true; scene.remove(pr.mesh); const k = physProps.indexOf(pr); if (k >= 0) physProps.splice(k, 1);
+  }
+  A.drops.length = 0;
+}
+// the bleed: drips from where he is open, a stain under him, his health running down to one and no further
+function stkBleedTick(u, dt) {
+  const A = u.stkArm;
+  if (!A.bleed || !u.st.alive) { A.bleed = 0; return; }
+  const d = Math.min(A.bleed, dt * Math.max(1.0, A.bleed * 0.18));   // (a blow's worth runs out over about five seconds: measured `stkFight`, at 0.3 the bleed was most of the fight)
+  A.bleed -= d; u.st.hp = Math.max(1, u.st.hp - d); u.hbT = performance.now();
+  A.drip -= dt;
+  if (A.drip <= 0 && A.bareAt.length) {
+    A.drip = 0.1 + Math.random() * 0.14;
+    const i = A.bareAt[(Math.random() * A.bareAt.length) | 0], p = stkPieceMid(u, i, _stkA);
+    const a = Math.random() * Math.PI * 2;
+    sprayBlood(p.x, p.y, p.z, Math.cos(a), Math.sin(a), 3 + ((Math.random() * 4) | 0), 0.35 + Math.random() * 0.3);
+    if (Math.random() < 0.3) stampBlood(p.x + (Math.random() - 0.5) * 0.5, p.z + (Math.random() - 0.5) * 0.5, 0.12 + Math.random() * 0.15, u.g.position.y + 0.05);
+  }
+}
+
+
+/* ---- THE MAUL IN BOTH HANDS (`stkGrip`). The packer seats it in his right fist; the owner's blows are two-handed, and the
+ * retarget carries each arm's turns, not the grip — a wide-shouldered body's fists come apart where the mannequin's met, and the
+ * maul held by one fist alone swung beside and behind him (`tools/probes.js stkBlows`: its head never once in front of him).
+ * THE HAFT IS MESH2MOTION'S (2026-11-30, the owner: "this is where i got the strong knights move … use the props on website for
+ * example of finger and arm placement fix his rig to be like those now"). app.mesh2motion.org puts a prop in a hand by one rule —
+ * the haft along the hand's forward at the bind, 0.09 m along it and 0.035 m under the palm — and in the owner's two blows both
+ * fists sit on that line, stacked, the left one fist below the right (0.13 m on the mannequin). Each clip carries that haft per
+ * frame (`haft`, `tools/m2m_haft.py`: the way the head points and where the left fist is along it); after the mixer the maul is
+ * turned in his right fist onto it and his left fist is put round the haft where the take has it (`samIK2`), by the site's own
+ * mount in the left hand (`STK_M2M_L`). (The wrist-to-wrist line it followed before was 25 degrees off the haft.) A clip whose
+ * left hand is off the haft (the walk, the draw, the kick) eases to the carry hold (`STK_HOLD`). The tip and grip markers ride
+ * the maul. */
+// Mesh2Motion's mount in a LEFT hand (`tools/strong_pack.py` M2M, measured off the owner's export): in the hand's frame — L the wrist
+// to the middle finger's root knuckle, K the knuckle line (little finger's root to the index's, square to L), P = L x K — the way the
+// haft runs through the fist and where the grip is, at a 0.1091 m wrist-to-knuckle hand
+const STK_M2M_L = { haft: [0.2125, 0.9772, -0.0046], grip: [0.0884, -0.0191, 0.0339], len: 0.1091 };
+// and in his RIGHT: the way the head's faces look (the packer seated the maul's faces so)
+const STK_M2M_R_FACES = [0.9771, -0.2125, 0.012];
+// a clip's haft frames, with how it holds: both fists on the haft (the median left fist within 5 cm of the line) or not, and where
+function stkHaftOf(h) {
+  const offs = h.map((r) => r[4]).sort((a, b) => a - b), als = h.map((r) => r[3]).sort((a, b) => a - b);
+  h.on = offs[offs.length >> 1] < 0.05; h.al = als[als.length >> 1];
+  return h;
+}
+const STK_GRIP_CARRY = ['gWalk', 'sStr1', 'sStr2', 'sWalkB', 'sHitB', 'sHitC', 'sIdle', 'gKick'];   // (the kick too: the take lets the left hand go; he keeps both on it and kicks under it — the owner: "he should be two handing the weapon with the moves i gave you")
+/* (THE HOLD — 2026-11-29, the owner, with a page of knights holding great hammers: "hes holding the weapon all wrong". Standing,
+ * walking, stepping, flinching, he holds it as they do: the haft across his body, its butt by his right hip and its head up by his
+ * left shoulder, his right fist low near the butt and his left up the haft — both arms reached there (`samIK2`) and each fist turned
+ * so the haft runs through it. In `STK_HOLD`, his own frame, metres at his size: where the right fist goes off his pelvis (right,
+ * up, ahead), the way the haft runs (left, up, ahead), and how far up it his left fist is. His blows keep the take's grip line
+ * (it is what lands them), eased into and out of the hold.) */
+const STK_HOLD = { r: [0.26, -0.12, 0.52], dir: [0.9, 0.85, 0.3], left: 0.58 };   // (0.55/1.0 stood the haft near upright beside him: across his chest, as the owner's pictures hold it)
+const STK_HOLD_SET = new Set(['gIdle', ...STK_GRIP_CARRY]);
+function stkCarryW(u) { let w = 0; const seen = new Set(); for (const n of STK_HOLD_SET) { const a = u.clips[n]; if (a && !seen.has(a) && a.isScheduled()) { seen.add(a); w += a.getEffectiveWeight(); } } return Math.min(1, w); }
+const _stkQ3 = new THREE.Quaternion(), _stkQ4 = new THREE.Quaternion(), _stkQ5 = new THREE.Quaternion(), _stkQ6 = new THREE.Quaternion(), _stkQ7 = new THREE.Quaternion();
+const _stkG = new THREE.Vector3(), _stkPole = new THREE.Vector3();
+// a world turn `q` laid onto a bone's local rotation, `k` of the way
+function stkTurnWorld(b, q, k) {
+  const q0 = _stkQ6b.copy(b.quaternion);
+  b.getWorldQuaternion(_stkQ8).premultiply(q);
+  b.parent.getWorldQuaternion(_stkQ9).invert();
+  b.quaternion.copy(q0).slerp(_stkQ9.multiply(_stkQ8), k);
+  b.updateMatrixWorld(true);
+}
+const _stkQ6b = new THREE.Quaternion(), _stkQ8 = new THREE.Quaternion(), _stkQ9 = new THREE.Quaternion();
+const _stkQ7b = new THREE.Quaternion(), _stkQ8b = new THREE.Quaternion(), _stkQ9b = new THREE.Quaternion(), _stkGF = new THREE.Vector3();
+const _stkM1 = new THREE.Matrix4(), _stkM2 = new THREE.Matrix4(), _stkX2 = new THREE.Vector3(), _stkX3 = new THREE.Vector3();
+function stkGripInit(u) {
+  const m = u.model, B = (n) => m && m.getObjectByName(DKB(n));
+  const wb = B('Weapon_R'), hr = B('Hand_R'), hl = B('Hand_L'), al = B('UpperArm_L'), fl = B('Forearm_L'), ar = B('UpperArm_R'), frr = B('Forearm_R'), pel = B('Pelvis');
+  const tip = m && m.getObjectByName('kn_tip'), hilt = m && m.getObjectByName('kn_hilt');
+  if (!wb || !hr || !hl || !al || !fl || !tip || !hilt) return { none: true };
+  m.updateMatrixWorld(true);
+  wb.attach(tip); wb.attach(hilt);
+  // his left fist by Mesh2Motion's mount (`STK_M2M_L`): the way the haft runs through it and where, in the hand's own frame, at his
+  // hand's size; and that size against the mannequin's, which the take's fist spacing is scaled by
+  const fing = (s, f) => { let b = null; hl.traverse((o) => { if (!b && o.isBone && o.name.startsWith(s + '_' + f + '1')) b = o; }); return b; };
+  const pk = fing('L', 'pink'), ix = fing('L', 'point'), md = fing('L', 'middle');
+  let axL = null, holeL = null, hf = u.kind.h / 1.83;
+  if (pk && ix && md) {
+    const h = new THREE.Vector3(), mk = hl.worldToLocal(md.getWorldPosition(new THREE.Vector3())), V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const L = mk.clone().normalize(), K = hl.worldToLocal(ix.getWorldPosition(V())).sub(hl.worldToLocal(pk.getWorldPosition(V())));
+    K.addScaledVector(L, -K.dot(L)).normalize();
+    const P = L.clone().cross(K), M = STK_M2M_L, inF = (c) => L.clone().multiplyScalar(c[0]).addScaledVector(K, c[1]).addScaledVector(P, c[2]);
+    const s = mk.length() / M.len;
+    axL = inF(M.haft).normalize(); holeL = h.add(inF(M.grip).multiplyScalar(s));
+    hf = mk.clone().applyMatrix4(hl.matrixWorld).distanceTo(hl.getWorldPosition(V())) / M.len;
+  }
+  // the maul's faces in the weapon bone's frame, from his right hand's frame as the packer seated them
+  let faces = null;
+  { const rk = (f) => { let b = null; hr.traverse((o) => { if (!b && o.isBone && o.name.startsWith('R_' + f + '1')) b = o; }); return b; };
+    const pk2 = rk('pink'), ix2 = rk('point'), md2 = rk('middle');
+    if (pk2 && ix2 && md2) {
+      const W = (o) => o.getWorldPosition(new THREE.Vector3()), h0 = W(hr), L = W(md2).sub(h0).normalize(), K = W(ix2).sub(W(pk2));
+      K.addScaledVector(L, -K.dot(L)).normalize();
+      const P = L.clone().cross(K), c = STK_M2M_R_FACES;
+      faces = L.multiplyScalar(c[0]).addScaledVector(K, c[1]).addScaledVector(P, c[2]).applyQuaternion(wb.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+    } }
+  return { wb, hr, hl, al, fl, ar, frr, pel, tip, axis: tip.position.clone().sub(hilt.position).normalize(), rest: wb.quaternion.clone(), k: 0, c: 0, axL, holeL, hf, faces };
+}
+// the take's haft now, in his model's frame: the way the head points, blended over the actions in the mix by their weights, and
+// where along it the left fist goes (mannequin metres, + toward the head). A clip that holds the haft in both fists keeps both on it
+// all through — where the take's left fist slips off the line for a frame or two, it stays where the clip mostly has it.
+function stkGripLine(u, out, outF) {
+  let w = 0, two = 0, gap = 0; out.set(0, 0, 0); outF.set(0, 0, 0);
+  const D = u.stkGripD; if (!D) return { w, two, gap };
+  for (const n in D) {
+    const a = u.clips[n]; if (!a || !a.isScheduled()) continue;
+    const ew = a.getEffectiveWeight(); if (ew < 0.01) continue;
+    const g = D[n]; if (!g.on) continue;
+    const d = a.getClip().duration || 1, x = THREE.MathUtils.clamp(a.time / d, 0, 1) * (g.length - 1), i = Math.floor(x), f = x - i, j = Math.min(g.length - 1, i + 1);
+    const off = g[i][4] * (1 - f) + g[j][4] * f, al = g[i][3] * (1 - f) + g[j][3] * f;
+    out.x += (g[i][0] * (1 - f) + g[j][0] * f) * ew; out.y += (g[i][1] * (1 - f) + g[j][1] * f) * ew; out.z += (g[i][2] * (1 - f) + g[j][2] * f) * ew;
+    if (g[i].length > 7) { outF.x += (g[i][5] * (1 - f) + g[j][5] * f) * ew; outF.y += (g[i][6] * (1 - f) + g[j][6] * f) * ew; outF.z += (g[i][7] * (1 - f) + g[j][7] * f) * ew; }
+    gap += THREE.MathUtils.lerp(g.al, al, THREE.MathUtils.clamp((0.08 - off) / 0.04, 0, 1)) * ew; two += ew; w += ew;
+  }
+  return { w, two, gap: w > 0 ? gap / w : 0 };
+}
+/* THE SWEEP COMES THROUGH AT YOU. The site's haft is the mannequin's: its flat sweep crosses at his chest, which on a man of 3.45 m
+ * is 2.5 m up — over your head, and the reach that counts his blow (`mutLimbNear`, the maul's length over your body) would have
+ * him miss what the old, wrong line landed at your eye. So through the sweep's strike (from its wind to past its contact) the head
+ * is brought down to your eye — the haft dipped, no more, the fists where the take has them. */
+function stkSweepAim(u, G, dir) {
+  const a = u.clips && u.clips.gSwing; if (!a || !a.isScheduled() || G.k < 0.005) return;
+  const ew = a.getEffectiveWeight(); if (ew < 0.01) return;
+  const f = a.time / (a.getClip().duration || 1), hit = MUT_ATTACKS.stkSwing.hit;
+  const k = ew * G.k * (f < hit ? THREE.MathUtils.smoothstep(f, hit - 0.16, hit) : 1 - THREE.MathUtils.smoothstep(f, hit + 0.06, hit + 0.26));
+  if (k < 0.005) return;
+  const foe = mutFoePos(u); if (!foe) return;
+  const F = G.wb.getWorldPosition(_stkE), len = G.tip.getWorldPosition(_stkP).distanceTo(F);
+  const H = _stkP.copy(F).addScaledVector(dir, len), want = foe.y - 0.1;
+  if (H.y <= want) return;
+  H.y += (want - H.y) * k;
+  dir.copy(H.sub(F)).normalize();
+}
+function stkGrip(u, dt) {
+  const G = u.stkGrip || (u.stkGrip = stkGripInit(u)); if (G.none) return;
+  const { wb, hr, hl, al, fl } = G, m = u.model;
+  wb.quaternion.copy(G.rest); m.updateMatrixWorld(true);
+  const L = stkGripLine(u, _stkG, _stkGF);
+  const want = u.st.alive && _stkG.lengthSq() > 1e-4 ? Math.min(1, L.two) : 0;
+  G.k += (want - G.k) * Math.min(1, dt * 14);
+  G.c += ((u.st.alive ? stkCarryW(u) : 0) - G.c) * Math.min(1, dt * 10);
+  if (G.k < 0.005 && G.c < 0.005) return;
+  const mq = m.getWorldQuaternion(_stkQ6);
+  const lineDir = _stkD.copy(_stkG).lengthSq() > 1e-6 ? _stkD.normalize().applyQuaternion(mq) : _stkD.set(0, 1, 0);
+  const sz = u.kind.h / 3.45, H0 = STK_HOLD;
+  // THE HOLD: his right arm reached to its place by his hip, the haft's way across him
+  const holdDir = _stkX.set(H0.dir[0], H0.dir[1], H0.dir[2]).normalize().applyQuaternion(mq);
+  if (G.c > 0.005 && G.ar && G.frr && G.pel) {
+    const rq = _stkQ5.copy(G.ar.quaternion), rf = _stkQ7.copy(G.frr.quaternion);
+    const tR = G.pel.getWorldPosition(_stkL).add(_stkU2.set(-H0.r[0], H0.r[1], H0.r[2]).multiplyScalar(sz).applyQuaternion(mq));
+    samIK2(G.ar, G.frr, hr, tR, _stkPole.set(-0.7, -1, -0.35).applyQuaternion(mq).normalize(), 1);
+    if (G.c < 0.999) { G.ar.quaternion.copy(rq.slerp(G.ar.quaternion, G.c)); G.frr.quaternion.copy(rf.slerp(G.frr.quaternion, G.c)); G.ar.updateMatrixWorld(true); }
+  }
+  const wl = G.k + G.c, dir = lineDir.multiplyScalar(G.k).addScaledVector(holdDir, G.c).normalize(), wAll = Math.min(1, wl);
+  stkSweepAim(u, G, dir);
+  /* the maul along the line — turned with his RIGHT FIST at the wrist (2026-11-29, the owner: "make sure his hands are wrapped on the
+   * weapon correctly"): turned in the fist instead, the haft came out of his hand at an angle; turned with it, the haft stays through
+   * the fist it was packed into. In a blow the whole fist takes the take's turn — the haft's way AND the way the head's faces look
+   * (Mesh2Motion's mount): his A-posed bind against the mannequin's T leaves his retargeted fist 46-48 degrees off the site's on every
+   * frame, and a turn only onto the haft's line would leave the fist rolled round it any way at all. */
+  const wq = wb.getWorldQuaternion(_stkQ3);
+  const cur = _stkC.copy(G.axis).applyQuaternion(wq).normalize();
+  _stkQ4.setFromUnitVectors(cur, dir);
+  if (G.faces && G.k > 0.005 && _stkGF.lengthSq() > 1e-4) {
+    const fc = _stkU2.copy(G.faces).applyQuaternion(wq), fw = _stkL.copy(_stkGF).applyQuaternion(mq);
+    fc.addScaledVector(cur, -fc.dot(cur)).normalize(); fw.addScaledVector(dir, -fw.dot(dir)).normalize();
+    _stkM1.makeBasis(cur, fc, _stkX2.crossVectors(cur, fc)); _stkM2.makeBasis(dir, fw, _stkX3.crossVectors(dir, fw));
+    _stkQ5.setFromRotationMatrix(_stkM2.multiply(_stkM1.transpose()));
+    _stkQ4.slerp(_stkQ5, G.k / Math.max(1e-3, wl));
+  }
+  stkTurnWorld(hr, _stkQ4, wAll);
+  // his left hand onto the haft, the take's gap off his right (in his size), the elbow down and back
+  wb.getWorldPosition(_stkA);   /* (the haft's own line runs through his right FIST, where the weapon bone sits — not his wrist) */
+  const along = (L.gap * G.hf * G.k + H0.left * sz * G.c) / Math.max(1e-3, wl);
+  const tgt = _stkB.copy(_stkA).addScaledVector(dir, along);
+  const qa = _stkQ3.copy(al.quaternion), qf = _stkQ4.copy(fl.quaternion), qh0 = _stkQ7b.copy(hl.quaternion);
+  _stkPole.set(0, -1, -0.45).applyQuaternion(mq).normalize();
+  /* his LEFT FIST round the haft, by the site's mount in it (`STK_M2M_L`): first the turn that lays its haft-way onto the haft (from
+   * the take's own fist, so its roll is the take's), then the wrist put where that fist's grip lands on the haft, then the turn laid on
+   * again — the grip lands on the line, not a hand's breadth off it */
+  if (G.axL) {
+    samIK2(al, fl, hl, tgt, _stkPole, 1);
+    const hq = hl.getWorldQuaternion(_stkQ5), curL = _stkX.copy(G.axL).applyQuaternion(hq).normalize();
+    const qd = _stkQ8b.setFromUnitVectors(curL, dir).multiply(hq);
+    const off = _stkL.copy(G.holeL).multiply(hl.getWorldScale(_stkU2)).applyQuaternion(qd);
+    samIK2(al, fl, hl, _stkU2.copy(tgt).sub(off), _stkPole, 1);
+    hl.parent.getWorldQuaternion(_stkQ9b).invert(); hl.quaternion.copy(_stkQ9b.multiply(qd)); hl.updateMatrixWorld(true);
+  } else samIK2(al, fl, hl, tgt, _stkPole, 1);
+  if (wAll < 0.999) { hl.quaternion.copy(qh0.slerp(hl.quaternion, wAll)); }
+  if (wAll < 0.999) { al.quaternion.copy(qa.slerp(al.quaternion, wAll)); fl.quaternion.copy(qf.slerp(fl.quaternion, wAll)); al.updateMatrixWorld(true); }
+}
+
+
+/* HIS PERSONALITY IN THE BREATH (the owner: "make sure the strong knight looks good has good swing and personality"). The beat after
+ * his second blow is his: as often as not he lifts the maul and brings it round in front of him (the draw, a little quick — he is
+ * showing it to you), or he stands and you hear him breathe in his helm (the owner's own recording, low); hurt and bare, he growls.
+ * It never runs into a blow: only in the breath, only standing, and the clip is let go as the breath ends. */
+function stkBreathBeat(u) {
+  if (!u.st.alive || u.st.stun > 0 || u.st.down > 0) return;
+  const p = u.g.position, r = Math.random(), A = u.stkArm;
+  const bare = A && A.gone && A.gone.some((g) => g);
+  if (r < 0.45 && u.clips && u.clips.gBlock) {
+    u.holdAnim = true; const a = mutPlay(u, 'gBlock', false); if (a) a.timeScale = 1.35;   /* (two-handed: the haft brought up across him and down — not the draw's one hand) */
+    setTimeout(() => { u.holdAnim = false; }, 1100);
+    try { playSampleAt('metalScrape', p.x, p.z, { gain: 0.45, ref: 6, far: 30, rate: 0.9, jitter: 0.05, delay: 0.25 }); } catch (e) { /* */ }
+  } else if (r < 0.8) {
+    const buf = audioCtx && lazyBuf(STK_BREATH);
+    if (buf) sfxAt(p.x, p.z, () => { const s = audioCtx.createBufferSource(), g = audioCtx.createGain(); s.buffer = buf; g.gain.value = 0.7; s.connect(g); g.connect(sfxOut()); const t0 = audioCtx.currentTime; s.start(t0, 0.4 + Math.random() * 2.5); s.stop(t0 + 1.6); });
+  }
+  if (bare && Math.random() < 0.5 && u.kind.voice) try { farmVox('hurt', u.kind.voice, { x: p.x, z: p.z }); } catch (e) { /* */ }
+}
+/* ---- HIS BLOWS, HEARD AND READ (`stkFightFx`, 2026-11-29, the owner: "make sure he holds his weapon and swing correctly … use all
+ * the rules ive taught you make hits connect make fight fun good sound effects"). The rules kept: every blow TOLD — a glint on the
+ * maul's head and a ring a beat before its contact (the Scourger's, `kingTell`), so a guard or a parry can be timed; every blow HEARD —
+ * the maul's own deep whoosh as it comes through, on top of the creature's; the slam STRIKES THE STONE wherever you are — a boom,
+ * grit and sparks off the paving, the court shaking with your nearness; a blow that lands lands HARD (a thump, the view knocked);
+ * his plate grinding and rattling as he walks. */
+const STK_TELL_LEAD = 0.3;
+let stkTellS = null;
+function stkWhoosh(x, z, k = 1) {
+  sfxAt(x, z, () => {
+    const ctx = audioCtx; if (!ctx) return;
+    const t = ctx.currentTime, w = noiseBurst(0.5, (q) => Math.sin(Math.min(1, q * 1.4) * Math.PI) * (1 - q * 0.4));
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(130, t + 0.46);
+    const g = ctx.createGain(); g.gain.value = 0.55 * k;
+    w.connect(bp).connect(g).connect(sfxOut()); w.start(t); w.stop(t + 0.5);
+  });
+}
+function stkFightFx(u, dt) {
+  const st = u.st, tip = u.bones && u.bones.tip;
+  if (stkTellS && stkTellS.userData.t >= 0) {
+    const T = stkTellS.userData; T.t += dt; const k = T.t / 0.36;
+    if (k >= 1) { stkTellS.visible = false; T.t = -1; } else { if (tip) tip.getWorldPosition(stkTellS.position); stkTellS.scale.setScalar(0.3 + 1.4 * Math.sin(k * Math.PI)); stkTellS.material.opacity = Math.sin(k * Math.PI) * 0.95; }
+  }
+  // a blow on you: the thump and the knock (`hitAt` moves when one of his lands)
+  if (u.hitAt && u.hitAt !== u.stkHitSeen) {
+    u.stkHitSeen = u.hitAt;
+    try { playSample('maceHeavy', 0.75, 0.03, 0.62); playSample('kickHit', 0.6, 0.04, 0.7); } catch (e) { /* */ }
+    addTrauma(0.32); fovKick = Math.max(fovKick, 3);
+  }
+  // his plate as he walks
+  if (st.alive && st.awake && st.atk < 0) {
+    const sp = u.stkLastP ? Math.hypot(u.g.position.x - u.stkLastP.x, u.g.position.z - u.stkLastP.z) / Math.max(1e-3, dt) : 0;
+    u.stkStepT = (u.stkStepT || 0) - dt;
+    if (sp > 0.5 && u.stkStepT <= 0) { u.stkStepT = 0.62; try { playSampleAt(Math.random() < 0.5 ? 'metalRattle' : 'metalClink', u.g.position.x, u.g.position.z, { gain: 0.35, ref: 6, far: 30, rate: 0.62 + Math.random() * 0.1, jitter: 0.05 }); } catch (e) { /* */ } }
+  }
+  (u.stkLastP || (u.stkLastP = new THREE.Vector3())).copy(u.g.position);
+  /* (A BREATH AFTER EVERY SECOND BLOW — the Scourger's rule, 2026-11-29: traded with a player who never guards he landed a blow every
+   * 2.5 s, `stkFight`. After his second he stands off a second and a fifth, maul low: the beat that is yours to answer him in.) */
+  if (st.alive && (u.stkSwN || 0) >= 2 && st.atk < 0) { u.stkSwN = 0; st.cool = Math.max(st.cool || 0, 1.2); st.openT = Math.max(st.openT || 0, 1.2); stkBreathBeat(u); }
+  if (!st.alive || st.atk < 0 || !st.swing || !tip) { u.stkTold = u.stkWhooshed = u.stkStruck = false; return; }
+  if (st.atk < 0.05) u.stkTold = u.stkWhooshed = u.stkStruck = false;
+  const A = (u.atk && u.atk[st.swing]) || MUT_ATTACKS[st.swing]; if (!A || !(A.wind > 0)) return;
+  tip.getWorldPosition(_stkA);
+  if (!u.stkTold && st.atk >= A.wind - STK_TELL_LEAD && st.atk < A.wind) {
+    u.stkTold = true; u.stkSwN = (u.stkSwN || 0) + 1;
+    if (!stkTellS) { stkTellS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffe2b0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      stkTellS.renderOrder = 9; stkTellS.raycast = () => {}; stkTellS.userData.t = -1; scene.add(stkTellS); }
+    stkTellS.position.copy(_stkA); stkTellS.visible = true; stkTellS.userData.t = 0;
+    try { playSampleAt('metalHit', _stkA.x, _stkA.z, { gain: 0.6, ref: 7, far: 45, rate: 1.55, jitter: 0.03 }); } catch (e) { /* */ }
+  }
+  if (!u.stkWhooshed && st.atk >= A.wind - 0.16) { u.stkWhooshed = true; stkWhoosh(_stkA.x, _stkA.z, st.swing === 'stkSlam' ? 1.2 : 1); }
+  // the slam meets the stone, hit or miss
+  if (st.swing === 'stkSlam' && !u.stkStruck && st.atk >= A.wind + 0.04) {
+    u.stkStruck = true;
+    const fl = u.g.position.y, x = _stkA.x, z = _stkA.z, p = new THREE.Vector3(x, fl + 0.05, z);
+    worldSparks(p, 40, 1, 0); worldSparks(p, 40, -1, 0); worldSparks(p, 30, 0, 1); worldSparks(p, 30, 0, -1);
+    playSampleAt('maceHeavy', x, z, { gain: 1.1, ref: 8, far: 60, rate: 0.55, jitter: 0.03 });
+    playSampleAt('smash', x, z, { gain: 0.7, ref: 8, far: 60, rate: 0.6, jitter: 0.04, delay: 0.02 });
+    try { playSampleAt('sandHit', x, z, { gain: 0.6, ref: 6, far: 40, rate: 0.5, jitter: 0.05 }); } catch (e) { /* */ }
+    const d = Math.hypot(camera.position.x - x, camera.position.z - z);
+    addTrauma(THREE.MathUtils.clamp(0.55 - d * 0.06, 0.08, 0.5)); fovKick = Math.max(fovKick, d < 5 ? 4 : 1.5);
+  }
+}
+
+
+/* ---- MYLES CHARGES HIM (2026-11-29, the owner: "once zoomed out make myles charge him then he gets laid flat by strong knight into his
+ * laying down to die position. when the fight is over make him say his dialog while laying there then die"). As the standoff lets go,
+ * Myles — at your side in the court — runs at the strong knight, and the knight takes him: the first of his blows that lands on Myles
+ * throws him down on his back (his whole fall, played fast: `fallK`), out along the blow, his swords gone, his blood under him. He lies
+ * through the fight, breathing; nobody goes for him, and the talk waits (`MINO.flat`). With the last of them dead his last words come
+ * on their own if you are near — his song with them — and he dies as he always has. If the blow never comes (6 s), it comes anyway. */
+function stkMylesCharge(sk) {
+  const mu = MINO.u;
+  if (!mu || !mu.st.alive || MINO.stage !== 'with' || !inC13 || !sk || !sk.st.alive) return;
+  MINO.charge = { sk, t: 0 };
+  mu.st.awake = true; mu.st.foe = sk; sk.st.foe = mu;
+  for (const k of knUnits) if (k !== sk && k.st.foe === mu) k.st.foe = null;
+}
+function stkMylesChargeStep(mu, dt) {
+  const C = MINO.charge, sk = C.sk;
+  C.t += dt;
+  if (!sk || !sk.st.alive || sk.retired || !mu.st.alive) { MINO.charge = null; return; }
+  mu.st.awake = true; mu.st.foe = sk; if (sk.st.foe !== mu) sk.st.foe = mu;
+  if (C.t > 6 && sk.st.atk < 0) stkLayMylesFlat(sk, mu);
+}
+function stkLayMylesFlat(sk, mu) {
+  MINO.charge = null; MINO.flat = true; MINO.flatT = 0; MINO.flatTalked = false;
+  if (sk.st.foe === mu) sk.st.foe = null;
+  const dx = mu.g.position.x - sk.g.position.x, dz = mu.g.position.z - sk.g.position.z, dl = Math.hypot(dx, dz) || 1;
+  minoGoDown(mu);
+  // not to his knee: thrown flat, the whole fall at speed, on his back away from the blow
+  MINO.kneel = false; MINO.lieT = undefined; MINO.lieTalk = false; MINO.fallK = 3.0;
+  const a = mutPlay(mu, 'mnFall', false); if (a) a.timeScale = MINO.fallK;
+  MINO.spot = minoLieSpot(mu.g.position.x + dx / dl * 1.3, mu.g.position.z + dz / dl * 1.3, Math.atan2(-dx, -dz));
+  const p = mu.g.position;
+  try { playSampleAt('maceHeavy', p.x, p.z, { gain: 1.1, ref: 8, far: 50, rate: 0.6, jitter: 0.03 }); playSampleAt('fleshHit', p.x, p.z, { gain: 0.9, ref: 6, far: 40, rate: 0.7, jitter: 0.04 }); } catch (e) { /* */ }
+  sprayBlood(p.x, p.y + mu.kind.h * 0.55, p.z, dx / dl, dz / dl, 30, 1.4);
+  addTrauma(0.25);
+}
+function stkMylesFlatStep(mu, dt) {
+  if (MINO.flatTalked || knAlive() || !minoLaidDown(mu) || dialogOpen || frozen() || dying) { if (knAlive()) MINO.flatT = 0; return; }
+  MINO.flatT = (MINO.flatT || 0) + dt;
+  if (MINO.flatT < 1.6 || Math.hypot(camera.position.x - mu.g.position.x, camera.position.z - mu.g.position.z) > 14) return;
+  MINO.flatTalked = true;
+  startMinoSong();
+  minoTalk();
+}
+
+/* ---- THE STANDOFF (`stkCut`). Past the arch with him alive and the scene not yet played, nobody in the court wakes
+ * (`stkHoldWake`); within `STK_CUT_R` of him the cut begins. The view is a camera of its own (`stkCam`, drawn in place of
+ * yours: `_cutCam`), your own held where you stood. It turns onto the three, holds a low, slow look at them squared up at
+ * the door (the bars in, the HUD away), then flies in to the slit of his helm — and cuts to the eyes behind it: a
+ * hyper-real close shot at the screen's own resolution, painted (`stkEyesMake`), bloodshot and wet, darting, the pupils
+ * blown, sweat running, over his breath in the helm, quick and scared, and his heart. Back to the slit, back out to your
+ * eye, he draws, and all three come. Once a game (`stkSeen`, saved), and a save is made as the fight begins. */
+var stkSeen = false;   // (a `var`: the save's reader, far above, can run before this line)
+const STK_CUT_R = 9.5;   // (close: from 15 m the fountain stood between you and them, measured `tools/probes.js stkCut`)
+/* (CUT LIKE AN ANIME'S STANDOFF — 2026-11-29, the owner: "make the cutscene dramatic and theatrical like an anime", then "dont do any of
+ * that anime effect stuff i just meant speed of the cutscene and editing style": no lines, flashes, grading or title card — the PACE.
+ * A snap onto them; the face-off held wide and low; a crash zoom into his slit in a third of a second; held there trembling; the eyes;
+ * a hard cut back to the slit; a whip back out to you as he draws. Each move on a whoosh or a hit.) */
+const STK_T = { look: 0.42, stand: 2.7, crash: 3.05, slit: 3.55, eyes: 7.55, back: 7.75, out: 8.35, title: 10.0 };
+let stkCam = null, stkEyeVid = null, stkEyeQuad = null, stkEyeCv = null, stkEyeHas = false;
+const stkUnit = () => knUnits.find((u) => u.knKind === 'knStrong') || null;   // (by his post's name: a kind object may be swapped for a mood's copy)
+function stkHoldWake() {
+  const u = stkUnit();
+  return !!u && !u.retired && u.st.alive && !stkSeen && !settings.devMode;   // (dev mode: "no cutscenes" — the court wakes as it always did)
+}
+const _stkM = new THREE.Matrix4(), _stkQ = new THREE.Quaternion(), _stkUp = new THREE.Vector3(0, 1, 0);
+function stkLookQ(from, at, out) { _stkM.lookAt(from, at, _stkUp); return out.setFromRotationMatrix(_stkM); }
+/* where the standoff is looked at from: in front of him on your side, five to seven metres off, clear of the court's solids
+ * (the fountain) and with nothing standing between it and him — the three in one frame, low, looking up at him */
+function stkStandSpot(u, p0) {
+  const P = u.g.position; let bx = p0.x - P.x, bz = p0.z - P.z; const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+  const lx0 = P.x - C13_X, lz0 = P.z - C13_Z;
+  let best = null, bs = -1e9;
+  for (const d of [6.4, 5.6, 7.2, 4.8]) for (const a of [0, 0.2, -0.2, 0.4, -0.4, 0.65, -0.65]) {
+    const ca = Math.cos(a), sa = Math.sin(a), dx = bx * ca - bz * sa, dz = bx * sa + bz * ca;
+    const lx = lx0 + dx * d, lz = lz0 + dz * d;
+    if (!c13Open(lx, lz) || c13Overlaps(lx, lz, 0.6)) continue;
+    let clear = true; for (let s = 0.12; s < 0.8 && clear; s += 0.08) if (c13Overlaps(lx0 + dx * d * s, lz0 + dz * d * s, 0.25)) clear = false;
+    if (!clear) continue;
+    const sc = -Math.abs(a) * 2 - Math.abs(d - 6.2);
+    if (sc > bs) { bs = sc; best = new THREE.Vector3(C13_X + lx, P.y + 1.1, C13_Z + lz); }
+  }
+  return best;
+}
+/* THE EYES IN HIS SLIT (2026-11-29, the owner, with `IMG_7269.mov`: "use this clip for the eyes and make the helmet pieces shown in the
+ * clip match the model better … make all this fight the games style"). His own eyes, filmed: the band across both cut out, darkened and
+ * warmed to the torches (`assets/strong-eyes.mp4`, 384x128, 34 KB), on a panel standing just off his helm's slit — so the steel round
+ * them is HIS helm, and the game draws it all at its own low resolution and light (the texture nearest-filtered like every other).
+ * The slit is 0.30 x 0.031 m on him; the panel is drawn a little taller (0.055) so the eyes read, its clip's vignette melting into the
+ * black plate. */
+/* (TRIMMED BY HIS HELM — the owner: "trim it to match his eye holes of the helm exactly". The slot is a groove: lips 2.7 cm apart, its
+ * back 2.3 cm behind them, measured on the file's helm and scaled to him. The strip is curved round his helm's front (`STK_EYE_R`) and
+ * set `STK_EYE_IN` behind its lips — deeper than the lips, shallower than the groove's back — so his own steel hides all of it but what
+ * shows through the slot, its exact outline. Drawn taller than the slot; the steel cuts it.) */
+const STK_EYE_R = 0.15, STK_EYE_IN = 0.012;
+const STK_EYE_W = 0.27, STK_EYE_H = 0.06, STK_EYE_V = 0.34;   // (the eyes sit 0.34 up the clip's band)
+function stkEyesMake() {
+  if (stkEyeQuad) return;
+  const v = stkEyeVid = document.createElement('video');
+  v.src = 'assets/strong-eyes.mp4'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+  try { v.load(); } catch (e) { /* */ }
+  // (copied a frame at a time into a 192x64 canvas: coarse as every texture here, and drawn whether or not the page's video
+  // frame callbacks run — a VideoTexture with no frame yet drew a black bar across his slit)
+  const cv = stkEyeCv = document.createElement('canvas'); cv.width = 384; cv.height = 128;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; retroTex(tex, { repeatWrap: false }); tex.generateMipmaps = false;
+  const ry = 3 / (STK_EYE_W / STK_EYE_H); tex.repeat.set(1, ry); tex.offset.set(0, THREE.MathUtils.clamp(STK_EYE_V - ry / 2, 0, 1 - ry));
+  v.addEventListener('loadeddata', () => { stkEyeFrame(); }, { once: true });
+  const m = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, fog: false, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const th = STK_EYE_W / STK_EYE_R;
+  stkEyeQuad = new THREE.Mesh(new THREE.CylinderGeometry(STK_EYE_R, STK_EYE_R, STK_EYE_H, 24, 1, true, -th / 2, th), m);   // (an arc of his helm's own round, facing +Z)
+  stkEyeQuad.name = 'stkEyes'; stkEyeQuad.visible = false; stkEyeQuad.frustumCulled = false; stkEyeQuad.raycast = () => {};
+  scene.add(stkEyeQuad);
+}
+function stkEyeFrame() {
+  const v = stkEyeVid; if (!v || v.readyState < 2 || !stkEyeCv) return;
+  try { const g = stkEyeCv.getContext('2d'), W = stkEyeCv.width, Hh = stkEyeCv.height;
+    g.globalCompositeOperation = 'source-over'; g.filter = 'brightness(1.12) contrast(1.1)'; g.clearRect(0, 0, W, Hh); g.drawImage(v, 0, 0, W, Hh); g.filter = 'none';
+    // (in the slit's shadow: its upper lip darkens the brow, the lower the cheek)
+    { const sy = g.createLinearGradient(0, 0, 0, Hh); sy.addColorStop(0, 'rgba(0,0,0,0.6)'); sy.addColorStop(0.38, 'rgba(0,0,0,0.12)'); sy.addColorStop(0.66, 'rgba(0,0,0,0.08)'); sy.addColorStop(1, 'rgba(0,0,0,0.5)'); g.fillStyle = sy; g.fillRect(0, 0, W, Hh); }
+    // (its ends and edges let go into the dark of his helm: the panel is flat, his helm curves away from it)
+    g.globalCompositeOperation = 'destination-in';
+    const gx = g.createLinearGradient(0, 0, W, 0); gx.addColorStop(0, 'rgba(0,0,0,0)'); gx.addColorStop(0.07, 'rgba(0,0,0,1)'); gx.addColorStop(0.93, 'rgba(0,0,0,1)'); gx.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gx; g.fillRect(0, 0, W, Hh);
+    // (and its top and bottom clear: where it stands proud of his helm's curve, nothing of it shows outside the slot)
+    { const gy = g.createLinearGradient(0, 0, 0, Hh); gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(0.24, 'rgba(0,0,0,1)'); gy.addColorStop(0.76, 'rgba(0,0,0,1)'); gy.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gy; g.fillRect(0, 0, W, Hh); }
+    g.globalCompositeOperation = 'source-over'; stkEyeQuad.material.map.needsUpdate = true; stkEyeHas = true; } catch (e) { /* */ }
+}
+const _stkX = new THREE.Vector3(), _stkU2 = new THREE.Vector3(), _stkL = new THREE.Vector3();
+function stkEyesPlace(u, H, fw) {
+  const AF = u.stkArm && u.stkArm.face, head = u.model && u.model.getObjectByName(DKB('Head'));
+  // along the slit as it runs on his helm (its two ends), square to his face
+  // (level with the shot — it looks square at his face; the slit's own two ends gave a line 15° off it, the band's sides curving back)
+  _stkX.set(1, 0, 0).applyQuaternion(stkCam.quaternion); _stkX.addScaledVector(fw, -_stkX.dot(fw)).normalize();
+  if (_stkX.dot(_stkL.crossVectors(_stkU2.set(0, 1, 0), fw)) < 0) _stkX.negate();   /* (the clip's left on his right: the panel faces you) */
+  _stkU2.crossVectors(fw, _stkX).normalize();
+  _stkM.makeBasis(_stkX, _stkU2, fw); stkEyeQuad.quaternion.setFromRotationMatrix(_stkM);
+  const k = u.kind.h / 3.45; stkEyeQuad.scale.setScalar(k);
+  stkEyeQuad.position.copy(H).addScaledVector(fw, -(STK_EYE_IN + STK_EYE_R) * k);   // (the arc's front STK_EYE_IN behind the lips)
+}
+function stkCutStart(u) {
+  if (!stkCam) { stkCam = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.02, camera.far); }
+  stkCam.aspect = camera.aspect; stkCam.fov = camera.fov; stkCam.near = 0.02; stkCam.far = camera.far; stkCam.updateProjectionMatrix();
+  stkCam.position.copy(camera.position); stkCam.quaternion.copy(camera.quaternion);
+  stkEyesMake();
+  stkCut = { u, t: 0, eyesT: 0, p0: camera.position.clone(), q0: camera.quaternion.clone(), fov0: camera.fov, stand: null, near: null, sfx: {}, drawn: false,
+    spot: stkStandSpot(u, camera.position), impact: -1 };
+  document.body.classList.add('stk-cine');
+  stkWhoosh(camera.position.x, camera.position.z, 1.2);
+}
+function stkCutTick(dt) {
+  const C = stkCut, u = C.u;
+  if (!u || u.retired || !u.st.alive || !inC13) { stkCutEnd(); return; }
+  C.t += dt;
+  const t = C.t, T = STK_T, hp = u.g.position;
+  // the three face you while it plays (turned on the spot, not walked)
+  for (const k of knUnits) if (!k.retired && k.st.alive && k.g) { const want = Math.atan2(C.p0.x - k.g.position.x, C.p0.z - k.g.position.z); let d = want - k.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.g.rotation.y += d * Math.min(1, dt * 3); }
+  const F = _stkA.set(hp.x, hp.y + u.kind.h * 0.62, hp.z);
+  const head = u.model && u.model.getObjectByName(DKB('Head'));
+  const fw = _stkB.set(Math.sin(u.g.rotation.y), 0, Math.cos(u.g.rotation.y));
+  const H = _stkC, AF = u.stkArm && u.stkArm.face;
+  if (head && AF) { H.copy(AF.p).applyMatrix4(head.matrixWorld); fw.copy(AF.fl).transformDirection(head.matrixWorld); fw.y *= 0.35; fw.normalize(); }
+  else { if (head) { head.getWorldPosition(H); H.y += u.kind.h * 0.035; } else H.set(hp.x, hp.y + u.kind.h * 0.93, hp.z); H.addScaledVector(fw, u.kind.h * 0.045); }
+  const near = _stkD.copy(H).addScaledVector(fw, 0.9);   /* (at 0.5 the helm overfilled a 22° lens: the slit a black band, the helm unread) */
+  const fast = (x) => 1 - Math.pow(1 - THREE.MathUtils.clamp(x, 0, 1), 4);   // (a snap: all of it at once, settling)
+  let fov = C.fov0, shake = 0;
+  if (t < T.look) {
+    // THE SNAP onto them
+    const s = fast(t / T.look);
+    stkCam.position.copy(C.p0); stkCam.quaternion.copy(C.q0).slerp(stkLookQ(C.p0, F, _stkQ), s); fov = THREE.MathUtils.lerp(C.fov0, 52, s);
+  } else if (t < T.stand) {
+    // THE FACE-OFF: wide, low, a slow creep in
+    const s = easeInOutCubic((t - T.look) / (T.stand - T.look));
+    if (!C.stand) C.stand = { p: new THREE.Vector3(), q: new THREE.Quaternion(), from: (C.spot || C.p0).clone() };
+    const a = C.stand.from;
+    stkCam.position.copy(a).lerp(_stkE.set(F.x, a.y, F.z), 0.12 * s);
+    stkCam.quaternion.copy(stkLookQ(stkCam.position, _stkE.set(F.x, F.y + 0.35, F.z), _stkQ)); fov = THREE.MathUtils.lerp(46, 40, s);
+    C.stand.p.copy(stkCam.position); C.stand.q.copy(stkCam.quaternion);
+    if (!C.sfx.boom) { C.sfx.boom = true; stkSfxBoom(); }
+  } else if (t < T.crash) {
+    // THE CRASH ZOOM: into his slit, in a third of a second
+    const s = fast((t - T.stand) / (T.crash - T.stand));
+    stkCam.position.copy(C.stand.p).lerp(near, s);
+    stkCam.quaternion.copy(stkLookQ(stkCam.position, _stkE.set(F.x, F.y + 0.35, F.z).lerp(H, Math.min(1, s * 1.3)), _stkQ)); fov = THREE.MathUtils.lerp(40, 22, s);
+    if (!C.sfx.crash) { C.sfx.crash = true; stkWhoosh(H.x, H.z, 1.4); }
+    if (!C.sfx.crashHit && s > 0.92) { C.sfx.crashHit = true; stkSfxHit(1); }
+    if (!C.near) C.near = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+    C.near.p.copy(stkCam.position); C.near.q.copy(stkCam.quaternion);
+  } else if (t < T.slit) {
+    // held on the slit, trembling; his breath in the helm from here
+    stkCam.position.copy(C.near.p); stkCam.quaternion.copy(C.near.q); fov = 22; shake = 0.006;
+    if (!C.sfx.eyes) { C.sfx.eyes = true; stkSfxFear(T.back - T.crash); }
+  } else if (t < T.back) {
+    // THE EYES: in on them, held, and back out to the helm ("it should zoom in then zoom out on his eyes")
+    const e = (t - T.slit) / (T.eyes - T.slit), inK = e < 0.4 ? easeInOutCubic(e / 0.4) : e < 0.7 ? 1 : 1 - easeInOutCubic((e - 0.7) / 0.3);
+    // (in so close the screen is his eyes and a rim of his helm — the owner: "zoom in so far it looks like all you see is his eyes and a little bit of his helm")
+    stkCam.position.copy(_stkE.copy(H).addScaledVector(fw, THREE.MathUtils.lerp(0.9, 0.27, inK)));
+    stkCam.quaternion.copy(stkLookQ(stkCam.position, H, _stkQ)); fov = THREE.MathUtils.lerp(22, 24, inK); shake = 0.002 + 0.003 * inK;
+    if (!C.vidOn && stkEyeVid) { C.vidOn = true; try { stkEyeVid.currentTime = 0; const pr = stkEyeVid.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e2) { /* */ } }
+    if (!C.sfx.backHit && t > T.eyes) { C.sfx.backHit = true; stkSfxHit(0.8); }
+  } else if (t < T.out) {
+    // THE WHIP back out to you
+    const s = fast((t - T.back) / (T.out - T.back));
+    stkCam.position.copy(C.near.p).lerp(C.p0, s); stkCam.position.y += Math.sin(s * Math.PI) * 0.6;
+    stkCam.quaternion.copy(stkLookQ(stkCam.position, _stkE.copy(H).lerp(F, Math.min(1, s * 1.4)), _stkQ)); fov = THREE.MathUtils.lerp(22, C.fov0 * 0.8, s);
+    if (!C.sfx.out) { C.sfx.out = true; stkWhoosh(C.p0.x, C.p0.z, 1.3); }
+  } else if (t < T.title) {
+    // back on him as he draws
+    const s = (t - T.out) / (T.title - T.out);
+    stkCam.position.copy(C.p0); stkCam.quaternion.copy(stkLookQ(C.p0, F, _stkQ)); fov = THREE.MathUtils.lerp(C.fov0 * 0.8, C.fov0, easeInOutCubic(s));
+    if (!C.drawn) { C.drawn = true; if (u.clips && u.clips.gDraw) { u.holdAnim = true; mutPlay(u, 'gDraw', false); } stkSfxRise(); }
+  } else { stkCutEnd(true); return; }
+  if (shake) { stkCam.position.x += (Math.random() - 0.5) * shake; stkCam.position.y += (Math.random() - 0.5) * shake; }
+  stkCam.fov = fov; stkCam.aspect = camera.aspect; stkCam.updateProjectionMatrix(); stkCam.updateMatrixWorld(true);
+  // his eyes in the slit from the crash until the whip out
+  if (stkEyeQuad) { if (C.vidOn) stkEyeFrame(); stkEyeQuad.visible = stkEyeHas && t >= T.stand && t < T.out; if (stkEyeQuad.visible) stkEyesPlace(u, H, fw); }
+}
+function stkCutEnd(played) {
+  const C = stkCut; if (!C) return;
+  stkCut = null;
+  document.body.classList.remove('stk-cine');
+  if (stkEyeQuad) stkEyeQuad.visible = false;
+  if (stkEyeVid) try { stkEyeVid.pause(); } catch (e) { /* */ }
+  for (const k of Object.values(C.sfx)) if (k && k.stop) try { k.stop(); } catch (e) { /* */ }
+  if (!C.u) return;
+  C.u.holdAnim = false;
+  stkSeen = true;
+  // your view where the camera came home: on him
+  const d = _stkA.set(C.u.g.position.x, C.u.g.position.y + C.u.kind.h * 0.55, C.u.g.position.z).sub(camera.position);
+  lookEuler.set(Math.atan2(d.y, Math.hypot(d.x, d.z)) * 0.6, Math.atan2(-d.x, -d.z), 0, lookEuler.order);
+  camera.quaternion.setFromEuler(lookEuler); camera.updateMatrixWorld(true);
+  if (!played) return;
+  for (const k of knUnits) if (!k.retired && k.st.alive && !k.st.awake) { k.st.awake = true; k.st.roar = k === C.u ? 0 : 0.9 + Math.random() * 0.4; /* (he has just drawn: no roar on top) */ k.st.cool = 0.6; }
+  setTimeout(() => { if (!applyingSave && inC13 && !dying) autosaveNow(); }, 900);
+  stkMylesCharge(C.u);
+}
+// an anime hit: a deep boom under a crack of steel
+function stkSfxHit(k = 1) {
+  try { playSample('maceHeavy', 0.9 * k, 0.02, 0.45); playSample('metalHeavy', 0.6 * k, 0.03, 0.55, 0.01); } catch (e) { /* */ }
+  if (!audioCtx) return;
+  const ctx = audioCtx, t0 = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(90, t0); o.frequency.exponentialRampToValueAtTime(28, t0 + 0.9);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.95 * k, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.1);
+  o.connect(g); g.connect(sfxOut()); o.start(t0); o.stop(t0 + 1.2);
+}
+/* ---- ITS SOUNDS: a low boom as the look lands on him, a drone under the push, his breath in the helm and his heart over
+ * the eyes (made here: noise through a mouth's band, rung in a steel bowl), and the draw's ring as he comes. */
+let _stkNoise = null;
+function stkNoiseBuf() {
+  if (_stkNoise) return _stkNoise;
+  const len = audioCtx.sampleRate * 2, b = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return (_stkNoise = b);
+}
+function stkSfxBoom() {
+  if (!audioCtx) return;
+  const ctx = audioCtx, t0 = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(58, t0); o.frequency.exponentialRampToValueAtTime(31, t0 + 2.2);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.9, t0 + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.0);
+  o.connect(g); g.connect(sfxOut()); o.start(t0); o.stop(t0 + 3.1);
+  try { playSample('metalScrape', 0.35, 0.03, 0.6, 0.3); } catch (e) { /* */ }
+  stkCut && (stkCut.sfx.drone = stkSfxDroneNode(t0));
+}
+function stkSfxDroneNode(t0) {
+  const ctx = audioCtx, out = ctx.createGain(); out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(0.22, t0 + 3.2); out.connect(sfxOut());
+  const os = [];
+  for (const f of [41.2, 61.7, 82.9]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (Math.random() - 0.5) * 14; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; o.connect(lp); lp.connect(out); o.start(t0); os.push(o); }
+  return { stop: () => { const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); for (const o of os) o.stop(t + 0.9); } };
+}
+// one breath: noise through the mouth's band, shaking, rung in the helm (a narrow peak, a short echo off the steel)
+function stkBreath(at, inhale, k = 1) {
+  const ctx = audioCtx, src = ctx.createBufferSource(); src.buffer = stkNoiseBuf(); src.loop = true;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = inhale ? 1.4 : 0.9;
+  const dur = inhale ? 0.26 + Math.random() * 0.08 : 0.38 + Math.random() * 0.12;
+  bp.frequency.setValueAtTime(inhale ? 1500 : 1150, at); bp.frequency.linearRampToValueAtTime(inhale ? 2500 : 700, at + dur);
+  /* (heard IN THE HELM — 2026-11-29, the owner: "have him breathing in his helmut able to be heard when zoomed on his eyes": louder, and rung
+   * by the steel round his face — two narrow peaks and a short comb off the plate an inch from his mouth) */
+  const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 880; pk.Q.value = 9; pk.gain.value = 12;
+  const pk2 = ctx.createBiquadFilter(); pk2.type = 'peaking'; pk2.frequency.value = 2150; pk2.Q.value = 11; pk2.gain.value = 8;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, at);
+  const peak = (inhale ? 1.25 : 0.95) * k;
+  g.gain.exponentialRampToValueAtTime(peak, at + (inhale ? 0.07 : 0.05));
+  // the shake in it: a fast tremble of the level
+  for (let s = 1; s < 6; s++) g.gain.linearRampToValueAtTime(peak * (0.6 + Math.random() * 0.5), at + dur * s / 6);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  const dl = ctx.createDelay(0.05); dl.delayTime.value = 0.0045; const fb = ctx.createGain(); fb.gain.value = 0.55;
+  src.connect(bp); bp.connect(pk); pk.connect(pk2); pk2.connect(lp); lp.connect(g); g.connect(sfxOut()); g.connect(dl); dl.connect(fb); fb.connect(dl); fb.connect(sfxOut());
+  src.start(at, Math.random()); src.stop(at + dur + 0.05);
+}
+function stkHeart(at, k = 1) {
+  const ctx = audioCtx;
+  for (const [dt, a] of [[0, 1], [0.17, 0.7]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(62, at + dt); o.frequency.exponentialRampToValueAtTime(38, at + dt + 0.14);
+    g.gain.setValueAtTime(0.0001, at + dt); g.gain.exponentialRampToValueAtTime(0.85 * a * k, at + dt + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, at + dt + 0.2);
+    o.connect(g); g.connect(sfxOut()); o.start(at + dt); o.stop(at + dt + 0.22);
+  }
+}
+/* (HIS OWN BREATH — 2026-11-29, the owner's "New Recording.m4a": "use this for the breaths make it sound like its in the helmut with
+ * ambience too". Packed with the helm in it (`assets/strong-breath.m4a`: the plate's two narrow peaks, a 4-9 ms ring off the steel an
+ * inch from the mouth, the court's stone answering at 70-320 ms; 6.1 s, peak −1 dB); the made breaths are only its stand-in while it
+ * loads.) */
+const STK_BREATH = 'assets/strong-breath.m4a';
+function stkSfxFear(len) {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + 0.05;
+  const buf = lazyBuf(STK_BREATH);
+  if (buf) {
+    const src = audioCtx.createBufferSource(), g = audioCtx.createGain(); src.buffer = buf; g.gain.value = 1.5;
+    src.connect(g); g.connect(sfxOut()); src.start(t0); src.stop(t0 + Math.min(buf.duration, len + 0.6));
+    for (let h = t0 + 0.1; h < t0 + len; h += 0.62) stkHeart(h, 0.55);
+    return;
+  }
+  // quick and shallow, catching: in-out every ~0.7 s, one held breath near the end
+  let t = t0;
+  while (t < t0 + len - 0.3) { stkBreath(t, true, 0.9 + Math.random() * 0.2); t += 0.3 + Math.random() * 0.06; stkBreath(t, false, 0.85 + Math.random() * 0.2); t += 0.42 + Math.random() * 0.12; if (t > t0 + len * 0.62 && t < t0 + len * 0.62 + 0.8) t += 0.5; }
+  for (let h = t0 + 0.1; h < t0 + len; h += 0.56) stkHeart(h, 0.9);
+}
+function stkSfxRise() {
+  try { playSample('metalScrape', 0.6, 0.03, 0.8); playSample('metalHeavy', 0.5, 0.03, 0.7, 0.35); playSample('metalHit', 0.7, 0.02, 1.35, 0.12); } catch (e) { /* */ }
+  stkSfxHit(0.7);
+}
+
+/* ---- EACH FRAME (from `updateSwordKnights`): his plate built once he is in, the cut begun and run, the bleed, and the
+ * plate that came off taken away when you leave the castle. */
+function stkTick(dt) {
+  const u = stkUnit();
+  if (stkCut) stkCutTick(dt);
+  if (!u) return;
+  if (u.model && !u.stkArm && !(u.clipsPending > 0)) { try { u.stkArm = stkArmorBuild(u) || { failed: true }; } catch (e) { console.warn('[stk] his plate', e); u.stkArm = { failed: true }; } }
+  const A = u.stkArm && !u.stkArm.failed ? u.stkArm : null;
+  if (A) {
+    if (A.dummy && u.texW && u.texW.compiled) { A.dummy.parent && A.dummy.parent.remove(A.dummy); A.dummy = null; }
+    stkBleedTick(u, dt);
+    for (let i = 0; i < A.flash.value.length; i++) if (A.flash.value[i] > 0) A.flash.value[i] = Math.max(0, A.flash.value[i] - dt * 9);
+    if (!inC13 && A.drops.length) stkDropsClear(A);
+    if (u.g.visible) stkFightFx(u, dt);
+  }
+  if (!stkSeen && inC13 && u.st.alive) { if (audioCtx) lazyBuf(STK_BREATH); stkEyesMake(); }   // (his breath and his eyes in hand before the standoff)
+  if (!stkCut && !stkSeen && !settings.devMode && !u.retired && u.st.alive && inC13 && !applyingSave && !dying && !frozen() && u.g.visible && u.clips && u.clips.gIdle && A
+    && c13MayWakeRaw() && Math.hypot(camera.position.x - u.g.position.x, camera.position.z - u.g.position.z) < STK_CUT_R) stkCutStart(u);
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { stkS: () => ({ u: stkUnit(), cut: stkCut, seen: stkSeen, arm: stkUnit() && stkUnit().stkArm }), stkCutStartS: (u) => stkCutStart(u || stkUnit()), stkMidS: (i, out) => { const u = stkUnit(); return u && u.stkArm ? stkPieceMid(u, i, out) : null; }, stkBreakS: (i) => { const u = stkUnit(); if (u && u.stkArm) { stkPieceMid(u, i, _stkA); stkBreak(u, i, _stkA.clone(), 0, 1); } }, stkSeenSet: (v) => { stkSeen = !!v; }, STK_PIECES, stkGripS: (u, dt = 1) => stkGrip(u, dt), stkAtkS: () => Object.fromEntries(Object.entries(MUT_ATTACKS).filter(([k]) => /^stk/.test(k))), c13OverlapsS: (lx, lz, r) => c13Overlaps(lx, lz, r), stkCamS: () => stkCam, stkJoltS: () => ({ ps: !!JPH.ps, c13: !!(JROOM.c13 && JROOM.c13.ready), here: jroomHere() }), jphLoadS: () => jphLoad() }));
+
+
 /* HIS BLOWS. The contacts are MEASURED on his own blade (`tools/probes.js` `dkContacts`/`dkPack`: every frame the blade's
  * nearest pass to a body two metres in front of him, chest to eye) — his strings land two and three times (`more`), and
  * each contact is its own window (see `A.more`). His own strings play at their own speed, a touch quicker, with no held
@@ -102182,7 +103212,7 @@ function seatPackClips(u) {
   const sole = 0, seen = new Set(), log = [];
   for (const k in u.clips) {
     const a = u.clips[k], clip = a.getClip();
-    if (seen.has(clip) || !/^s[A-Z]/.test(clip.name) || /^sDie/.test(clip.name)) continue;   // (the pack's; his own strings stand already, the deaths go to the ragdoll)
+    if (seen.has(clip) || !(u.kind.seatRe || /^s[A-Z]/).test(clip.name) || /^sDie/.test(clip.name)) continue;   // (`seatRe`: a kind whose own clips are seated too — the strong knight's)   // (the pack's; his own strings stand already, the deaths go to the ragdoll)
     seen.add(clip);
     if (clip._seat !== undefined) continue;
     const tr = clip.tracks.find((t) => t.name === pn); if (!tr) continue;
@@ -103289,7 +104319,7 @@ function placeMinotaur() {
   u.g.add(prox); MINO.prox = prox;
   addInteractable(prox, 'Talk to the minotaur', 'default', {
     mid: true, far: 4.6,
-    when: () => !!u.model && u.st.alive && !dialogOpen && ((MINO.stage === 'wait' && !inFort && !inRoom()) || (MINO.stage === 'down' && (MINO.kneel ? MINO.t > 5.4 : minoLaidDown(u)))),
+    when: () => !!u.model && u.st.alive && !dialogOpen && ((MINO.stage === 'wait' && !inFort && !inRoom()) || (MINO.stage === 'down' && !(MINO.flat && knAlive()) && (MINO.kneel ? MINO.t > 5.4 : minoLaidDown(u)))),
     onActivate: () => minoTalk(),
   });
 }
@@ -103352,7 +104382,7 @@ function minoLieDown(u) {
 function minoLaidDown(u) {
   if (MINO.kneel) return false;
   if (MINO.lieT !== undefined) return MINO.t > MINO.lieT + (u.clips.mnLie ? u.clips.mnLie.getClip().duration : 4.5) + 0.05;
-  return MINO.t > (u.clips.mnFall ? u.clips.mnFall.getClip().duration : 4) + 0.05;
+  return MINO.t > (u.clips.mnFall ? u.clips.mnFall.getClip().duration : 4) / (MINO.fallK || 1) + 0.05;   // (`fallK`: thrown down, the fall played fast)
 }
 /* HE HOLDS IT OUT (2026-10-29: "make him hold this out after he says i love you and say Take this. once you take it he
  * should then die"). His arm comes up off the stone (`mnOffer`) with the sketch in his hand, facing you; the lens goes to
@@ -103668,14 +104698,15 @@ function updateMinotaur(dt) {
   if (st === 'with' || st === 'hostile') dkRootMotion(u);
   if (st === 'with' && here === 'c13' && !minoSong && audioCtx) lazyBuf(MINO_SONG);   // (his song in hand before he falls)
   if (st === 'with' && u.st.alive) minoKeepOut(u);
-  if (st === 'with' && here !== 'room' && here !== 'beach') { minoPickFoe(u, dt); minoDraws(u, dt); }
+  if (st === 'with' && here !== 'room' && here !== 'beach') { if (MINO.charge) stkMylesChargeStep(u, dt); else { minoPickFoe(u, dt); minoDraws(u, dt); } }
+  if (MINO.flat && st === 'down') stkMylesFlatStep(u, dt);
   if (st === 'hostile' && u.st.alive && !u.st.awake && here === 'beach' && Math.hypot(camera.position.x - u.g.position.x, camera.position.z - u.g.position.z) < 14) minoTurn(u);
   // the slam's ground-shake, on its own contact
   { const A = u.st.atk >= 0 && u.atk ? u.atk[u.st.swing] : null;
     if (A && A.quake && u.st.atk >= A.wind && !u.mnQuaked) { u.mnQuaked = true; minoQuake(u); }
     if (u.st.atk < 0) u.mnQuaked = false; }
   // the end of the fight: the second of the two before the throne room's door down, and he goes down after it
-  if (st === 'with' && here === 'c13' && knUnits.length === 2 && !knAlive() && u.st.atk < 0) {
+  if (st === 'with' && here === 'c13' && knUnits.length >= 2 && !knAlive() && u.st.atk < 0) {   // (three at the door since 2026-11-29: `=== 2` never fired)
     MINO.downIn += dt;
     if (MINO.downIn > 1.4) minoGoDown(u);
   } else if (st === 'with') MINO.downIn = 0;
@@ -103763,7 +104794,7 @@ function minoDownStep(u, dt) {
       MINO.lieTalk = false;
       if (dialogOpen && dialogScript === MINO_NPC.script) { dialogEl.classList.add('show'); showDialogNode('last'); }
     }
-    if (MINO.t > 3.3 && !MINO.swords) minoDropSwords(u);          // (they go from his hands as his knees hit the stone)
+    if (MINO.t > 3.3 / (MINO.fallK || 1) && !MINO.swords) minoDropSwords(u);          // (they go from his hands as his knees hit the stone)
   } else if (st === 'dying') {
     // the last breath lifts him (0..0.6 s) and he goes still on the way out; the lens is let go once he has
     const gasp = MINO.t < 0.6 ? Math.sin(MINO.t / 0.6 * Math.PI * 0.5) : Math.max(0, 1 - (MINO.t - 0.6) / 1.2);
@@ -103873,7 +104904,7 @@ function minoUnitPre(u, dt) {
 /* ---- ON THE SAVE: where his story is (a walk in and a dying are written as where they end), and where he lies */
 function minoSave() {
   const s = MINO.stage;
-  return { s: s === 'toGate' || s === 'inside' ? 'with' : s === 'dying' ? 'dead' : s, at: MINO.spot ? [+MINO.spot.x.toFixed(2), +MINO.spot.z.toFixed(2), +MINO.spot.yaw.toFixed(3)] : null };
+  return { fl: MINO.flat ? 1 : 0, s: s === 'toGate' || s === 'inside' ? 'with' : s === 'dying' ? 'dead' : s, at: MINO.spot ? [+MINO.spot.x.toFixed(2), +MINO.spot.z.toFixed(2), +MINO.spot.yaw.toFixed(3)] : null };
 }
 function minoLoad(f) {
   if (!f || !f.s) return;
@@ -103881,7 +104912,7 @@ function minoLoad(f) {
 }
 function minoApplyRestore(u) {
   const f = MINO.restored; MINO.restored = null;
-  const s = f.s;
+  const s = f.s; MINO.flat = !!f.fl; MINO.charge = null;
   if (s === 'with') { MINO.stage = 'with'; MINO.ally = true; MINO.place = '?'; return; }      // joined beside you on the next frame
   if (s === 'hostile') { MINO.stage = 'hostile'; MINO.ally = false; minoCalm(u); return; }
   if ((s === 'down' || s === 'dead') && f.at) {

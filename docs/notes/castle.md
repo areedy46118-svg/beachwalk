@@ -3154,3 +3154,164 @@ this). `hp` 68 → 92. Not watched in a full fight yet.
 "give the farmers and paladin slightly more health": `FARM_HP_K` 1.3 → 1.5 (each role's own times it, rounded) and the paladin
 (`darkKnight`) 117 → 135. Read off a fresh game: the twenty 5-12 (hacker 5 → 6, smith 8 → 9, brawler 7 → 8, maniac/coward 4 → 5,
 brute 10 → 12); the pavilion's gate men copy theirs (farmer0/5/2: 6, 5, 9), the raid's too (0/3/1/7: 6, 8, 6, 6).
+
+## 2026-11-29 — the strong knight at the throne room door (`knStrong`)
+The owner, with `~/Downloads/STRONG KNIGHT/` (DJMaesen's Sketchfab "Strong Knight", CC-BY-4.0, and two Mesh2Motion exports): "put this
+strong knight make him big at the 3rd castle section before the throne room … in the middle of the two other clearly taller … when you
+get close to him it zooms in to a standoff … a hyper realistic shot of his eyes looking around and scared breaths … then it zooms back
+out to you and the fight begins … scary and hard … his armor … more sparks like he has heavy armor but you can break each piece off of
+him … when you exspose under his armor you can bleed him. use jolt"; then "check his rig it looks wrong".
+- **THE TWO GLBs ARE THE MESH2MOTION MANNEQUIN, NOT HIM** (rendered: a grey wooden mannequin, UE skeleton). They carry the moves only:
+  Two_Handed_Horizontal_Swing, Two_Handed_Overhead_Slam (`exported-model.glb`), Kick_Breach, Spear_Thrust, Walk_Large, Walk_Texting (a
+  man looking at his phone — not packed), Weapon_Block, Weapon_Draw (`-2`). No idle. His body is the Sketchfab gltf: the paladin's rig
+  under other numbers (the legs numbered the other way, the ankle spelt "anke").
+- **PACK**: `tools/strong_pack.py` (the paladin's packer, names by pattern), the maul at `GRIP_T` 0.16 from its butt in the right fist
+  on `b_MF_Weapon_R`, the dagger and its case dropped. 1.26 MB. Moves: `glb_split.py --ue` both files, `NTAR_SRC=<that>
+  blender -b -P tools/ntar_moves.py -- strong` → `assets/strong-moves.json` (74 KB), with each clip's GRIP LINE (below).
+- **HIS LEGS WERE FOLDED** (the owner's "his rig looks wrong"; stills `tmp-preview/strong-knight/rig.jpg`): a knee to his chest in his
+  stance, a frog's splay in his walk — the Mesh2Motion takes are measured from Mixamo's bind and the retarget lined his straight legs
+  up on the file's rest (the Scourger's trap, `noAlign`). `kind.alignSkip` (new, `ntarRetarget`): the bones whose Mixamo names match
+  are not aligned — his legs (`/UpLeg|Leg$|Foot|ToeBase/`); the A-posed rest of him is. Upright since, feet under him.
+- **SEATED**: his clips stood him 0.3 m over the paving — `seatPackClips` seats only `/^s[A-Z]/` (the sword pack); `kind.seatRe`.
+- **THE MAUL IN BOTH HANDS (`stkGrip`)**: held by the right fist alone its head never once came in front of him (`stkBlows`: beside and
+  behind, the thrust straight back) — the retarget carries each arm's turns, not the grip, and his wide pauldrons part fists the
+  mannequin's kept together. `ntar_moves.py` writes per frame the take's right-fist→left-fist line and gap (`grip`); after the mixer
+  (updateSwordKnights runs after updateMutant), while the take's hands are within ~0.6 m the maul is turned in his fist along it and
+  his left hand IK'd onto the haft (`samIK2`, the samurai's) at the gap ×h/1.83. WHICH END THE HEAD IS ON differs by take
+  (`STK_GRIP_SIGN`): the sweep's and the slam's right hand is the upper (−1), and the walk, the flinches, the side-steps carry it in
+  the stance's grip (`STK_GRIP_CARRY`). The Spear_Thrust holds its haft low across the hip: either end leads, the head stays beside
+  or behind him — packed, NOT in his `use`.
+- **HIS BLOWS** (`stkBlows` on the maul head, grip on): sweep hit 0.383 (crosses his middle 1.5 m ahead at chest height), slam 0.475
+  (down from 3.6 m, through your eye 1.5 m ahead), kick 0.483. dmg 2 / 3 / 1. `stkFight` (a player trading light blows, never blocking,
+  healed): ~40 blows to kill in ~110 s; his kick 6/6, the sweep every throw, the slam 7/17 at 0.46 (re-timed after).
+- **HIS PLATE (`stkArmorBuild`)**: the body's mesh cut into 11 pieces by the bone each triangle hangs from (seam vertices doubled, a
+  `stkPiece` attribute), a piece gone is a bit of a uniform array both materials read (one draw): the plate's vertex shader throws
+  that piece out; an UNDER-BODY, the same mesh 3 cm in along its skinned normals in blood-soaked quilting, shows only the gone pieces.
+  Where a blow fell: each piece's vertex centre on its main bone, by distance over its size (by bones, a helm blow read as the
+  cuirass: the head bones sit at the neck). On plate: a fifth of the damage, 26-50 sparks three ways, `metalHit`/`metalHeavy` at 0.82
+  rate, a hitstop; the piece takes the blow (heavy 1.5x, the mace 1.6x, a round 0.6x). Broken (`stkBreak`): sparks, two clangs, the
+  piece as it is on him this frame into the world as a `PhysProp` handed to Jolt at once (`jphPropStrike` — measured: on Jolt in the
+  court, at rest on the paving); cleared when you leave XIII. On flesh: 1.6x and a bleed (0.8 of it into a pool, max 25, run at
+  max(1, 0.18·pool)/s, drips from the open pieces) that cannot itself kill him. `hurtMutantCore` hook; `noBloodKind` stops the cut
+  mark on plate. TRAP: `u.kind` is SWAPPED for a rage copy at 45% — find him by `u.knKind`, never `kind ===`.
+- **THE STANDOFF (`stkCut`)**: nobody in the court wakes while he lives and it has not played (`c13MayWake` → `stkHoldWake`); within
+  9.5 m (from 15 the fountain stood between) the cut: its own camera (`stkCam`, drawn as `_cutCam`), the look, a clear spot 5-7 m off
+  his front (`stkStandSpot`: c13Overlaps along the line), the push to his slit — aimed at a POINT eased from his chest to the slit (two
+  eased turns drifted him off the frame mid-push) — the slit measured off the bind in the head bone's frame (`face`, `STK_SLIT_H`
+  0.66), then the eyes: `stkEyesMake`, a canvas painted at the screen's own resolution (bloodshot, wet, darting saccades, blinks,
+  sweat, the helm's slit and rivets, grain), over synthesized scared breaths in the helm and a heartbeat; back out on an arc, he draws
+  (`gDraw`), all three wake, an autosave 0.9 s later. `stkSeen` saved; dev mode skips it. `body.stk-cine`: the letterbox and the HUD
+  away (the temple's `king-cine` is toggled per frame by the desert). Probes `stkCut`, `stkFight`, `stkBlows`, `stkHold &big=1`,
+  `stkPose`; stills `tmp-preview/strong-knight/`.
+- The man-at-arms and the iron knight stand 2.5 m either side now (1.8) to leave him room; `mnCourt` (the old knight probes) counts
+  three and filters him out.
+- **HIS ARMS, AND THE TRUE FIX FOR THE LEGS** (later the same night, the owner: "i can tell his rig is off look at his arms"). Measured
+  bone by bone against the mannequin (`tools/probes.js stkArms` beside `scratchpad/sk/refnum.py`: each arm/leg bone's direction in
+  key frames of four takes): 20-40° off — and ALL of it one turn of his whole body about the upright, 38-40° in every take; with that
+  turn out every bone is within ~5°. Two causes, both fixed: (1) `ntar_moves.py`'s GLB path wrote the bind's ROTATIONS but the
+  stance's joint POSITIONS (`restPos`), and the game lines a body up on the positions — for the `strong` set it writes the bind's
+  (`alignSkip` on the legs, the first patch, is out again); four line-ups measured, this one best. (2) the 39° turn: Mixamo's bind
+  rests turned in its file — `STK_TAKE_YAW` puts it back on his hips' track, in their parent's frame, for these takes only
+  (`stkTurnTake`; the sword pack's clips face true). Mean error after: 3-7° a bone. His blows re-measured after it (`stkBlows`): the
+  sweep at 0.383 crosses your eye 2.15 m out (stop 1.85), the slam at 0.467 2.4 m out (stop 2.1), the kick at 0.45 (stop 1.3).
+- **HIS BLOWS READ AND HEARD** ("make hits connect make fight fun good sound effects", `stkFightFx`): a glint and a ring on the maul
+  0.3 s before every contact (the Scourger's `kingTell` rule); his own deep whoosh (`stkWhoosh`) as it comes; the slam strikes the
+  paving hit or miss (a boom, sparks, grit, the view shaken by your nearness); a landed blow a thump and a knock; his plate rattling
+  as he walks; and a BREATH after every second blow (1.2 s, `openT`: the Scourger's every third) — `stkFight`: one landed blow every
+  ~3 s on a player who never guards (was 2.5), your blows 44 in 95 s (36 in 120).
+- **THE STANDOFF'S PACE** (the owner: "dramatic and theatrical like an anime", then "dont do any of that anime effect stuff i just meant
+  speed of the cutscene and editing style"): no lines, flashes, grading or title card (built and taken out). `STK_T`: a snap onto them
+  (0.42 s), the face-off held wide and low to 2.7, a CRASH ZOOM into the slit in 0.35 s (`near` 0.9 m out at 22°: at 0.5 the helm
+  overfilled the lens), held trembling, the eyes 3.55-7.55, a hard cut back to the slit, a whip out to you in 0.6 s, he draws; a whoosh
+  or a hit (`stkSfxHit`) on each move. His breath in the helm from the slit on ("have him breathing in his helmut able to be heard"):
+  2.5x louder (it was near nothing at the owner's 15 % effects), rung by two narrow peaks (880, 2150) and a 4.5 ms comb off the plate.
+- **HIS EYES ARE THE OWNER'S, IN HIS SLOT** (2026-11-29 late, `~/Downloads/IMG_7269.mov`: "use this clip for the eyes and make the
+  helmet pieces shown in the clip match the model better … make all this fight the games style … zoom in so far it looks like all you
+  see is his eyes and a little bit of his helm … trim it to match his eye holes of the helm exactly"). The painted-canvas eyes are gone.
+  The band across both eyes cut from the clip, graded down and warm (`assets/strong-eyes.mp4`, 384x128 H.264 baseline, 34 KB), copied a
+  frame at a time into a canvas texture (nearest, as every texture: a VideoTexture with no frame yet drew a black bar, and its updates
+  ride the page's frame callbacks) on a CURVED STRIP (`stkEyeQuad`: an arc of `STK_EYE_R` 0.15 round his helm's front) set
+  `STK_EYE_IN` 1.2 cm behind the slot's lips — the slot is a groove 2.3 cm deep between lips 2.7 cm apart (the file's helm profiled in
+  Blender, scaled) — so his own steel trims it to the slot's exact outline; its edges fade to clear where it stands proud of the curve.
+  Levelled with the shot (the slot's two ends, taken off the mesh, gave a line 15° off). Shown once it has a frame; loaded in the court.
+  The eye shot pushes in to 0.27 m (both eyes and a rim of helm fill the screen) and back out. Probe stills `stk_c5*`.
+- **HIS BREATH IS THE OWNER'S** ("New Recording.m4a": "use this for the breaths make it sound like its in the helmut with ambience
+  too") — `assets/strong-breath.m4a` (ffmpeg: trimmed, 140 Hz-6.5 kHz, the plate's peaks at 850 and 2100 Hz, a 4-9 ms ring off the
+  steel, the court's stone at 70-320 ms; −1 dB peak, 65 KB), from the slit on, gain 1.5, his heart quietly under it.
+- **MYLES CHARGES HIM** ("once zoomed out make myles charge him then he gets laid flat … into his laying down to die position. when the
+  fight is over make him say his dialog while laying there then die"): `stkMylesCharge` at the standoff's end — he and the strong knight
+  each other's foe; the knight's first blow on him (`mutLandBlow` hook; or after 6 s) is `stkLayMylesFlat`: `minoGoDown` without the
+  knee — `mnFall` whole at `MINO.fallK` 3 (minoLaidDown and the swords' drop scaled by it), thrown 1.3 m along the blow, blood. He
+  lies through the fight, nobody's foe; the talk waits for it (`MINO.flat`, saved as `fl`); 1.6 s after the last of them dies, within
+  14 m, his song and his 'last' words start on their own (`stkMylesFlatStep`), and he dies as he always has. Probe `stkCut`: laid
+  flat ~2 s after the cut, his words 1.6 s after the fight. TRAP FIXED: his old going-down asked `knUnits.length === 2` — three at the
+  door since the strong knight, it never fired (`>= 2`). The creature warm (`compileAsync`) now gives up after 4 s: three's ready-poll
+  threw on a material whose program was being rebuilt and the promise never settled.
+- **THE FEEL OF HIM** (the owner: "make sure the strong knight looks good has good swing and personality. make it satisfying to knock off
+  the armor pieces then satisfying to cut him"):
+  - PLATE SHOWS WHAT IT TOOK: two more uniform arrays on his plate's shader (`stkWear`, `stkFlash`, a `vStkPiece` varying): a struck piece
+    comes up scuffed-lighter as its strength goes (×1.35 at most, 0.55 of the way) and glints warm for a tenth of a second on each blow
+    (0.16 emissive; at 0.55 and ×1.9 it read as cream paint on the cuirass — stills `stk_worn_*`).
+  - THE TEAR-OFF: sparks every way (110/60/60/40), the strap's scrape under two clangs, three clinks of bits ringing down after
+    (0.28-0.61 s), hitstop 0.15, the plate thrown harder and spinning (4.6 m/s out, 3.2-5 up), and HIM rocked: his poise broken by the
+    same blow (the stagger, his stun clip), a heavy `mutFlinch`, and a shout.
+  - A CUT INTO HIM: the wet weight (`fleshHit` at 0.62), a gout along the edge's way and a stain, a short hitstop, a flinch round the blow,
+    and his voice ("hurt") as often as not.
+  - HIS BREATH-BEAT (`stkBreathBeat`, in the breath after his second blow): 45 % he lifts and brings the maul round in front of him
+    (`gDraw` at 1.35x, a scrape), 35 % you hear him breathe in his helm (the owner's recording, a slice of it, low); bare, he growls.
+  - `stkFight` after: ~43 of your light blows in 85 s, 27 of his landed (the probe never guards), the cuirass off at 13.
+- **HIS FISTS AND HIS HOLD** (the owner: "make sure his hands are wrapped on the weapon correctly … hes holding the weapon all wrong …
+  his fingers are messed up too … the fingers need to be like this around the weapon", with pictures of a fist round a grip and of
+  knights holding great hammers):
+  - THE FINGERS: this rig's fingertip bones' TAILS POINT NOWHERE (R_middle3's runs off 1.3 m; its leaf sits at the origin), and the
+    paladin's curl took the fingertip's way from its tail — every fingertip of both hands bent out about a junk axis, the fingers hung
+    under the haft. `tools/strong_pack.py` now carries the middle bone's line on for the tip; each joint curls toward the palm (the
+    THUMB's side — not "toward the thigh"), 70/92/68°, round a haft; the thumb turns toward the middle knuckle. And the haft is seated
+    where a grip is — the centre of the arc each curled finger's knuckle, middle joint and tip lie on, averaged (the mean of the joints
+    sat out on the knuckles: the haft ran across the backs of his fingers). Stills `scratchpad/sk/fistR.jpg`.
+  - THE RIGHT FIST TURNS WITH THE MAUL (`stkGrip`): the grip line turned the maul inside his fist — the haft came out of his hand at an
+    angle; now his wrist turns (`stkTurnWorld` on Hand_R) and the haft stays through the fist.
+  - THE LEFT FIST ON THE HAFT: IK'd, then its knuckle line turned onto the haft and the middle of the fist (not the wrist) set on it.
+  - THE HOLD (`STK_HOLD`): standing, walking, stepping, flinching — the haft across his chest, butt low by his right hip, head up by his
+    left shoulder ({r: [0.26 right, -0.12, 0.52 ahead], dir [0.9 left, 0.85 up, 0.3 ahead], left fist 0.58 up it}; 0.55/1.0 stood it
+    near upright beside him), both arms IK'd there (`samIK2`), eased against the take's grip line by the weights of the clips in the
+    mix (`stkCarryW`, `G.c` vs `G.k`). Blows unchanged after (`stkBlows`, `stkFight`). Stills `tmp-preview/strong-knight/`.
+- **TWO HANDS THROUGH EVERY MOVE, AND THE PALADIN'S FIST** (the owner, with a picture of a knight holding a warhammer two-handed in a
+  low guard: "he should be two handing the weapon with the moves i gave you"; then "check how the paladins fingers are wrapped around
+  his weapon for ref"):
+  - The kick joins the hold (`STK_GRIP_CARRY`): the take lets the left hand go; he keeps both on the haft across his chest and kicks
+    under it. His rage, roar and between-blows flourish are the BLOCK (two-handed, the haft up across him) — the one-handed draw is
+    left only to the standoff's draw. Contacts re-traced after: unchanged.
+  - The fist: rendered beside the paladin's from six angles (`tmp-preview/strong-knight/fist.jpg`). With the fingertip axis fixed (above),
+    the PALADIN'S OWN rule is right on him too — the grip at the mean of the curled joints, curled 72/95/65 — the haft between palm and
+    fingers, the fingers round its far side; the arcs' centre (the try before) put it outside the curl (`SK_HOLE=arc` keeps it).
+
+## The strong knight's grip is Mesh2Motion's (2026-11-30)
+
+The owner: "this is where i got the strong knights move … use the props on website for example of finger and arm placement fix his
+rig to be like those now" (app.mesh2motion.org — Explore, the Human rig, the Props button, e.g. a Sledgehammer in the right hand).
+
+- **How the site holds a prop** (its bundle, `compute_grip_frame` / `attach_prop`): the prop is parented to the hand bone, its +Y (the
+  haft, head up) along the hand's **bind-pose forward** (world +Z at the bind, in the hand's local frame), its X along forward x up
+  (the head's faces: for a T-posed hand that is the bone's own +Y, toward the fingers), placed 0.09 m along the bone and 0.035 m
+  under the palm (bind world down). The bind is the SKIN's (inverse bind matrices): the export's node rests are a pose, not the
+  bind — measured off them the haft came out 20-40 degrees wrong. The sledgehammer (`props/hammer_A.glb`) is gripped 35% up from its butt.
+- **Both his two-handed blows are authored round that haft**: both fists' hafts agree to ~1 degree and the left fist's grip point
+  sits on the right's haft line within 1 cm, 0.13 m below it (mannequin metres) — fists stacked, both thumbs toward the head. The
+  wrist-to-wrist line the game used to turn the maul along was 25 degrees off it. The block holds the left fist 0.35 m toward the
+  head; the walk, draw and kick do not hold the haft in the left (median off > 5 cm).
+- **The fist is a fixed grip in his moves**: every finger 55/70/50 degrees at its three joints, the thumb 15/25/30, about each
+  bone's local X, the same on every frame. The paladin's 72/95/65 he was packed with was clenched past shut.
+- **What does it now**: `tools/strong_pack.py` aims each of his finger and thumb segments at the site's posed directions in the
+  hand's own frame (L wrist to the middle root knuckle, K the knuckle line square to it, P = L x K — the same landmarks both rigs
+  have) and seats the maul by the site's mount in that frame (`M2M`, scaled by his wrist-to-knuckle length, `SK_GRIP` 0.3).
+  `tools/m2m_haft.py` writes `haft` per clip into `assets/strong-moves.json` ([head way, left along, off, faces way]), turned about
+  Y onto the file's own `grip` line (0.0 degrees error). `stkGrip` turns his right fist fully onto it (the haft AND the faces —
+  his A-posed bind leaves the retargeted fist a steady 46-48 degrees off the site's, `tools/probes.js stkHaft`), and puts his left
+  fist's grip (`STK_M2M_L`) exactly on the haft: turn, then reach the WRIST to where that turned fist's grip lands, then lay the
+  turn on again (0.00 m off on every probed frame but the slam's overhead 0.25, where the arm cannot reach).
+- **The sweep is dipped to your eye at its contact** (`stkSweepAim`): the site's flat sweep crosses at the mannequin's chest, 2.5 m up
+  on him — over your head, and `mutLimbNear` would have counted it a miss where the old wrong line landed. The head now crosses at
+  your eye 1.8 m ahead at 0.383; the slam (1.63 m up, 2.2 ahead) and the kick are as they were.
+- Stills: `tmp-preview/strong-knight/m2m-vs-game.jpg` (the site's frame 14 beside his), `grip-blows.jpg`. Probes: `stkHaft`,
+  `stkHold&mid=1[&near=1]`, `stkBlows` (now logs the head AT the set hit).

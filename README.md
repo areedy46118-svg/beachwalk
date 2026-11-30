@@ -1446,6 +1446,12 @@ by [DJMaesen](https://sketchfab.com/bumstrum) licensed under
 `tools/paladin_pack.py`: his rig renamed onto the old knight's, his hands closed, his bastard sword set in his fist).
 Catholomew's Infinity Blade knight (`assets/dark-knight.glb`, CC-BY-NC-4.0) is no longer loaded.
 
+The strong knight between the two at Castle XIII's throne room door is ["Strong Knight"](https://sketchfab.com/3d-models/strong-knight-9d912e0fedb44b619fbd2a083bbf174f)
+by [DJMaesen](https://sketchfab.com/bumstrum) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) (`assets/strong-knight.glb`, through `tools/strong_pack.py`: the
+paladin's packer — his rig renamed, his fists closed, his maul set low in his right fist). His moves are the owner's Mesh2Motion
+takes (`assets/strong-moves.json`).
+
 The twenty men who come out of the castle's doors are tt-3D's
 ["Low Poly Medieval Europe Starter Pack - 5 Feudal Characters"](https://www.fab.com/listings/dde840ad-2cc5-4081-93e2-38f53dae5545)
 (Fab, **Standard License**; the listing marks it AI-generated) — two knights, a

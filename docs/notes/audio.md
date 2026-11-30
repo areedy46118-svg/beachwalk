@@ -1043,3 +1043,17 @@ distance from the temple; the lightning reads its clock (`eraseTime`). Details a
 
 ## 2026-11-28 — Skrim's voice down a quarter, placed better
 "skrims voice is a little loud blend it better in the scene and directionally better too": every `SKRIM_VOX` gain ×0.75; `farmVoxPlace` (only `track` voices — Skrim) darkens the line as he goes behind you (lowpass × (1 − 0.6·behind)), a touch quieter to the side (−12 %) and behind (−18 %), and the gut's wet ×1.3.
+
+## 2026-11-29 — "the music didnt load work for the cellar or the final boss it has to always work"
+- Reproduced with two new musictest scenarios (checkpoint loads; the old ones only triggered live): `scourgerLoad` (his landing's
+  autosave loaded AS A DEATH, the death card clicked, walked up to him) and `cellarLoad` (the cellar's own checkpoint loaded, walked
+  down to the bench). A death's load WAITS ON THE DEATH CARD's click (`deathWait`): a scenario that does not click it sees the black
+  never lift and every trigger frozen.
+- THE CELLAR's look (`celPupMusic`) cast its line from your eye to ONE point on each puppet against EVERY mesh in the room: a plank,
+  the kitchen door's fittings, a bench was in that line for all of them from where you stand down there. Now only pieces 1.2 m or
+  more across block (walls), and a puppet is seen by its head, chest or hips. Both scenarios PASS; the boss's passed once the card
+  was clicked (his song with the fight in every path tried: live, Enter-skipped, death reload).
+- The owner then: it failed in a "Fresh fight". New scenario `scourgerFull`: into the ring, his whole descent watched (no Enter) —
+  PASS (he lands at 15.9 s, the fight's mode, the song up). The test's frames run on the REAL clock: a loop of frames with short
+  sleeps ran ~5 s of game for 40 "seconds" of frames and he never landed — wait on `performance.now()`. Not reproduced in any path
+  (fresh, skipped, death reload); asked the owner whether his game had been reloaded since the song went in.

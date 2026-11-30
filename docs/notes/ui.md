@@ -1797,3 +1797,5 @@ And then: "take out load percentage text on the you died screen" — `#loadpct` 
 
 ## 2026-11-29 — the tip's wording
 "change tip to shift + heavy swings hit hard": `LOAD_TIPS` in index.html, 'Shift + heavy swings hit hard'.
+
+## 2026-11-29 — the tip "It's not lagging" (the owner's words), added to `LOAD_TIPS` in index.html.
