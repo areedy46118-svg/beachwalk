@@ -34444,6 +34444,8 @@ function kickStrike() {
       if (bp && KICK_PROP >= CP_MAT[bp.kind.K.mat].brk) { cpBreak(bp, KICK_PROP, _kkT.set(c.x, feet + 0.6, c.z)); sfxKickHit(0.8); addTrauma(0.2); return; }
       if (bp) { sfxKickHit(0.85); addTrauma(0.25); try { sfxGargSmack(bp.x, bp.z, 0.6); } catch (e) {} return; }   // (stone: the kick stops on it)
     } }
+  // (the tavern's tables and chairs, on its Jolt: a chair flies, a table is shoved — `tavFurnKick`; a body nearer than it takes the boot)
+  if (inTavern && !(cq && cqd < 0.6) && tavFurnKick(c, _kkD, feet)) { sfxKickHit(0.85); addTrauma(0.2); KICK.lastFurn = true; return; }
   if (cq) { ragKick(cqu, cq, _kkD.x, _kkD.z); sfxKickHit(0.9); addTrauma(0.16); KICK.lastBody = cqu; return; }
   // nothing to kick but what stands in the way: the castle's props, a crate, glass — down the kick's line, a little under the eye
   /* …the swing's own world (`digImpactCore` with `KSTRIKE.on`): down the line from your eye to a point a stride and a half
@@ -49523,14 +49525,15 @@ function ragTavFurniture(u, r) {
       const B = t.plan;
       if (q.p.x < B.min.x - q.r || q.p.x > B.max.x + q.r || q.p.z < B.min.z - q.r || q.p.z > B.max.z + q.r) continue;
       if (q.p.y > t.top + q.r + 0.05 || q.p.y < t.top - 0.6) continue;
-      if (sp > (r.kfly ? 2.0 : 3.2)) { smashTavTable(t, 4 + sp * 1.2, u); continue; }
+      if (sp > (r.kfly ? 2.0 : 3.2)) { tavFurnHit(t, 4 + sp * 1.2, u); continue; }
+      if (t.tipped) continue;                         // (over on its side: no top to land on)
       if (q.p.y < t.top + q.r) { q.p.y = t.top + q.r; if (q.pp.y < q.p.y) q.pp.y = q.p.y; q.floor = Math.max(q.floor ?? -1e9, t.top); }
     }
     tavRailBody(q, sp, r);
     if (sp > (r.kfly ? 1.6 : 2.6)) for (const c of tavChairs) {
       if (c.dead) continue;
       const cx = c.grp ? c.grp.position.x + (c.grp.parent ? c.grp.parent.position.x : 0) : c.x, cz = c.grp ? c.grp.position.z + (c.grp.parent ? c.grp.parent.position.z : 0) : c.z;
-      if (Math.hypot(q.p.x - (c.x ?? cx), q.p.z - (c.z ?? cz)) < 0.4 + q.r && q.p.y < TAV_Y + TAV_FLOOR + 1.0) smashTavChair(c, 4 + sp, u);
+      if (Math.hypot(q.p.x - (c.x ?? cx), q.p.z - (c.z ?? cz)) < 0.4 + q.r && q.p.y < TAV_Y + TAV_FLOOR + 1.0) tavFurnHit(c, 4 + sp, u);
     }
   }
 }
@@ -60864,7 +60867,7 @@ function animateFrame() {
   try { updateSkrimLife(rawDt); updateSkrimMood(rawDt); } catch (e) { bwFrameErr(e); }
   try { wbHookTick(rawDt); } catch (e) { bwFrameErr(e); }   // (his hook in the whale's side, and its chain in the wind)   // (Skrim digs and his light comes up through a dialogue's freeze)
   updateHatch(rawDt); updateUndercroftCut(rawDt);
-  updateIdol(rawDt); knightStepOut(rawDt); knightCrush(rawDt); knightSpoilsDrop(); updatePortalCut(rawDt); updateSailCut(rawDt); updateBootHold(rawDt); updateRoomRestore(); updateRestoreGuard(rawDt); updateTavernCut(rawDt); updateFortCut(rawDt); updateCaveIn(rawDt); updateCatCut(rawDt); updatePipeCut(rawDt); updateWhaleCut(rawDt); updateThroneCut(rawDt); updateDungeonCut(rawDt); updateCellarCut(rawDt); updateTempleCut(rawDt); castGateTick(rawDt); if (deepLive) updateDeep(rawDt); updateThroneScene(rawDt); updateCrabCut(rawDt); updateWhaleLife(rawDt); updateWhaleBeach(rawDt); updateWreckApproach(rawDt); updateDojoAudio(rawDt); updateFightTip(rawDt); updateDigTip(rawDt); updatePackTip(rawDt); updateWheelCommit(); updateCatDread(rawDt); updateBleed(rawDt); updateEnemyBars(rawDt); updateSamuraiEyes(rawDt);
+  updateIdol(rawDt); knightStepOut(rawDt); knightCrush(rawDt); knightSpoilsDrop(); updatePortalCut(rawDt); updateSailCut(rawDt); updateBootHold(rawDt); updateRoomRestore(); updateRestoreGuard(rawDt); updateTavernCut(rawDt); updateFortCut(rawDt); updateCaveIn(rawDt); updateCatCut(rawDt); updatePipeCut(rawDt); updateWhaleCut(rawDt); updateThroneCut(rawDt); updateDungeonCut(rawDt); updateCellarCut(rawDt); updateTempleCut(rawDt); castGateTick(rawDt); roomLoadTick(); if (deepLive) updateDeep(rawDt); updateThroneScene(rawDt); updateCrabCut(rawDt); updateWhaleLife(rawDt); updateWhaleBeach(rawDt); updateWreckApproach(rawDt); updateDojoAudio(rawDt); updateFightTip(rawDt); updateDigTip(rawDt); updatePackTip(rawDt); updateWheelCommit(); updateCatDread(rawDt); updateBleed(rawDt); updateEnemyBars(rawDt); updateSamuraiEyes(rawDt);
   }   // (the menu over a cutscene: nothing of the game or the cut moves, `cutPaused`)
   updateBeachBed();            // after every room has had its say, and only here
   updateHover();
@@ -89518,58 +89521,97 @@ function loadTavern() {
   }, undefined, () => {});
 }
 
+/* (IN STEPS, A FRAME'S WORTH AT A TIME — 2026-11-29, the owner: "THE TAVERN NEEDS A LOADING SCREEN … I THINK THE GAME IS FROZEN". All of
+ * it in one call was one frame of 8 s in the pane, the page frozen and the loading screen's number with it. The same steps in the same
+ * order, as a list: `buildTavernStep(budget)` runs them until `budget` ms have gone and hands the frame back, so the screen is painted
+ * between them and its number is the build's own (`roomLoadFrac`). `buildTavern()` runs whatever is left at once, as before. `tavBuilt`
+ * is true while a step runs (what a step builds asks it, as it did when the whole was one call) and stays true only once the last is
+ * done. Each step's own ms are kept in `tavWalk.steps`.) */
+var tavBuildI = 0, tavBuildT0 = 0, tavBuildMs = null, tavBuildList = null;
+function tavBuildSteps() {
+  if (tavBuildList) return tavBuildList;
+  return (tavBuildList = [
+    ['tables', extractTavTables],
+    ['strip', stripTavProps],
+    ['window', buildTavWindow],                       // the end wall's painted door made a window out over the island (before the walls and the bake read the meshes)
+    ['crates', buildTavCrates],
+    ['walls', () => buildKeepWalls(TAV_SITE)],
+    ['plank', buildTavPlank],
+    ['chairs', buildTavChairs],
+    ['door', buildTavDoor],                           // before the walls: the arch stands proud of the wall and is one
+    ['store', buildTavStore],                         // the locked storeroom and the chest behind its bars
+    ['shelf', buildTavShelfAt],                       // the board on the wall the owner pointed at
+    ['walls2', () => { tavWalls = null; buildKeepWalls(TAV_SITE); }],
+    ['repair', () => repairKeepStoreys(TAV_SITE)],
+    ['prune', pruneTavStoreys],
+    ['stripped', clearTavStripped],
+    ['curtains', openTavCurtains],
+    ['jars', buildTavJars],
+    ['roofs', clearTavGhostRoofs],
+    ['holes', fillTavHoles],                          // and the holes the packer left between the barrels
+    ['bottles', buildTavBottles],
+    ['grille', buildTavGrilleJar],                    // the jar behind the gallery's barred screen, in the dark
+    ['water', buildTavWater],                         // after them: it stands where they are not
+    ['cast', buildTavCast],
+    /* AND THE HALL ITSELF IS TWO HUNDRED AND TWENTY DRAW CALLS OF NINETEEN
+     * MATERIALS. Measured standing at the spawn: 354 for the frame, 220 of
+     * them the room — two hundred and twenty-one meshes carrying twenty
+     * thousand triangles, which is ninety triangles a draw. It is merged by
+     * material LAST, after the tables have been lifted out of it, the chairs
+     * built, the crates copied and the door cut, because every one of those
+     * reads or rewrites the meshes it is merging; and it is the DEFAULT bake,
+     * so anything named (the eighteen the module holds) and anything `bwGhost`
+     * (the sixty-three tables and chairs, which are drawn and never walked
+     * into) is left exactly where it is. The wall index is rebuilt off the
+     * merged triangles, which are the same triangles. */
+    ['bake', () => bakeStatic(tavWorld)],
+    ['walls3', () => { tavWalls = null; buildKeepWalls(TAV_SITE); }],
+    ['moon', buildTavMoon],                           // after the bake and the walls: it is light, not stone
+    ['torches', buildTavTorches],
+    ['relight', () => {
+      tavRelightAll();                                // the chairs, the door, the crates: everything built since the load
+      for (const b of (tavMoon ? tavMoon.beams : [])) {
+        const k = tavMoon.beams.indexOf(b);
+        tavLightU.uBeamS.value[k].copy(b.S).sub(tavLightU.uTavO.value);
+        tavLightU.uBeamP.value[k].copy(b.P).sub(tavLightU.uTavO.value);
+      }
+    }],
+  ]);
+}
+// how far the build has come, 0..1
+function tavBuildFrac() { return tavBuildI / tavBuildSteps().length; }
+function buildTavernStep(budget = Infinity) {
+  if (!tavReady || !tavWalk) return false;
+  const L = tavBuildSteps();
+  if (tavBuildI >= L.length) return true;
+  if (!tavBuildI) { tavBuildT0 = performance.now(); tavBuildMs = {}; }
+  const t0 = performance.now();
+  tavBuilt = true;                                  // (a step's own question, as when it was one call)
+  try {
+    while (tavBuildI < L.length) {
+      const [name, f] = L[tavBuildI], s0 = performance.now();
+      tavBuildI++;                                  // (before it runs: a step that throws is not run again — the one call went on without the rest)
+      try { f(); } catch (e) { tavBuildI = L.length; throw e; }
+      tavBuildMs[name] = Math.round(performance.now() - s0);
+      if (performance.now() - t0 > budget) break;
+    }
+  } finally {
+    if (tavBuildI < L.length) tavBuilt = false;
+    else {
+      tavWalk.built = Math.round(performance.now() - tavBuildT0); tavWalk.steps = tavBuildMs;
+      const slow = Object.entries(tavBuildMs).filter((e) => e[1] >= 50).map((e) => e[0] + ' ' + e[1]).join(', ');
+      console.info('[tavern] built in ' + tavWalk.built + ' ms' + (slow ? ' (' + slow + ')' : ''));
+    }
+  }
+  return tavBuildI >= L.length;
+}
 /* BUILT AT THE CUT, BEHIND THE BLACK — the keep's own arrangement. Tables
  * first (they come OUT of the meshes the walls are read from), then a first
  * wall pass so the chairs can be placed against something, the chairs, the
  * walls again with the chairs in them, and the storey repair last. */
 function buildTavern() {
-  if (tavBuilt || !tavReady || !tavWalk) return;
-  tavBuilt = true;
-  const t0 = performance.now();
-  extractTavTables();
-  stripTavProps();
-  buildTavWindow();                                 // the end wall's painted door made a window out over the island (before the walls and the bake read the meshes)
-  buildTavCrates();
-  buildKeepWalls(TAV_SITE);
-  buildTavPlank();
-  buildTavChairs();
-  buildTavDoor();                                   // before the walls: the arch stands proud of the wall and is one
-  buildTavStore();                                  // the locked storeroom and the chest behind its bars
-  buildTavShelfAt();                                // the board on the wall the owner pointed at
-  tavWalls = null; buildKeepWalls(TAV_SITE);
-  repairKeepStoreys(TAV_SITE);
-  pruneTavStoreys();
-  clearTavStripped();
-  openTavCurtains();
-  buildTavJars();
-  clearTavGhostRoofs();
-  fillTavHoles();                                   // and the holes the packer left between the barrels
-  buildTavBottles();
-  buildTavGrilleJar();                              // the jar behind the gallery's barred screen, in the dark
-  buildTavWater();                                  // after them: it stands where they are not
-  buildTavCast();
-  /* AND THE HALL ITSELF IS TWO HUNDRED AND TWENTY DRAW CALLS OF NINETEEN
-   * MATERIALS. Measured standing at the spawn: 354 for the frame, 220 of
-   * them the room — two hundred and twenty-one meshes carrying twenty
-   * thousand triangles, which is ninety triangles a draw. It is merged by
-   * material LAST, after the tables have been lifted out of it, the chairs
-   * built, the crates copied and the door cut, because every one of those
-   * reads or rewrites the meshes it is merging; and it is the DEFAULT bake,
-   * so anything named (the eighteen the module holds) and anything `bwGhost`
-   * (the sixty-three tables and chairs, which are drawn and never walked
-   * into) is left exactly where it is. The wall index is rebuilt off the
-   * merged triangles, which are the same triangles. */
-  bakeStatic(tavWorld);
-  tavWalls = null; buildKeepWalls(TAV_SITE);
-  buildTavMoon();                                  // after the bake and the walls: it is light, not stone
-  buildTavTorches();
-  tavRelightAll();                                 // the chairs, the door, the crates: everything built since the load
-  for (const b of (tavMoon ? tavMoon.beams : [])) {
-    const k = tavMoon.beams.indexOf(b);
-    tavLightU.uBeamS.value[k].copy(b.S).sub(tavLightU.uTavO.value);
-    tavLightU.uBeamP.value[k].copy(b.P).sub(tavLightU.uTavO.value);
-  }
-  tavWalk.built = Math.round(performance.now() - t0);
+  if (tavBuildI >= tavBuildSteps().length) return;
+  buildTavernStep(Infinity);
 }
 
 /* =====================================================================
@@ -90547,7 +90589,7 @@ function extractTavTables() {
     grp.position.set(t.cx - TAV_X, floorY - TAV_Y, t.cz - TAV_Z);
     tavWorld.add(grp);
     grp.updateMatrixWorld(true);
-    return { grp, pieces: [], cx: t.cx, cz: t.cz, r: t.r, top: t.top, plan, dead: false, prop: null };
+    return { grp, pieces: [], cx: t.cx, cz: t.cz, r: t.r, top: t.top, top0: t.top, y0b: floorY, plan, dead: false, prop: null };
   });
   for (const m of meshes) {
     const { roots, box } = isl.get(m), idx = m.geometry.index;
@@ -90583,7 +90625,7 @@ function extractTavTables() {
     table.prop = {
       mesh: table.grp, box: table.plan, radius: table.r + 0.2, dead: false, held: false, thrown: false,
       vel: new THREE.Vector3(), step: () => {},
-      onImpact: (speed) => smashTavTable(table, speed),
+      onImpact: (speed) => tavFurnHit(table, speed),
     };
     physProps.push(table.prop);
     /* AND A TABLE IS NOT A FLOOR EITHER. The packed grid carries its top as
@@ -90673,6 +90715,7 @@ function smashTavTable(t, speed, by = null) {
     tavThrow(m, m.position, gy, kick, dx, dz, 1, 0.14, false);
   }
   tavWorld.remove(t.grp);
+  tavFurnGone(t);
   dropTavShelf(t);                                // and what was standing on it falls
   clearTavStoreys(t.plan, t.top - 0.5, t.top + 0.4);
   tavWallsDirty = true; TAV_G.dirty = true; tavPropEpoch++;
@@ -91186,11 +91229,11 @@ function tavCrush(dt) {
     for (const t of tavTables) {
       if (t.dead) continue;
       const d = Math.hypot(p.x - t.cx, p.z - t.cz);
-      if (d < t.r + r * 0.55) smashTavTable(t, 3.5 + sp * 1.4, u);
+      if (d < t.r + r * 0.55) tavFurnHit(t, 3.5 + sp * 1.4, u);
     }
     for (const c of tavChairs) {
       if (c.dead) continue;
-      if (Math.hypot(p.x - c.x, p.z - c.z) < 0.30 + r * 0.55) smashTavChair(c, 3.5 + sp * 1.4, u);
+      if (Math.hypot(p.x - c.x, p.z - c.z) < 0.30 + r * 0.55) tavFurnHit(c, 3.5 + sp * 1.4, u);
     }
   }
 }
@@ -92534,12 +92577,27 @@ function buildTavChairs() {
        * triangles are not the point. The parts are kept as DATA for the
        * break, which builds each piece afresh where it stood. */
       const parts = [];
-      const put = (w, h, d, px, py, pz, tag) => { const geo = new THREE.BoxGeometry(w, h, d); geo.translate(px, py, pz); parts.push({ geo, tag, px, py, pz, w, h, d }); };
-      const S = CHAIR.seat, L = CHAIR.leg, in_ = S / 2 - L / 2 - 0.01;
-      put(S, 0.035, S, 0, CHAIR.seatY, 0, 'seat');
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(L, CHAIR.seatY, L, sx * in_, CHAIR.seatY / 2, sz * in_, 'leg');
-      for (const sx of [-1, 1]) put(L, CHAIR.back - CHAIR.seatY, L, sx * in_, CHAIR.seatY + (CHAIR.back - CHAIR.seatY) / 2, -in_, 'post');
-      for (const y of CHAIR.slat) put(S - L * 2 - 0.02, 0.07, 0.02, 0, y, -in_, 'slat');
+      /* (A JOINED CHAIR, NOT A STICK ONE — 2026-11-29, the owner: "IMPROVE THE TABLES AND CHAIRS IN THE TAVERN PHYSICS AND LOOK". It was a
+       * seat, four square sticks, two posts and two slats: from across the hall a drawing of a chair. Now what a tavern joiner makes: a
+       * thick plank seat a little proud of its frame, an apron under it, legs that taper to the foot, stretchers low between them, and
+       * a back of two posts, a broad top rail, a lower rail and three spindles. Still ONE mesh a chair (its parts kept as data for the
+       * break and for its Jolt hull, `tavFurnHull`); `taper` narrows a box toward its foot.) */
+      const put = (w, h, d, px, py, pz, tag, taper = 1) => {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        if (taper !== 1) { const A = geo.attributes.position; for (let i = 0; i < A.count; i++) if (A.getY(i) < 0) { A.setX(i, A.getX(i) * taper); A.setZ(i, A.getZ(i) * taper); } }
+        geo.translate(px, py, pz); parts.push({ geo, tag, px, py, pz, w, h, d });
+      };
+      const S = CHAIR.seat, L = CHAIR.leg, in_ = S / 2 - L / 2 - 0.02, sy = CHAIR.seatY, top = CHAIR.back;
+      put(S + 0.03, 0.045, S + 0.02, 0, sy, 0.01, 'seat');                                       // the seat, proud of the frame
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(L, sy - 0.02, L, sx * in_, (sy - 0.02) / 2, sz * in_, 'leg', 0.72);
+      for (const sz of [-1, 1]) put(S - 2 * L - 0.02, 0.06, 0.022, 0, sy - 0.055, sz * in_, 'rail');   // the apron, front and back
+      for (const sx of [-1, 1]) put(0.022, 0.06, S - 2 * L - 0.02, sx * in_, sy - 0.055, 0, 'rail');   // and its sides
+      for (const sx of [-1, 1]) put(0.026, 0.03, S - 2 * L - 0.02, sx * in_, 0.15, 0, 'rail');         // the stretchers, low
+      put(S - 2 * L - 0.02, 0.03, 0.026, 0, 0.21, 0, 'rail');                                            // and across
+      for (const sx of [-1, 1]) put(L, top - sy, L, sx * in_, sy + (top - sy) / 2, -in_, 'post', 1.08);   // the back posts, thicker at the seat
+      put(S + 0.02, 0.085, 0.034, 0, top - 0.045, -in_, 'slat');                                         // the top rail, broad
+      put(S - 2 * L - 0.02, 0.04, 0.026, 0, CHAIR.slat[0], -in_, 'slat');                               // the lower rail
+      for (const sx of [-0.09, 0, 0.09]) put(0.024, top - 0.09 - CHAIR.slat[0] - 0.02, 0.022, sx, (top - 0.09 + CHAIR.slat[0] + 0.02) / 2, -in_, 'spindle');
       const one = new THREE.Mesh(mergeGeometries(parts.map((q) => q.geo), false), tavChairMat);
       one.frustumCulled = false; one.userData.bwGhost = true;
       for (const q of parts) q.geo.dispose();
@@ -92548,8 +92606,9 @@ function buildTavChairs() {
       const chair = { grp: g, x, z, dead: false, prop: null, parts };
       const cbox = new THREE.Box3(new THREE.Vector3(x - 0.34, floorY - 0.05, z - 0.34),
                                   new THREE.Vector3(x + 0.34, floorY + CHAIR.back + 0.05, z + 0.34));
+      chair.y0 = floorY;
       chair.prop = { mesh: g, box: cbox, radius: 0.4, dead: false, held: false, thrown: false, vel: new THREE.Vector3(), step: () => {},
-        onImpact: (speed) => smashTavChair(chair, speed) };
+        onImpact: (speed) => tavFurnHit(chair, speed) };
       physProps.push(chair.prop);
       tavChairs.push(chair);
       made++;
@@ -92569,8 +92628,20 @@ function smashTavChair(c, speed, by = null) {
   const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   c.grp.updateMatrixWorld(true);
   c.grp.getWorldQuaternion(_tvQ);
-  const WAIT = { leg: 0, post: 0.03, slat: 0.06, seat: 0.09 };
-  for (const pt of c.parts) {                       // each piece built afresh where it stood in the one mesh
+  const WAIT = { leg: 0, post: 0.03, slat: 0.06, seat: 0.09, rail: 0.02, spindle: 0.05 };
+  /* (on the hall's Jolt its parts are the rooms' boards — `debAdd`: they land, tumble and pile on the flags and on each other, against the
+   * bodies and the rest of the furniture; off it, the old gibs) */
+  const joltParts = !window.__tavfOff && jroomHere() === 'tav';
+  if (joltParts) {
+    for (const pt of c.parts) {
+      _tvP.set(pt.px, pt.py, pt.pz).applyMatrix4(c.grp.matrixWorld);
+      const h = THREE.MathUtils.clamp((_tvP.y - gy) / 0.9, 0, 1), out = (0.6 + kick * (0.3 + h * 0.6)) * (0.6 + Math.random() * 0.6), sway = (Math.random() - 0.5) * 0.9;
+      _tnV.set((dx + sway * dz) * out, 0.8 + h * 1.0 + Math.random() * 0.6, (dz - sway * dx) * out);
+      _tnW.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9);
+      try { debAdd(tavChairMat, _tnA.set(pt.w, pt.h, pt.d), _tvP, _tvQ, _tnV, _tnW, [0, 0, 1, 1], tavPropFloor, null); } catch (e) { /* */ }
+    }
+  }
+  if (!joltParts) for (const pt of c.parts) {       // each piece built afresh where it stood in the one mesh
     _tvP.set(pt.px, pt.py, pt.pz).applyMatrix4(c.grp.matrixWorld);
     const upright = pt.tag === 'leg' || pt.tag === 'post';
     const m = new THREE.Mesh(new THREE.BoxGeometry(pt.w, pt.h, pt.d), tavChairMat);
@@ -92578,8 +92649,186 @@ function smashTavChair(c, speed, by = null) {
     tavThrow(m, _tvP, gy, kick, dx, dz, THREE.MathUtils.clamp((_tvP.y - gy) / 0.9, 0, 1), WAIT[pt.tag] || 0, upright);
   }
   tavWorld.remove(c.grp);
+  tavFurnGone(c);
   tavWallsDirty = true; TAV_G.dirty = true; tavPropEpoch++;
   sfxWoodSnap();                                  // the coat stand's own snap, bank or synth
+}
+
+/* ---- THE TABLES AND CHAIRS ON JOLT (2026-11-29, the owner: "IMPROVE THE TABLES AND CHAIRS IN THE TAVERN PHYSICS AND LOOK NOW THAT WE
+ * HAVE JOLT IN PLACE"). Every blow went one way: anything that touched a table or a chair — a click of the blade, a kick, a bottle, a
+ * man walking through — took it to pieces where it stood, and the pieces were the old gibs. Now each is a Jolt body of its own hull
+ * (`tavFurnHull`: a chair's parts, a table's own vertices), asleep where it stands until something reaches it:
+ *  - what is LIGHTER than its break (`TAVF.chairBrk` / `tableBrk` — a bottle, a body brushing it, a man walking into it, the boot)
+ *    moves it: thrown the way the blow went (`tavFurnKnock`), turning over its foot, and it slides, tips and rolls on Jolt's floor,
+ *    against the boards, the bodies and the rest of the furniture. The KICK has its own (`tavFurnKick`): a chair goes flying, a table
+ *    is shoved and tipped.
+ *  - what is HEAVIER breaks it as before — the blade's blow, a round, the sawn-off, a man thrown into it hard.
+ *  - and a chair or table on the move that STOPS hard (a wall, the floor from a height, another table: `TAVF.landBrk` of speed lost
+ *    in a frame) breaks there — a chair kicked into the wall comes apart against it.
+ * A broken chair's parts are the rooms' Jolt boards (`debAdd`), so they land and pile; a table's are its own pieces, as they were.
+ * Your feet shove a chair you walk into (`tavFurnFeet`); a table is still a wall to you while it stands (`pushOutOfTavTables`, which
+ * follows it where it is pushed and lets it go once it is over). A table that moves drops what stood on it and starts its drinkers'
+ * quarrel; a chair with a man in it rouses him. Off the tavern's Jolt (`jroomHere`) everything is the old way. `__tavfOff`. */
+const TAVF = { n: 0, made: false, chairBrk: 6.5, tableBrk: 9.5, landBrk: { chair: 7.5, table: 9.0 }, knockT: 0.2 };
+const _tnP = new THREE.Vector3(), _tnQ = new THREE.Quaternion(), _tnV = new THREE.Vector3(), _tnW = new THREE.Vector3(), _tnA = new THREE.Vector3();
+const _tnM = new THREE.Matrix4(), _tnM2 = new THREE.Matrix4(), _tnUp = new THREE.Vector3(0, 1, 0), _tnFeet = { x: 0, z: 0, ok: false };
+function tavFurnHere() { return inTavern && !window.__tavfOff && jroomHere() === 'tav'; }
+// its hull's points, in its own group's frame
+function tavFurnHull(f) {
+  const pts = [];
+  if (f.parts) {
+    for (const q of f.parts) for (let k = 0; k < 8; k++) pts.push(q.px + (k & 1 ? 0.5 : -0.5) * q.w, q.py + (k & 2 ? 0.5 : -0.5) * q.h, q.pz + (k & 4 ? 0.5 : -0.5) * q.d);
+    return pts;
+  }
+  // a table: its own vertices, a couple of hundred of them, out of the pieces it is drawn from (hidden: their matrices asked for)
+  f.grp.updateMatrixWorld(true);
+  const inv = _tnM.copy(f.grp.matrixWorld).invert();
+  let total = 0; for (const pm of f.pieces) total += pm.geometry.index ? pm.geometry.index.count : 0;
+  const step = Math.max(1, Math.floor(total / 260));
+  for (const pm of f.pieces) {
+    if (!pm.geometry.index) continue;
+    pm.updateMatrixWorld(true); _tnM2.multiplyMatrices(inv, pm.matrixWorld);
+    const idx = pm.geometry.index.array, pos = pm.geometry.attributes.position;
+    for (let i = 0; i < idx.length; i += step) { _tnP.fromBufferAttribute(pos, idx[i]).applyMatrix4(_tnM2); pts.push(_tnP.x, _tnP.y, _tnP.z); }
+  }
+  return pts;
+}
+function tavFurnBody(f) {
+  if (f.jb || f.jb === null || f.dead || !f.grp || !tavFurnHere()) return f.jb || null;
+  try {
+    const J = JPH.J, pts = tavFurnHull(f);
+    if (pts.length < 12) { f.jb = null; return null; }
+    const ss = new J.ConvexHullShapeSettings();
+    for (let i = 0; i < pts.length; i += 3) { const v = new J.Vec3(pts[i], pts[i + 1], pts[i + 2]); ss.mPoints.push_back(v); J.destroy(v); }
+    ss.mDensity = f.parts ? 40 : 55;               // (a chair of a few kilos to its hull; a table heavier, still something a kick moves)
+    f.grp.updateMatrixWorld(true); f.grp.getWorldPosition(_tnP); f.grp.getWorldQuaternion(_tnQ);
+    f.jb = jphBody(ss, _tnP, _tnQ, true, 'wood', { awake: false, mu: 0.6, e: 0.1, lin: 0.15, ang: 0.45 }) || null;
+  } catch (e) { f.jb = null; console.warn('[tavern] a furniture body', e); }
+  if (f.jb) { TAVF.n++; f.jv = new THREE.Vector3(); f.jAwake = false; }
+  return f.jb;
+}
+function tavFurnGone(f) {
+  if (!f.jb) return;
+  try { jphRemove(f.jb); } catch (e) { /* */ }
+  f.jb = undefined; f.jAwake = false; TAVF.n = Math.max(0, TAVF.n - 1);
+}
+// where it is, on the floor's plan (a chair's own middle, a table's axis)
+function tavFurnAt(f) { return f.parts ? { x: f.x, z: f.z } : { x: f.cx, z: f.cz }; }
+// the people a moved thing disturbs, and what stood on it
+function tavFurnStir(f, by) {
+  if (f.parts) { if (f.seat && f.seat.st.alive && !f.seat.st.awake) tavDrinkerProvoke(f.seat, by); f.seat = null; return; }
+  if (!f.stirred) {
+    f.stirred = true;
+    for (const d of tavDrinkers) if (d.drink && d.drink.table === f && d.st.alive && !d.st.awake) { tavDrinkerProvoke(d, by); break; }
+    dropTavShelf(f);
+    for (const b of TAV_BOTTLES) if (b.table === f && b.prop && !b.prop.dead) { b.prop.asleep = false; b.prop.slT = 0; try { jphPropStrike(b.prop); } catch (e) { /* */ } }
+  }
+}
+/* moved by a blow lighter than its break: `dx, dz` the way it goes, `sp` how hard (m/s at the blow), `up` the lift. It goes over its foot:
+ * turned about the level line across the push, harder for a tall thing pushed high. */
+function tavFurnKnock(f, dx, dz, sp, up = 0.6, by = null, tip = 1) {
+  const b = tavFurnBody(f); if (!b) return false;
+  const now = performance.now();
+  if (f.knockAt && now - f.knockAt < TAVF.knockT * 1000) return true;
+  f.knockAt = now;
+  const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+  const light = f.parts ? 1 : 0.55;                // (a table takes less of it: it is the heavier thing)
+  jphLinVel(b, _tnV);
+  _tnV.x += dx * sp * light; _tnV.z += dz * sp * light; _tnV.y = Math.max(_tnV.y, up * light);
+  // over its foot: about (up × push), a chair more readily than a table
+  _tnW.set(dz, 0, -dx).multiplyScalar(sp * tip * (f.parts ? 1.6 : 0.55) * (0.75 + Math.random() * 0.5));
+  _tnW.y += (Math.random() - 0.5) * sp * 0.8 * Math.max(0.3, tip);
+  jphVel(b, _tnV, _tnW);
+  f.jAwake = true; f.jv.copy(_tnV); f.jGrace = 0.12;
+  tavFurnStir(f, by);
+  try { sfxPropHit('wood', Math.min(8, 2 + sp)); } catch (e) { /* */ }
+  return true;
+}
+// a blow of `speed` from `by` (a man) or you: heavier than its break, it breaks; lighter, it moves
+function tavFurnHit(f, speed, by = null) {
+  if (f.dead) return;
+  const brk = f.parts ? TAVF.chairBrk : TAVF.tableBrk;
+  if (speed < brk && tavFurnBody(f)) {
+    const src = by && by.g ? by.g.position : camera.position, at = tavFurnAt(f);
+    const k = Math.max(1, (speed - 2.5) * 0.8);       // (what the blow carries past its own start: a man walking in at 1.5 m/s moves it ~2 m/s)
+    if (tavFurnKnock(f, at.x - src.x, at.z - src.z, k, 0.3 + k * 0.12, by, 0.4)) return;
+  }
+  if (f.parts) smashTavChair(f, speed, by); else smashTavTable(f, speed, by);
+}
+/* THE BOOT. A chair in front within reach goes flying along the kick — up, and over — and a table is shoved and tipped; harder with your
+ * speed behind it and in the air. What it hits on the way it may break against (`tavFurnTick`). Returns true when it met one. */
+function tavFurnKick(c, D, feet) {
+  if (!tavFurnHere()) return false;
+  let best = null, bd = Infinity;
+  for (const f of tavChairs) {
+    if (f.dead || !f.grp) continue;
+    const dx = f.x - c.x, dz = f.z - c.z, d = Math.hypot(dx, dz) - 0.2;
+    if (d > KICK_REACH + 0.15 || f.y0 > feet + 1.0 || (dx * D.x + dz * D.z) / (Math.hypot(dx, dz) || 1) < (d > 0.35 ? 0.55 : 0.1)) continue;   // (in front: a close one a wider cone, never behind you)
+    if (d < bd) { bd = d; best = f; }
+  }
+  for (const f of tavTables) {
+    if (f.dead || !f.grp) continue;
+    const dx = f.cx - c.x, dz = f.cz - c.z, d = Math.hypot(dx, dz) - f.r;
+    if (d > KICK_REACH || (dx * D.x + dz * D.z) / (Math.hypot(dx, dz) || 1) < (d > 0.3 ? 0.5 : 0.1)) continue;
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (!best || !tavFurnBody(best)) return false;
+  const mom = KICK.mom || 1, air = !!KICK.air;
+  best.knockAt = 0;
+  if (best.parts) tavFurnKnock(best, D.x, D.z, (air ? 6.4 : 5.2) * mom, air ? 2.6 : 2.1);
+  else tavFurnKnock(best, D.x, D.z, (air ? 5.0 : 3.8) * mom, air ? 1.6 : 0.9);
+  return true;
+}
+/* YOUR FEET SHOVE A CHAIR you walk into (they were ghosts to the walk, and stay ghosts to it: what stops you is still the old walk's;
+ * a chair in the way is pushed along by your stride, not walked through). A table is a wall to you, as before. */
+function tavFurnFeet(dt) {
+  const p = camera.position, feet = camBaseY - playerEye();
+  if (!_tnFeet.ok) { _tnFeet.x = p.x; _tnFeet.z = p.z; _tnFeet.ok = true; return; }
+  const mx = p.x - _tnFeet.x, mz = p.z - _tnFeet.z; _tnFeet.x = p.x; _tnFeet.z = p.z;
+  const sp = Math.hypot(mx, mz) / Math.max(1e-3, dt);
+  if (sp < 0.4 || sp > 25) return;
+  for (const f of tavChairs) {
+    if (f.dead || !f.grp) continue;
+    const dx = f.x - p.x, dz = f.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.52 || f.y0 > feet + 0.35 || f.y0 < feet - 1.2) continue;
+    if ((dx * mx + dz * mz) < 0) continue;              // (only what you are walking INTO)
+    tavFurnKnock(f, dx / (d || 1) * 0.5 + mx / (sp * dt) * 0.5, dz / (d || 1) * 0.5 + mz / (sp * dt) * 0.5, Math.min(4.5, sp * 0.95), 0.05, null, 0.12);
+  }
+}
+// every frame in the hall: the bodies made once Jolt holds it, the awake ones drawn where they are, a hard stop a break
+function tavFurnTick(dt) {
+  if (!tavFurnHere()) { _tnFeet.ok = false; return; }
+  if (!TAVF.made && tavBuilt) { TAVF.made = true; for (const f of tavTables) tavFurnBody(f); for (const f of tavChairs) tavFurnBody(f); }
+  tavFurnFeet(dt);
+  const bi = JPH.bi, wx = tavWorld.position.x, wy = tavWorld.position.y, wz = tavWorld.position.z;
+  for (const L of [tavTables, tavChairs]) for (let i = 0; i < L.length; i++) {
+    const f = L[i]; if (f.dead || !f.jb) continue;
+    if (!bi.IsActive(f.jb.GetID())) { f.jAwake = false; continue; }
+    jphRead(f.jb, _tnP, _tnQ);
+    if (_tnP.y < TAV_Y + TAV_FLOOR - 3) { tavFurnGone(f); f.jb = null; if (f.parts) smashTavChair(f, 4); else smashTavTable(f, 4); continue; }   // (through a gap: gone, as a break)
+    f.grp.position.set(_tnP.x - wx, _tnP.y - wy, _tnP.z - wz); f.grp.quaternion.copy(_tnQ); f.grp.updateMatrixWorld(true);
+    _tnA.copy(_tnUp).applyQuaternion(_tnQ);
+    const upright = _tnA.y > 0.8;
+    if (f.parts) {
+      f.x = _tnP.x; f.z = _tnP.z; f.y0 = _tnP.y;
+      if (f.prop && f.prop.box) f.prop.box.setFromObject(f.grp);
+    } else {
+      const ox = f.cx, oz = f.cz;
+      f.cx = _tnP.x; f.cz = _tnP.z; f.top = f.top0 + (_tnP.y - f.y0b); f.tipped = !upright;
+      if (f.plan) f.plan.translate(_tnV.set(f.cx - ox, 0, f.cz - oz));
+    }
+    // the speed it lost since the last frame: a hard stop is a knock, and harder than its wood a break
+    const v = jphLinVel(f.jb, _tnV), lost = f.jAwake && f.jv ? _tnW.subVectors(v, f.jv).length() : 0, was = f.jv ? f.jv.length() : 0;
+    if (f.jGrace > 0) f.jGrace -= dt;
+    else if (lost > (f.parts ? TAVF.landBrk.chair : TAVF.landBrk.table) && was > 3.5) {
+      if (f.parts) smashTavChair(f, lost * 1.2); else smashTavTable(f, lost * 1.2);
+      continue;
+    } else if (lost > 1.4 && was > 1.0) {
+      const now = performance.now();
+      if (!f.thudAt || now - f.thudAt > 140) { f.thudAt = now; try { sfxPropHit('wood', Math.min(7, 1.5 + lost)); } catch (e) { /* */ } }
+    }
+    if (f.jv) f.jv.copy(v); f.jAwake = true;
+  }
 }
 
 /* A TABLE IS SOLID UNTIL IT BREAKS. It was made walk-through in the round
@@ -92590,7 +92839,7 @@ function smashTavChair(c, speed, by = null) {
  * it and nothing left behind when it goes. */
 function pushOutOfTavTables(p, r, feet) {
   for (const t of tavTables) {
-    if (t.dead) continue;
+    if (t.dead || t.tipped) continue;
     if (feet > t.top - 0.12) continue;                 // standing over it: nothing in the way
     const dx = p.x - t.cx, dz = p.z - t.cz, lim = t.r + r;
     const d = Math.hypot(dx, dz);
@@ -92684,6 +92933,7 @@ function updateTavern(dt) {
   for (const q of tavCast()) if (q.kind.reachSet && !q.tavReachDone) tavReachSet(q);   // (their blows' stand-offs, measured once their clips are in)
   tavThrownHits();
   tavCrush(dt);
+  try { tavFurnTick(dt); } catch (e) { if (!TAVF.err) { TAVF.err = true; console.warn('[tavern] the furniture on Jolt', e); } }
   const p = camera.position, S = TAV_SITE;
   if (tavPlayerOut(p, dt)) return;   // (out of the window: `tavPlayerOut`)
   _tavWant.set(p.x - _preMove.x, 0, p.z - _preMove.z);     // what the frame asked for, before anything corrects it
@@ -92976,6 +93226,65 @@ function castHold(x, z, r, dt) {
   if (castWaitT >= CAST_WAIT_MAX) console.warn('[cast] the black lifted with', castLoading(x, z, r), 'still being made');
   castWaitT = 0; return false;
 }
+/* A ROOM'S BLACK THAT HOLDS SAYS IT IS LOADING (2026-11-29, the owner: "THE TAVERN NEEDS A LOADING SCREEN IF ITS GOING TO TAKE
+ * THAT LONG IT SITS ON A BLACK SCREEN I THINK THE GAME IS FROZEN"). The tavern's door cut holds its black while the hall's file
+ * comes, the hall is built and its people are made (`updateTavernCut`, then `castGate` after you are placed). Measured in the pane
+ * (keep, then `startTavern(1)`, the loop driven by hand): the black full at 0.5 s, then ONE frame of 8.3 s (the hall built,
+ * `buildTavern` and the view's capture) and frames of 0.9-2.1 s after it while the people were made: 17 s of bare black, the page
+ * truly frozen for the first eight — nothing can be painted during a frame, so a screen put up after it starts is never seen.
+ * So: (1) the checkpoint's screen — "Loading n%", the wave bar, the tip (`html.roomload`, index.html) — is put up the moment the
+ * black is full on a first entry, and the build waits two frames so it is PAINTED before the long one (`tavPaintWait`); with no
+ * fade in (`rl-in`), or a frozen page would hold it at the first step of its fade. (2) Any other cut's black that is still full
+ * after `ROOMLOAD_AFTER` real seconds (the game's clock counts at most 0.05 s a frame however long one takes) puts it up too, so a
+ * fast machine's 0.9 s hold never shows it. (3) One owner, `roomLoadTick`, after every cut has had its say: up while a cut's black
+ * is full, down as it lifts — one screen across the hall and its people, never restarted between them. The number creeps toward
+ * where the stage it waits on would leave it (the hall's file to 55 %, the rest after), so it always moves. */
+/* (`var`s: the frame can run before the module has read this far — `CAST_WAIT_MAX`'s own reason — and `roomLoadTick` is in it) */
+var ROOMLOAD_AFTER = 1.0;
+var ROOMLOAD = { t0: 0, on: false, stage: 0, s0: 0, base: 0, last: 0, off: 0, fr: null };
+function roomLoadUp() {
+  const R = ROOMLOAD;
+  if (R.on) return;
+  R.on = true; clearTimeout(R.off);
+  LOADPCT.shown = 0; LOADPCT.txt = ''; window.__loadPct = 1;
+  document.documentElement.classList.add('roomload', 'rl-in');
+}
+// every frame the black is full and waiting; stage 0: the room's own file is not in yet; 1: the rest
+function roomLoadHold(stage) {
+  const R = ROOMLOAD, now = performance.now() / 1000;
+  if (!R.t0) { R.t0 = now; R.s0 = now; R.stage = stage; }
+  const fr = roomLoadFrac ?? null;
+  if (stage !== R.stage || (R.fr !== null && fr === null)) { R.base = R.last; R.stage = stage; R.s0 = now; }
+  R.fr = fr;
+  if (!R.on && now - R.t0 < ROOMLOAD_AFTER) return;
+  roomLoadUp();
+  const st = now - R.s0;
+  R.last = fr !== null ? Math.max(R.last, fr)
+    : R.stage === 0 ? 0.55 * (1 - Math.exp(-st / 6)) : R.base + (0.97 - R.base) * (1 - Math.exp(-st / 2.5));
+  LOADPCT.shown = Math.max(LOADPCT.shown, R.last - 0.03);   // (close behind: `loadPctSet` eases 12 % a frame, and these frames are long)
+  loadPctSet(R.last);
+}
+function roomLoadEnd() {
+  const R = ROOMLOAD;
+  if (!R.t0 && !R.on) return;
+  const was = R.on;
+  R.t0 = 0; R.on = false; R.stage = 0; R.s0 = 0; R.base = 0; R.last = 0; R.fr = null;
+  if (!was) return;
+  document.documentElement.classList.remove('rl-in');   // (its fade out is the screen's own)
+  loadPctDone();
+  clearTimeout(R.off);
+  R.off = setTimeout(() => { if (!ROOMLOAD.on) document.documentElement.classList.remove('roomload'); }, 1100);   // (after the tip's own 1 s fade)
+}
+function roomLoadTick() {
+  if (!ROOMLOAD) return;
+  const cut = tavBusy || !!castGate;
+  if (cut && (parseFloat(blackoutEl.style.opacity) || 0) > 0.99) roomLoadHold(tavBusy && tavDir > 0 && !tavReady ? 0 : 1);
+  else if (ROOMLOAD.t0 || ROOMLOAD.on) roomLoadEnd();
+}
+var tavPaintWait = 0, tavViewMs = null;
+var TAV_BUILD_BUDGET = 40;   // (ms of the hall's build a frame, behind the black: `buildTavernStep`)
+// the build's own share of the bar while it runs (0..1), else null: the number then creeps on its own
+var roomLoadFrac = null;
 var tavHeld = 0, tavHeldAsk = false;
 const _tavCutErrs = new Set();
 function tavCutErr(what, e) { if (_tavCutErrs.has(what)) return; _tavCutErrs.add(what); console.error('[tavern] the door cut: ' + what + ' threw — going on without it', e); }
@@ -92999,9 +93308,22 @@ function updateTavernCut(dt) {
       if (tavHeld > 25) { tavHeld = 0; tavHeldAsk = false; tavBusy = false; blackoutEl.style.opacity = '0'; console.warn('[tavern] the hall did not come: the black lifted at the door'); return; }
       tavT = TAV_OUT + 0.05; return;
     }
+    // (a first entry's build is one long frame: the loading screen up and PAINTED first — `roomLoadTick`, `tavPaintWait`)
+    if (tavDir > 0 && !tavBuilt && !ROOMLOAD.on) { roomLoadUp(); tavPaintWait = 2; }
+    if (tavPaintWait > 0) { tavPaintWait--; tavT = TAV_OUT + 0.05; return; }
     if (tavDir > 0) {
-      if (!tavCutView) { tavCutView = true; try { tavVistaCapture(); } catch (e) { tavCutErr('the view', e); } }   // (the view out of the window caught first, while you still stand at the keep's door)
-      let built = true; try { buildTavern(); } catch (e) { built = false; tavCutErr('build', e); }
+      /* (the view out of the window, caught first, while you still stand at the keep's door. It is the cut's longest frame — 6.2-6.5 s in
+       * the pane, every material the keep's outside shows compiling its render-target twin — and FIRST is its cheapest place: taken after
+       * the hall's build it was 13.3 s. Tried and dropped: `compileAsync` with the cube's target bound, beforehand — this browser compiled
+       * synchronously, and every visible material's twin, not the six faces' few: one frame of 12.7 s.) */
+      if (!tavCutView) {
+        tavCutView = true; const v0 = performance.now(); try { tavVistaCapture(); } catch (e) { tavCutErr('the view', e); }
+        const vm = tavViewMs = Math.round(performance.now() - v0); if (vm > 50) console.info('[tavern] the view caught in ' + vm + ' ms');
+        if (!tavBuilt) { roomLoadFrac = 0.06; tavT = TAV_OUT + 0.05; return; }   // (a frame for the screen before the build's first)
+      }
+      let built = true;
+      try { if (!buildTavernStep(TAV_BUILD_BUDGET)) { roomLoadFrac = 0.06 + 0.74 * tavBuildFrac(); tavT = TAV_OUT + 0.05; return; } } catch (e) { built = false; tavCutErr('build', e); }
+      roomLoadFrac = null;
       let hold = false; try { hold = castHold(TAV_X, TAV_Z, 40, dt); } catch (e) { tavCutErr('cast', e); }   // (its people made and whole before you are: `castHold`)
       if (hold && built && tavHeld < 14) { tavT = TAV_OUT + 0.05; return; }
     }
@@ -113564,7 +113886,7 @@ function jphTick(dt) {
   const site = CP.sites.fort;
   if (JPH.site && !JPH.propsMade && site && site.built) jphPropsMake(site);   // (as soon as both are in, wherever you are: never on the frame you walk in)
   if (JRAG.list.length) { jragSweep(); const _t = jpt(); try { jragProps(); jperf('ragProps', _t); } catch (e) { if (!JPH._jrpErr) { JPH._jrpErr = true; console.warn('[jolt] bodies into props', e); } } }
-  if (!inFort) { if (JPH.ps && (JRAG.list.length || JBS.boards > 0 || JPROP.list.length)) { jbsStep(dt); jroomCatch(); } return; }   // (the beach's and the rooms' own: `jbsStep`, `jroomCatch`)
+  if (!inFort) { if (JPH.ps && (JRAG.list.length || JBS.boards > 0 || JPROP.list.length || (inTavern && TAVF.n > 0))) { jbsStep(dt); jroomCatch(); } return; }   // (the beach's and the rooms' own: `jbsStep`, `jroomCatch`)
   if (!JPH.J) { jphLoad(); return; }
   if (!JPH.site) { if (FORT_SITE.walls) jphSiteBuild(FORT_SITE); return; }
   const J = JPH.J;
@@ -143656,7 +143978,7 @@ window.__bw = {
     if (hitstop > 0) { hitstop = Math.max(0, hitstop - dt); dt *= 0.08; }
     oceanUniforms.uTime.value += dt;
     update(dt, rawDt); updateHatch(rawDt); updateUndercroftCut(rawDt);
-    updateIdol(rawDt); knightStepOut(rawDt); knightCrush(rawDt); knightSpoilsDrop(); updatePortalCut(rawDt); updateSailCut(rawDt); updateBootHold(rawDt); updateRoomRestore(); updateRestoreGuard(rawDt); updateTavernCut(rawDt); updateFortCut(rawDt); updateCaveIn(rawDt); updateCatCut(rawDt); updatePipeCut(rawDt); updateWhaleCut(rawDt); updateThroneCut(rawDt); updateDungeonCut(rawDt); updateCellarCut(rawDt); updateTempleCut(rawDt); castGateTick(rawDt); if (deepLive) updateDeep(rawDt); updateThroneScene(rawDt); updateCrabCut(rawDt); updateWhaleLife(rawDt); updateWhaleBeach(rawDt); updateWreckApproach(rawDt); updateDojoAudio(rawDt);
+    updateIdol(rawDt); knightStepOut(rawDt); knightCrush(rawDt); knightSpoilsDrop(); updatePortalCut(rawDt); updateSailCut(rawDt); updateBootHold(rawDt); updateRoomRestore(); updateRestoreGuard(rawDt); updateTavernCut(rawDt); updateFortCut(rawDt); updateCaveIn(rawDt); updateCatCut(rawDt); updatePipeCut(rawDt); updateWhaleCut(rawDt); updateThroneCut(rawDt); updateDungeonCut(rawDt); updateCellarCut(rawDt); updateTempleCut(rawDt); castGateTick(rawDt); roomLoadTick(); if (deepLive) updateDeep(rawDt); updateThroneScene(rawDt); updateCrabCut(rawDt); updateWhaleLife(rawDt); updateWhaleBeach(rawDt); updateWreckApproach(rawDt); updateDojoAudio(rawDt);
     updateLightPool();
   },
   /* AND THE WARM CHAIN, THE FAR-CULL AND EVERY WALL-CLOCK CUT LIVE IN
@@ -143762,7 +144084,8 @@ window.__bw = {
   catEat: () => catSpots.eat.map((k) => [catG.nodes[k].x - CAT_X, catG.nodes[k].f - CAT_Y, catG.nodes[k].z - CAT_Z].map((v) => +v.toFixed(1))), catWoke: () => crawlerUnit && crawlerUnit.catWoke,
   get catG() { return catG; }, catRandomNode,
   tavScene, tavProvoke, buildTavCast, get tavMug() { return tavMug; }, get tavDrinkers() { return tavDrinkers; }, get tavDancers() { return tavDancers; }, get tavChairs() { return tavChairs; }, get tavTables() { return tavTables; }, smashTavChair, smashTavTable, TAV_DRINK_GRIP, tavDrinkerProvoke, get tavCastUnits() { return tavCast(); },
-  tavState: () => ({ inTavern, ready: tavReady, built: tavBuilt, walk: !!tavWalk, cells: tavCells ? tavCells.size : 0, busy: tavBusy, t: +tavT.toFixed(2),
+  TAVF, tavFurnHit, tavFurnKick, tavFurnKnock, tavFurnBody, get tavChairsL() { return tavChairs; }, get tavTablesL() { return tavTables; },
+  tavState: () => ({ inTavern, ready: tavReady, built: tavBuilt, walk: !!tavWalk, buildMs: tavWalk ? tavWalk.built : null, steps: tavWalk ? tavWalk.steps : null, viewMs: tavViewMs, cells: tavCells ? tavCells.size : 0, busy: tavBusy, t: +tavT.toFixed(2),
     walls: tavWalls && { faces: tavWalls.v.length / 9, cells: tavWalls.map.size }, repair: tavWalk && { storeys: tavWalk.storeys, ms: tavWalk.built },
     tables: tavTables.map((t) => ({ x: +(t.cx - TAV_X).toFixed(2), z: +(t.cz - TAV_Z).toFixed(2), r: +t.r.toFixed(2), top: +(t.top - TAV_Y).toFixed(2), pieces: t.pieces.length, kinds: t.pieces.map((p) => p.userData.part).join(','), dead: t.dead })),
     chairs: tavChairs.map((c) => ({ x: +(c.x - TAV_X).toFixed(2), z: +(c.z - TAV_Z).toFixed(2), dead: c.dead })) }),

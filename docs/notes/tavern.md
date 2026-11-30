@@ -1510,3 +1510,51 @@ now and `tavBoreCut(G)` drops every face of both groups that meets the tunnel's 
 own: the copy shares the keep's buffers). 59 + 16 faces; the line from the mouth is clear; the window's own view has no hole.
 - PROBE TRAP: his readout's `aim` is a ray against `tavWorld` only — the window's groups are children of it but their meshes have
   `raycast = () => {}`, so nothing there ever shows in it.
+
+## 2026-11-29 — the door cut's loading screen; the hall built in steps; the tables and chairs on Jolt
+"THE TAVERN NEEDS A LOADING SCREEN IF ITS GOING TO TAKE THAT LONG IT SITS ON A BLACK SCREEN I THINK THE GAME IS FROZEN", then "IMPROVE THE
+TABLES AND CHAIRS IN THE TAVERN PHYSICS AND LOOK NOW THAT WE HAVE JOLT IN PLACE".
+- **MEASURED FIRST (the pane, keep → `startTavern(1)`, the loop driven by hand — rAF frozen, `b.frame(1)` + `setTimeout 0`):** the black full
+  at 0.5 s, then ONE frame of 8.3 s, frames of 0.9-2.1 s after it, the hall at ~15 s. The page really was frozen: nothing paints during a
+  frame, so a screen put up after a long frame starts is never seen. Of the 8 s: `tavVistaCapture` (the window's cube, six faces from the
+  keep) 6.2-6.5 s — every material the keep's outside shows compiling its render-target twin (into a target three picks a program with no
+  tone mapping) — and `buildTavern` ~2.4 s (door 470-670 ms, store ~300, window 110-300, prune ~100). `tavState()` now carries `viewMs`,
+  `buildMs` and `steps` (each build step's ms), and the console says `[tavern] built in …` / `the view caught in …`.
+- **THE SCREEN** (`roomLoadTick`, after `castGateTick` in both loops; `html.roomload`, index.html): the checkpoint's "Loading n%", wave bar
+  and tip over any cut's black that is still full `ROOMLOAD_AFTER` (1 s) of WALL time after it went full — the game's clock counts at most
+  0.05 s a frame however long it takes, so 2 s of cut was 41 frames, eight seconds on a slow machine. On a FIRST entry it goes up the moment
+  the black is full and the cut waits two frames (`tavPaintWait`) so it is painted before the long one; `rl-in` takes its fade-in away (a
+  frozen page holds a fade at its first step). One owner: up while `tavBusy`/`castGate` has the black full, down as it lifts — one screen
+  across the hall and its people (an earlier try ended it when `castGate` let go and began a second one 1 s later for the cut's own hold).
+  The number: the build's own fraction while it runs (`roomLoadFrac`), else a creep (55 % for the hall's file, then on toward 97 %);
+  `LOADPCT.shown` is kept within 3 % of it (`loadPctSet` eases 12 % a frame and these frames are long).
+- **THE BUILD IN STEPS** (`tavBuildSteps`, `buildTavernStep(budget)`, `TAV_BUILD_BUDGET` 40 ms a frame): the same steps in the same order;
+  `buildTavern()` runs what is left at once (`placeInTavern`, a restore). `tavBuilt` is true while a step runs — the dancers, the lookout and
+  the cast ask it, as they did inside the one call — and stays true only once the last is done; a step that throws ends the build there, as
+  the one call did. After it, frames of 0.3-0.9 s with the number climbing.
+- **THE VIEW STAYS FIRST.** Moved after the build it was 13.3 s (one run; the hall's lights and torches in the scene by then).
+  `compileAsync` with the cube's target bound, beforehand, was WORSE: this browser compiled synchronously, and `compile` makes a twin for
+  every VISIBLE material, not the six faces' few — one frame of 12.7 s. The 6.5 s frame is still there, under the screen at "Loading 2%".
+  Cutting it needs the cube to render less (a smaller list, or a lower-res first look) — not done.
+- **THE FURNITURE ON JOLT** (`TAVF`, `tavFurnBody`/`Hull`/`Knock`/`Hit`/`Kick`/`Feet`/`Tick`, `__tavfOff`): each table and chair is a Jolt
+  body of its own convex hull (a chair's parts' box corners; a table's own vertices, ~260 of its pieces'), made asleep once `jroomHere()`
+  is `tav` (20: 15 chairs, 5 tables), density 40 / 55. `onImpact` → `tavFurnHit(f, speed, by)`: under `chairBrk` 6.5 / `tableBrk` 9.5 it is
+  KNOCKED (`max(1, (speed − 2.5) × 0.8)` m/s along the blow, turned over its foot), over it it breaks as before (the blade's 12, a round's
+  12, the sawn-off's 14). `tavCrush` and `ragTavFurniture` go through the same door, so a man walking into a chair (5.6) shoves it and one
+  running (≥ 7) breaks it. The KICK (`tavFurnKick`, in `kickStrike` before a body on the floor): a chair 5.2 m/s (air 6.4) × `KICK.mom`, a
+  table 3.8 (air 5.0) × 0.55. `tavFurnTick` (in `updateTavern`) draws the awake ones where Jolt has them (their group's local = world −
+  `tavWorld.position`), moves a chair's `x/z/y0` and `prop.box`, a table's `cx/cz/top/plan` and `tipped` (up < 0.8: no wall, no top to land
+  on), and a stop of over `landBrk` (7.5 / 9) from over 3.5 m/s breaks it there. Your feet shove a chair you walk into (`tavFurnFeet`, tip
+  0.12: it slides, it does not go over). A table that moves starts its drinkers' quarrel and drops its bottles (`tavFurnStir` →
+  `dropTavShelf` + `jphPropStrike`); a chair with a man in it rouses him. A broken chair's parts are the rooms' Jolt boards (`debAdd` with
+  `tavChairMat`, uv 0,0,1,1); a table's are its old gibs. The world steps while any is in it (`jphTick`: `inTavern && TAVF.n`; `jbsStep`
+  steps nothing when none is awake). The player's capsule does not meet them (its filter is `JPH_STILL` only).
+  Measured (pane): a heavy blow breaks a chair (its body goes); a chair flung at 11 m/s broke at frame 30, 2.5 m on; a light knock moved
+  one 0.45 m (it went over — tip since lowered 0.7 → 0.4); a kicked table 0.18 m (its share since 0.42 → 0.55); all asleep afterwards.
+- **THE CHAIRS REDRAWN** (`buildTavChairs`): a thick seat proud of its frame, an apron, legs tapering to the foot (`put`'s `taper`),
+  stretchers low and across, back posts, a broad top rail, a lower rail, three spindles. Still one mesh a chair; the parts are the break's
+  and the hull's data. The tables are the file's own and unchanged.
+- **THE PLANK** to the ring is left on its own physics: it is a FLOOR wherever it lies (`tavPlankFloors`, `S.extra()`), sampled along its
+  length, with its own sleep — a Jolt body would need all of that rebuilt round it for no gain the owner has asked for.
+- PROBE TRAP: a kick's target is the nearest thing in front of where it is thrown from — measure everything that moved, not the piece you
+  meant. And a close one was let through from BEHIND (`d > 0.3 &&` on the cone test): fixed, a close one gets a wider cone, never behind.
