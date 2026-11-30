@@ -160,16 +160,22 @@ endless; the lighthouse is a fixed landmark at `LH_Z` (≈ 1.2 km away).
   to see you — and you cannot hail him through a shut door. His cut-out is
   `assets/fisherman.png`, made from the photograph with `tools/cutout.swift`.
 - **The dock house** — sixty metres past the wreck, a pier on piles standing
-  out from the cliff foot into the surf, with a shed on the boards, a lamp lit
-  on the post at the sea end, and a boat tied up under it. The beach has
-  drifted up against its land end, and a short flight of timber steps takes
-  you the last of the way onto the boards. The
-  pier is solid — you cannot walk in under it. Its sea end and the last
-  stretch of its sides hold you out of the surf; over the beach the sides are
-  open, so step off onto the sand and carry on. Boards knock underfoot. The
-  shed door opens with `E`. The crate
-  by the lamp post breaks the way the one under Bradly does, and holds
-  **A Rusted Key** — a scanned medieval key — that, for now, opens nothing.
+  out from the cliff foot into the surf, built board by board
+  (`models/pier.js`): silvered deck planks, piles dark and weeded below the
+  tide line, cross bracing, a kerb and a rope along the jetty, an iron ladder
+  down the sea end, and a fisherman's shed of weathered boards in faded ox-red
+  under a rusted corrugated roof, with a porch, a loft and its ladder, a
+  table and a shelf inside, floats and buoys on its wall. A lantern burns on
+  the post at the sea end, another under the porch, a third inside; each
+  throws its light only where nothing stands in the way, and the low moon
+  casts the pier's long shadows across the sand. The fisherman's **rowboat**
+  is tied up along the jetty with her own lantern lit at the bow, its road
+  of light on the water beside her; landing steps go down to her, and a box
+  stowed in her is the step back up. The beach has drifted up against the
+  land end, and a short flight of timber steps takes you the last of the way
+  onto the boards. Its sea end and the jetty's sides hold you at the kerb;
+  over the beach the sides are open, so step off onto the sand and carry on.
+  Boards knock underfoot. The shed door opens with `E`.
 - **The shells** are scans now. Take one and it goes straight into your hand;
   click to hold it to your ear, and the hand rises to the side of your head
   while you listen. Under the roar there is something that isn't the sea. Put
@@ -478,6 +484,13 @@ endless; the lighthouse is a fixed landmark at `LH_Z` (≈ 1.2 km away).
 - **Livelier ocean** — layered swell/chop/ripples, animated micro-normals,
   scrolling whitecaps, and a breaking swash band that fizzes and slides in
   and out with a tide + wave-set shoreline (`shoreLine()` in GLSL).
+- **Live water** — the surface round you is simulated on the GPU (`WSIM`, a
+  wave-equation field that follows the camera): wading pushes a bow wave and
+  leaves a V-shaped wake and rings, anything that lands in the sea rings out,
+  the piles, stones, the wreck and the rowboat are walls the rings bounce off
+  and bend round, the swash carries the foam, and the whale's swim and breach
+  drive it at a coarser scale. The moored rowboat lifts and settles with the
+  wash.
 - **Night mood** — haloed moon + reflection, stars, fog, synthesised
   wind/surf that swells in sets.
 - **Pickup shine** — takeable things (the crab, the shovel) carry a soft
@@ -1007,6 +1020,12 @@ castle, crab, `startDig`, `toggleEquip`, `openMenu`, `openInspect`, `showEnd`,
 
 ## Credits
 
+This work is based on ["Seagull"](https://sketchfab.com/3d-models/seagull-dd79fddb754f47caa3145e7d184e3e58)
+by [Bwinji Shamutete](https://sketchfab.com/MangyMedusa) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the gulls sitting on
+the lighthouse's island (`assets/seagull.glb`, its maps cut down by
+`tools/seagull_pack.py`).
+
 This work is based on ["Pirate Ship Assets"](https://sketchfab.com/3d-models/pirate-ship-assets-8942520c4ea94574bb1eb024f4b9ebbf)
 by [Liaval](https://sketchfab.com/Liaval) licensed under
 [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the wreck's stores:
@@ -1143,6 +1162,26 @@ its edge made to tile; `assets/wreck-plate-n.jpg` is a relief made from it).
 "Fossilized Scallop Shell" (https://sketchfab.com/3d-models/fossilized-scallop-shell-1d083ec9e040405c8357a4f6dfe6fb09) by
 NaRoCreations (https://sketchfab.com/NaRoCreations), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/):
 the Artifact of the Sea (`assets/fossil-shell.glb`; its map reduced to 2048 px).
+
+"Coal" (https://sketchfab.com/EDUROCK_AALTO) by EDUROCK – Educational Virtual Rock Collection, licensed under CC-BY-4.0
+(http://creativecommons.org/licenses/by/4.0/): the Artifact of the Flame (`assets/coal.glb`, `tools/coal_pack.py`; its map
+reduced to 2048 px).
+
+The shipwreck's textures (`assets/wreck-{hull,deck,plank,paint,inner,sole,wood,steel,stores}.jpg` and their `-n` normals)
+are composed by `tools/ship_pack.html` from "Substance Designer - Old Wood" by soidev (https://sketchfab.com/soidev),
+"Rustic Wood Material 1" by chrisg4919 (https://sketchfab.com/chrisg4919), "PBR material rust" by Bessarabian Femboy
+(https://sketchfab.com/vjuhandkx) and "Rust05" by Publicdomaintextures (https://sketchfab.com/Publicdomaintextures), all
+licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+The pier's textures (`assets/dock-{board,wall,tin,rope}.jpg` and their `-n` normals) are composed by
+`tools/dock_pack.html` from the same four materials — "Substance Designer - Old Wood" by soidev, "Rustic Wood Material 1"
+by chrisg4919, "PBR material rust" by Bessarabian Femboy and "Rust05" by Publicdomaintextures, all CC-BY-4.0.
+
+This work is based on "⭐ Rowboat - Wolf. Old Blood"
+(https://sketchfab.com/3d-models/rowboat-wolf-old-blood-dc1631ad983248f99d0b68a6cd7a5bb6) by Nazar Okruzhko (Назар Окружко)
+(https://sketchfab.com/Deduska_1947) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/): the
+fisherman's rowboat at the dock and at the keep (`assets/rowboat.glb`, `tools/rowboat_pack.py`: its skin baked, its oars
+shipped, its maps reduced to 1024 px).
 
 The shipwreck's hold timber, floor and stores (`assets/wreck-inner.jpg`, `wreck-sole.jpg`, `wreck-wood.jpg`,
 `wreck-stores.jpg`, `wreck-sack.jpg`) are composed by `tools/timber_pack.html` from the barrel texture of the owner's own
@@ -1314,6 +1353,15 @@ normalised, mono AAC 96 kbps, 110 KB in all.
 
 "Climbing Rope Snap Sound Effect" — the owner's file; the line parting in the deep (`assets/line-snap.m4a`, 2.84–3.40 s of it,
 10 KB). **No licence came with it — confirm it before a release.**
+
+"Spectacular Crashing Waves on Rocky Shore!", "Powerful Ocean Surf Crashing on Rocks — Real Wave Sound", "ASMR Ocean Waves
+Foaming on Rocks (No Talking)" — the owner's files; the sea breaking on the stones, the piles, the wreck and the shore
+(`assets/wave-crash1-4.m4a`, `assets/wave-lap1-2.m4a`), and his bowling strike ("sound-effect-for-editing"), a cellar
+puppet's rare death (`assets/pup-strike.m4a`), all cut by `tools/wave_sounds.py`.
+**No licence came with them — confirm it before a release.**
+
+"erasing" — the owner's own music; the crow's flight to the desert and the walk toward the temple (`assets/erasing.m4a`,
+encoded from his wav at 128 kbps; its booms, which the lightning strikes on, read by `tools/erasing_beats.py`).
 
 "Electricity Sound Effect xd (Thx for 1M Views!)" — the owner's file; every spark, zap and live wire
 (`assets/elec-zap1-6.m4a`, `assets/elec-shock.m4a`, `assets/elec-loop.m4a`, cut by `tools/elec_sound.py`).
@@ -1733,7 +1781,9 @@ by [blenderboom](https://sketchfab.com/blenderboom),
 [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
 
 
-**Dock House - Stylized Wooden Pier** — the pier past the wreck.
+**Dock House - Stylized Wooden Pier** — the pier past the wreck until 2026-11-27 (still `assets/dock.glb`, no longer
+loaded: the pier is built by `models/pier.js` on its footprint). Its rope on a peg is: `assets/dock-rope-model.glb`
+(`tools/rope_pack.py`), hung on the shed's north wall.
 
 ["Dock House - Stylized Wooden Pier"](https://sketchfab.com/3d-models/dock-house-stylized-wooden-pier-4f0df975625a432c91f2685963d12500)
 by [voyoo](https://sketchfab.com/voyoo),

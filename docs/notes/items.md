@@ -1478,6 +1478,10 @@ was not in the pack and the pack is full; if the old one cannot be added the who
 the weapon-slot drop both go through it. `tools/artswap.js`: Sea → Flame on the katana, the Sea in the Flame's pocket 3; back again with
 the pack filled.
 
+- **The Artifact of the Flame is the owner's coal (2026-11-27)**: "Coal" by EDUROCK, CC-BY-4.0, `assets/coal.glb`
+  (`tools/coal_pack.py`, 8.9 MB, 200,000 triangles). `makeFlameArtifact()` returns a group the scan is put in when it lands
+  (`coalWaiting`, declared `var` and filled lazily: the tavern builds its copy early). Nothing added to it (the Sea's lesson).
+
 ## The VFX pass on the rings and the gold (2026-11-27)
 
 The owner: "tuning every cutscene and artifact effects so they are way better … the vfx must look like they were human designed

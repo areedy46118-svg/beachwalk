@@ -1440,6 +1440,27 @@ emissive map because it landed after that pass). Rendered headless (`lairLook2`)
 cloth over the mound — darker than the pack was. `assets/head.glb` (the CC-BY-NC severed head, unused since 2026-10-15)
 and `tools/head_pack.py` are deleted too; the README credits for both are gone.
 
+## 2026-11-28 — the sewer's water is the live water (`WSIM` 'sewer' mode)
+The owner: the monster's ripples must look like "something is really moving and creating a disturbance in the water", "not just
+pixels and particle effects".
+- **The field over the sewer**: `wsimStep` puts `WSIM` in 'sewer' mode while `inSewer` (`wsimMode('sewer', WSIM.sewFocus)`: 512² at
+  12 cm = 61 m, the whole of its water at once, fixed). In the sim shader `uSew`: water only inside the three channels (`uWR`,
+  `wsimSewer`), stone everywhere else holds nothing (h = 0: waves come back off the walls), each channel's current carries the
+  foam (`uWF`). c 1.05, foam decay 0.975, damping 0.991, motion-foam ×0.3 (`WSIM.damp`, `WSIM.foamK`).
+- **TRAP: shut in a 2 m channel the field is a CANAL** — an impulse (a kick to the water's speed) never spreads away in 1-D: a
+  0.06 splash stood as a 0.2-0.6 m plateau. In the sewer an impulse is a DISPLACEMENT (hOld moved with h): it splits into two
+  pulses that run off down the channel. Heights after: a swimming body 6-13 cm, a heavy splash 12.
+- **The water** (`waterMat`): the sheet cut to 15 cm (`fsheet`), LIFTED by the field in the vertex shader; the slope bends the
+  normal (×1.5), the churn lays a dark grey scum (noise, torn), roughness up a little where disturbed. Its ripple map is turned
+  down to 0.16 while the field is on — at 0.55 its texels glinted as pinpoints of lamp, the "pixels". And **the lit tunnel in
+  it**: there is nothing for the water to mirror, so a wave shows by how much MORE Fresnel its tilted face has than the flat
+  water (`uSewTun`, warm, by how many lamps burn and the generator) — bands of lamplight moving with the waves, nothing where
+  it lies still. `sewP.simOn` gates it; without float targets the old packets (`uWake`) draw as before.
+- **The monster**: `sewMonRing` pushes the field (`waterHit`) when it is on; `sewMonBody` sweeps its body through it every
+  frame — swimming under, a low hump over it (kind 1 with a negative depth: the water held UP) that the field turns into its V;
+  stood up in it, its waist holds the water round it.
+- Probe `sewWake`: a body swept down the channel at its pace with its rings, stills from the walk, the field's max read back.
+
 ## The sewer's flash dies like light (2026-11-27, the VFX pass)
 
 `sewFlashTick` is exponential now (`exp(-5.2 dt)`, half gone in 0.13 s, cut to 0 under 0.004), not the straight 3.2/s ramp.

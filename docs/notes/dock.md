@@ -651,3 +651,67 @@ Myles's talk are 2.4): at 1.5 m that is 1.2 against their 1.9. `farmVox` refuses
 going at the same `pri` — clicking through a line quickly was silent for Skrim and Myles too — so `fisherVox` drops the
 mouth's `pri` to 0 first and a new line always cuts the last off. Probe: `tools/fishervox.js` (the camera has to be stood
 by him: `far` 40 from the spawn is beyond it).
+
+## The pier built board by board, and the rowboat (2026-11-27)
+
+The owner: "upgrade/revamp that whole area ... updated textures, models, and details ... change the little boat using the
+new model". voyoo's Dock House is no longer loaded; `models/pier.js` builds the pier ON ITS FOOTPRINT, in world
+coordinates, so every number the game had measured off the old model still holds: `DOCK_DECK`, the L (jetty x -3.98..3.86
+z -216.54..-213.32; landing x 3.86..12.68 z -222.80..-213.32), the piles where the surf foams and the crow perches (the
+crow's at -3.56, -216.65, top 2.32 exactly), `DOCK_WALLS` (the shed's outer faces x 6.52 / 10.97, z -221.58 / -216.32),
+the door's hinge (6.646, -217.044), the table (top 2.585). `dock` (the old scaled, turned group) stays in the scene empty,
+because `updateDock` and `dockLocal` still work in its model space.
+
+**The footprint is two rectangles now, and `deckHeightAt` answers from them exactly (`pierRects`).** The 0.35 m raycast
+grid put its edge up to a cell past the boards: standing on the landing steps' top tread against the jetty's lip read as
+standing UNDER the deck, and `updateDock` crouched you and walked you in beneath it. And a push-out from a pile can still
+put your centre a few cm inside an edge with your feet at tread height: `pierEdgeOut` puts you back outside any outer edge
+within 0.45 m before the old crouch fallback is allowed to run.
+
+**The edges you stop at are the kerbs you see.** `DK.X1` 0.50 → 0.55 (the jetty's north kerb, a rope between the posts
+above it); seaward of the boat the south side clamps at its kerb too (`southK`) — the wide rectangle let you walk off into
+the sea there. Beside the boat the edge stays open.
+
+**The rowboat** (`assets/rowboat.glb`, `ROWBOAT`): bow to the sea, keel on the sand of the shallows, lines to the jetty's
+cleats. What you stand on in her is MEASURED (rays down 16 slices: her sole or a thwart) with her sides as walls, not the
+old block at gunwale height that stood you on the air over her floor. Her gunwale is most of a metre under the boards, so:
+landing steps down the jetty's south face (treads 0.36 apart, the top one butting the lip — a 2 cm gap between them
+dropped you to the sand), a box stowed in her beside the LOWEST tread (her floor 0.08 → box 0.46 → gunwale ≤ 0.80 →
+tread 0.66), and her side colliders capped at 0.80 so the gunwale is a stride, not a climb. The box beside the HIGH tread
+did nothing: 0.46 → 1.02 is no step. `findBeachBoat` takes `rowboatG`; `ensureKeepBoat` clones the group and every
+material in it (`Material.clone` drops `onBeforeCompile` — the pier's light — which is what the keep wants).
+
+**Her lantern** is a pooled light (`lpAlways` 140), traced like the pier's own lamps (`pBoat`: through her side is
+blocked, over her gunwale is clear — she is open at the top), a halo sprite, and `lampGlitter`: the sea takes no point
+lights, so a lamp over water lays a strip on it from under the lamp toward the eye, broken into drifting ripples, only
+where `shoreLine` says there is water.
+
+**Brightness was measured, not judged** (`dockTones`, wreckTones's method): the boards came out at 86 against the
+moonlit sand's 61 and the wreck's rail-shadowed deck's 22, pink under the blue lift; the rowboat's maps (a game's dark
+stain) measured 10 beside them. Board/timber/wall emissive ~0.17, a cool `color`, and the boat's colour pushed past 1
+(2.3) put them in one family. Probes: `dockLook` (stills, `&door=1`, `&only=`), `dockTones`, `dockWalk`, `dockKeep`,
+`dockRaf` (frame times under the game's own loop).
+
+## 2026-11-27 — the door that was never drawn, his rope, her lines
+
+- **The shed door was invisible all game**: `cullBeyondFog` hides a far unit by its `matrixWorld`, and a HIDDEN child's
+  matrixWorld is never written again (the render skips it). The door's hinge group was measured while the pier group was
+  still at the origin, hidden as 200 m away, and never came back. A hidden child now reads its position fresh
+  (`getWorldPosition`); the door and the hung ropes are also exempt (`bwCullR -1`, `bwCullN` = children). ANY child unit
+  hidden before its parent was placed had the same fault.
+- **His rope, not mine**: the owner's Dock House model (`assets/dock.glb`, the pier replaced it) carries a rope hank on a
+  peg (`Rope_12`/`Object_22`, 2618 verts, 1.06 m long; `RopeHold`). `tools/rope_pack.py` bakes their node chains and
+  writes `assets/dock-rope-model.glb` (127 KB); main.js hangs a clone at each `PIER.ropeSpots` (the shed's north wall,
+  peg at TOP + 1.6), lit by `pierLit`. The two tube coils are gone.
+- **Her mooring lines** were made fast 0.75 m off her centreline — outside her at her ends, two lines ending in the air.
+  Now on her stem head and stern post (the hull's highest vertex within 0.35 m of each end, on the centreline), laid
+  again by `rowboatLines` whenever `rowboatRide` lifts her more than 6 mm.
+- **Spray is not drawn inside the pier**: `wfxDry` in the GPU water's vertex shader (the jetty and landing rects from the
+  deck up 4.2 m, `uDryA/uDryB`), and inside the wreck's outline below 6.8 m.
+- **Moon shadows from further**: `MS_N` 40 (was 24) within 240 m (was 110), each caster's strength carried as the length of
+  its (cos, sin) and faded from 170 to 240 m — the shed's long shadow snapped in at 110 m as you walked up.
+
+- **Nothing hangs over a window (2026-11-28).** The second rope coil from `ropeSpots` sat at x 8.45, square over the north
+  window (8.12-8.98, TOP + 1.00-1.72), and read as a coil floating in the glass; the four green glass floats beside it,
+  lit flat by their own glow, read as green discs stuck in the air. Both are gone; one coil remains at x 10.45. Before
+  hanging anything on the shed, check it against `WIN`.

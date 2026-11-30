@@ -1921,6 +1921,86 @@ and walking up the finer levels came in one by one — the texture visibly arriv
 half its distance (`e.tex`), so its levels change where a cell is under half a pixel. NOT confirmed on the owner's cave (which mesh
 it is was not identified); `?lod=0` in his pane is the A/B if it is still seen.
 
+## One program for a whole building, and the harness's paced stalls (2026-11-27)
+
+The rebuilt pier first had a program per kind of surface and every lamp's visibility traced inside the pooled-lights
+loop (inlined 6 x 4 times). Walking onto the deck under the harness's stepped pacing (`__adv` with a `sleep` every 60
+frames) gave 300-450 ms frames — no new programs, no warm steps pending, GPU 0.7 ms a frame stationary. Bisected: hiding
+the pier OR the sand removed them, and so did switching off ANY ONE part of the pier shader. Two fixes made it light
+anyway: one `customProgramCacheKey` for every pier/boat material with the differences as a per-material uniform
+(`uKind`), and each lamp traced once a fragment before the lights run, asking only what can stand in its way. BUT the
+honest measure is the game's own rAF loop (`dockRaf`): there it is a flat 16.7 ms all the way in and through the shed,
+identical to the old build — the stepped spikes were the pacing meeting a heavy frame, as the harness note warns.
+
+## 2026-11-27 — the effects budget (`FX_Q`, `setFxLevel`, `fxBudgetTick`)
+
+The owner: "optimize all of it to run good on all computers", after a day that added the live water (`WSIM`), 40 moon
+casters out to 240 m, the breakers, and spray sprites up to 220 px. Those scale by ONE level, `FX_LEVELS`:
+- **high** (the look): field 512² / 0.2 m / 60 steps a second; casters 40 to 240 m; spray all, biggest sprite 220 px;
+  breakers on; the wreck's hold mist 12 steps.
+- **mid**: field 256² / 0.4 m / 30 a second (the same 102 m; the step's C², damping and foam decay rescaled by its dt); 18
+  casters to 160 m; 60 % of the spray, each a little bigger, sprites to 120 px; breakers on; mist 7.
+- **low**: field off (`addRipple`'s analytic rings take every push, as before the field); 8 casters to 110 m; 35 %
+  spray, 70 px; breakers off; mist 4.
+- The menu's Low graphics mode sets 'low' (`setGfx`). Otherwise it starts 'high' and `fxBudgetTick` (from `drsTick`'s
+  1.5 s window) steps it DOWN only when the dynamic resolution is already at its floor and two windows in a row are
+  slow, and back UP one after eight easy windows at the scale's ceiling, never within a minute of a step down. The
+  render scale and the Low graphics mode are untouched by it (the owner said Low must not turn itself on).
+- **The field's loops are gated**: a texel tests the splash list and the wall list only inside each list's bounding box
+  this step (`uSB0`, `uOB0`), and breaks at the live counts (`uNS`, `uNO`) — most of the field skips both.
+- `rowboatLines` re-lays her lines four times a second at most (each is a new tube).
+- Measured (`fxCost`, 1920x1080, M4 Pro, whole frames with a 1-px readPixels): surf 8.3 / 9.2 / 8.2 ms, jetty
+  6.9 / 7.4 / 6.5, wreck 11.6 / 11.7 / 10.4, her hold 9.7 / 8.2 / 7.3 — on this GPU it hardly matters. Under SwiftShader
+  (`--use-angle=swiftshader`, a stand-in for a weak machine: copy probe.sh with the flag) at 1280x720 / 0.42: surf
+  210 / 184 / 178, jetty 223 / 191 / 161, wreck 346 / 324 / 292, hold 355 / 319 / 297 — low takes 15-28 % off the
+  frame. **SwiftShader drifts ±20 % run to run, so it cannot rank single knobs** (`fxKnobs` tried: order effects swamp
+  it); use it for whole levels only. `fxAuto` checks the stepping; `wadeSim&fx=mid|low` the look of each.
+
+## A browser's frame cap is not a slow GPU (2026-11-28)
+
+The owner's M5 in Chrome sat at exactly 33.3 ms a frame with 5 ms of game work: Chrome's Energy Saver caps a page at 30
+fps. A Mac has no `EXT_disjoint_timer_query_webgl2`, so the fallback reading ("long frames, little CPU") called it GPU-bound,
+stepped the scale to 0.45 and remembered it, and at the floor the effects budget would have followed. Now, with no GPU
+timer, every step down is a TRIAL (`drs.trial`): the next window must be 8 % quicker. If it is not, one window at the floor
+is tried (frames come in whole refreshes: a 24 ms GPU stays at 33.3 after one 10 % step and only makes 16.7 two steps
+down). If the floor is no quicker either, the step is undone and that interval is the browser's pace (`drs.paced`). While
+frames sit at the pace nothing steps down, and a step up that keeps them there counts as room, so a level lost to the cap
+comes back. The pace is forgotten when frames get 15 % under it, or after 5 min. `?fps` shows "browser caps at N fps".
+`drsCap` (tools/probes.js) feeds synthetic frames. Results: a cap from 0.62 stays at 0.62 / high; a cap from a remembered
+0.45 climbs back to 0.62 in about 35 s; a 24 ms GPU settles at 0.51 (60 fps); a 60 ms GPU goes to 0.42 with effects low;
+60 fps never moves. Probe trap: reset `drs.t0` between synthetic runs, or the window never closes until the old time passes.
+
+## 2026-11-28 — the near sea's fine strip (`oceanFine`) costs nothing measurable
+66k triangles whose vertex shader runs the coarse sea's facet (4 × `oceanWave`), two breaker fronts and a field fetch, drawn
+with the sea's own fragment shader where the coarse sea now discards. `waterRaf` (real rAF loop, headless): rocks, jetty and
+wreck all 16.7 ms median, worst 17 — as before. One more program (the `OCEAN_FINE` variant), compiled at boot with the sea.
+
+### Cutscene hitches: the whale's farewell (2026-11-28)
+The owner: "it was super laggy during the whale cutscene. and other cutscenes fix it to run better."
+- `whaleRaf` (probes.js) runs a cutscene in REAL time (&cut=crow for the crow's flight; &dev=0 so nothing is skipped):
+  - frame intervals every 2 s;
+  - each frame's own cost with the GPU folded in (`renderer.render` patched to `gl.finish()` after it, read off `drs.rec`);
+  - every frame over 25 ms split into render+GPU and update;
+  - a JS Self-Profiling trace (`new w.Profiler`) cut to each heavy frame. `serve.py` now sends `Document-Policy: js-profiling` for
+    `/tools/probe.html` too. Effective sampling on this Mac is about 10-16 ms, so a 60 ms frame gets 3-5 samples, and
+    inlined callees fold into their caller (it named `cpScanSite` for what was `cpFeatNear`);
+  - `bwLag` spans at 8 ms and over.
+- On the owner's M5, headless at 1600×1000: about 5 ms of work a frame through the farewell and 3 ms through the crow's flight.
+  The lag is HITCHES, not a slow average. Found and fixed:
+  1. A 58-66 ms update at farewell t ≈ 8.7 s: `cpTick` → `cpBuildSite('fort')` → `bzSettle`, run whole on the frame the
+     castle's props were first ready. Inside it, the first `cpFeatNear(fortWorld)` built its set from every vertex of the
+     doors' meshes. Now `bzSettleSteps` is a generator sliced 3 ms a frame (`bzSettleSlice`, a yield per brazier and per ring
+     of its search). It builds the set first with `cpFeatStep`, 4000 vertices a step. `cpFeatNear` still builds whole if it is
+     asked first. Same result: features 636, fort 9 scenes / 24 props.
+  2. Four 26-38 ms renders at t ≈ 13 s: the castles' prop batches (`castleProps_fort`, `_c13`) were compiled on the frame they
+     first came into view (`WebGLUniforms` / `onFirstUse` in the trace). `cpBuildSteps` now calls
+     `renderer.compileAsync(site.group, camera, scene)` right after `cpBatch`. three's `compile` takes materials from
+     `scene.traverse`, so a hidden group is compiled too.
+  3. The court scan (`cpScanSite`) checks its 2.5 ms budget inside each row as well as between rows. A row is up to 200 spots.
+- What is left: the 63 ms at t 2.67 is `wfPlaceOut` and its `renderer.compile`, under the black, where it is meant to be.
+  There are single 30 ms frames at 8.9 s (a tribe unit's `hitLodWarm`/`measureGaits`) and 18.2 s (a buffer and texture upload).
+- `cpBuildSite` records a slice over 12 ms in `bwLag` as `cpBuild <id> <phase>`.
+
 ## 2026-11-26 (night) — every checkpoint's load: what a black waits on that is not where you are
 The owner: "do an over all performance pass now with everything new. make load times as short as poissible all checkpoints".
 `tools/loadall.sh` (23 checkpoints) before and after, playable s (one run each, ±0.4 run to run): **c13 12.12 → 4.97**,

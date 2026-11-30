@@ -1491,3 +1491,61 @@ biggest one-frame move of any joint; a side-on strip every 0.12 s).
   frozen and faded over 0.42 s into `land` taken up at its lowest (0.55 s in) — one rise; the toe-hold eases to his standing
   feet's height so the hand-over to `k.rise` has no step. Measured: toes 0.00 from 1.37 s, hips 0.38 → 0.82 monotonic, standing
   at 2.0 s (was 3.1), no joint under the floor.
+
+## 2026-11-28 — the farewell's wake is the water's
+- `oceanFine` (beach.md) follows `WSIM.focus` in 'far' mode: the field's height now LIFTS the sea round the whale (it only tilted
+  normals on the 9 m facets).
+- `wfWaterBody` also heaps the water up ahead of its head (a raised body, kind 1 with negative depth, r 3.4) and breaks white
+  water off both flanks while its back is at the surface — the field carries them off as the arms of its wake.
+- `wfWake` no longer lays glowing motes (they read as grey squares drifting on the sea: the owner's "pixels and particle
+  effects"); it lays foam in the field. The motes remain only with the field off.
+- The bright straight line across the sea in the farewell's stills is NOT the strip (same with it hidden): the swell catching the moon.
+
+### Wherever its body touches the water (2026-11-28)
+The owner: "make sure all of the movement the whale makes creates ripples and movement in the water wherever its body touches
+in the water like real life."
+- `wbWaterTouch(G, dt, k, moving)` replaces the three spine pieces (`WF_SPINE`, gone). Those asked one height each, at y 0,
+  the belly line: a piece half in and half out read as all one or the other, and a steep breach touched nothing.
+- `WB_BODY` is 13 sections, [local z, half-width, bottom, top], measured off the model by `whaleShape` (probes.js) in `wb.G`'s
+  own frame (×1.9 = `WB_K`, scaled by `localToWorld`):
+  - the HEAD'S TIP IS z 0 and the body runs to the flukes at -30..-32 (half-width 4.35, y -2.6..-1);
+  - the flippers are z -10..-16 (half-width to 8.9);
+  - the body is y -0.7..4.5 deep.
+- Each section's five points (middle, top, bottom, both sides) go through `wbBent`, a JS copy of the shader's sag
+  (z < -8, about (0.5, -8)) and the tail's bend and lift (z < -15, by `uT` and `uTail`), so a lifted tail is where it is drawn.
+  Where the section crosses `waterSurfaceAt`, its width AT THE WATERLINE (an ellipse cut by the plane) is the capsule's radius.
+  Just under (up to 1.2 m) is a raised hump.
+- Each pair of neighbouring sections in the water is one `waterDisturb` kind 1, held down at 0.30 × k. Foam is its horizontal
+  speed / 5. Wherever a section passes through the surface faster than 0.6 m/s it also gets a `waterHit` push: down going in,
+  up coming out, so a tail lifting off the shallows drags water up and rings.
+- Points too: both flipper tips (the furthest `B.isFlip` vertex, turned about `uFlipPR`/`uFlipPL` by `uFlipR`/`uFlipL` as the
+  shader turns it), and the flukes' two tips and their middle. Each sweeps a capsule from where it was to where it is, when
+  within 1 m of the water and moving.
+- Speeds are frame to frame. A gap over 250 ms clears them, so a cut is not a lunge.
+- `wfWaterBody(G, k, dt)` calls it, then the bow heap and the flank wash as before. Those are now scaled by the head's speed
+  (0.25 + 0.75 × speed/4 m/s), so a whale lying still does not push a bow. The last surfacing far out (`WL.surface`) calls it
+  as well; it had nothing.
+- On the beach, `updateWhaleBeach` calls it with `moving = true` within 140 m: only sections and tips moving faster than
+  0.15 m/s are sent, because the lying body is a wall in the field already (`wsimGatherObs`). Counted by `whaleTail`
+  (probes.js) per 1.5 s: about 34 sends at rest (your legs and the rest); 400-550 round the tail as it lifts and falls,
+  60-160 of them pushes.
+- THE QUEUE IS A NEW ARRAY AFTER EVERY STEP (`WSIM.q = WSIM.q.slice(WSIM_SRC).filter(...)`). A probe that patches
+  `WSIM.q.push` once counts nothing; patch it again every frame.
+- `whaleRaf` with it on: 5.2 ms median a frame, the same as before.
+
+### The rods over its head, the dashes at the waterline, the bounce (2026-11-28)
+- "What are these rods that come out of the whale's head in the leaving cutscene? get rid of them". They were the HEAL BEAM'S
+  own stripes: `streak = sin(vAng * 14 …)` painted 14 bright ribs round the column, rising from its head into the sky. Found
+  with `whaleRods` (probes.js): every top-level scene child hidden in turn, and the change in a strip of the frame measured
+  (`&rg=x,y,w,h` picks the strip). The column is now soft (`streak = 1`, a slow breath of light down it). (The gold
+  screen-space rays were already off, 2026-11-27, and the hook's chain goes at the cut.)
+- The short white dashes along the waterline either side of the whale were the heal's RING MESH (`F.ring`): a flat disc edge
+  at 0.15 m that the waves cut into pieces. It stays hidden; the light going out across the bay is the sea's `uHealSea`.
+- "The water seems very bouncy rather than flowing like an actual fluid". In the far field (`uFar`) a body is now led as
+  DISPLACEMENT: `h` and `hOld` both mixed toward −depth at 0.30, so the footprint gives the water no velocity. It was
+  `h = mix(h, −s, 0.45)` on the height alone, every step. Each of a whale's sections was then a piston, pumping the sea into
+  pits whose rims rang. Far damping is 0.9925 a step (was 0.996, shared with the near field), so rings spread and are gone in
+  a few seconds. Out at sea the foam rides a slow set toward the shore with broad eddies (curl of two `skN` fields, faded in
+  4-30 m from the shore), so churned water streams off instead of standing where it was laid. The sections hold 0.20 deep
+  (was 0.30); a push through the surface needs 1 m/s and is 0.022.
+- Not verified by eye in motion: headless stills only show it renders.

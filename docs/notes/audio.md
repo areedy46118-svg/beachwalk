@@ -1027,6 +1027,11 @@ knock), the sewer's steel door (was a metal tap), the cell. The mushroom house's
 - (2026-11-26) The castle's breakables have their own fader, `CP_VOL` (0.62), through `cpSnd`/`cpBus`, the same pattern as
   `stepSnd`/`stepBus`. Any sfx played inside `cpSnd(...)` goes through it, `playSampleAt` included (it asks `sfxOutBase`).
 
+## 2026-11-28 — "erasing", the crow's song
+`assets/erasing.m4a`, `ERASE_LEVEL` 0.9 (the file is -10.2 dB whole against the whale's leaving -13.4 at 1.35), `ERASE.vol` on
+`musicGuard`/`applySettings`, out under a section-changing black (`cutMusicTick`). Starts at the crow's grab and fades with your
+distance from the temple; the lightning reads its clock (`eraseTime`). Details and traps in temple.md. musictest 'erasing'.
+
 - (2026-11-27) **A body's landing and its wall hit by surface** (`ragSurf`, `sfxBodyLand`, `sfxBodySlam`): metal in the bunker, water
   in the deep or in the sea, flesh in the whale, wood in the tavern/dojo or over 0.55 m on the beach (the pier, the wreck's deck),
   stone in every castle and room, else sand. Landing: `sandHit` / `woodImpactHard`+`fleshHit` / `metalHeavy`+`fleshHit` /

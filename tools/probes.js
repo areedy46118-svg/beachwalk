@@ -115,11 +115,13 @@ export async function isleGulls({ w, b, log, sleep, shot }) {
   w.__clockOn();
   for (let i = 0; i < 30; i++) w.__adv(1);
   const birds = b.isleBirdsS ? b.isleBirdsS() : null;
-  log('ready', b.isleS().ready, 'birds', birds && birds.length);
+  for (let i = 0; i < 200 && birds && birds.length && !birds.some((B) => B.swapped); i++) { w.__adv(1); await sleep(60); }   // (the scanned gull arrives after the island)
+  log('ready', b.isleS().ready, 'birds', birds && birds.length, 'swapped', birds && birds.filter((B) => B.swapped).length);
   const C = b.camera;
   // stand near each, so its head is found; then three looks, forced, from beside it
   let n = 0;
   for (const B of (birds || [])) {
+    if (new URLSearchParams(location.search).get('poofOnly')) break;
     if (B.gone || n >= 3) continue;
     C.position.set(B.c.x + 2, B.c.y + 0.5, B.c.z); w.__adv(2);
     if (!B.head) { log('no head on', n); continue; }
@@ -132,6 +134,17 @@ export async function isleGulls({ w, b, log, sleep, shot }) {
       shot('gull' + n + nm, 360, 2.2);
     }
     n++;
+  }
+  // and one killed: the burst, a few moments of it
+  const B = (birds || []).find((q) => !q.gone && q.m.visible);
+  log('alive birds', (birds || []).filter((q) => !q.gone && q.m.visible).length, 'of', (birds || []).length);
+  if (B && b.isleBirdPoofS) {
+    const sd = B.head ? B.head.side : new b.THREE.Vector3(1, 0, 0), d = Math.max(2.2, B.r * 7);
+    const hold = () => { W.visible = true; C.position.set(B.c.x + sd.x * d, B.c.y + 0.3, B.c.z + sd.z * d); b.lookAt(B.c.x, B.c.y, B.c.z); };
+    log('poof bird at', B.c.toArray().map((v) => v.toFixed(1)).join(','), 'r', B.r.toFixed(2), 'visible', B.m.visible);
+    hold(); w.__adv(2); shot('poof_0', 480, 1.6);
+    b.isleBirdPoofS(B, 105);
+    for (const [f, nm] of [[4, 'a'], [14, 'b'], [40, 'c'], [100, 'd'], [200, 'e']]) { for (let i = 0; i < f; i++) { hold(); w.__adv(1); } hold(); b.renderer.render(b.scene, C); shot('poof_' + nm, 480, 1.6); }
   }
 }
 
@@ -9127,6 +9140,15 @@ export async function wreckSheets({ w, b, log, sleep, shot }) {
   at('stoveNear', L(5.7, h + 1.45, -1.5), L(6.75, h + 0.45, -2.3));
   at('wheelNear', L(N.WHEEL_X + 1.1, D + N.BR_STEP + 1.5, 0.5), L(N.WHEEL_X, D + N.BR_STEP + 0.7, 0));
   at('outBow', L(-9.5, 1.75, -9), L(-10.0, 2.3, 0));
+  // the walk up to her, as you come: toward the moon
+  for (const [nm, dz] of [['walkFar', 40], ['walkNear', 16], ['walkClose', 9]]) { C.position.set(b.SHIP_X - 2, 1.7, b.SHIP_Z + dz); C.lookAt(b.SHIP_X + 1, 2.4, b.SHIP_Z); C.updateMatrixWorld(true); shot('sh_' + nm, 1280, G1); }
+  at('holeAft', L(9.4, 1.1, 6.2), L(9.4, 0.6, 3.0));
+  at('holeFwd', L(-9.0, 1.1, -5.6), L(-9.0, 0.5, -2.6));
+  at('bowSlit', L(-11.6, 2.2, 3.4), L(-12.9, 2.0, 0.0));
+  at('stemTop', L(-15.5, 3.6, 0.8), L(-12.8, 3.1, 0));
+  at('deckMoon', L(6.0, D + 1.8, 3.4), L(-2.0, D + 0.1, -0.5));
+  at('deckMoon2', L(-6.0, D + 1.8, 2.6), L(2.0, D + 0.2, -1.6));
+  at('deckHigh', L(11.5, D + 4.5, 0.5), L(-2.0, D, 0));
   at('hatchUnder', L(-1.0, h + 1.65, 1.9), L(-3.3, h + 1.0, -0.3));
   at('hatchUp', L(-1.6, h + 1.5, 1.6), L(-3.3, D + 0.5, 0));
   at('gougeSheet', L(0.2, h + 1.6, 2.4), L(1.42, h, 0.92));
@@ -9588,4 +9610,1310 @@ export async function cpAfterLoad({ w, b, log, sleep, shot }) {
   for (let i = 0; i < 300; i++) { await sleep(100); try { w2 = f.contentWindow; if (w2.__bw && w2.__bw.CP) break; } catch (e) {} }
   const B = w2.__bw;
   for (let s = 1; s <= 40; s++) { await sleep(250); tell(B, 'after ' + (s / 4) + ' s'); }
+}
+
+// THE FLAME, THE OWNER'S COAL: in, how big, on the sand, its cost, the examine screen, its icon
+export async function coalLook({ w, b, log, sleep, shot }) {
+  w.addEventListener('error', (e) => log('STACK', String(e.error && e.error.stack).slice(0, 900).replace(/\n/g, ' | ')));
+  const errs = []; const oe = w.console.error.bind(w.console); w.console.error = (...a) => { errs.push(String(a[0]).slice(0, 120)); oe(...a); };
+  b.introDone = true; b.settings.devMode = true;
+  b.bwSoon('assets/coal.glb');
+  const t0 = performance.now();
+  for (let i = 0; i < 1200 && !b.coalIn(); i++) { b.frame(1); await sleep(50); }
+  log('scan in', b.coalIn(), 'after s', ((performance.now() - t0) / 1000).toFixed(1), 'model children', b.flameArtItem.inspectModel.children.length);
+  const T = b.flameArtItem.inspectModel;
+  let tris = 0; T.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  log('tris', tris, 'pearl', !!T.getObjectByName('seaPearl'));
+  const C = b.camera, fx = C.position.x, fz = C.position.z;
+  const m = b.makeFlameArtifact(); m.scale.setScalar(4.2); m.rotation.set(-Math.PI / 2 + 0.7, 0, 0);
+  const g = new T.constructor(); g.add(m);
+  const gy = b.beachGroundAt ? b.beachGroundAt(fx, fz - 1.2) : 0;
+  g.position.set(fx, gy + 0.045, fz - 1.2); b.scene.add(g); g.updateMatrixWorld(true);
+  { const bb = new (Object.getPrototypeOf(T.position).constructor)(); let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    m.updateMatrixWorld(true); m.traverse((o) => { if (!o.isMesh) return; o.geometry.computeBoundingBox(); const q = o.geometry.boundingBox;
+      for (const x of [q.min.x, q.max.x]) for (const y of [q.min.y, q.max.y]) for (const z of [q.min.z, q.max.z]) { bb.set(x, y, z).applyMatrix4(o.matrixWorld); [bb.x, bb.y, bb.z].forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }); } });
+    log('world size at x4.2 (m)', hi.map((v, k) => (v - lo[k]).toFixed(3)).join(' x ')); }
+  b.lookAt(fx, gy + 0.05, fz - 1.2);
+  for (let i = 0; i < 20; i++) { b.frame(1); await sleep(30); }
+  shot('coalSand', 960);
+  // frame cost with it in view vs without
+  const time = (n) => { const a = performance.now(); for (let i = 0; i < n; i++) b.renderer.render(b.scene, b.camera); b.renderer.getContext().finish(); return (performance.now() - a) / n; };
+  time(3); const on = time(20); g.visible = false; time(3); const off = time(20); g.visible = true;
+  log('render ms with', on.toFixed(2), 'without', off.toFixed(2));
+  // in the examine screen, as the pack opens it: a few turns of it
+  b.scene.remove(g);
+  b.addToInventory(b.flameArtItem);
+  b.openInspect(b.flameArtItem.inspectModel, { name: b.flameArtItem.name, desc: b.flameArtItem.desc });
+  const cv = b.renderer.domElement, tiles = [];
+  for (let f = 0; f < 48; f++) { await sleep(55); b.frame(1); if (f % 12 === 11) { const c = w.document.createElement('canvas'); c.width = 480; c.height = Math.round(480 * cv.height / cv.width); c.getContext('2d').drawImage(cv, 0, 0, c.width, c.height); tiles.push(c); } }
+  b.closeInspect();
+  { const tw = tiles[0].width, th = tiles[0].height, c = w.document.createElement('canvas'); c.width = 2 * tw; c.height = 2 * th;
+    const x = c.getContext('2d'); tiles.forEach((tl, i) => x.drawImage(tl, (i % 2) * tw, ((i / 2) | 0) * th));
+    const d = c.toDataURL('image/jpeg', 0.85).split(',')[1], n = Math.ceil(d.length / 8000);
+    for (let i = 0; i < n; i++) console.log('[PBIMG]', 'coalInspect', i + '/' + n, d.slice(i * 8000, (i + 1) * 8000)); }
+  const url = b.itemIcon(b.flameArtItem) || '';
+  log('icon len', url.length, 'errors', errs.length, errs.slice(0, 3).join(' | '));
+  if (url) { const im = new w.Image(); im.src = url; await new Promise((r) => { im.onload = r; im.onerror = r; });
+    const c = w.document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(im, 0, 0, 256, 256);
+    const d = c.toDataURL('image/jpeg', 0.9).split(',')[1], n = Math.ceil(d.length / 8000);
+    for (let i = 0; i < n; i++) console.log('[PBIMG]', 'coalIcon', i + '/' + n, d.slice(i * 8000, (i + 1) * 8000)); }
+}
+
+/* the farewell's own drop of it on the sand (`artSpawnWorld(true, at)`), a second and a half of the real loop, then taken */
+// HER POTS AND HER FURNITURE BREAK: a pot stack on deck, the catch basket, a table, a chair, a bench; the boards they make, that
+// none lie under her floors or in the air, that they sleep, that after a minute they are gone; and stills
+export async function wreckSmash2({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true; b.renderer.debug.checkShaderErrors = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, S = b.shipwreck, V = b.THREE.Vector3, N = S.userData.nav, X = b.SHIP_X, Z = b.SHIP_Z, D = N.DECK_Y;
+  C.position.set(X + 12, 1.7, Z); b.camBaseY = 1.7; w.__clockOn(); w.__adv(200);
+  for (let i = 0; i < 300 && !b.shipBrkS().some((B) => B.u.kind === 'table'); i++) w.__adv(5);
+  const brk = b.shipBrkS(), L = (x, y, z) => S.localToWorld(new V(x, y, z));
+  // a still of a pot stack, whole
+  const pot = brk.find((B) => B.u.kind === 'pot'), pc = pot.wbox.getCenter(new V());
+  C.position.set(pc.x + 1.3, pc.y + 0.9, pc.z + 1.2); C.lookAt(pc); C.updateMatrixWorld(true); shot('s2_potWhole', 960, 1.3);
+  const check = (from, nm) => { const all = b.debrisS().slice(from); let under = 0, air = 0, awake = 0;
+    for (const d of all) { const lx = d.pos.x - X, lz = d.pos.z - Z, lo = d.pos.y - Math.min(d.h.x, d.h.y, d.h.z), f = d.pos.y > D - 0.4 ? D : N.soleY(lx, lz); if (lo < f - 0.03) under++; if (!d.awake && lo > f + 0.3) air++; if (d.awake) awake++; }
+    log(nm, 'boards', all.length, 'awake', awake, 'under', under, 'in the air', air); };
+  for (const [kind, nm] of [['pot', 'pot stack'], ['basket', 'catch basket'], ['table', 'table/chair/bench'], ['table', 'another'], ['table', 'another']]) {
+    const B = brk.find((q) => !q.dead && q.u.kind === kind); if (!B) { log('none left', nm); continue; }
+    const c = B.wbox.getCenter(new V()), from = b.debrisS().length;
+    C.position.set(c.x + 1.6, c.y + 1.2, c.z + 1.0); C.lookAt(c); b.camBaseY = C.position.y;
+    b.smashShipStore(B, 6);
+    const FT = []; let last = performance.now(); for (let i = 0; i < 240; i++) { w.__adv(1); const t = performance.now(); FT.push(t - last); last = t; } FT.sort((a, c2) => a - c2);
+    check(from, nm + ' (' + (B.u.kind) + ')'); log('  frames median', FT[FT.length >> 1].toFixed(1), 'max', FT[FT.length - 1].toFixed(1));
+    const m = new V(); const bs = b.debrisS().slice(from); bs.forEach((d) => m.add(d.pos)); m.multiplyScalar(1 / Math.max(1, bs.length));
+    C.position.set(m.x + 1.2, m.y + 1.3, m.z + 1.0); C.lookAt(m); C.updateMatrixWorld(true); shot('s2_' + nm.replace(/\W+/g, '_') + '_' + B.i, 960, 1.3);
+  }
+  const n0 = b.debrisS().length;
+  for (let i = 0; i < 62 * 60; i++) w.__adv(1);
+  log('after 62 s: boards left', b.debrisS().length, 'of', n0);
+}
+
+// HOLES IN HER: rays from outside her skin straight in, every 10 cm along her and every 10 cm up, both sides, and down onto her
+// deck from above; a ray that reaches her middle without touching anything is a hole. Known openings (the two tears, the rot
+// holes, the hatch, the well, the wheelhouse door) are named; anything else is listed.
+export async function wreckHoles({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const S = b.shipwreck, T = b.THREE, V = T.Vector3, N = S.userData.nav, C = b.camera;
+  C.position.set(b.SHIP_X + 12, 1.7, b.SHIP_Z); b.camBaseY = 1.7;
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(20); }
+  S.updateMatrixWorld(true);
+  const ms = []; S.traverse((o) => { if (o.isMesh && o.visible && !/debris|hitProxy|holdShafts/.test(o.name) && !(o.material && o.material.transparent && o.material.opacity < 0.3)) ms.push(o); });
+  const R = new T.Raycaster(), hits = [];
+  // sides: from 1.5 m out to the centreline
+  for (const sg of [1, -1]) for (let x = -N.HALF + 0.3; x < N.HALF - 0.2; x += 0.1) {
+    for (let y = 0.15; y < N.DECK_Y + N.BULWARK + N.sheerAt(x) - 0.05; y += 0.1) {
+      const hz = N.halfAtY(x, y); if (hz < 0.3) continue;
+      const o = S.localToWorld(new V(x, y, sg * (hz + 1.5)));
+      R.set(o, new V(0, 0, -sg).transformDirection(S.matrixWorld)); R.far = hz + 1.5 - 0.15;
+      if (!R.intersectObjects(ms, false).length) {
+        const known = (sg > 0 && x > N.BREACH_X0 - 0.3 && x < N.BREACH_X1 + 0.3 && y < N.BREACH_TOP + 0.5) || (sg < 0 && x > N.FAR_X0 - 0.3 && x < N.FAR_X1 + 0.3 && y < N.FAR_TOP + 0.6) || y > N.DECK_Y + 0.02;
+        if (!known) hits.push(['side' + (sg > 0 ? '+' : '-'), x, y]);
+      }
+    }
+  }
+  // the stern and the stem, end on
+  for (const end of [1, -1]) for (let z = -3; z <= 3; z += 0.1) for (let y = 0.15; y < N.DECK_Y; y += 0.1) {
+    const o = S.localToWorld(new V(end * (N.HALF + 3), y, z)); R.set(o, new V(-end, 0, 0).transformDirection(S.matrixWorld)); R.far = 4.5;
+    if (Math.abs(z) < N.halfAtY(end * N.HALF * 0.97, y) * 0.9 && !R.intersectObjects(ms, false).length) hits.push([end > 0 ? 'stern' : 'stem', z, y]);
+  }
+  // down onto her deck
+  for (let x = -N.HALF + 1; x < N.HALF - 0.3; x += 0.1) for (let z = -4; z <= 4; z += 0.1) {
+    if (Math.abs(z) > N.halfAtY(x, N.DECK_Y) - 0.15) continue;
+    if (x > N.HATCH_X0 - 0.05 && x < N.HATCH_X1 + 0.05 && Math.abs(z) < N.HATCH_HZ + 0.05) continue;
+    if (x > N.STAIR_X0 - 0.05 && x < N.STAIR_X1 + 0.05 && z > N.STAIR_Z0 - 0.05 && z < N.STAIR_Z1 + 0.05) continue;
+    const o = S.localToWorld(new V(x, N.DECK_Y + 6, z)); R.set(o, new V(0, -1, 0).transformDirection(S.matrixWorld)); R.far = 6.15;
+    if (!R.intersectObjects(ms, false).length) hits.push(['deck', x, z]);
+  }
+  // cluster them
+  const cl = []; for (const h of hits) { const c = cl.find((q) => q.k === h[0] && Math.abs(q.a - h[1]) < 0.35 && Math.abs(q.b - h[2]) < 0.35); if (c) { c.n++; c.a = (c.a * (c.n - 1) + h[1]) / c.n; c.b = (c.b * (c.n - 1) + h[2]) / c.n; } else cl.push({ k: h[0], a: h[1], b: h[2], n: 1 }); }
+  log('rays through', hits.length, 'clusters', cl.length);
+  cl.sort((p, q) => q.n - p.n).slice(0, 40).forEach((c) => log('  ', c.k, 'at', c.a.toFixed(2), c.b.toFixed(2), 'x' + c.n));
+}
+
+// the dock as you come to it and on it (2026-11-27): the walk-up, the boards, the shed, the boat at the sea end
+export async function dockLook({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, D = b.dock, V = b.THREE.Vector3;
+  C.position.set(8, 1.7, -190); b.camBaseY = 1.7;
+  for (let i = 0; i < 400; i++) { b.frame(1); await sleep(20); }
+  D.visible = true; D.updateMatrixWorld(true);
+  const G1 = +(new URLSearchParams(location.search).get('g') || 1);
+  const L = (x, y, z) => D.localToWorld(new V(x, y, z));   // model space: x down world z, z back up world x
+  const at = async (n, p, t) => { for (let i = 0; i < 45; i++) { C.position.copy(p); b.camBaseY = p.y; b.lookAt(t.x, t.y, t.z); b.frame(1); await sleep(8); }
+    C.position.copy(p); C.lookAt(t); C.updateMatrixWorld(true); shot('dk_' + n, 1280, G1); };
+  if (new URLSearchParams(location.search).get('door')) b.dockDoorOpen = true;
+  const only = new URLSearchParams(location.search).get('only');
+  const want = (n) => !only || only.split(',').includes(n);
+  const V3 = (x, y, z) => new V(x, y, z);
+  if (want('walkFar')) await at('walkFar', V3(6, 1.7, -175), V3(3, 2.4, -215));
+  if (want('walkNear')) await at('walkNear', V3(7.5, 1.7, -198), V3(3, 2.0, -215));
+  if (want('fromSea')) await at('fromSea', V3(-6, 1.7, -205), V3(5, 2.0, -217));
+  if (want('fromCliff')) await at('fromCliff', V3(16, 2.6, -208), V3(4, 1.8, -218));
+  if (want('deckIn')) await at('deckIn', L(-2.0, 0.62 + 0.62, 1.0), L(0.3, 0.7, 2.6));
+  if (want('deckOut')) await at('deckOut', L(0.2, 0.62 + 0.62, 2.4), L(-2.0, 0.9, -1.0));
+  if (want('boat')) await at('boat', L(-0.6, 0.62 + 0.62, 2.0), L(-1.3, 0.2, 1.4));
+  if (want('shed')) await at('shed', L(-0.85, 0.62 + 0.62, 0.2), L(-1.6, 0.9, -1.8));
+  if (want('shedIn')) await at('shedIn', L(-0.9, 0.62 + 0.6, -1.3), L(-2.2, 0.9, -2.2));
+  if (want('under')) await at('under', V3(-1, 0.9, -212), V3(5, 0.8, -219));
+  if (want('steps')) await at('steps', V3(18, 2.2, -216), V3(10, 1.2, -216));
+  if (want('shedIn2')) await at('shedIn2', V3(7.3, 3.35, -217.6), V3(10.2, 2.4, -220.4));
+  if (want('shedIn3')) await at('shedIn3', V3(10.3, 3.35, -221.0), V3(6.9, 2.9, -217.3));
+  if (want('porch')) await at('porch', V3(4.4, 3.4, -218.4), V3(6.4, 3.0, -220.4));
+  if (want('lantern')) await at('lantern', V3(-1.2, 3.3, -216.1), V3(-2.5, 0.9, -218.1));
+  if (want('night')) await at('night', V3(10, 1.7, -196), V3(2, 1.6, -217));
+}
+
+// the old dock's measured footprint, piles and fittings in its model space (2026-11-27, for the rebuild)
+export async function dockDump({ w, b, log, sleep }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.7, -205);
+  for (let i = 0; i < 300 && !b.dock.children.length; i++) { b.frame(1); await sleep(30); }
+  const D = b.dock, T = b.THREE; D.visible = true; D.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(D.matrixWorld).invert();
+  const rows = [];
+  for (let lz = -3.4; lz <= 3.0; lz += 0.1) {
+    let s = '';
+    for (let lx = -3.0; lx <= 0.7; lx += 0.05) { const p = D.localToWorld(new T.Vector3(lx, 0, lz)); s += b.deckHeightAt(p.x, p.z) !== null ? '#' : '.'; }
+    rows.push(lz.toFixed(1).padStart(5) + ' ' + s);
+  }
+  rows.forEach((r) => log('G', r));
+  for (const c of b.rockColliders) {
+    if (Math.abs(((c.x ?? (c.x0 + c.x1) / 2)) - 4) > 14 || Math.abs((c.z ?? (c.z0 + c.z1) / 2) + 215) > 12) continue;
+    const p = new T.Vector3(c.x ?? (c.x0 + c.x1) / 2, c.top, c.z ?? (c.z0 + c.z1) / 2).applyMatrix4(inv);
+    log('col', c.r ? 'cyl r=' + c.r.toFixed(2) : 'box ' + [c.x0, c.x1, c.z0, c.z1].map((v) => v.toFixed(2)).join(','), 'top', c.top.toFixed(2), 'world', (c.x ?? 0).toFixed(2), (c.z ?? 0).toFixed(2), 'model', p.x.toFixed(2), p.z.toFixed(2));
+  }
+  D.traverse((o) => { if (!o.isMesh) return; const bb = new T.Box3().setFromObject(o); log('mesh', o.material.name, 'world', bb.min.toArray().map((v) => v.toFixed(2)).join(','), '..', bb.max.toArray().map((v) => v.toFixed(2)).join(','), o.visible ? '' : 'HIDDEN'); });
+}
+
+// the walk from the start to the dock at eye height, looking about (2026-11-27: "recheck ... all shadows ... play for yourself and look around")
+export async function walkTour({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, G1 = +(new URLSearchParams(location.search).get('g') || 1);
+  const only = new URLSearchParams(location.search).get('only');
+  const stops = [
+    ['start', 2, 30, [[-1, -1.4], [0, -1], [1.2, -0.4]]],
+    ['mid', 3, -60, [[-0.6, -1], [0.8, -0.6]]],
+    ['ship40', 4, -115, [[0, -1], [-1, -0.3]]],
+    ['shipSide', 9, -150, [[-1, -0.2], [-0.4, -1], [0.3, 1]]],
+    ['past', 5, -175, [[0, -1], [-0.6, 0.8], [-1, 0]]],
+    ['dock', 9, -200, [[-0.4, -1], [0.6, -0.8]]],
+  ];
+  for (const [nm, x, z, dirs] of stops) {
+    if (only && !only.split(',').includes(nm)) continue;
+    C.position.set(x, 1.7, z); b.camBaseY = 1.7;
+    for (let i = 0; i < 90; i++) { b.frame(1); await sleep(16); }
+    let k = 0;
+    for (const [dx, dz] of dirs) {
+      b.look(Math.atan2(-dx, -dz), -0.06);
+      for (let i = 0; i < 6; i++) { b.frame(1); await sleep(16); }
+      C.position.set(x, 1.7, z); C.lookAt(x + dx * 10, 1.55, z + dz * 10); C.updateMatrixWorld(true);
+      shot('wt_' + nm + '_' + (k++), 1280, G1);
+    }
+  }
+}
+
+// the moon's shadow list and whether the sand's program took it (2026-11-27)
+export async function msDebug({ w, b, log, sleep }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(9, 1.7, -138);
+  for (let i = 0; i < 60; i++) { b.frame(1); await sleep(16); }
+  const U = b.MOON_SHADOW_U; log('casters', b.MOON_CASTERS.length, 'n', U.uMSn.value, 'first', U.uMSa.value[0].toArray().map((v) => v.toFixed(2)).join(','), U.uMSb.value[0].toArray().map((v) => v.toFixed(2)).join(','));
+  const progs = b.renderer.info.programs || []; let hit = 0;
+  for (const p of progs) { if (p.getUniforms && p.getUniforms().map && p.getUniforms().map.uMSn) hit++; }
+  log('programs with uMSn', hit, 'of', progs.length, 'sand obc', !!b.sandMat.onBeforeCompile, 'sand key', b.sandMat.customProgramCacheKey && b.sandMat.customProgramCacheKey().slice(0, 60));
+}
+export async function msDebug2({ w, b, log, sleep, shot }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(9, 1.7, -138); b.camBaseY = 1.7;
+  for (let i = 0; i < 60; i++) { b.frame(1); await sleep(16); }
+  w.requestAnimationFrame = () => 0;
+  const R = b.renderer, gl = R.getContext(), U = b.MOON_SHADOW_U;
+  const lum = () => { C.position.set(9, 1.7, -138); C.lookAt(7, 0.2, -146); C.updateMatrixWorld(true); R.render(b.scene, C); const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); let s = 0; for (let i = 0; i < px.length; i += 4) s += px[i] + px[i + 1] + px[i + 2]; return (s / (px.length / 4) / 3).toFixed(2); };
+  const n = U.uMSn.value; log('with', n, lum()); U.uMSn.value = 0; log('without', lum()); U.uMSn.value = n;
+  U.uMSa.value[0].set(9, -146, 1, 0); U.uMSb.value[0].set(30, 30, -5, 50); log('giant', lum());
+  shot('ms_giant', 640, 1);
+}
+
+// the pier's materials as they land on screen, beside the wreck's deck and the sand (2026-11-27: "no strange errors in
+// brightness on models or object compared to others within the same space") — wreckTones's method
+export async function dockTones({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, S = b.shipwreck, T = b.THREE, V = T.Vector3, N = S.userData.nav, D = N.DECK_Y;
+  C.position.set(8, 1.7, -205); b.camBaseY = 1.7;
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(20); }
+  w.requestAnimationFrame = () => 0;
+  const P = b.scene.getObjectByName('pier'); P.visible = true; S.visible = true;
+  const RB = b.scene.getObjectByName('rowboat'); if (RB) RB.visible = true;
+  b.scene.updateMatrixWorld(true);
+  const L = (x, y, z) => S.localToWorld(new V(x, y, z)), d0 = 1.736;
+  const meshes = []; b.scene.traverse((o) => { if (o.isMesh && o.visible && !o.material.transparent) meshes.push(o); });
+  const R = new T.Raycaster(), gl = b.renderer.domElement, cv = document.createElement('canvas'), cg = cv.getContext('2d', { willReadFrequently: true });
+  const v = (x, y, z) => new V(x, y, z);
+  const places = {
+    wreckDeck: [[L(10.6, D + 1.72, 0.4), L(6.6, D + 1.4, -0.4)], [L(0.9, D + 1.72, -2.6), L(8, D + 1.0, -3.6)], [L(1.8, D + 1.72, 2.9), L(9, D + 0.6, 3.4)]],
+    jetty: [[v(3, d0 + 1.7, -215), v(-3, d0 + 0.3, -215.2)], [v(-2.6, d0 + 1.7, -214.4), v(3, d0, -215.5)]],
+    landing: [[v(5, d0 + 1.7, -214.2), v(9, d0 + 0.8, -218)], [v(4.6, d0 + 1.7, -222), v(7, d0 + 1.2, -218)]],
+    shedIn: [[v(7.2, d0 + 1.6, -217.4), v(10, d0 + 0.8, -220.5)], [v(10.2, d0 + 1.6, -220.8), v(7, d0 + 1.0, -217)]],
+    boat: [[v(0.2, d0 + 1.7, -216.0), v(0.2, 0.3, -218.2)], [v(-3.2, d0 + 1.7, -215.6), v(1.0, 0.4, -218.2)]],
+    walkUp: [[v(9, 1.7, -198), v(6, 2.5, -216)], [v(-1, 1.7, -205), v(5, 2.0, -217)]],
+  };
+  for (const [pl, views] of Object.entries(places)) {
+    const acc = new Map();
+    for (const [p, t] of views) {
+      C.position.copy(p); C.lookAt(t); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+      cv.width = gl.width; cv.height = gl.height; cg.drawImage(gl, 0, 0); const d = cg.getImageData(0, 0, cv.width, cv.height).data;
+      for (let gy = 0; gy < 30; gy++) for (let gx = 0; gx < 52; gx++) {
+        const nx = (gx + 0.5) / 52, ny = (gy + 0.5) / 30; R.setFromCamera(new T.Vector2(nx * 2 - 1, 1 - ny * 2), C);
+        const hit = R.intersectObjects(meshes, false)[0]; if (!hit || hit.distance > 30) continue;
+        const m = hit.object.material; const nm = (m.name || hit.object.name || m.type).slice(0, 30);
+        const x = Math.floor(nx * cv.width), y = Math.floor(ny * cv.height); let r = 0, g = 0, bb = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const o = ((y + dy) * cv.width + x + dx) * 4; r += d[o]; g += d[o + 1]; bb += d[o + 2]; n++; }
+        r /= n; g /= n; bb /= n; const l = 0.2126 * r + 0.7152 * g + 0.0722 * bb, mx = Math.max(r, g, bb), mn = Math.min(r, g, bb), sat = mx ? (mx - mn) / mx : 0;
+        let hue = 0; if (mx > mn) { hue = mx === r ? ((g - bb) / (mx - mn)) % 6 : mx === g ? (bb - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; hue *= 60; if (hue < 0) hue += 360; }
+        const a = acc.get(nm) || { l: 0, s: 0, hx: 0, hy: 0, n: 0 }; a.l += l; a.s += sat; a.hx += Math.cos(hue * Math.PI / 180) * sat; a.hy += Math.sin(hue * Math.PI / 180) * sat; a.n++; acc.set(nm, a);
+      }
+      await sleep(1);
+    }
+    log('==', pl);
+    [...acc].sort((p, q) => q[1].n - p[1].n).filter(([, a]) => a.n >= 10).forEach(([k, a]) => log('  ', k.padEnd(30), 'lum', (a.l / a.n).toFixed(1).padStart(6), 'sat', (a.s / a.n).toFixed(2), 'hue', ((Math.atan2(a.hy, a.hx) * 180 / Math.PI + 360) % 360).toFixed(0).padStart(4), 'px', a.n));
+  }
+}
+
+// walk the rebuilt pier as a player does, leg after leg without teleporting (2026-11-27): up the land steps, round the
+// shed, out the jetty into its edges, down the landing steps into the boat and back up, in at the door and into the table
+export async function dockWalk({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position;
+  C.set(17, 1.7, -218.2); b.camBaseY = 1.7; w.__clockOn(); w.__adv(300);
+  const legs = [
+    ['up the land steps', 11.6, -218.2], ['north along the land end', 11.0, -215.6], ['past the shed', 5.8, -215.6],
+    ['out the jetty', -3.3, -215.0], ['into the north edge', -3.3, -212.8], ['into the sea end', -4.8, -215.0],
+    ['back along', 0.2, -215.7], ['down the landing steps', 0.2, -216.85], ['into the boat', 0.2, -218.1], ['along her', -1.5, -218.1],
+    ['onto her box', -0.52, -217.5], ['onto the lowest tread', -0.5, -216.75], ['into the lip from it', -0.5, -215.8], ['up the treads', 0.85, -216.77], ['up onto the deck', 0.9, -215.4],
+    ['to the door', 5.9, -217.6], ['DOOR', 0, 0], ['into the shed', 8.0, -217.6], ['to its south wall', 8.0, -222.5], ['into the table', 10.5, -219.8],
+    ['into the east wall', 12.5, -217.8], ['out by the door', 4.5, -217.6], ['off the jetty side over water', -3.0, -219.5],
+  ];
+  for (const [nm, x1, z1] of legs) {
+    if (nm === 'DOOR') { b.dockDoorOpen = true; w.__adv(60); log('door open'); continue; }
+    let minY = 99, maxY = -99, stuck = 0, last = C.clone();
+    b.keys.KeyW = true;
+    for (let i = 0; i < 360; i++) { b.lookAt(x1, C.y, z1); w.__adv(1); minY = Math.min(minY, C.y); maxY = Math.max(maxY, C.y); if (i > 10 && C.distanceTo(last) < 0.002) stuck++; last.copy(C); if (Math.hypot(C.x - x1, C.z - z1) < 0.25) break; }
+    b.keys.KeyW = false; w.__adv(20);
+    log(nm.padEnd(30), 'at', C.x.toFixed(2), C.z.toFixed(2), 'eye', C.y.toFixed(2), '(', minY.toFixed(2), '..', maxY.toFixed(2), ') short', Math.hypot(C.x - x1, C.z - z1).toFixed(2), 'stuck', stuck, 'onDock', b.onDock, 'ground', (+b.groundY).toFixed(2), 'crouch', b.crouching);
+    if (b.crouching) { b.crouching = false; w.__adv(10); }
+  }
+}
+
+// the walk up to the dock and onto it, frame by frame in wall time: does anything compile or stall at first sight (2026-11-27)
+export async function dockHitch({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position; C.set(6, 1.7, -120); b.camBaseY = 1.7; w.__clockOn(); w.__adv(120); await sleep(500);
+  const ft = [];
+  for (const [x0, z0, x1, z1, n] of [[6, -120, 9, -205, 900], [9, -205, 15, -218.2, 200], [15, -218.2, 5.5, -215.5, 300], [5.5, -215.5, -3, -215, 300]]) {
+    for (let i = 0; i <= n; i++) { const u = i / n; C.set(x0 + (x1 - x0) * u, C.y, z0 + (z1 - z0) * u); b.lookAt(x1, 1.6, z1); const np = b.renderer.info.programs.length, wq = b.bootLeft();
+      const H = new URLSearchParams(location.search).get('hide') || ''; if (H.includes('pier')) b.PIER.group.visible = false; if (H.includes('boat')) { const rb = b.scene.getObjectByName('rowboat'); if (rb) rb.visible = false; }
+      if (H.includes('glit')) b.scene.traverse((o) => { if (o.name === 'lampGlitter') o.material.visible = false; });
+      if (H.includes('cast')) b.MOON_CASTERS.length = 0;
+      const fin = /sync=1/.test(location.search), glx = b.renderer.getContext();
+      const t = performance.now(); w.__adv(1); if (fin) glx.finish(); const dt = performance.now() - t; ft.push([dt, C.z.toFixed(1)]);
+      if (b.renderer.info.programs.length !== np || dt > 60) { const ps = b.renderer.info.programs.slice(np).map((p) => p.name || p.cacheKey.slice(0, 40)); log('frame', dt.toFixed(0), 'ms at', C.x.toFixed(1), C.z.toFixed(1), 'tex', b.renderer.info.memory.textures, 'geo', b.renderer.info.memory.geometries, 'boat', !!b.scene.getObjectByName('rowboat'), 'keep', !!b.keepWorld, 'warm', b.bootLeft().nWarm, b.bootLeft().warm.slice(0, 3).join('/'), 'texq', b.bootLeft().tex, 'new programs', ps.join(' | ').slice(0, 200)); }
+      if (i % 60 === 0) await sleep(1); }
+  }
+  const s = ft.slice().sort((a, b) => b[0] - a[0]);
+  log('frames', ft.length, 'median', s[Math.floor(s.length / 2)][0].toFixed(1), 'worst', s.slice(0, 6).map(([t, z]) => t.toFixed(0) + 'ms@' + z).join(' '));
+  log('programs', b.renderer.info.programs.length);
+}
+export async function dockGpu({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.6); b.camBaseY = 3.44;
+  for (let i = 0; i < 200; i++) { b.frame(1); await sleep(10); }
+  w.requestAnimationFrame = () => 0;
+  const R = b.renderer, gl = R.getContext(), P = b.PIER, U = P.uniforms, MS = b.MOON_SHADOW_U;
+  const time = (nm) => { C.position.set(6, 3.44, -215.6); C.lookAt(-3, 2.0, -215); C.updateMatrixWorld(true); R.render(b.scene, C); gl.finish(); const t = performance.now(); for (let i = 0; i < 10; i++) R.render(b.scene, C); gl.finish(); log(nm.padEnd(24), ((performance.now() - t) / 10).toFixed(1), 'ms/frame'); };
+  time('all on');
+  const n = MS.uMSn.value; MS.uMSn.value = 0; time('no casters'); MS.uMSn.value = n;
+  const lp = U.uLampP.value.map((v) => v.clone()); U.uLampP.value.forEach((v) => v.set(0, -999, 0)); time('no lamp tracing'); U.uLampP.value.forEach((v, i) => v.copy(lp[i]));
+  P.group.visible = false; time('pier hidden'); P.group.visible = true;
+  const sv = b.sandMat.visible; b.sandMat.visible = false; time('sand hidden'); b.sandMat.visible = sv;
+}
+export async function dockSplit({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.6); b.camBaseY = 3.44; b.groundY = 1.736;
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(5); }
+  w.requestAnimationFrame = () => 0;
+  for (let k = 0; k < 8; k++) {
+    await sleep(k % 2 ? 1 : 200);
+    let t = performance.now(); b.step(1 / 60); const st = performance.now() - t;
+    t = performance.now(); b.renderer.render(b.scene, C); b.renderer.getContext().finish(); const rt = performance.now() - t;
+    log('after sleep', k % 2 ? 1 : 200, 'step', st.toFixed(1), 'render', rt.toFixed(1));
+  }
+}
+export async function dockSplit2({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(12, 3.44, -218.2); b.camBaseY = 3.44; b.groundY = 1.736;
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(5); }
+  w.requestAnimationFrame = () => 0;
+  const gl = b.renderer.getContext();
+  for (let i = 0; i <= 240; i++) {
+    const u = i / 240; C.position.set(12 + (4.7 - 12) * u, C.position.y, -218.2 + 2.7 * u); b.lookAt(4.7, 3.2, -215.5);
+    if (i % 60 === 0) await sleep(1);
+    let t = performance.now(); b.step(1 / 60); const st = performance.now() - t;
+    const H = new URLSearchParams(location.search).get('hide') || '';
+    if (H.includes('cast')) b.MOON_SHADOW_U.uMSn.value = 0;
+    if (H.includes('pier')) b.PIER.group.visible = false;
+    if (H.includes('boat')) { const rb = b.scene.getObjectByName('rowboat'); if (rb) rb.visible = false; }
+    if (H.includes('glit')) b.scene.traverse((o) => { if (o.name === 'lampGlitter' || o.name === 'pier.halo') o.visible = false; });
+    if (H.includes('sand')) b.sandMat.visible = false;
+    t = performance.now(); b.renderer.render(b.scene, C); gl.finish(); const rt = performance.now() - t;
+    if (st + rt > 40) log('i', i, 'x', C.position.x.toFixed(1), 'step', st.toFixed(1), 'render', rt.toFixed(1));
+  }
+  log('end');
+}
+
+// the walk onto the dock and into the shed under the game's OWN frame loop (rAF), timed by rAF: the honest frame times
+// (the harness's stepped pacing can fake stalls — harness notes)
+export async function dockRaf({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft().nWarm > 0; i++) { b.frame(1); await sleep(20); }
+  b.dockDoorOpen = true;
+  const C = b.camera.position; C.set(9, 1.7, -196); b.camBaseY = 1.7;
+  const dts = []; let last = 0, run = true;
+  const tick = (t) => { if (last) dts.push([t - last, C.x.toFixed(1), C.z.toFixed(1)]); last = t; if (run) w.requestAnimationFrame(tick); };
+  w.requestAnimationFrame(tick);
+  const legs = [[16, -205], [15.5, -218.2], [11.6, -218.2], [11.0, -215.6], [5.9, -217.6], [8.0, -217.8], [9.0, -220.0], [7.0, -219.5], [5.9, -217.6], [3.0, -215.4], [-3.0, -215.0]];
+  for (const [x, z] of legs) {
+    b.keys.KeyW = true;
+    for (let k = 0; k < 120; k++) { b.lookAt(x, C.y, z); await sleep(30); if (Math.hypot(C.x - x, C.z - z) < 0.4) break; }
+    b.keys.KeyW = false;
+  }
+  run = false;
+  log('ended at', C.x.toFixed(1), C.z.toFixed(1), 'onDock', b.onDock);
+  const inShed = dts.filter(([t, x, z]) => +x > 6.6 && +x < 10.9 && +z > -221.5 && +z < -216.4).length;
+  log('frames inside the shed', inShed);
+  const s = dts.slice().sort((a, b) => b[0] - a[0]);
+  log('raf frames', dts.length, 'median', s[Math.floor(s.length / 2)][0].toFixed(1), 'worst', s.slice(0, 8).map(([t, x, z]) => t.toFixed(0) + 'ms@' + x + ',' + z).join(' '));
+}
+
+// the rowboat carried to the keep and back (2026-11-27): her clone moored there, and the way home puts you in her at the dock
+export async function dockKeep({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.beachBoat && b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  for (let i = 0; i < 200 && !b.keepBoat; i++) { b.frame(1); await sleep(20); }
+  log('beachBoat', !!b.beachBoat, b.beachBoat && b.beachBoat.name, 'keepBoat', !!b.keepBoat);
+  b.placeInKeep(); for (let i = 0; i < 120; i++) { b.frame(1); await sleep(10); }
+  const kb = b.keepBoat; if (kb) { const bb = new b.THREE.Box3().setFromObject(kb), c = bb.getCenter(new b.THREE.Vector3());
+    log('keep boat box', bb.min.toArray().map((v) => v.toFixed(2)).join(','), '..', bb.max.toArray().map((v) => v.toFixed(2)).join(','));
+    w.requestAnimationFrame = () => 0; C.position.set(c.x + 4, c.y + 3, c.z + 5); C.lookAt(c); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('dk_keepBoat', 900, 1); }
+  b.placeBackOnBoat(); for (let i = 0; i < 30; i++) { b.step(1 / 60); }
+  log('back on her at', C.position.x.toFixed(2), C.position.y.toFixed(2), C.position.z.toFixed(2), 'ground', (+b.groundY).toFixed(2));
+}
+
+// the new water (2026-11-27): a wave bursting on a big stone, on the pier's piles, and a whale-sized slam, each shot as it
+// goes up, at its height and as it comes down — run under the game's frames so the clock is the game's
+export async function waterLook({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, G1 = +(new URLSearchParams(location.search).get('g') || 1);
+  const only = new URLSearchParams(location.search).get('only');
+  const want = (n) => !only || only.split(',').includes(n);
+  const hold = async (cam, look, n) => { for (let i = 0; i < n; i++) { C.position.copy(cam); b.camBaseY = cam.y; b.lookAt(look.x, look.y, look.z); b.step(1 / 60); if (i % 20 === 0) await sleep(1); } C.position.copy(cam); C.lookAt(look); C.updateMatrixWorld(true); };
+  const V = (x, y, z) => new b.THREE.Vector3(x, y, z);
+  const rocks = b.rockSurfS().filter((r) => r.r > 1.0).sort((p, q) => q.r - p.r);
+  log('stones', b.rockSurfS().length, 'big', rocks.length, rocks.slice(0, 4).map((r) => r.x.toFixed(1) + ',' + r.z.toFixed(1) + ' r' + r.r.toFixed(1)).join(' | '));
+  if (want('rock') && rocks.length) {
+    const R = rocks.find((r) => r.x - r.r < 2 && r.x - r.r > -6) || rocks[0], cam = V(R.x - R.r * 0.2, 1.6, R.z + R.r + 8), look = V(R.x - R.r, 1.6, R.z);
+    log('rock', R.x.toFixed(1), R.z.toFixed(1), R.r.toFixed(1));
+    await hold(cam, look, 60);
+    b.waterCrash(R.x - R.r * 0.9, 0.05, R.z, 1, 0.1, R.r * 1.3, 1.6, 0);
+    for (const [nm, f] of [['rock_a', 10], ['rock_b', 25], ['rock_c', 50]]) { await hold(cam, look, f); shot('wx_' + nm, 1280, G1); }
+  }
+  if (want('pile')) {
+    const cam = V(1.5, 1.6, -210.5), look = V(-1.5, 1.0, -214.5);
+    await hold(cam, look, 60);
+    for (const px of [-3.56, -1.13]) b.waterCrash(px - 0.2, 0.05, -213.26, 1, 0, 0.6, 1.1, 0);
+    for (const [nm, f] of [['pile_a', 12], ['pile_b', 30]]) { await hold(cam, look, f); shot('wx_' + nm, 1280, G1); }
+  }
+  if (want('slam')) {
+    const cam = V(0, 1.7, -78), look = V(-22, 3, -95);
+    await hold(cam, look, 60);
+    b.waterSlam(-22, 0, -95, 6, 2.3);
+    for (const [nm, f] of [['slam_a', 12], ['slam_b', 36], ['slam_c', 110]]) { await hold(cam, look, f); shot('wx_' + nm, 1280, G1); }
+  }
+}
+export async function wfxDebug({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(1.5, 1.6, -210.5); b.camBaseY = 1.6;
+  for (let i = 0; i < 60; i++) { b.step(1 / 60); }
+  const M = b.scene.getObjectByName('waterFx'), A = M.geometry.attributes, U = M.material.uniforms;
+  let vis = M.visible, told = 0; Object.defineProperty(M, 'visible', { get: () => vis, set: (v) => { if (!v && vis && told++ < 2) log('HIDDEN BY', new Error().stack.split('\n').slice(2, 6).map((l) => l.trim().slice(0, 90)).join(' <- ')); vis = v; } });
+  M.visible = true; vis = true;
+  const now0 = U.uNow.value;
+  b.waterCrash(-3.76, 0.05, -213.26, 1, 0, 0.6, 1.1, 0);
+  for (let i = 0; i < 12; i++) b.step(1 / 60);
+  const now = U.uNow.value; let n = 0, ys = [], kinds = [0, 0, 0], xs = [];
+  for (let i = 0; i < A.aT.count; i++) {
+    const birth = A.aT.array[i * 4], life = A.aT.array[i * 4 + 1]; if (birth < now0 - 0.001 || life <= 0) continue;
+    const ox = A.position.array[i * 3], oz = A.position.array[i * 3 + 2]; if (Math.abs(ox + 3.76) > 4 || Math.abs(oz + 213.26) > 4) continue;
+    n++; kinds[A.aK.array[i * 3]]++; ys.push(A.position.array[i * 3 + 1].toFixed(2) + '/' + A.aVel.array[i * 3 + 1].toFixed(1)); xs.push(ox.toFixed(1));
+  }
+  log('now0', now0.toFixed(2), 'now', now.toFixed(2), 'born near', n, 'kinds', kinds.join(','), 'y/vy', ys.slice(0, 8).join(' '), 'x', xs.slice(0, 5).join(' '), 'visible', M.visible, 'drawRange', M.geometry.drawRange.count);
+}
+
+// the natural surf under the game's own frames: live water particles and frame times among the big rocks, on the jetty (2026-11-27)
+export async function waterRaf({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const M = b.scene.getObjectByName('waterFx'), A = M.geometry.attributes, U = M.material.uniforms, C = b.camera.position;
+  for (const [nm, x, z, lx, lz] of [['rocks', 2, 50, -2, 61], ['jetty', -2.5, -215, -6, -214], ['wreck', -3, -146, -6, -155]]) {
+    C.set(x, nm === 'jetty' ? 3.44 : 1.7, z); b.camBaseY = C.y; b.lookAt(lx, 1.2, lz);
+    const dts = []; let last = 0, run = true, peak = 0;
+    const tick = (t) => { if (last) dts.push(t - last); last = t; if (run) w.requestAnimationFrame(tick); };
+    w.requestAnimationFrame(tick);
+    for (let k = 0; k < 40; k++) { await sleep(200); b.lookAt(lx, 1.2, lz);
+      let n = 0; const now = U.uNow.value; for (let i = 0; i < A.aT.count; i++) { const bt = A.aT.array[i * 4], L = A.aT.array[i * 4 + 1]; if (L > 0 && now >= bt && now - bt < L) n++; } peak = Math.max(peak, n); }
+    run = false; await sleep(50);
+    const s = dts.slice().sort((p, q) => q - p);
+    log(nm, 'frames', dts.length, 'median', s[Math.floor(s.length / 2)].toFixed(1), 'worst', s.slice(0, 4).map((t) => t.toFixed(0)).join(','), 'peak live water', peak);
+  }
+}
+export async function waterNatural({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, V = (x, y, z) => new b.THREE.Vector3(x, y, z), G1 = +(new URLSearchParams(location.search).get('g') || 1);
+  const hold = async (cam, look, n) => { for (let i = 0; i < n; i++) { C.position.copy(cam); b.camBaseY = cam.y; b.lookAt(look.x, look.y, look.z); b.step(1 / 60); if (i % 20 === 0) await sleep(1); } C.position.copy(cam); C.lookAt(look); C.updateMatrixWorld(true); };
+  for (const [nm, cam, look] of [['wreck', V(-1.5, 1.7, -141), V(-6, 1.5, -153)], ['jetty', V(-2.8, 3.44, -214.3), V(-6, 0.8, -215.5)], ['boat', V(1.2, 3.44, -215.6), V(-2.4, 0.6, -218.2)]]) {
+    await hold(cam, look, 120);
+    for (let k = 0; k < 4; k++) { await hold(cam, look, 55); shot('wn_' + nm + k, 1280, G1); }
+  }
+}
+
+// the whale's farewell run through its water moments, shot from its own camera (2026-11-27: the new splashes)
+export async function whaleWater({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position; C.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+  for (let i = 0; i < 900 && !b.wfStartable(); i++) { C.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+  log('startable', b.wfStartable());
+  b.startWhaleFarewell();
+  const shots = [16, 22, 40, 46.0, 52.2, 53.4, 58.8, 60.0, 61.5].map((t) => [t, false]);
+  let S = 0;
+  for (let i = 0; i < 64 * 60; i++) {
+    b.step(1 / 60); S = (i + 1) / 60;
+    for (const sh of shots) if (!sh[1] && S >= sh[0]) { sh[1] = true; b.renderer.render(b.scene, b.camera); shot('ww_' + sh[0], 960, 1); }
+    if (i % 120 === 0) await sleep(1);
+  }
+  log('ran', S.toFixed(1), 's; state', b.wfState() ? 'cut' : 'none');
+}
+
+// the live water (WSIM): your wake wading and running, a stone dropped in, the piles lapping (2026-11-27)
+export async function wadeSim({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const G1 = +(new URLSearchParams(location.search).get('g') || 1), only = new URLSearchParams(location.search).get('only');
+  const want = (n) => !only || only.split(',').includes(n);
+  const C = b.camera.position, W = b.WSIM, OU = b.oceanUniforms;
+  w.__clockOn();
+  { const fx = new URLSearchParams(location.search).get('fx'); if (fx) { b.setFxLevel(fx); log('effects', fx, JSON.stringify(b.FX_Q)); } }
+  const stats = () => {
+    if (!W.on) return 'off';
+    const N = W.rt[W.i].width, buf = new Uint16Array(64 * 64 * 4), rt = W.rt[W.i];
+    b.renderer.readRenderTargetPixels(rt, N / 2 - 32, N / 2 - 32, 64, 64, buf);
+    const hf = b.THREE.DataUtils.fromHalfFloat; let mh = 0, mf = 0;
+    for (let i = 0; i < buf.length; i += 4) { mh = Math.max(mh, Math.abs(hf(buf[i]))); mf = Math.max(mf, hf(buf[i + 2])); }
+    return 'on steps ' + W.steps + ' obs ' + W.obs.length + ' q ' + W.q.length + ' |h| ' + mh.toFixed(3) + ' foam ' + mf.toFixed(2);
+  };
+  const dumpField = (name) => {
+    if (!W.on) return log(name, 'field off');
+    const N = W.rt[W.i].width, buf = new Uint16Array(N * N * 4); b.renderer.readRenderTargetPixels(W.rt[W.i], 0, 0, N, N, buf);
+    const hf = b.THREE.DataUtils.fromHalfFloat, c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), im = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4, o = ((N - 1 - y) * N + x) * 4, h = hf(buf[i]), f = hf(buf[i + 2]);
+      im.data[o] = Math.min(255, f * 200); im.data[o + 1] = Math.max(0, Math.min(255, 128 + h * 1500)); im.data[o + 2] = Math.max(0, Math.min(255, 128 + h * 1500)); im.data[o + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    const d = c.toDataURL('image/jpeg', 0.9).split(',')[1], n = Math.ceil(d.length / 8000);
+    for (let i = 0; i < n; i++) console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+    log(name, 'origin', W.ox.toFixed(1), W.oz.toFixed(1), 'cam', C.x.toFixed(1), C.z.toFixed(1));
+  };
+  const walk = async (z0, z1, run, frames) => {
+    OU.uTime.value = 43.0;
+    const x = Math.max(-2.3, b.shoreLineJS(z0, 43) - 2.5);
+    C.set(x, 1.7, z0); b.camBaseY = 1.7; w.__adv(30);
+    log('inWater', b.inWater(C.x, C.z), 'x', x.toFixed(2), 'shore', b.shoreLineJS(z0, OU.uTime.value).toFixed(2), stats());
+    b.keys.KeyW = true; if (run) b.keys.ShiftLeft = true;
+    for (let i = 0; i < frames; i++) { b.lookAt(C.x, C.y, z1); w.__adv(1); }
+    b.keys.KeyW = false; b.keys.ShiftLeft = false;
+    log(run ? 'ran' : 'walked', 'to', C.x.toFixed(2), C.z.toFixed(2), stats());
+  };
+  if (want('walk')) {
+    await walk(-40, -90, false, 150);
+    const p = C.clone();
+    C.set(p.x + 1.2, 2.6, p.z - 2.5); b.lookAt(p.x - 0.6, 0, p.z + 5); w.__adv(1); shot('ws_walk_back', 1280, G1);
+    OU.uWSimP.value.w = 0; shot('ws_walk_off', 1280, G1); dumpField('ws_field_walk');
+    C.set(p.x - 0.1, 1.7, p.z); b.lookAt(p.x - 2.5, 0, p.z + 1.5); w.__adv(1); shot('ws_walk_side', 1280, G1);
+  }
+  if (want('run')) {
+    await walk(-20, -90, true, 140);
+    const p = C.clone();
+    C.set(p.x + 1.5, 3.2, p.z - 3.0); b.lookAt(p.x - 0.8, 0, p.z + 6); w.__adv(1); shot('ws_run_back', 1280, G1); dumpField('ws_field_run');
+  }
+  if (want('drop')) {
+    OU.uTime.value = 43.0;
+    C.set(2, 2.2, -100); b.camBaseY = 2.2; b.lookAt(-1.5, 0, -106); w.__adv(20);
+    b.waterHit(-1.5, -106, 0.5, 0.08, 0.6); b.waterChurn(-1.5, -0.2, -106, 0.8);
+    for (const [nm, f] of [['ws_drop_a', 20], ['ws_drop_b', 60], ['ws_drop_c', 120]]) { w.__adv(f); log(nm, stats()); shot(nm, 1280, G1); if (nm === 'ws_drop_a') { OU.uWSimK.value.z = 25; OU.uWSimK.value.w = 0; shot('ws_drop_x25', 1280, G1); dumpField('ws_field_drop'); } }
+  }
+  if (want('pile')) {
+    OU.uTime.value = 43.0;
+    C.set(-2.2, 3.4, -209.5); b.camBaseY = 3.4; b.lookAt(-3.0, 0, -214.5); w.__adv(240);
+    log('pile', stats(), 'obs near', W.obs.slice(0, 6).map((o) => o.x.toFixed(1) + ',' + o.z.toFixed(1) + ' r' + o.r.toFixed(2)).join(' | '));
+    shot('ws_pile', 1280, G1); dumpField('ws_field_pile');
+    if (new URLSearchParams(location.search).get('hide')) {
+      const by = (n) => { const o = []; b.scene.traverse((x) => { if (x.name === n) o.push(x); }); return o; };
+      const groups = { surf: by('rockSurf'), wfx: by('waterFx'), glit: by('lampGlitter') };
+      for (const [k, list] of Object.entries(groups)) { const v = list.map((o) => o.visible); list.forEach((o) => { o.visible = false; }); shot('ws_pile_no_' + k, 640, G1); list.forEach((o, i) => { o.visible = v[i]; }); log('hid', k, list.length); }
+    }
+    C.set(1.0, 3.44, -214.9); b.camBaseY = 3.44; b.lookAt(-1.5, -0.3, -212.2); w.__adv(90); shot('ws_pile2', 1280, G1);
+    // the rowboat riding the wash: her height over a few seconds, and a look at her
+    const rb = b.scene.getObjectByName('rowboat'); const ys = [];
+    C.set(2.6, 3.44, -215.2); b.camBaseY = 3.44; b.lookAt(0.2, 0, -218.2);
+    for (let i = 0; i < 12; i++) { w.__adv(30); ys.push((rb.position.y).toFixed(3) + '/' + b.shoreLineJS(-218, OU.uTime.value).toFixed(1)); }
+    log('rowboat y/shore', ys.join(' ')); shot('ws_boat', 1280, G1);
+  }
+  if (want('rock')) {
+    const rocks = b.rockSurfS().filter((r) => r.r > 1.0 && r.x - r.r < 2 && r.x - r.r > -6);
+    const R = rocks[0];
+    if (R) {
+      OU.uTime.value = 43.0;
+      C.set(R.x + 1.5, 2.6, R.z + R.r + 6); b.camBaseY = 2.6; b.lookAt(R.x - R.r, 0, R.z); w.__adv(200);
+      log('rock', R.x.toFixed(1), R.z.toFixed(1), R.r.toFixed(1), stats()); shot('ws_rock', 1280, G1); dumpField('ws_field_rock');
+    }
+  }
+}
+
+// the whale's farewell in the live water, on the game's own frames (the field steps in animateFrame) (2026-11-27)
+export async function whaleSim({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position; C.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+  for (let i = 0; i < 900 && !b.wfStartable(); i++) { C.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+  log('startable', b.wfStartable());
+  w.__clockOn();
+  b.startWhaleFarewell();
+  const W = b.WSIM, list = (new URLSearchParams(location.search).get('ts') || '30,36,40,44,47,50,53,56,58.8,60,61.5,63').split(',').map(Number);
+  const shots = list.map((t) => [t, false]);
+  for (let i = 0; i < 70 * 60; i++) {
+    w.__adv(1);
+    const st = b.wfState(); if (!st) break;
+    const S = (i + 1) / 60;
+    for (const sh of shots) if (!sh[1] && S >= sh[0]) { sh[1] = true; log('t', S.toFixed(1), 'S', (st.S || 0).toFixed(1), 'mode', W.mode, 'on', W.on, 'q', W.q.length, 'org', W.ox.toFixed(0), W.oz.toFixed(0), 'fine', JSON.stringify([b.OCEAN_FINE.on, b.OCEAN_FINE.far, b.OCEAN_FINE.x0, b.OCEAN_FINE.z0, b.OCEAN_FINE.x1, b.OCEAN_FINE.z1]), 'cam', b.camera.position.toArray().map((v) => v.toFixed(0)).join(',')); shot('wsw_' + sh[0], 960, 1.2);
+        if (new URLSearchParams(location.search).get('cmp')) { const cut = b.oceanUniforms.uFineCut.value.clone(); b.oceanFine.visible = false; b.oceanUniforms.uFineCut.value.set(0, 0, 0, 0); shot('wsx_' + sh[0], 960, 1.2); b.oceanFine.visible = true; b.oceanUniforms.uFineCut.value.copy(cut); } }
+    if (i % 120 === 0) await sleep(1);
+  }
+  log('ended; mode', W.mode);
+}
+
+// her stern from the sand, both quarters and square on, looking up as you would standing at her (2026-11-27, "the back part of the boat looks disconnected")
+export async function sternLook({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, S = b.shipwreck, V = b.THREE.Vector3, N = S.userData.nav, H = N.HALF, G1 = +(new URLSearchParams(location.search).get('g') || 1.6);
+  C.position.set(b.SHIP_X + 12, 1.7, b.SHIP_Z); b.camBaseY = 1.7;
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(20); }
+  S.updateMatrixWorld(true);
+  const L = (x, y, z) => S.localToWorld(new V(x, y, z));
+  const at = (n, p, t) => { C.position.copy(p); C.lookAt(t); C.updateMatrixWorld(true); shot('st_' + n, 800, G1); };
+  for (const sg of (new URLSearchParams(location.search).get('v') ? [] : [1, -1])) {
+    const s = sg > 0 ? 'P' : 'S';
+    at('q' + s, L(H + 2.5, 1.7, sg * 4.5), L(H - 2, 1.4, sg * 1.5));
+    at('up' + s, L(H - 1.5, 1.5, sg * 4.2), L(H - 6, 3.2, sg * 2.6));
+    at('along' + s, L(H - 8, 1.6, sg * 4.6), L(H + 1, 1.4, sg * 2.4));
+  }
+  at('square', L(H + 6, 1.8, 0), L(H, 1.6, 0));
+  // any number of local views: &v=x,y,z,lx,ly,lz;...
+  const vs = new URLSearchParams(location.search).get('v');
+  if (new URLSearchParams(location.search).get('hidecliff')) b.scene.traverse((o) => { if (o.name === 'cliff' || o.name === 'dune') o.visible = false; });
+  if (vs) vs.split(';').forEach((q, i) => { const n = q.split(',').map(Number); at('v' + i, L(n[0], n[1], n[2]), L(n[3], n[4], n[5])); });
+  S.traverse((m) => { if (!m.isMesh || !m.material || !/sheet/.test(m.material.name || '')) return; m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld).applyMatrix4(S.matrixWorld.clone().invert()), c = bb.getCenter(new V()); if (c.x > 6) log('sheetmesh', m.parent && m.parent.name, 'centre', c.x.toFixed(2), c.y.toFixed(2), c.z.toFixed(2), 'x', bb.min.x.toFixed(2), bb.max.x.toFixed(2), 'y', bb.min.y.toFixed(2), bb.max.y.toFixed(2), 'z', bb.min.z.toFixed(2), bb.max.z.toFixed(2)); });
+  { const D = S.userData.hullDbg; if (D) for (const y of [1.2, 1.8, 2.4, 3.0]) { const row = []; for (let x = 7; x <= 12.6; x += 0.4) { const v = (y - D.KEEL_Y) / (D.railY(x) - D.KEEL_Y);
+      // the skin's z at this x: search the station whose raked x lands here
+      let xs = x; for (let k = 0; k < 12; k++) xs = x - D.rakeAt(Math.min(13, xs), Math.max(0, Math.min(1, v)));
+      const skin = D.halfAtY(xs, y), lin = Math.max(0.05, D.halfAtY(x, y) - 0.08); row.push(x.toFixed(1) + ':' + (skin - lin).toFixed(3) + (D.holed(x, v, 1) ? 'H' : '')); } log('skin-lining y', y, row.join(' ')); } }
+  { const D = S.userData.hullDbg; if (D) for (const y of [1.6, 2.0, 2.45, 2.8]) { const v = (y - D.KEEL_Y) / (D.railY(9.15) - D.KEEL_Y); log('at 9.15 y', y, 'v', v.toFixed(3), 'holed', D.holed(9.15, v, 1), 'breached', D.breached(9.15, y, 1), 'half', D.halfAtY(9.15, y).toFixed(3), 'skin', D.hullPt(9.15, y, 1).map((q) => q.toFixed(3)).join(',')); } }
+  (S.userData.sheetList || []).forEach((q, i) => { if (q.p[0] > 7) log('sheet#' + i, 'id', q.id, 'u', q.cu.toFixed(2), 'w', q.cw.toFixed(2), 'at', q.p.map((x) => x.toFixed(2)).join(','), JSON.stringify(q.o)); });
+  const rc = new b.THREE.Raycaster();
+  const sh = S.getObjectByName('shipSheets');
+  if (sh) {
+    sh.children.forEach((m, i) => { m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox, c = bb.getCenter(new V()); if (c.x > 6) log('sheet', i, 'centre', c.x.toFixed(2), c.y.toFixed(2), c.z.toFixed(2), 'size', (bb.max.x - bb.min.x).toFixed(2), (bb.max.y - bb.min.y).toFixed(2), (bb.max.z - bb.min.z).toFixed(2)); });
+    if (vs) { sh.visible = false;
+      const nd = new URLSearchParams(location.search).get('ndc');
+      if (nd) { const n = vs.split(';')[0].split(',').map(Number); C.position.copy(L(n[0], n[1], n[2])); C.lookAt(L(n[3], n[4], n[5])); C.updateMatrixWorld(true);
+        nd.split(';').forEach((q) => { const [x, y] = q.split(',').map(Number); rc.setFromCamera(new b.THREE.Vector2(x, y), C); const hs = rc.intersectObjects(b.scene.children, true).filter((h) => h.object.visible).slice(0, 3);
+          if (hs[0]) { const g = hs[0].object.geometry; g.computeBoundingBox(); const bb = g.boundingBox; log('  first hit geo', hs[0].object.type, 'verts', g.attributes.position.count, 'bbox', bb.min.toArray().map((v) => v.toFixed(2)).join(','), '..', bb.max.toArray().map((v) => v.toFixed(2)).join(','), 'parent', hs[0].object.parent && hs[0].object.parent.name, 'pos', hs[0].object.position.toArray().map((v) => v.toFixed(2)).join(','), 'face', hs[0].face && hs[0].face.normal.toArray().map((v) => v.toFixed(2)).join(',')); }
+          log('ndc', q, hs.map((h) => (h.object.name || h.object.parent && h.object.parent.name || '?') + '/' + (h.object.material && h.object.material.name) + '@' + S.worldToLocal(h.point.clone()).toArray().map((v) => v.toFixed(2)).join(',')).join(' | ')); }); } vs.split(';').forEach((q, i) => { const n = q.split(',').map(Number); at('n' + i, L(n[0], n[1], n[2]), L(n[3], n[4], n[5])); }); sh.visible = true; }
+  }
+  // what the middle of each view hits
+  if (vs) vs.split(';').forEach((q, i) => { const n = q.split(',').map(Number); const o = L(n[0], n[1], n[2]), d = L(n[3], n[4], n[5]).sub(o).normalize(); rc.set(o, d); const h = rc.intersectObject(S, true)[0]; log('v' + i, 'hits', h ? (h.object.name || '?') + ' / ' + (h.object.material && h.object.material.name) + ' at local ' + S.worldToLocal(h.point.clone()).toArray().map((x) => x.toFixed(2)).join(',') : 'nothing'); });
+  log('HALF', H, 'ship world', S.position.x, S.position.z, 'rotY', S.rotation.y.toFixed(3));
+}
+
+// any world views: &w=x,y,z,lx,ly,lz;...  (&door=1 opens the pier's shed door first; &frames=N settles) (2026-11-27)
+export async function worldLook({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const q = new URLSearchParams(location.search), G1 = +(q.get('g') || 1.4), C = b.camera;
+  w.__clockOn();
+  const views = (q.get('w') || '').split(';').filter(Boolean).map((s) => s.split(',').map(Number));
+  if (views[0]) { C.position.set(views[0][0], views[0][1], views[0][2]); b.camBaseY = views[0][1]; w.__adv(+(q.get('frames') || 240)); }
+  if (q.get('door')) { b.dockDoorOpen = true; w.__adv(90); }
+  const gap = +(q.get('gap') || 2);
+  const cr = q.get('crash');
+  const crash = () => { if (!cr) return; const [x, z] = cr.split(',').map(Number); b.waterCrash(x, 0.0, z, 1, 0, 2.0, 2.4, -0.05); b.waterCrash(x, 0.0, z + 1.5, 1, 0.2, 2.0, 2.4, -0.05); };
+  views.forEach((v, i) => { C.position.set(v[0], v[1], v[2]); b.camBaseY = v[1]; b.lookAt(v[3], v[4], v[5]); if (cr && i % 2 === 0) crash(); w.__adv(gap); C.position.set(v[0], v[1], v[2]); C.lookAt(v[3], v[4], v[5]); C.updateMatrixWorld(true); shot('wl_' + i, 800, G1); });
+  { const d = b.scene.getObjectByName('pier.door'); if (d) { d.updateMatrixWorld(true); const bb = new b.THREE.Box3().setFromObject(d); let vis = true; const hid = []; for (let o = d; o; o = o.parent) if (!o.visible) { vis = false; hid.push(o.type + ':' + (o.name || '?') + ':' + JSON.stringify(o.userData).slice(0, 80)); } log('hidden', hid.join(' | '));
+    log('door mesh verts', d.geometry.attributes.position.count, 'bbox', bb.min.toArray().map((v) => v.toFixed(2)).join(','), '..', bb.max.toArray().map((v) => v.toFixed(2)).join(','), 'visible chain', vis, 'mat', d.material.name, 'side', d.material.side, 'opacity', d.material.opacity, 'transparent', d.material.transparent, 'frustumCulled', d.frustumCulled, 'layers', d.layers.mask); } else log('no pier.door'); }
+  b.scene.traverse((o) => { if (o.name !== 'pier.hungRope') return; o.updateMatrixWorld(true); const bb = new b.THREE.Box3().setFromObject(o); let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) vis = false;
+    log('rope bbox', bb.min.toArray().map((v) => v.toFixed(2)).join(','), '..', bb.max.toArray().map((v) => v.toFixed(2)).join(','), 'vis', vis, o.children.map((c) => c.name + ':' + c.visible + ':' + (c.geometry && c.geometry.attributes.position.count)).join(' ')); });
+  log('door', b.dockDoorOpen, 'ropes', (() => { let n = 0; b.scene.traverse((o) => { if (o.name === 'pier.hungRope') n++; }); return n; })());
+}
+
+// the effects budget (FX_Q) at 1920x1080: whole frames waited out with a one-pixel readPixels, per level, at the surf, the
+// jetty and the wreck; and with the scale held (2026-11-27, "optimize all of it to run good on all computers")
+export async function fxCost({ w, b, log, sleep }) {
+  const R = b.renderer, gl = R.getContext(), px = new Uint8Array(4), C = b.camera;
+  for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  b.settings.devMode = true;
+  for (let i = 0; i < 90 * 60 && !b.state().introDone; i++) { b.frame(1); if (i % 20 === 0) await sleep(1); }
+  w.requestAnimationFrame = () => 0;
+  const time = (n) => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t = []; for (let i = 0; i < n; i++) { const t0 = performance.now(); b.frame(1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - t0); } t.sort((a, c) => a - c); return t[n >> 1]; };
+  const k = +(new URLSearchParams(w.parent.location.search).get('k') || 0.62);
+  for (const [nm, x, y, z, lx, ly, lz] of [['surf', 1.5, 1.7, -60, -20, 0, -70], ['jetty', -2.5, 3.44, -215, -8, 0.5, -214], ['wreck', -3, 1.7, -146, -6, 1.2, -155], ['hold', 2, 1.9, -155.5, -6, 1.6, -154]]) {
+    const row = [];
+    for (const lv of ['high', 'mid', 'low']) {
+      b.setFxLevel(lv); R.setPixelRatio(k); R.setSize(w.innerWidth, w.innerHeight);
+      C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz);
+      for (let i = 0; i < 60; i++) { C.position.set(x, y, z); b.frame(1); }
+      // a splash in view each second so the spray's fill is in it
+      let best = 1e9; for (let r = 0; r < 3; r++) { b.waterCrash(lx * 0.6 + x * 0.4, 0, lz * 0.6 + z * 0.4, 1, 0, 1.5, 1.8, -0.05); best = Math.min(best, time(20)); }
+      row.push(lv + ' ' + best.toFixed(2) + 'ms');
+    }
+    log(nm, '|', row.join(' | '));
+  }
+  b.setFxLevel('high');
+}
+
+// one knob of the effects budget at a time, off 'high' (2026-11-27)
+export async function fxKnobs({ w, b, log, sleep }) {
+  const R = b.renderer, gl = R.getContext(), px = new Uint8Array(4), C = b.camera;
+  for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  b.settings.devMode = true;
+  for (let i = 0; i < 90 * 60 && !b.state().introDone; i++) { b.frame(1); if (i % 20 === 0) await sleep(1); }
+  w.requestAnimationFrame = () => 0;
+  const time = (n) => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t = []; for (let i = 0; i < n; i++) { const t0 = performance.now(); b.frame(1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - t0); } t.sort((a, c) => a - c); return t[n >> 1]; };
+  const k = +(new URLSearchParams(w.parent.location.search).get('k') || 0.62), Q = b.FX_Q;
+  const knobs = [['all high', {}], ['sim off', { sim: 0 }], ['sim half', { sim: 1 }], ['casters 8', { casters: 8, reach: 110 }], ['breakers off', { brk: 0 }], ['sprites 70', { maxPx: 70, parts: 0.35 }], ['no ocean', null]];
+  for (const [nm, x, y, z, lx, ly, lz] of [['surf', 1.5, 1.7, -60, -20, 0, -70], ['jetty', -2.5, 3.44, -215, -8, 0.5, -214]]) {
+    const row = [];
+    for (const [kn, set] of knobs) {
+      b.setFxLevel('high'); if (set) Object.assign(Q, set); if (set && set.sim !== undefined) b.setFxLevel && (Q.sim = set.sim);
+      const oc = b.scene.getObjectByName('ocean') || null;
+      R.setPixelRatio(k); R.setSize(w.innerWidth, w.innerHeight);
+      C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz);
+      for (let i = 0; i < 40; i++) { C.position.set(x, y, z); b.frame(1); }
+      let best = 1e9; for (let r = 0; r < 3; r++) { b.waterCrash(lx * 0.6 + x * 0.4, 0, lz * 0.6 + z * 0.4, 1, 0, 1.5, 1.8, -0.05); best = Math.min(best, time(12)); }
+      row.push(kn + ' ' + best.toFixed(1));
+    }
+    log(nm, '|', row.join(' | '));
+  }
+  b.setFxLevel('high');
+}
+
+// the effects budget steps itself: slow windows at the scale's floor take it down, a long easy run at the ceiling back up (2026-11-27)
+export async function fxAuto({ w, b, log, sleep }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const f = b.drsFloor(), c = b.drsCeil(); let ts = 100000; const out = [];
+  b.setFxLevel('high');
+  for (let i = 0; i < 6; i++) { ts += 1500; b.fxBudgetTick(ts, true, false, f); out.push('slow@floor ' + b.FX_Q.level); }
+  for (let i = 0; i < 3; i++) { ts += 1500; b.fxBudgetTick(ts, true, false, c); out.push('slow@ceil ' + b.FX_Q.level); }
+  for (let i = 0; i < 10; i++) { ts += 1500; b.fxBudgetTick(ts, false, true, c); } out.push('easy 15s ' + b.FX_Q.level);
+  ts += 60000; for (let i = 0; i < 9; i++) { ts += 1500; b.fxBudgetTick(ts, false, true, c); } out.push('easy after a minute ' + b.FX_Q.level);
+  for (let i = 0; i < 9; i++) { ts += 1500; b.fxBudgetTick(ts, false, true, c); } out.push('and again ' + b.FX_Q.level);
+  log(out.join(' | '), 'sim', b.FX_Q.sim, 'field', b.WSIM.rt[0] && b.WSIM.rt[0].width);
+}
+
+// see-through gaps in the wreck's sides and how far you can walk into them (2026-11-28, the owner: "a big gap in the hull
+// that goes down the side of the ship … you can walk through parts of the ship's hull"). Rays out from inside the hold
+// and the deck at every 0.2 m along her and every 0.25 m up; one that leaves her without touching her (and not through a
+// tear or a rot hole) is a gap. Then each side walked: the camera put 1 m past the lining and one step run.
+export async function holdGap({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, S = b.shipwreck, V = b.THREE.Vector3, N = S.userData.nav, D = S.userData.hullDbg;
+  C.position.set(b.SHIP_X, 1.7, b.SHIP_Z + 8); b.camBaseY = 1.7;
+  for (let i = 0; i < 200; i++) { b.frame(1); await sleep(10); }
+  S.updateMatrixWorld(true);
+  log('nav', ['HALF', 'HOLD_X0', 'HOLD_X1', 'HOLD_HZ', 'HOLD_Y', 'DECK_Y', 'KEEL_Y', 'BREACH_X0', 'BREACH_X1', 'FAR_X0', 'FAR_X1'].map((k) => k + ' ' + (+N[k]).toFixed(2)).join(' '), 'rotY', S.rotation.y.toFixed(3), 'ship', b.SHIP_X, b.SHIP_Z);
+  const L = (x, y, z) => S.localToWorld(new V(x, y, z));
+  const rc = new b.THREE.Raycaster(); rc.far = 30;
+  const meshes = []; S.traverse((m) => { if (m.isMesh && m.visible) meshes.push(m); });
+  const q = new URLSearchParams(location.search);
+  const gaps = {};
+  for (const sg of [1, -1]) for (let x = N.HOLD_X0 + 0.1; x < N.HOLD_X1; x += 0.2) for (let y = N.HOLD_Y + 0.15; y < N.DECK_Y + 0.9; y += 0.25) {
+    const o = L(x, y, 0), t = L(x, y, sg * 20), d = t.sub(o).normalize();
+    rc.set(o, d);
+    const h = rc.intersectObjects(meshes, false).filter((k) => !/water|mist|dust|glow|beam|ray/i.test((k.object.material && k.object.material.name) || '') )[0];
+    const v = (y - D.KEEL_Y) / (D.railY(x) - D.KEEL_Y);
+    const hole = D.holed(x, v, sg) || D.breached(x, y, sg);
+    if (!h && !hole) { const k = sg + ':' + x.toFixed(1); (gaps[k] = gaps[k] || []).push(y.toFixed(2)); }
+  }
+  log('see-through (side:x -> heights)', Object.keys(gaps).length);
+  Object.entries(gaps).forEach(([k, ys]) => log('  gap', k, ys.join(',')));
+  // what stands in the way at a station: first hit per side at mid-height
+  for (let x = N.HOLD_X0 + 0.1; x < N.HOLD_X1; x += 1.0) { const row = []; for (const sg of [1, -1]) { const o = L(x, N.HOLD_Y + 1.0, 0); rc.set(o, L(x, N.HOLD_Y + 1.0, sg * 20).sub(o).normalize()); const h = rc.intersectObjects(meshes, false)[0]; row.push((sg > 0 ? '+' : '-') + (h ? S.worldToLocal(h.point.clone()).z.toFixed(2) + '/' + ((h.object.material && h.object.material.name) || '?') : 'none') + ' skin ' + D.halfAtY(x, N.HOLD_Y + 1.0).toFixed(2)); } log('x', x.toFixed(1), row.join('  ')); }
+  // the walk: from the middle of the hold out to each side in 6 cm strides, and from 9 m out on the sand in to her
+  const walk = [], inw = [];
+  const stride = (x0, z0, y, dz, n) => { C.position.set(b.SHIP_X + x0, y, b.SHIP_Z + z0); b.camBaseY = y; b.step(1 / 60);
+    let deep = 0; for (let i = 0; i < n; i++) { C.position.z += dz; b.step(1 / 60); deep = Math.max(deep, Math.sign(dz) * (C.position.z - b.SHIP_Z) * (z0 === 0 ? 1 : -1)); } return [C.position.x - b.SHIP_X, C.position.z - b.SHIP_Z, deep]; };
+  for (let x = N.HOLD_X0 - 1.0; x < N.HOLD_X1 + 6.5; x += 0.5) for (const sg of [1, -1]) {
+    if (x > N.HOLD_X0 && x < N.HOLD_X1) { const [lx, lz] = stride(x, 0, N.HOLD_Y + 1.7, sg * 0.06, 110); const sk = D.halfAtY(Math.min(N.HOLD_X1, lx), N.HOLD_Y + 1.0);
+      walk.push(x.toFixed(1) + (sg > 0 ? '+' : '-') + ':' + lx.toFixed(2) + ',' + lz.toFixed(2) + (Math.abs(lz) > sk - 0.2 ? '!OUT' : '')); }
+    const [ox, oz] = stride(x, sg * 9, 1.7, -sg * 0.06, 150); const hx = Math.max(-12.9, Math.min(12.9, ox)), sk2 = D.halfAtY(hx, 1.0);
+    inw.push(x.toFixed(1) + (sg > 0 ? '+' : '-') + ':' + ox.toFixed(2) + ',' + oz.toFixed(2) + (Math.abs(oz) < sk2 - 0.05 ? '!IN' : ''));
+  }
+  log('walk out from the hold', walk.join(' '));
+  log('walk in from the sand', inw.join(' '));
+
+  if (q.get('surf')) {   // a minute of the sea at her side, whole frames on the fake clock: what broke on her and how high
+    const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text()); await ev('/tools/burntest.js'); w.__clockOn();
+    C.position.set(b.SHIP_X - 16, 1.7, b.SHIP_Z + 7); b.camBaseY = 1.7; b.lookAt(b.SHIP_X - 8, 1, b.SHIP_Z);
+    const R = b.RS_STAT; R.fronts = 0; R.stem.length = R.flank.length = R.spd.length = R.ss.length = 0;
+    for (let i = 0; i < 60; i++) { C.position.set(b.SHIP_X - 16, 1.7, b.SHIP_Z + 7); w.__adv(60); }
+    const st = (a) => a.length ? 'n ' + a.length + ' max ' + Math.max(...a) + ' mean ' + (a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : 'n 0';
+    log('hull fronts in 60 s', R.fronts, '| stem bursts', st(R.stem), '| flank bursts', st(R.flank), '| speed', st(R.spd), '| size x speed of every front', R.ss.sort((a, c) => a - c).join(','));
+  }
+  if (q.get('v')) { const at = (n, p, t) => { C.position.copy(p); C.lookAt(t); C.updateMatrixWorld(true); shot('hg_' + n, 800, 1.6); };
+    q.get('v').split(';').forEach((s, i) => { const n = s.split(',').map(Number); at('v' + i, L(n[0], n[1], n[2]), L(n[3], n[4], n[5])); }); }
+}
+
+// the dynamic resolution under a browser's 30 fps cap and under a real slow GPU, fed synthetic frames (2026-11-28, the
+// owner's M5 at exactly 33.3 ms with 5 ms of work: Chrome's Energy Saver). No GPU timer (as on a Mac).
+export async function drsCap({ w, b, log, sleep }) {
+  for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  b.settings.devMode = true;
+  for (let i = 0; i < 90 * 60 && !b.state().introDone; i++) { b.frame(1); if (i % 20 === 0) await sleep(1); }
+  w.requestAnimationFrame = () => 0;
+  const D = b.drs; D.ext = null;
+  const run = (name, k0, ivOf, secs) => {
+    b.setGfx('high', false); b.setFxLevel('high'); D.paced = 0; D.trial = null; D.last = 0; D.t0 = 0; D.coolUntil = 0; D.iv.length = 0; D.cpu.length = 0; D.bad = D.good = 0;
+    if (k0) { D.k = k0; }
+    let ts = 100000 + Math.random() * 1000; const trace = [];
+    for (let f = 0, last = -1; ts < 100000 + secs * 1000; f++) { const iv = ivOf(D.k); ts += iv; b.drsTick(ts, 5);
+      const sec = Math.floor((ts - 100000) / 3000); if (sec !== last) { last = sec; trace.push(D.k.toFixed(2) + (D.paced ? 'p' : '') + (b.FX_Q.level[0])); } }
+    log(name, trace.join(' '));
+  };
+  const vs = (ms) => Math.ceil(ms / 16.667 - 1e-6) * 16.667;
+  run('cap30 from 0.62', 0.62, () => 33.33 + (Math.random() - 0.5) * 0.4, 90);
+  run('cap30 from 0.45', 0.45, () => 33.33 + (Math.random() - 0.5) * 0.4, 120);
+  run('slow GPU (24 ms at 0.62)', 0.62, (k) => vs(24 * (k / 0.62) ** 2) + Math.random() * 0.3, 90);
+  run('very slow GPU (60 ms at 0.62)', 0.62, (k) => vs(60 * (k / 0.62) ** 2) + Math.random() * 0.3, 120);
+  run('fast at 60', 0.62, () => 16.67 + (Math.random() - 0.5) * 0.4, 40);
+}
+/* THE CROW'S SONG AND ITS LIGHTNING (2026-11-28, "erasing"): the flight on the fake clock with the song's clock driven from the
+ * grab (`ERASE.fake`), stills on the booms (drawn through the canvas's own CSS filter, as the player sees them: grey, the
+ * flash), the strikes and the storm logged; then stood at the landing and walked in toward the temple, the song's distance
+ * fade read at each step. PB_WAIT=420 sh tools/probe.sh eraseFlight <out>  (&only=land: skip to the landing's stills) */
+export async function eraseFlight({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js'); w.__clockOn();
+  b.settings.devMode = true;
+  const fshot = (name, W = 640) => {
+    b.renderer.render(b.scene, b.camera);
+    const src = b.renderer.domElement, c = document.createElement('canvas'); c.width = W; c.height = Math.round(W * src.height / src.width);
+    const g2 = c.getContext('2d'); g2.filter = src.style.filter || 'none'; g2.drawImage(src, 0, 0, c.width, c.height);
+    const d = c.toDataURL('image/jpeg', 0.85).split(',')[1], n = Math.ceil(d.length / 8000);
+    for (let i = 0; i < n; i++) console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+  };
+  for (let i = 0; i < 400 && !(b.tmpS().ready && b.TC.crow); i++) { b.loadTemple(); w.__adv(1); await sleep(50); }
+  const T = b.TC, sx = T.crow.position.x, sz = T.crow.position.z, C = b.camera;
+  C.position.set(sx - 0.8, 1.7, sz + 3.2); b.lookAt(sx, 1.2, sz); w.__adv(40);
+  C.position.set(sx - 0.8, 1.7, sz + 3.2); b.lookAt(sx, 1.2, sz); w.__adv(2);
+  b.startTempleFlight();
+  const E = b.ERASE, B = b.TMP_BOLT;
+  let g0 = -1, n = 0, strikes = 0, lastN = 0;
+  const booms = []; for (let i = 0; i < 9; i++) booms.push(b.ERASE_T0 + i * b.ERASE_BAR);
+  let bi = 0;
+  const marks = [[12.0, 'e00_before'], [13.5, 'e01_cover']];
+  let mi = 0;
+  while (n < 60 * 60) {
+    w.__adv(1); n++;
+    const s = b.tmpS();
+    if (g0 < 0 && s.cut >= b.TMP_T.grab) { g0 = n; log('grab at frame', n, 'song src?', !!E.src, 'want', E.want, 'buf', !!E.buf); }
+    if (g0 >= 0) E.fake = (n - g0) / 60;
+    if (B.strikes.length > lastN) strikes++;
+    lastN = B.strikes.length;
+    const f = E.fake;
+    if (f !== null && mi < marks.length && f >= marks[mi][0]) { fshot(marks[mi][1]); log(marks[mi][1], 'cut', s.cut, 'storm', B.storm.toFixed(2)); mi++; }
+    if (f !== null && bi < booms.length && f >= booms[bi] + 0.034) {
+      const e = new (C.rotation.constructor)().setFromQuaternion(C.quaternion, 'YXZ');
+      log('boom', bi, 'at', f.toFixed(2), 'cut', s.cut, 'room', s.room, 'in', s.inTemple, 'pitch', e.x.toFixed(2), 'strikes', B.strikes.length, 'boltK', B.uBoltK.value.toFixed(2), 'flash', B.flash.toFixed(2), 'storm', B.storm.toFixed(2), 'filter', b.renderer.domElement.style.filter, 'meshes', B.meshes.map((m) => m.visible).join('/'));
+      fshot('e1_boom' + bi); bi++;
+      w.__adv(9); n += 9; if (g0 >= 0) E.fake = (n - g0) / 60;
+      fshot('e2_after' + (bi - 1));
+    }
+    if (s.cut < 0 && bi >= booms.length) break;
+  }
+  log('strikes seen', strikes, 'frames', n, 'cut', JSON.stringify(b.tmpS()));
+  // stood at the landing: walk in toward the temple, the song's fade
+  for (const r of [129, 80, 68, 62, 56, 50, 44, 38, 35, 33, 31]) {
+    C.position.set(b.TMP_X - r, C.position.y, b.TMP_Z); w.__adv(30); n += 30; E.fake = (n - g0) / 60;
+    const lin = Math.min(1, Math.max(0, (r - b.ERASE_R0) / (b.ERASE_R1 - b.ERASE_R0))), g = b.eraseGain(lin);
+    log('r', r, 'distK', E.distK.toFixed(3), 'gain', g.toFixed(3), 'dB', (20 * Math.log10(Math.max(1e-5, g))).toFixed(1), 'done', E.done, 'storm', B.storm.toFixed(2));
+  }
+  E.fake = null;
+}
+// one held stroke, measured: stood at the landing, a strike forced in view, held at full, its ends projected to the screen
+export async function boltHold({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js'); w.__clockOn();
+  b.settings.devMode = true;
+  for (let i = 0; i < 400 && !b.tmpS().ready; i++) { b.loadTemple(); w.__adv(1); await sleep(50); }
+  b.placeInTemple(); w.__adv(30);
+  const B = b.TMP_BOLT, C = b.camera;
+  B.uStorm.value = 1; B.storm = 1;
+  for (let k = 0; k < 3; k++) {
+    b.tmpBoltStrike(0, 1); w.__adv(1);
+    const S = B.strikes[B.strikes.length - 1]; S.t = 0.02;
+    const m = S.mesh;
+    if (m) {
+      m.material.uniforms.uK.value = 1;
+      const P = m.geometry.attributes.position; let y0 = 1e9, y1 = -1e9, x0 = 1e9, x1 = -1e9, ok = 0;
+      const v = new (C.position.constructor)();
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); m.localToWorld(v); v.project(C); if (v.z < 1) { ok++; y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); } }
+      const wp = new (C.position.constructor)(); m.getWorldPosition(wp);
+      log('strike', k, 'verts', P.count, 'in front', ok, 'ndc x', x0.toFixed(2), x1.toFixed(2), 'y', y0.toFixed(2), y1.toFixed(2), 'mesh world', wp.toArray().map((q) => q.toFixed(0)).join(','), 'parent', m.parent && m.parent.name, 'cam', C.position.toArray().map((q) => q.toFixed(0)).join(','), 'fov', C.fov.toFixed(0), 'h', b.renderer.domElement.height);
+    }
+    B.uBoltK.value = 1; B.flash = 0.5;
+    if (m) { log('vis', m.visible, 'uK', m.material.uniforms.uK.value, 'side', m.material.side, 'frustumCulled', m.frustumCulled, 'layers', m.layers.mask, 'anc vis', (() => { let o = m, v = true; while (o) { v = v && o.visible; o = o.parent; } return v; })()); }
+    shot('bolt' + k, 800);
+    if (m) { m.material.depthTest = false; shot('boltNoDepth' + k, 800); m.material.depthTest = true; }
+    if (m) {
+      const P = m.geometry.attributes.position, v = new (C.position.constructor)(); v.fromBufferAttribute(P, 0); m.localToWorld(v);
+      const rc = new b.TB3.Raycaster(C.position.clone(), v.clone().sub(C.position).normalize(), 0.1, 6000);
+      rc.camera = C; const hits = [];
+      b.scene.traverse((o) => { if (o === m || !o.isMesh || !o.geometry || !o.visible) return; try { const hs = rc.intersectObject(o, false); if (hs.length) hits.push(hs[0]); } catch (e) {} });
+      hits.sort((p, q) => p.distance - q.distance); hits.length = Math.min(hits.length, 6);
+      log('ray to top', v.toArray().map((q) => q.toFixed(0)).join(','), 'dist', v.distanceTo(C.position).toFixed(0), 'hits', hits.map((h) => (h.object.name || h.object.type) + '@' + h.distance.toFixed(0) + (h.object.material && h.object.material.depthWrite === false ? '(nodw)' : '')).join(' '));
+    }
+    S.t = 2;
+  }
+}
+/* THE BREAKERS SHAPED (2026-11-28): stood on the sand at the waterline, a big front found coming in and followed through its
+ * break — a still each as it rises (p -0.6), pitches (0.25), lands (0.9), and runs up as a bore (1.6) — seen from the beach
+ * looking out and from along it; then a minute of fronts counted by what they did. &z= the beach's z (default -60). */
+export async function breakers({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const q = new URLSearchParams(location.search), Z = +(q.get('z') || -60);
+  const C = b.camera, OU = b.OCEAN_FINE;
+  w.__clockOn();
+  const t = () => b.oceanUniforms.uTime.value;
+  const front = (k) => { const sh = b.shoreLineJS(Z, t()), phS = t() * b.RK_F - sh * 0.11 + Z * 0.021, dc = (k - phS) * b.BRK_L, s = b.rkSizeSJS(k, Z);
+    const dB = 2.2 + 9 * s, p = (dB - dc) / (1.4 + 2.6 * s); return { sh, dc, s, p, dB }; };
+  const place = (view) => {
+    const sh = b.shoreLineJS(Z, t());
+    if (view === 'out') { C.position.set(sh + 4, 1.75, Z); b.camBaseY = 1.75; b.lookAt(sh - 30, -0.2, Z + 6); }
+    else if (view === 'along') { C.position.set(sh + 3, 1.75, Z + 22); b.camBaseY = 1.75; b.lookAt(sh - 9, 0.0, Z - 10); }
+    else { C.position.set(sh - 1.5, 1.6, Z + 3); b.camBaseY = 1.6; b.lookAt(sh - 25, 0.1, Z - 2); }
+  };
+  place('out'); w.__adv(30);
+  log('fine on', OU.on, 'far', OU.far, 'rect', OU.x0, OU.z0, OU.x1, OU.z1, 'brk', b.oceanUniforms.uBrk.value, 'wsim', b.WSIM.on);
+  // a big one: the first front with size > 0.95 within the next 4 minutes of sea time
+  let k = null;
+  { const sh = b.shoreLineJS(Z, t()), phS = t() * b.RK_F - sh * 0.11 + Z * 0.021; for (let j = Math.ceil(phS) + 4; j < phS + 60; j++) if (b.rkSizeSJS(j, Z) > 0.95) { k = j; break; } }
+  log('big front', k, 'size', k !== null ? b.rkSizeSJS(k, Z).toFixed(2) : '-');
+  const stages = [[-0.6, 'b1_rise'], [0.25, 'b2_pitch'], [0.6, 'b3_lip'], [0.9, 'b4_land'], [1.3, 'b5_bore'], [2.0, 'b6_runup']];
+  let si = 0;
+  for (let f = 0; f < 60 * 300 && si < stages.length && k !== null; f++) {
+    w.__adv(1);
+    const F = front(k);
+    if (F.p >= stages[si][0]) {
+      for (const v of ['out', 'along', 'low']) { place(v); w.__adv(1); shot(stages[si][1] + '_' + v, 640); }
+      log(stages[si][1], 'p', F.p.toFixed(2), 'dc', F.dc.toFixed(1), 'dB', F.dB.toFixed(1), 'size', F.s.toFixed(2), 'h at crest', b.bwBreakHJS(F.sh - F.dc, Z, t()).toFixed(2), 'surface', b.waveHeightJS(F.sh - F.dc, Z, t()).toFixed(2));
+      si++;
+    }
+  }
+  // a minute of fronts: how many broke big, how many crashed near (the spray's count), the frame cost
+  const cr0 = performance.now(); let n = 0;
+  for (let f = 0; f < 600; f++) { w.__adv(1); n++; }
+  log('600 frames of fake clock in', ((performance.now() - cr0) / 600).toFixed(1), 'ms a frame (headless)');
+}
+/* THE SEWER'S WATER, LIVE (2026-11-28): the field laid over it, a body swept down the channel at the monster's swimming pace
+ * (as `sewMonBody` sweeps it, lifting a hump) with its rings, then a splash by the wall; stills from the walk looking along
+ * the channel at the wake, the field's state logged. PB_WAIT=300 sh tools/probe.sh sewWake <out> */
+export async function sewWake({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.introDone = true; b.started = true;
+  b.loadSewer();
+  for (let i = 0; i < 900 && !b.sewS().ready; i++) { b.frame(1); await sleep(40); }
+  const ov = w.document.getElementById('overlay'); if (ov) { ov.style.transition = 'none'; ov.style.opacity = '0'; }
+  b.sewRestore({ lv: 15 }); b.placeInSewer();
+  const G = b.sewG(), X = G.SEW_X, Z = G.SEW_Z, W = b.WSIM;
+  for (let i = 0; i < 20; i++) b.frame(1);
+  log('sewer ready', b.sewS().ready, 'wsim on', W.on, 'mode', W.mode, 'dx', W.dx, 'size', W.size.toFixed(1), 'simOn', G.P.simOn && G.P.simOn.value);
+  const M = b.sewMon(); if (M) { M.st = 'gone'; M.nextIn = 999; M.placed = false; }
+  const look = (lx, lz, yaw, pitch) => b.sewSet(lx, lz, yaw, pitch);
+  const fieldMax = (lab) => { const N = W.rt[W.i].width, buf = new Uint16Array(N * N * 4); b.renderer.readRenderTargetPixels(W.rt[W.i], 0, 0, N, N, buf);
+    const hf = b.THREE.DataUtils.fromHalfFloat; let mh = 0, at = -1, mf = 0; for (let i = 0; i < buf.length; i += 4) { const h = Math.abs(hf(buf[i])); if (h > mh) { mh = h; at = i / 4; } mf = Math.max(mf, hf(buf[i + 2])); }
+    const ix = at % N, iy = Math.floor(at / N), wx = W.ox + (ix + 0.5) * W.dx - X, wz = W.oz + (iy + 0.5) * W.dx - Z;
+    log(lab, '|h| max', mh.toFixed(3), 'at sewer', wx.toFixed(2), wz.toFixed(2), 'foam max', mf.toFixed(2)); };
+  fieldMax('quiet');
+  for (let i = 0; i < 60; i++) b.frame(1); fieldMax('quiet 1s');
+  // swim: from z 6 to z -14 down the middle at 3.4 m/s, a frame at a time, its rings every 0.13 s
+  let z = 6, ringIn = 0;
+  const V = [[1.55, -18, Math.PI, -0.42, 'sw_toward'], [1.55, 2, 0.0, -0.5, 'sw_behind']];
+  for (let f = 0; f < 60 * 6; f++) {
+    const z1 = z - 3.4 / 60;
+    if (z1 > -14) { b.waterDisturb(X, Z + z, X, Z + z1, 0.45, -0.03, 0.35, 1); if ((ringIn -= 1 / 60) <= 0) { ringIn = 0.13; b.waterHit(X + (Math.random() - 0.5) * 0.1, Z + z1, 0.30, 0.03, 0.42); } z = z1; }
+    look(...V[0].slice(0, 4)); b.frame(1);
+    if (f === 150) shot('sw_mid_toward', 800, 1.5);
+    if (f % 60 === 30) fieldMax('swim f' + f);
+    if (f === 200) { look(...V[1].slice(0, 4)); b.frame(1); shot('sw_mid_behind', 800, 1.5); }
+    if (f === 260) { look(-0.2, -6, Math.PI, -1.2); b.frame(1); shot('sw_down', 800, 1.5); }
+    if (f === 330) { look(...V[0].slice(0, 4)); b.frame(1); shot('sw_after', 800, 1.5); }
+    if (f === 120) { look(-1.55, -16, Math.PI * 0.0 + Math.PI, -0.18); b.frame(1); shot('sw_low_lamps', 800, 1.5); }
+  }
+  // a heavy splash by the far wall: its rings off the stone
+  b.waterHit(X + 0.6, Z - 4, 0.66, 0.092, 1.0);
+  for (let f = 0; f < 50; f++) { look(1.55, 2, Math.PI, -0.55); b.frame(1); }
+  shot('sw_splash', 800, 1.5);
+  { const N = W.rt[W.i].width, buf = new Uint16Array(N * N * 4); b.renderer.readRenderTargetPixels(W.rt[W.i], 0, 0, N, N, buf);
+    const hf = b.THREE.DataUtils.fromHalfFloat; let mh = 0, mf = 0, nz = 0; for (let i = 0; i < buf.length; i += 4) { const h = Math.abs(hf(buf[i])); mh = Math.max(mh, h); mf = Math.max(mf, hf(buf[i + 2])); if (h > 0.003) nz++; }
+    log('field |h| max', mh.toFixed(3), 'foam max', mf.toFixed(2), 'texels moving', nz); }
+}
+// the beach as the player stands on it (eye 1.7, the owner's FOV), along it and out to sea, at three moments of the sea
+export async function beachLook({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, Z = +(new URLSearchParams(location.search).get('z') || -60);
+  w.__clockOn();
+  for (let k = 0; k < 3; k++) {
+    w.__adv(60 * (3 + k * 4));
+    const t = b.oceanUniforms.uTime.value, sh = b.shoreLineJS(Z, t);
+    C.position.set(Math.min(sh + 5, 11), 1.7, Z); b.camBaseY = 1.7; b.look(Math.PI * 0.08, -0.06); w.__adv(1);
+    shot('bl_along' + k, 800);
+    C.position.set(Math.min(sh + 3, 11), 1.7, Z); b.look(Math.PI / 2, -0.08); w.__adv(1);
+    shot('bl_out' + k, 800);
+  }
+}
+
+// the whale's farewell in REAL time (the rAF loop, not a fake clock), frame times every 2 s with the draw count and what the
+// water is doing (2026-11-28, the owner: "it was super laggy during the whale cutscene"). &off=fine,sim,wake,brk to knock parts out
+export async function whaleRaf({ w, b, log, sleep }) {
+  b.settings.devMode = new URLSearchParams(location.search).get('dev') !== '0';
+  // the work in each frame, CPU and GPU both: every rAF callback timed with a gl.finish() at its end (vsync hides it otherwise)
+  const gl = b.renderer.getContext(), R0 = b.renderer.render.bind(b.renderer); let work = [], wAll = [];
+  let rT = 0; b.renderer.render = (sc, cam) => { const a = performance.now(); R0(sc, cam); gl.finish(); rT += performance.now() - a; };     // (so the frame's own time, `drs.rec`, has the GPU's in it)
+  const rq = w.requestAnimationFrame.bind(w);
+  const cpT = {}; for (const [id, D] of Object.entries(b.CP_SITE_DEFS)) for (const f of ['open', 'floor', 'avoid']) { const o = D[f]; if (!o) continue; D[f] = (...a) => { const t = performance.now(); const r = o(...a); const d = performance.now() - t; const k = id + '.' + f; const e = cpT[k] || (cpT[k] = { n: 0, sum: 0, max: 0 }); e.n++; e.sum += d; if (d > e.max) e.max = d; return r; }; }
+  const heavy = []; let prof = null; try { prof = new w.Profiler({ sampleInterval: 1, maxBufferSize: 400000 }); } catch (e) { log('no profiler', e.message); }
+  w.requestAnimationFrame = (cb) => rq((t) => { rT = 0; const a = w.performance.now(); cb(t); const d = w.performance.now() - a; if (d > 25 && cb.name === 'animate') { heavy.push([a, a + d]); log('  heavy frame', d.toFixed(0), 'ms: render+gpu', rT.toFixed(0), 'update', (d - rT).toFixed(0), 'cut t', ((b.wfState() || {}).t || (b.tmpS().cut)).toFixed(2)); } });
+  const pull = () => { const r = b.drsRecS(false).filter((v) => v > 0); work.push(...r); wAll.push(...r); b.drsRecS(true); };
+  b.drsRecS(true);
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const off = (new URLSearchParams(location.search).get('off') || '').split(','), which = new URLSearchParams(location.search).get('cut') || 'whale';
+  let active;
+  if (which === 'crow') {
+    // the crow's flight to the desert, from the stump (`&cut=crow`)
+    for (let i = 0; i < 600 && !(b.tmpS().ready && b.TC.crow); i++) { b.loadTemple(); await sleep(50); }
+    const T = b.TC, sx = T.crow.position.x, sz = T.crow.position.z, C = b.camera;
+    C.position.set(sx - 0.8, 1.7, sz + 3.2); b.camBaseY = 1.7; b.lookAt(sx, 1.2, sz); await sleep(1500);
+    log('crow ready', b.tmpS().ready, 'frozen', b.state().frozen); b.startTempleFlight(true);
+    let seen = false; active = () => { const c = b.tmpS().cut; if (c >= 0) seen = true; return !seen || c >= 0 || b.ERASE.src; };
+  } else {
+    const C = b.camera.position; C.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+    for (let i = 0; i < 900 && !b.wfStartable(); i++) { C.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+    log('startable', b.wfStartable(), 'off', off.join('/'));
+    b.startWhaleFarewell(); active = () => !!b.wfState();
+  }
+  const R = b.renderer, t0 = performance.now(); let lastNp = R.info.programs ? R.info.programs.length : 0, dts = [], last = 0, run = true, calls = 0, tris = 0, all = [];
+  const tick = (t) => {
+    if (off.includes('fine')) { b.oceanFine.visible = false; b.oceanUniforms.uFineCut.value.set(0, 0, 0, 0); }
+    const np = R.info.programs ? R.info.programs.length : 0;
+    if (last) { dts.push(t - last); all.push(t - last); if (t - last > 30) log('  spike', (t - last).toFixed(0), 'ms at', ((t - t0) / 1000).toFixed(2), 's  cut t', ((b.wfState() || {}).t || 0).toFixed(2), 'programs', np, np > lastNp ? '(+' + (np - lastNp) + ' new: ' + R.info.programs.slice(lastNp).map((q) => q.name).join(',').slice(0, 300) + ')' : ''); }
+    if (np > lastNp && t - t0 > 1500) log('  new programs at', ((t - t0) / 1000).toFixed(2), 's cut t', ((b.wfState() || {}).t || 0).toFixed(2), 'frame', last ? (t - last).toFixed(0) : '-', ':', R.info.programs.slice(lastNp).map((q) => q.name + '/' + (q.cacheKey || '').length).join(', ').slice(0, 400));
+    lastNp = np; last = t; calls = Math.max(calls, R.info.render.calls); tris = Math.max(tris, R.info.render.triangles);
+    if (run) w.requestAnimationFrame(tick);
+  };
+  w.requestAnimationFrame(tick);
+  while (active() && performance.now() - t0 < 90000) {
+    await sleep(2000); pull();
+    const s = dts.slice().sort((p, q) => q - p), st = b.wfState() || {};
+    if (s.length) log('T', ((performance.now() - t0) / 1000).toFixed(0), 'S', (st.S || 0).toFixed(1), 'frames', s.length, 'median', s[Math.floor(s.length / 2)].toFixed(1), 'worst', s.slice(0, 3).map((v) => v.toFixed(0)).join(','),
+      'work', (() => { const k = work.slice().sort((p, q) => q - p); return k.length ? k[Math.floor(k.length / 2)].toFixed(1) + '/' + k[0].toFixed(0) : '-'; })(),
+      'wsim', b.WSIM.on ? b.WSIM.mode : 'off', 'fine', b.OCEAN_FINE.on ? (b.OCEAN_FINE.far ? 'far' : 'near') : 'off', 'tmp', JSON.stringify([b.tmpS().cut, b.tmpS().inTemple, b.TMP_BOLT.strikes.length]));
+    dts = []; calls = 0; tris = 0; work = [];
+  }
+  run = false;
+  const s = all.slice().sort((p, q) => p - q);
+  log('ALL frames', s.length, 'median', s[Math.floor(s.length / 2)].toFixed(1), 'p95', s[Math.floor(s.length * 0.95)].toFixed(1), 'p99', s[Math.floor(s.length * 0.99)].toFixed(1), 'over 50ms', s.filter((v) => v > 50).length);
+  if (prof) {
+    const tr = await prof.stop();
+    for (const [h0, h1] of heavy) {
+      const inc = new Map();
+      for (const sm of tr.samples) { if (sm.timestamp < h0 || sm.timestamp > h1 || sm.stackId == null) continue;
+        const seen = new Set(); let id = sm.stackId;
+        while (id != null) { const st = tr.stacks[id], fr = tr.frames[st.frameId], nm = (fr.name || '(anon)') + ':' + (fr.line || ''); if (!seen.has(nm)) { seen.add(nm); inc.set(nm, (inc.get(nm) || 0) + 1); } id = st.parentId; } }
+      log('  PROFILE', (h1 - h0).toFixed(0), 'ms:', [...inc].sort((p, q) => q[1] - p[1]).slice(0, 22).map(([k, v]) => k + '=' + v).join('  '));
+    }
+  }
+  { const want = /M_Props_Trim|Box1_Wood_Rim|Apple1|aiStandardSurface1SG/, seen = new Set();
+    b.scene.traverse((o) => { if (!o.isMesh || !o.material) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (!ms.some((m) => want.test(m.name || ''))) return; const ch = []; let q = o; while (q && q !== b.scene) { ch.push(q.name || q.type); q = q.parent; } const k = ch.slice(-3).join('<'); if (!seen.has(k)) { seen.add(k); log('  OWNER', ms.map((m) => m.name).join('|'), ':', ch.join(' < ').slice(0, 300)); } }); }
+  log('CP calls', JSON.stringify(Object.fromEntries(Object.entries(cpT).map(([k, e]) => [k, [e.n, +e.sum.toFixed(0), +e.max.toFixed(1)]]))));
+  log('LAG spans', JSON.stringify(b.lagTime(8).filter((e) => e[0] > t0 - 2000).map((e) => [+((e[0] - t0) / 1000).toFixed(2), e[1], e[2]])));
+  const k = wAll.slice().sort((p, q) => p - q); log('WORK median', k[Math.floor(k.length / 2)].toFixed(1), 'p95', k[Math.floor(k.length * 0.95)].toFixed(1), 'max', k[k.length - 1].toFixed(0));
+}
+
+// the whale's body in its own frame (`wb.G` local): per 2 m of its length, the half-width and the top and bottom — what
+// `WF_BODY` is measured from (2026-11-28)
+export async function whaleShape({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position; C.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+  for (let i = 0; i < 900 && !b.wfStartable(); i++) { C.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+  const G = b.wbObj().G; G.updateMatrixWorld(true);
+  const inv = G.matrixWorld.clone().invert(), M = new b.THREE.Matrix4(), v = new b.THREE.Vector3(), bins = new Map();
+  G.traverse((o) => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || !o.visible) return;
+    M.multiplyMatrices(inv, o.matrixWorld); const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); const k = Math.round(v.z / 2) * 2;
+      const e = bins.get(k) || { x: 0, lo: 1e9, hi: -1e9, n: 0 }; e.x = Math.max(e.x, Math.abs(v.x)); e.lo = Math.min(e.lo, v.y); e.hi = Math.max(e.hi, v.y); e.n++; bins.set(k, e); } log('mesh', o.name, p.count, 'scale', G.scale.x.toFixed(3)); });
+  for (const k of [...bins.keys()].sort((a, c) => c - a)) { const e = bins.get(k); log('z', k, 'halfW', e.x.toFixed(2), 'y', e.lo.toFixed(2), e.hi.toFixed(2), 'n', e.n); }
+  log('WB_K', b.WB_K, 'G world y', G.position.y.toFixed(2));
+}
+
+// the whale on the sand lifting its tail out of the shallows and letting it fall: what the water does (2026-11-28)
+export async function whaleTail({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position; C.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+  for (let i = 0; i < 900 && !b.wfStartable(); i++) { C.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+  w.__clockOn();
+  const W = b.wbObj(), G = W.G; G.updateMatrixWorld(true);
+  const tail = new b.THREE.Vector3(0, 0, -28).applyMatrix4(G.matrixWorld), mid = new b.THREE.Vector3(0, 0, -16).applyMatrix4(G.matrixWorld);
+  const cam = new b.THREE.Vector3(tail.x + 6, 2.4, tail.z + 14);
+  let hold = () => { C.copy(cam); b.camBaseY = cam.y; b.lookAt(tail.x - 2, 0.2, tail.z - 2); };
+  for (let i = 0; i < 120; i++) { hold(); w.__adv(1); }
+  log('tail at', tail.toArray().map((v) => v.toFixed(1)).join(','), 'wsim', b.WSIM.on, b.WSIM.mode);
+  shot('wt_0rest', 800);
+  // every disturbance the whale sends, counted (the queue is drained by the next step, so its length says nothing)
+  let cnt = 0, k1 = 0, k0 = 0, sMax = 0, rSum = 0, near = 0;
+  const counter = function (...a) { for (const e of a) { cnt++; if (e[7] === 1) k1++; else k0++; sMax = Math.max(sMax, Math.abs(e[5])); rSum += e[4]; if (Math.hypot(e[2] - tail.x, e[3] - tail.z) < 25) near++; } return Array.prototype.push.apply(this, a); };
+  const hold0 = hold; hold = () => { hold0(); if (b.WSIM.q.push !== counter) b.WSIM.q.push = counter; };   // (the queue is a new array after every step)
+  for (let i = 0; i < 60; i++) { hold(); w.__adv(1); }
+  log('at rest, 60 frames: sent', cnt, 'held', k1, 'pushes', k0); cnt = k1 = k0 = near = 0; sMax = rSum = 0;
+  W.tlState = 'down'; W.tlT = 0;
+  for (let f = 0, n = 0; f < 60 * 16; f++) { hold(); w.__adv(1);
+    if (f % 90 === 89 && b.WBT.last) log('  sections', b.WBT.last.map((q) => q.r.toFixed(1) + '/' + q.sub.toFixed(1) + '/' + q.vh.toFixed(2) + '/' + q.vy.toFixed(2) + '@' + q.c.y.toFixed(1)).join(' '), 'G', b.WBT.t.toFixed(0));
+    if (f % 90 === 89) { log('f', f, 'state', W.tlState, 'tail', W.tail.toFixed(2), 'sent', cnt, 'held', k1, 'pushes', k0, 'near the tail', near, 'max s', sMax.toFixed(3), 'mean r', cnt ? (rSum / cnt).toFixed(2) : '-'); cnt = k1 = k0 = near = 0; sMax = rSum = 0; }
+    if ((W.tlState === 'up' && f % 120 === 60) || (W.tlState === 'fall' && f % 25 === 0 && n < 6)) { if (W.tlState === 'fall') n++; shot('wt_' + f + '_' + W.tlState, 800); } }
+}
+
+// what draws the thin lines up out of the whale's head in its farewell (2026-11-28, "what are these rods that come out of the
+// whale's head"): at a moment of the heal, every top-level thing in the scene hidden in turn, and how much the strip of sky over
+// its head changes without it
+export async function whaleRods({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = false;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera.position; C.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+  for (let i = 0; i < 900 && !b.wfStartable(); i++) { C.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+  w.__clockOn();
+  b.startWhaleFarewell();
+  const ts = (new URLSearchParams(location.search).get('ts') || '11,14').split(',').map(Number);
+  const R = b.renderer, cv = R.domElement, G = b.wbObj().G, V = b.THREE.Vector3;
+  const grab = (x0, y0, ww, hh) => { R.render(b.scene, b.camera); const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.drawImage(cv, 0, 0); return g.getImageData(x0, y0, ww, hh).data; };
+  let f = 0;
+  for (const T of ts) {
+    for (; f < T * 60; f++) { w.__adv(1); if (f % 120 === 0) await sleep(1); }
+    w.requestAnimationFrame = () => 0;   // (held: the frame we judge)
+    G.updateMatrixWorld(true); b.camera.updateMatrixWorld(true);
+    const head = new V(0, 4.5, -3).applyMatrix4(G.matrixWorld).project(b.camera);
+    const hx = Math.round((head.x * 0.5 + 0.5) * cv.width), hy = Math.round((1 - (head.y * 0.5 + 0.5)) * cv.height);
+    let x0 = Math.max(0, hx - 60), ww = Math.min(120, cv.width - x0), hh = Math.max(10, Math.min(hy, cv.height) - 2), y0 = 0;
+    const rg = new URLSearchParams(location.search).get('rg'); if (rg) [x0, y0, ww, hh] = rg.split(',').map(Number);
+    log('t', T, 'S', (b.wfState() || {}).S, 'head on screen', hx, hy, 'canvas', cv.width, cv.height);
+    shot('wr_' + T, 960);
+    const base = grab(x0, y0, ww, hh), res = [];
+    for (const o of b.scene.children) {
+      if (!o.visible) continue;
+      o.visible = false; const d = grab(x0, y0, ww, hh); o.visible = true;
+      let s = 0; for (let i = 0; i < d.length; i += 4) s += Math.abs(d[i] - base[i]) + Math.abs(d[i + 1] - base[i + 1]) + Math.abs(d[i + 2] - base[i + 2]);
+      const gp = o.geometry && o.geometry.parameters ? JSON.stringify(o.geometry.parameters).slice(0, 90) : '';
+      if (s > 0) res.push([s / (ww * hh), (o.name || o.type) + (o.material && o.material.type ? ':' + o.material.type : '') + (o.isPoints ? '(points)' : '') + (o.geometry && o.geometry.type ? ':' + o.geometry.type : '') + gp + ' at ' + o.position.toArray().map((v) => v.toFixed(0)).join(',') + ' sc ' + o.scale.x.toFixed(2) + ' uniforms ' + (o.material && o.material.uniforms ? Object.keys(o.material.uniforms).slice(0, 6).join('/') : ''), o]);
+    }
+    res.sort((p, q) => q[0] - p[0]);
+    log('  over its head, change without:'); res.slice(0, 6).forEach((r) => log('    ', r[0].toFixed(2), r[1]));
+    res.slice(0, 4).forEach((r, i) => { r[2].visible = false; shot('wr_' + T + '_no' + i, 960); r[2].visible = true; });
+    delete w.requestAnimationFrame;
+  }
+}
+
+// the crow's climb through the cloud and out over the cloud sea, a still every 0.35 s across it (2026-11-28, the owner: "make
+// it more cinematic and seem like you are flying through a cloud")
+export async function cloudPass({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js'); w.__clockOn();
+  b.settings.devMode = true;
+  const fshot = (name, W = 480) => {
+    b.renderer.render(b.scene, b.camera);
+    const src = b.renderer.domElement, c = document.createElement('canvas'); c.width = W; c.height = Math.round(W * src.height / src.width);
+    const g2 = c.getContext('2d'); g2.filter = src.style.filter || 'none'; g2.drawImage(src, 0, 0, c.width, c.height);
+    const el = document.getElementById('tmp-white') || w.document.getElementById('tmp-white');
+    if (el && +el.style.opacity > 0) { g2.globalAlpha = +el.style.opacity; g2.fillStyle = el.style.background || '#c9ccd1'; g2.fillRect(0, 0, c.width, c.height); g2.globalAlpha = 1; }
+    const d = c.toDataURL('image/jpeg', 0.85).split(',')[1], n = Math.ceil(d.length / 8000);
+    for (let i = 0; i < n; i++) console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+  };
+  for (let i = 0; i < 400 && !(b.tmpS().ready && b.TC.crow); i++) { b.loadTemple(); w.__adv(1); await sleep(50); }
+  const T = b.TC, sx = T.crow.position.x, sz = T.crow.position.z, C = b.camera;
+  C.position.set(sx - 0.8, 1.7, sz + 3.2); b.lookAt(sx, 1.2, sz); w.__adv(40);
+  C.position.set(sx - 0.8, 1.7, sz + 3.2); b.lookAt(sx, 1.2, sz); w.__adv(2);
+  b.startTempleFlight();
+  const from = b.TMP_T.climb - 2.6, to = b.TMP_T.white + 0.25 + 4.6; let next = from, k = 0;
+  for (let f = 0; f < 60 * 40; f++) {
+    w.__adv(1); const c = b.tmpS().cut; if (c < 0) break;
+    if (c >= next) { const el = w.document.getElementById('tmp-white'); log('shot', k, 'cut', c.toFixed(2), 'fill', el ? el.style.opacity : '-', 'pass k', b.TMP_PASS.k.toFixed(2), 'light', b.TMP_PASS.light.toFixed(2)); fshot('cp_' + String(k).padStart(2, '0')); k++; next += 0.35; }
+    if (c > to) break;
+    if (f % 60 === 0) await sleep(1);
+  }
+}
+
+// the lighthouse island as you walk it, with each still's mean brightness (2026-11-28, the owner: "this whole lighthouse area
+// needs to be updated it is so primitive and looks so dark compared to the rest of the game"). &tag= names the run
+export async function isleLook({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
+  const tag = new URLSearchParams(location.search).get('tag') || 'a';
+  const X = b.ISLE_AXIS, F = b.ISLE_FLOOR, A = b.ISLE_DOOR_A, sa = Math.sin(A), ca = Math.cos(A), C = b.camera, cv = b.renderer.domElement;
+  const lum = () => { const c = document.createElement('canvas'); c.width = 96; c.height = 54; const g = c.getContext('2d'); g.drawImage(cv, 0, 0, 96, 54); const d = g.getImageData(0, 0, 96, 54).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (d.length / 4); };
+  const views = [
+    ['door', [X.x + sa * 5.0, F + 1.7, X.z + ca * 5.0], [X.x + sa * 1.8, F + 1.2, X.z + ca * 1.8]],
+    ['deck', [X.x + sa * 6.5 + ca * 3, F + 1.7, X.z + ca * 6.5 - sa * 3], [X.x, F + 6, X.z]],
+    ['arrive', [b.ISLE_SPAWN ? b.ISLE_SPAWN.x : X.x + 10, F - 4, b.ISLE_SPAWN ? b.ISLE_SPAWN.z : X.z + 10], [X.x, F + 6, X.z]],
+    ['inside', [X.x + sa * 0.6, F + 1.6, X.z + ca * 0.6], [X.x - sa * 1, F + 3.5, X.z - ca * 1]],
+    ['gallery', [X.x + sa * 2.0, b.ISLE_GALLERY + 1.7, X.z + ca * 2.0], [X.x + sa * 12, b.ISLE_GALLERY - 6, X.z + ca * 12]],
+    ['fromSea', [X.x - 40, 3, X.z + 25], [X.x, F + 6, X.z]],
+  ];
+  for (const [nm, p, t] of views) {
+    C.position.set(p[0], p[1], p[2]); b.camBaseY = p[1]; b.lookAt(t[0], t[1], t[2]);
+    for (let i = 0; i < 20; i++) { C.position.set(p[0], p[1], p[2]); b.camBaseY = p[1]; b.lookAt(t[0], t[1], t[2]); b.frame(1); }
+    C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+    log(nm, 'mean luma', lum().toFixed(1), 'state', JSON.stringify(b.isleS()));
+    shot('il_' + tag + '_' + nm, 800);
+  }
+  if (new URLSearchParams(location.search).get('time')) {
+    // the frame's own cost at the door, the GPU's folded in (`gl.finish` after the render), 3 s of the real loop
+    const gl = b.renderer.getContext(), R0 = b.renderer.render.bind(b.renderer); b.renderer.render = (sc, cm) => { R0(sc, cm); gl.finish(); };
+    const [nm, p, t] = views[0];
+    C.position.set(p[0], p[1], p[2]); b.camBaseY = p[1]; b.lookAt(t[0], t[1], t[2]);
+    b.drsRecS(true); await sleep(3000); const r = b.drsRecS(false).filter((v) => v > 0).sort((x, y) => x - y);
+    log('door frame ms median', r[r.length >> 1].toFixed(1), 'p95', r[Math.floor(r.length * 0.95)].toFixed(1), 'n', r.length);
+  }
+}
+
+// the island's materials: name, how many meshes and triangles wear it, its map's size, colour, emissive (for the rework)
+export async function isleMats({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const M = new Map();
+  b.isleWorldG().traverse((o) => { if (!o.isMesh || !o.material) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+    const e = M.get(m) || { n: 0, tris: 0, names: new Set() }; e.n++; e.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; e.names.add(o.name); M.set(m, e); } });
+  const rows = [...M].sort((p, q) => q[1].tris - p[1].tris);
+  for (const [m, e] of rows) log(m.type, JSON.stringify(m.name), 'meshes', e.n, 'tris', Math.round(e.tris), 'map', m.map && m.map.image ? m.map.image.width + 'x' + m.map.image.height : '-', 'nmap', !!m.normalMap, 'col', m.color ? m.color.getHexString() : '-', 'em', m.emissive ? m.emissive.getHexString() + '*' + (m.emissiveIntensity || 0).toFixed(2) : '-', 'rough', m.roughness != null ? m.roughness.toFixed(2) : '-', 'flat', !!m.flatShading, 'eg', [...e.names].slice(0, 3).join('|').slice(0, 60));
+  log('lights in scene', b.scene.children.filter((o) => o.isLight).length, 'hemi/amb', b.scene.children.filter((o) => o.isHemisphereLight || o.isAmbientLight).map((o) => o.type + ':' + o.intensity.toFixed(2)).join(','));
+}
+
+// a walk round the lighthouse island, a still at every stop (2026-11-29, the owner: "walk around the lighthouse area and see for
+// yourself what needs to be worked on")
+export async function isleWalk({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
+  for (let i = 0; i < 100 && !(b.isleBirdsS && b.isleBirdsS().some((B) => B.swapped)); i++) { b.frame(1); await sleep(50); }
+  const ez = (z) => z + (b.ISLE_RAMPS[0].z0 + 1148.05), X = b.ISLE_AXIS, F = b.ISLE_FLOOR, C = b.camera, H = b.HJ_SPOT;
+  const flo = (x, z, guess) => { const f = b.isleFloorAt(x, z, guess, 0.6); return f == null ? guess : f; };
+  const only = new URLSearchParams(location.search).get('only');
+  const stops = [
+    ['arrive', 16.9, ez(-1153.4), F, X.x, F + 4, X.z],
+    ['terrace', b.ISLE_SPAWN.x, b.ISLE_SPAWN.z, F - 5, b.ISLE_SPAWN_LOOK.x, b.ISLE_SPAWN_LOOK.y + 1, b.ISLE_SPAWN_LOOK.z],
+    ['terraceBack', b.ISLE_SPAWN.x, b.ISLE_SPAWN.z, F - 5, 16.9, F - 3, ez(-1153.4)],
+    ['stairTop', -16.6, ez(-1149.0), F - 5, -16.6, 0, ez(-1137.5)],
+    ['stairUp', -16.6, ez(-1138.0), 1, -16.6, F - 4, ez(-1149)],
+    ['jetty', H.x, H.z, 0.41, X.x, F, X.z],
+    ['jettySea', H.x + 1, H.z + 3, 0.41, H.x - 30, 0, H.z - 10],
+    ['deckSea', X.x - 3, X.z + 4, F, X.x - 40, F - 6, X.z + 30],
+    ['houseSide', X.x + 6, X.z - 6, F, X.x + 14, F + 1, X.z - 14],
+    ['fromBeach', 9, X.z + 60, 0, X.x, F + 4, X.z],
+    ['galleryUp', X.x + 2.0, X.z, b.ISLE_GALLERY, X.x, b.ISLE_GALLERY + 4, X.z],
+  ];
+  for (const [nm, x, z, g, lx, ly, lz] of stops) {
+    if (only && !only.split(',').includes(nm)) continue;
+    const y = (nm === 'fromBeach' ? 0 : flo(x, z, g + 0.3)) + 1.7;
+    for (let i = 0; i < 25; i++) { C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz); b.frame(1); }
+    C.position.set(x, y, z); b.lookAt(lx, ly, lz); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+    log(nm, 'at', x.toFixed(1), y.toFixed(1), z.toFixed(1));
+    shot('iw_' + nm, 800);
+  }
 }
