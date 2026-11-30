@@ -28430,6 +28430,10 @@ const hudJarPivot = new THREE.Group();
 hudScene.add(hudJarPivot);
 const hudJar = makeBloodJar();
 hudJarPivot.add(hudJar);
+/* (ITS PROGRAMS AT LOAD — 2026-11-29, the owner on Windows: "it always lags when i pick up that first jar out of the first mound". The
+ * first jar is the first time this corner scene is drawn, under its own three lights: its glass and blood compiled on that frame — on
+ * Windows, through ANGLE to Direct3D, a hitch you see. Compiled with the load's icons instead.) */
+queueMicrotask(() => { try { warmStep('icon hud jar', () => { try { renderer.compile(hudScene, hudCamera); } catch (e) { /* */ } }); } catch (e) { /* */ } });
 {
   // centre it on the pivot and frame it in the little viewport
   const box = new THREE.Box3().setFromObject(hudJar);
@@ -61317,6 +61321,25 @@ function drsCeil() { return gfxLow ? GFX_LOW_K : RETRO_SCALE; }
 function gpuName() {
   try { const gl = renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return String(d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return '?'; }
 }
+/* WHICH GRAPHICS CHROME GOT (2026-11-29, the owner: frames lost on Windows — a Ryzen 7800X3D, "Multiple GPUs installed"). A desktop with
+ * a CPU's own Radeon and a graphics card can hand Chrome the small one, and the game asks for 'high-performance' but Windows decides.
+ * Once a browser, a line on screen when the name reads as a CPU's own graphics (on Windows) or as software drawing, saying where to
+ * change it. The name is in the console (`[gpu]`) and on `?fps`. */
+const GPU_IGPU = /Radeon\(TM\) Graphics|AMD Radeon Graphics|Radeon\(TM\) Vega|Intel\(R\) (UHD|HD) Graphics|Intel\(R\) Iris/i, GPU_SOFT = /SwiftShader|Basic Render|llvmpipe|Software Adapter/i;
+let gpuNoted = false;
+function gpuNoteTick() {
+  if (gpuNoted || !introDone || frozen() || dying) return;
+  gpuNoted = true;
+  const n = gpuName(); console.info('[gpu] ' + n);
+  let seen = null; try { seen = localStorage.getItem('bw.gpuNoted'); } catch (e) { /* */ }
+  if (seen === n) return;
+  const short = ((n.replace(/^ANGLE \(/, '').split(', ')[1] || n).replace(/\s*\(0x[0-9A-Fa-f]+\).*$/, '').replace(/\s*Direct3D.*$/, '')).slice(0, 48);
+  if (GPU_SOFT.test(n)) flashPrompt('<b>Chrome is drawing without your graphics card</b> — Chrome Settings › System › "Use graphics acceleration when available" on, then restart Chrome.', 11000);
+  else if (GPU_IGPU.test(n) && !/RX |Arc|GeForce|RTX|Quadro/i.test(n) && /Windows/.test(navigator.userAgent)) flashPrompt('<b>Chrome is on your CPU\'s built-in graphics</b> (' + short + '). For full speed: Windows Settings › System › Display › Graphics › Google Chrome › <b>High performance</b>, then restart Chrome.', 12000);
+  else return;
+  try { localStorage.setItem('bw.gpuNoted', n); } catch (e) { /* */ }
+}
+setInterval(() => { try { gpuNoteTick(); } catch (e) { /* */ } }, 2500);
 function drsApply(k) {
   drs.k = k; renderer.setPixelRatio(k); renderer.setSize(window.innerWidth, window.innerHeight); PIXEL_RATIO_U.value = k;
 }
@@ -88762,6 +88785,8 @@ function buildKeepWalls(S = KEEP_SITE) {
   const key = (i, j) => (i + 4096) * 16384 + (j + 4096);
   S.group.traverse((o) => {
     if (!o.isMesh || o.name === 'hitProxy' || !o.geometry || !o.geometry.attributes.position) return;
+    // (a tagged piece is known to the index even with no faces in it — a ghost chair — so its break strikes nothing and rebuilds nothing)
+    for (let q = o; q && q !== S.group; q = q.parent) if (q.userData && q.userData.wallPiece) { if (!byPiece.has(q.userData.wallPiece)) byPiece.set(q.userData.wallPiece, []); break; }
     const mn = o.material && o.material.name;
     if (S.skip(mn)) return;                                   // the sea and the sky are not walls
     /* AND A THING THAT BREAKS WHEN YOU TOUCH IT MUST NOT ALSO BE A WALL —
@@ -88785,7 +88810,11 @@ function buildKeepWalls(S = KEEP_SITE) {
      * approved the bake cannot see a collision index. A triangle is three
      * positions whether or not an index names them. */
     // (the keep's lifted stores and crate: their triangles' ids kept by name, so a break strikes them out — `keepWallsStrike`)
-    const mine = /^keepStore_|^keepCrate$/.test(o.name || '') ? (byPiece.get(o.name) || (byPiece.set(o.name, []), byPiece.get(o.name))) : null;
+    /* (and any piece that says so, `userData.wallPiece` on it or a parent — the tavern's tables and chairs, 2026-11-29: every one that
+     * broke rebuilt the whole hall's index, 35 ms a chair mid-fight, `tools/jperf.js&scene=tav&profslow=1`) */
+    let pk = /^keepStore_|^keepCrate$/.test(o.name || '') ? o.name : null;
+    if (!pk) for (let q = o; q && q !== S.group; q = q.parent) if (q.userData && q.userData.wallPiece) { pk = q.userData.wallPiece; break; }
+    const mine = pk ? (byPiece.get(pk) || (byPiece.set(pk, []), byPiece.get(pk))) : null;
     const g = o.geometry, pos = g.attributes.position, idx = g.index;
     const cnt = idx ? idx.count : pos.count, at = idx ? (t) => idx.getX(t) : (t) => t;
     for (let t = 0; t < cnt; t += 3) {
@@ -88816,6 +88845,12 @@ function buildKeepWalls(S = KEEP_SITE) {
 /* A BROKEN STORE'S FACES STRUCK OUT, NOT THE WHOLE INDEX REBUILT (2026-11-28, the owner, on the keep's pier in its boards: "BREAKING THESE
  * CRATES AND WALKING IS GLITCHING ME OUT"). Each break rebuilt every wall of the island (`buildKeepWalls`, 30-60 ms, twice for a stack)
  * on the frame of the blow. Its own triangles are known by name (`byPiece`): out of every height band, at once. False if they are not. */
+// the same for any site's index: a piece's faces out of every band; false if the index never knew it (rebuild then)
+function wallsStrike(S, name) {
+  const W = S && S.walls; if (!W || !W.byPiece || !name || !W.byPiece.has(name)) return false;
+  for (const id of W.byPiece.get(name)) { W.steep[id] = 0; W.ylo[id] = -1e9; W.yhi[id] = -1e9; }
+  W.byPiece.delete(name); return true;
+}
 function keepWallsStrike(name) {
   const W = keepWalls; if (!W || !W.byPiece) return false;
   const ids = W.byPiece.get(name); if (!ids) return false;
@@ -92186,6 +92221,7 @@ function extractTavTables() {
      * into. Out of the grid before the repair ever sees it. */
     clearTavStoreys(table.plan, table.top - 0.42, table.top + 0.5);
     furnWhole(table.grp, table.pieces);
+    table.grp.userData.wallPiece = 'tavT' + tavTables.length;   // (its faces in the walls' index by name: a break strikes them, `wallsStrike`)
     tavTables.push(table);
   }
 }
@@ -92267,7 +92303,8 @@ function smashTavTable(t, speed, by = null) {
   tavFurnGone(t);
   dropTavShelf(t);                                // and what was standing on it falls
   clearTavStoreys(t.plan, t.top - 0.5, t.top + 0.4);
-  tavWallsDirty = true; TAV_G.dirty = true; tavPropEpoch++;
+  if (!wallsStrike(TAV_SITE, t.grp.userData.wallPiece)) tavWallsDirty = true;   // (its own faces struck, not the hall rebuilt)
+  TAV_G.dirty = true; tavPropEpoch++;
   if (!sfxTableBreak()) sfxWoodSnap();
 }
 /* THERE IS NO SHELF IN THIS BUILDING, AND THERE IS NOT GOING TO BE ONE.
@@ -94159,6 +94196,7 @@ function buildTavChairs() {
       chair.prop = { mesh: g, box: cbox, radius: 0.4, dead: false, held: false, thrown: false, vel: new THREE.Vector3(), step: () => {},
         onImpact: (speed) => tavFurnHit(chair, speed) };
       physProps.push(chair.prop);
+      g.userData.wallPiece = 'tavC' + tavChairs.length;
       tavChairs.push(chair);
       made++;
     }
@@ -94199,7 +94237,8 @@ function smashTavChair(c, speed, by = null) {
   }
   tavWorld.remove(c.grp);
   tavFurnGone(c);
-  tavWallsDirty = true; TAV_G.dirty = true; tavPropEpoch++;
+  if (!wallsStrike(TAV_SITE, c.grp.userData.wallPiece)) tavWallsDirty = true;
+  TAV_G.dirty = true; tavPropEpoch++;
   sfxWoodSnap();                                  // the coat stand's own snap, bank or synth
 }
 
@@ -105468,8 +105507,14 @@ function updateStoneBits(dt) {
   }
 }
 /* ---- EVERY FRAME */
+const GARG_FORT_LAYER = 29;   // (the gargoyles' meshes while you are in the first castle's street: drawn by no camera)
 function updateGargoyles(dt) {
   if (!GARG.units.length) { if (inC13 || (c13World && c13World.visible)) placeGargoyles(); return; }
+  /* (NOT DRAWN FROM THE FIRST CASTLE'S STREET — 2026-11-29, Windows frames: 28 of the street's draw calls were theirs, and hidden one by one
+   * from 48 views along it they changed no pixel at all, `tools/fortunseen.js`; within 15 m of the back door into XIII they are drawn) */
+  { let hide = false; if (inFort && !inC13) { const d = fortW(FORT_DOOR.x, FORT_DOOR.z); hide = Math.hypot(camera.position.x - d.x, camera.position.z - d.z) > 15; }
+    // (by LAYER, not `visible`, which the units' own passes set back every frame: their meshes on a layer the camera does not draw)
+    for (const u of GARG.units) { if (!u.model || u._fortLay === hide) continue; u._fortLay = hide; u.model.traverse((o) => { if (!o.isMesh) return; if (hide) o.layers.set(GARG_FORT_LAYER); else if (o.layers.mask === 1 << GARG_FORT_LAYER) o.layers.set(0); }); } }
   for (const u of GARG.units) {
     if (u.retired) continue;
     if (!u.st.alive) { gargDeadStep(u, dt); continue; }

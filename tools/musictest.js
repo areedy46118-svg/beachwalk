@@ -155,7 +155,9 @@
         for (let i = 0; i < 300 && !RB.ready(); i++) { b.frame(2); await sleep(50); }
         if (!RB.ready()) return { scenario: sc, pass: false, note: 'the tavern never loaded' };
         b.clearRoomFlags(); RB.place(); await drive(b, 30);
-        note = b.tavState().inTavern ? 'in the tavern' : 'NOT IN THE TAVERN';
+        // (the hall is built a step a frame now, 2026-11-29: under a loaded machine it was not done when the listening began — wait for it)
+        for (let i = 0; i < 200 && !b.tavState().built; i++) { b.frame(2); await sleep(50); }
+        note = (b.tavState().inTavern ? 'in the tavern' : 'NOT IN THE TAVERN') + (b.tavState().built ? '' : ', NOT BUILT');
         W.__mtFloor = 0.0008;
         await drive(b, 60); peak = await listen(want[sc], 12000);
       } else if (sc === 'cellar') {

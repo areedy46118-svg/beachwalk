@@ -2257,3 +2257,27 @@ held — the release (`imgRelTick`) only ran under a menu, the pack, a black or 
 - The whale tooth's `scene.bin` is stored gzipped (29.8 → 18.5 MB, the owner's call, byte-identical when inflated: `tools/toothload.js`).
 - `pavkick.js` at 180° (the gate) counts a body leaning on the bars as "inside" (its line is the wall's 5.55; the bars stand at 5.08-
   5.16): one run of four showed 1/7 with the hips at 5.26 and the deepest joint outside the bars. A known flake of the check.
+
+## 2026-11-29 — Windows: the first jar, the tavern's rebuilds, the castle street's gargoyles, which GPU Chrome got
+The owner played on Windows (Chrome, a Ryzen 7 7800X3D, 32 GB, "Multiple GPUs installed") and lost frames in the castle and on the first
+jar out of the first mound. On Windows WebGL goes through ANGLE to Direct3D: a draw costs the CPU several times a Mac's and every new
+program is an HLSL translation — a compile you see.
+- **Which GPU** (`gpuNoteTick`, `GPU_IGPU`, `GPU_SOFT`): with a CPU's own Radeon and a card in one box, Windows can give Chrome the small
+  one whatever `powerPreference` says. Once a browser (`localStorage['bw.gpuNoted']` holds the name), when the WebGL renderer reads as a
+  CPU's built-in graphics on Windows ("AMD Radeon(TM) Graphics", Intel UHD/HD/Iris — not RX/Arc/GeForce/RTX) or as software drawing
+  (SwiftShader, Basic Render), a line on screen says where to change it. `[gpu]` in the console names it.
+- **The first jar** was the first draw of the corner's own scene (`hudScene`, three lights of its own): its glass and blood compiled on that
+  frame. Warmed with the load's icons now (`warmStep('icon hud jar')`). `tools/firstjar.js`: 0 programs on the jar's frame, frames 2-4 ms.
+- **The tavern's 35 ms frames** (today's furniture on Jolt): each table or chair that broke rebuilt the hall's whole walls index
+  (`tavWallsDirty` → `buildKeepWalls`), found with `tools/jperf.js&scene=tav&profslow=1` (new: the 11 s profiled, the samples inside the
+  frames over 25 ms told apart; `progNames` in the worst frames). `buildKeepWalls` keeps any piece's faces by `userData.wallPiece` (on
+  it or a parent; every tagged piece known, even one with no faces) and `wallsStrike(S, name)` takes them out; the tables and chairs are
+  tagged where they are made. The fight: 3 frames of 34-67 ms → none over 16.7, worst 12.
+- **The castle street's draws** (`tools/castledraws.js`: calls by top-level group and by unit; `cpropProxy` counts there are free —
+  their material is `visible: false`, three never draws them): 475 a frame at worst, ~200 of them Castle XIII, its gargoyles and the
+  island seen from inside. `tools/fortunseen.js` (48 views, each hidden in turn, pixels changed): XIII up to 5 % of the screen, the island
+  3 % — both seen; the gargoyles 0. Off the camera's layers in the street more than 15 m from the back door (`GARG_FORT_LAYER`; by layer:
+  `visible` is set back by the units' own passes): 477 → 454. The castles' models are not baked: the first castle is 238 meshes over
+  120 materials, XIII 124 over 100 — a merge would save little and break `CASTLE_UNSEEN`'s per-mesh keys. Left.
+- `tools/musictest.js`'s tavern waits for `tavState().built` now: the hall is built a step a frame, and under a loaded machine the
+  listening began before it was done (the merged suite's one music failure).

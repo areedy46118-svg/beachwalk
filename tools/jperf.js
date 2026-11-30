@@ -26,7 +26,7 @@ const report = (tag, ms) => {
 };
 let FR = 0; const WORST = [];   // (the three longest frames of the page: which, how long, and what of Jolt's was in each)
 const run = (n, each) => { const ms = []; for (let i = 0; i < n; i++) { if (each) each(i); FR++; const P0 = {}; for (const k in w.__jperf) P0[k] = w.__jperf[k].ms; const RI = b.renderer.info, g0 = (RI.programs || []).length, x0 = RI.memory.textures, m0 = RI.memory.geometries; const t = performance.now(); w.__adv(1); const d = performance.now() - t; ms.push(d);
-  if (WORST.length < 3 || d > WORST[WORST.length - 1].d) { const parts = { newPrograms: (RI.programs || []).length - g0, newTextures: RI.memory.textures - x0, newGeometries: RI.memory.geometries - m0, calls: RI.render.calls }; let sum = 0; for (const k in w.__jperf) { const x = w.__jperf[k].ms - (P0[k] || 0); if (x > 0.15) { parts[k] = +x.toFixed(1); } if (k !== 'fireLoopWhole') sum += x; } WORST.push({ i: FR, d, parts, rest: +(d - sum).toFixed(1) }); WORST.sort((a, c) => c.d - a.d); WORST.length = Math.min(3, WORST.length); } }
+  if (WORST.length < 3 || d > WORST[WORST.length - 1].d) { const parts = { newPrograms: (RI.programs || []).length - g0, progNames: (RI.programs || []).slice(g0).map((p) => p.name).join('/').slice(0, 160), newTextures: RI.memory.textures - x0, newGeometries: RI.memory.geometries - m0, calls: RI.render.calls }; let sum = 0; for (const k in w.__jperf) { const x = w.__jperf[k].ms - (P0[k] || 0); if (x > 0.15) { parts[k] = +x.toFixed(1); } if (k !== 'fireLoopWhole') sum += x; } WORST.push({ i: FR, d, parts, rest: +(d - sum).toFixed(1) }); WORST.sort((a, c) => c.d - a.d); WORST.length = Math.min(3, WORST.length); } }
   return ms; };
 const stonesOf = () => b.physPropsS().filter((p) => p.mesh && p.mesh.parent === b.scene && !p.dead && !p.onImpact && !p.drift && !p.room && !p.floorAt && !p.inside && p.radius < 0.3).slice(0, 5);
 const men = async (n, at, kind = 'farmer1') => { const out = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, x = at.x + Math.sin(a) * 1.8, z = at.z + Math.cos(a) * 1.8; const u = b.mutSpawnTest(x, z, kind, at.f); for (let k = 0; k < 600 && !(u.model && u.mixer); k++) { w.__adv(1); await sleep(8); } u.st.awake = false; out.push([u, Math.sin(a), Math.cos(a)]); } return out; };
@@ -63,7 +63,21 @@ if (SC === 'idle') {
     if (i === 20 && SC === 'beach') { const cr = (b.cratesS() || []).find((c) => !c.broken && c.group.parent); if (cr) b.breakCrate(cr, 0.9); }
     if (i === 20 && SC === 'keep') for (const S of b.keepStoresS()) if (!S.dead) b.smashKeepStoreS(S, 6);
     if (i === 20 && SC === 'fort') { let n = 0; for (const P of (b.cpSitesS ? b.cpSitesS().fort.props : [])) { if (n >= 3) break; if (!P.dead && P.jdyn) { b.cpBreakS(P, 6); n++; } } } });
-  const ms1 = run(660, throwAll(stonesOf(), eye, 0.4));
+  let ms1;
+  /* (`&profslow=1`: the 11 s profiled whole, and the samples that fall inside its frames over 25 ms told apart — what a slow frame is doing
+   * when it is none of the game's named spans) */
+  if (Q.get('profslow')) {
+    let P2 = null; try { P2 = new w.Profiler({ sampleInterval: 1, maxBufferSize: 2000000 }); } catch (e) { log('no profiler', e.message); }
+    const each = throwAll(stonesOf(), eye, 0.4), slow = []; ms1 = [];
+    for (let i = 0; i < 660; i++) { each(i); const t = w.__realNow(); w.__adv(1); const d = w.__realNow() - t; ms1.push(d); if (d > 25) slow.push([t, t + d, i]); }
+    if (P2) { const tr = await P2.stop(), nm = (fi) => { const f = tr.frames[fi]; return (f.name || '(anon)') + ':' + (f.line || 0); }; const self = new Map(), incl = new Map(); let n = 0;
+      const base = performance.timeOrigin;
+      for (const smp of tr.samples) { if (smp.stackId == null) continue; const ts = smp.timestamp; if (!slow.some(([a, c]) => ts >= a && ts <= c)) continue; n++;
+        const k = nm(tr.stacks[smp.stackId].frameId); self.set(k, (self.get(k) || 0) + 1);
+        const seen = new Set(); for (let id = smp.stackId; id != null; id = tr.stacks[id].parentId) { const kk = nm(tr.stacks[id].frameId); if (!seen.has(kk)) { seen.add(kk); incl.set(kk, (incl.get(kk) || 0) + 1); } } }
+      const top = (m, k) => [...m.entries()].sort((a, c) => c[1] - a[1]).slice(0, k).map(([q, v]) => q + ' ' + v).join(' | ');
+      log(`SLOW FRAMES ${slow.map((x) => x[2] + ':' + (x[1] - x[0]).toFixed(0) + 'ms').join(' ')}, ${n} samples in them`); log('  SELF ' + top(self, 14)); log('  INCL ' + top(incl, 30)); }
+  } else ms1 = run(660, throwAll(stonesOf(), eye, 0.4));
   report(SC.toUpperCase() + ' first second (the kicks, the breaks)', ms0);
   report(SC.toUpperCase() + ' the next 11 s (throws, rounds, bodies settling)', ms1);
   // (`&again=N`: the kicks N more times, fresh men each — is a long step the first of its kind, or every time?)
