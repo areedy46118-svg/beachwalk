@@ -2257,3 +2257,20 @@ held — the release (`imgRelTick`) only ran under a menu, the pack, a black or 
 - The whale tooth's `scene.bin` is stored gzipped (29.8 → 18.5 MB, the owner's call, byte-identical when inflated: `tools/toothload.js`).
 - `pavkick.js` at 180° (the gate) counts a body leaning on the bars as "inside" (its line is the wall's 5.55; the bars stand at 5.08-
   5.16): one run of four showed 1/7 with the hips at 5.26 and the deepest joint outside the bars. A known flake of the check.
+
+## 2026-11-29 — "I LOST FRAMES ON THIS MACHINE OPTIMIZE BETTER FOR WINDOWS" (the Windows PC: Ryzen + RX 7800 XT, 1080p at 119 Hz)
+Measured in the Claude app's browser pane on that PC (Chromium 156, ANGLE D3D11, the GPU read as the RX 7800 XT), real frames, 4 s a spot,
+CPU = our own time a frame (`drsRecS`), GPU = the timer query (`drsGpuS`):
+- At the pane's 967x837 and EMULATED 2560x1440 (canvas 1587x892 at 0.62): 120 fps everywhere measured — beach -60/-300/-600/-900, the first
+  castle, the tavern; CPU 2.4-3.3 ms, GPU 1.3-3.3 ms. A run -40 -> -760 at 9 m/s: 9,494 frames, median 8.3 ms, 26 over 20 ms (a cluster
+  of 33 ms frames at z -487…-490, the pavilion's walk-in; one of 83 ms at -638; two of 50 at -751), 2 over 50.
+- The first measurement after a fresh start read the castle at CPU 11.4 ms and the beach with 4-6 ms updates — the far rest still loading
+  behind you; a minute later the same spots were 3 ms. A/B against the pre-merge `main.js` (f9f448d, served over the same files by a
+  throwaway server) showed no difference standing on the beach once both had settled.
+- One draw call through ANGLE costs ~7 µs of CPU here (castle: 556 draws, 4.1 ms of `renderer.render`).
+- **The likely cause is not the game: the PC has TWO GPUs** — the RX 7800 XT and the Ryzen's own "AMD Radeon(TM) Graphics" — and
+  Windows has no GPU preference saved for Chrome (HKCU `Software/Microsoft/DirectX/UserGpuPreferences`), so Chrome may draw on the
+  integrated one. The pane (which reported the RX 7800 XT) cannot show that. `?fps` names the GPU the page is on; `chrome://gpu` too.
+- PROBE TRAPS: `location.reload()` without `beachwalk.skipIntro` plays the intro, and `introDone` stays false through it; replacing
+  `requestAnimationFrame` to hold the loop KILLS the game's own rAF chain (restoring the function does not restart it) — take every
+  real-loop reading first, then hold the loop for the update/render split.
