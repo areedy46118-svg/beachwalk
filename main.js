@@ -49082,7 +49082,7 @@ function farmVox(role, V, { x, z, dist = 0, muffle = false, p, boost = 1, panK =
   if (M && M.end > now) { M.g.gain.setTargetAtTime(0, now, 0.012); try { M.src.stop(now + 0.06); } catch (e) {} M.end = now; }
   const src = ctx.createBufferSource();
   src.buffer = bank[(Math.random() * bank.length) | 0];
-  const rate = THREE.MathUtils.clamp(Math.pow((V.pitch || 124) / 124, 0.25), 0.93, 1.07) * (1 + (Math.random() - 0.5) * 0.04);
+  const rate = (V.rate || THREE.MathUtils.clamp(Math.pow((V.pitch || 124) / 124, 0.25), 0.93, 1.07)) * (1 + (Math.random() - 0.5) * 0.04);   // (`V.rate`: a voice set lower than the clamp lets any other go — the strong knight's)
   src.playbackRate.value = rate;
   const k = Math.min(1, d / R.far);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
@@ -102291,7 +102291,7 @@ function stkFootTwistFix(u) {
   const idle = u.clips.gIdle && u.clips.gIdle.getClip(); if (!idle) return;
   for (const clip of ['gWalk', 'sWalkB']) {
     const a = u.clips[clip]; if (!a) continue;
-    const c = a.getClip(); if (c._footFix) continue;
+    const c = a.getClip(); if (c._footFix || c._stkBaked) continue;   // (not a walk the owner shaped and saved: its feet are as he left them — on his, this turned the toes 26-96 degrees out, 2026-11-30)
     for (const s of ['R', 'L']) {
       const foot = u.model.getObjectByName(DKB('Foot_' + s)); if (!foot) continue;
       const tr = c.tracks.find((x) => x.name === foot.name + '.quaternion'), ti = idle.tracks.find((x) => x.name === foot.name + '.quaternion'); if (!tr || !ti) continue;
@@ -102471,7 +102471,7 @@ MUT_KINDS.knStrong = Object.assign({}, KN_BASE, {
            idle: 'gIdle', idle2: 'gIdle', walk2: 'gWalk', run2: 'gWalk', roar: 'gBlock', roar2: 'gBlock', die2: 'sDieB', back: 'sWalkB', calm: 'gIdle',
            strafeL: 'sStr2', strafeR: 'sStr1', hit: 'sHitB', hitBig: 'sHitC', hitSide: 'sHitB', hitBack: 'sHitB', hitHead: 'sHitB', parry: 'sHitC', block: 'gBlock' },
   stunClip: 'sHitC', first: 'gIdle', sleepIdle: 'gIdle', wakeAt: 19,
-  voice: { f: 0.55, growl: 1.5, rasp: 1.3, throat: 'bellow', farm: true, pitch: 84 },
+  voice: { f: 0.48, growl: 1.5, rasp: 1.3, throat: 'bellow', farm: true, pitch: 84, rate: 0.80 },   // (deeper, 2026-11-30 — the owner: "pitch the strong knights voice down more": his recordings at 0.80, four semitones down; at `pitch` 84 they sat on the farmers' 0.93 floor, and his growls' f 0.55 → 0.48)
   bloodK: 1.3,
 });
 

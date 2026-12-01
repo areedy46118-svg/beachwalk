@@ -11635,3 +11635,34 @@ export async function stkElbowCheck({ w, b, log, sleep }) {
     log(clip, '| his right forearm wrung (worst over the move)', (tw0 * 57.3).toFixed(0) + '° →', (tw1 * 57.3).toFixed(0) + '° | his right fist moved', (moved * 100).toFixed(2), 'cm, turned', (turned * 57.3).toFixed(2) + '°');
   }
 }
+
+// HIS VOICE DEEPER (2026-11-30, the owner: "pitch the strong knights voice down more"): hit him, and the rate each voice recording is
+// played at (`farmVox`, his `voice.rate`)
+export async function stkVoiceCheck({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const seen = []; const AC = w.AudioContext || w.webkitAudioContext, orig = AC.prototype.createBufferSource;
+  AC.prototype.createBufferSource = function () { const s = orig.call(this); const st = s.start.bind(s); s.start = (...a) => { if (s.buffer && s.buffer.duration > 0.25) seen.push({ r: s.playbackRate.value, d: s.buffer.duration }); return st(...a); }; return s; };
+  u.st.awake = true;
+  for (let k = 0; k < 8; k++) { try { b.hurtMutantTest(u, 1, 0.3); } catch (e) {} for (let i = 0; i < 30; i++) { b.frame(1); await sleep(5); } }
+  AC.prototype.createBufferSource = orig;
+  const rs = seen.map((x) => x.r).sort((a, b) => a - b);
+  log('voice recordings played when hit:', rs.length, '| their rates', seen.map((x) => x.r.toFixed(3) + '(' + x.d.toFixed(1) + 's)').join(' '), '| his voice rate', u.kind.voice.rate, 'pitch', u.kind.voice.pitch, 'f', u.kind.voice.f);
+}
+
+// HIS FEET STRAIGHT ON THE WALK (2026-11-30, the owner: "make his toes point forward … they should stay straight on the walk"): in the
+// game, his walk with its layers (the grip, the legs in, the foot twist fix): which way each foot's toes and each knee point
+export async function stkWalkFeetGame({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const m = u.model, V = () => new (b.camera.position.constructor)(), a = u.clips.gWalk; if (!a) { log('no walk'); return; }
+  const g = (n) => m.getObjectByName('b_MF_' + n), d = a.getClip().duration, out = { L: { t: [], k: [] }, R: { t: [], k: [] } };
+  log('the walk is the owner\'s', !!a.getClip()._stkBaked);
+  u.mixer.stopAllAction(); a.reset().play();
+  for (let i = 0; i < 48; i++) { a.time = d * i / 48; u.mixer.update(0); b.stkGripS(u, 1 / 30); try { b.stkElbowS(u); } catch (e) {} m.updateMatrixWorld(true);
+    const yaw = u.g.rotation.y, F = V().set(Math.sin(yaw), 0, Math.cos(yaw)), R = V().set(-Math.cos(yaw), 0, Math.sin(yaw));
+    const yw = (v) => { v.y = 0; if (v.lengthSq() < 1e-8) return 0; v.normalize(); return Math.atan2(v.dot(R), v.dot(F)) * 57.3; };
+    for (const s of ['L', 'R']) { const t = g('Thigh_' + s).getWorldPosition(V()), c = g('Calf_' + s).getWorldPosition(V()), f = g('Foot_' + s).getWorldPosition(V()), bl = g('Ball_' + s).getWorldPosition(V()), ax = f.clone().sub(t).normalize();
+      out[s].t.push(yw(bl.clone().sub(f))); const off = c.clone().sub(t.clone().addScaledVector(ax, c.clone().sub(t).dot(ax))); if (off.length() > 0.05) out[s].k.push(yw(off)); } }
+  for (const s of ['L', 'R']) { const T = out[s].t, K = out[s].k; log(s === 'L' ? 'left ' : 'right', '| toes', Math.min(...T).toFixed(0), 'to', Math.max(...T).toFixed(0), '| knee', K.length ? Math.min(...K).toFixed(0) + ' to ' + Math.max(...K).toFixed(0) : '-'); }
+}

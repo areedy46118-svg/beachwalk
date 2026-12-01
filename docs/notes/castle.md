@@ -3790,3 +3790,18 @@ the updated moves too in the poser".
   change, hold, pin, elbow or adjustment was exported at once: Sweep, Kick, Thrust, Walk and the Stand; the Slam stays as saved.
   The Stand now carries the owner's two old holds (left forearm, Spine_01), and the Spine_01 hold turns his chest up to 19 degrees
   off front in places (it was 0-4).
+- **His voice deeper** (2026-11-30, "pitch the strong knights voice down more"). His voice is the farmers' recordings (`farmVox`),
+  played at `clamp((pitch/124)^0.25, 0.93, 1.07)`; his `pitch` 84 already sat on the 0.93 floor. `voice.rate` now overrides that,
+  his at 0.80 (four semitones down), and his synthesised growls' `f` went 0.55 → 0.48. `stkVoiceCheck`: hit, his growls play at
+  0.31-0.39. Music test 23/23.
+- **His walk straight** (2026-11-30, "make his toes point forward and make is feet glitch around less they should stay straight on
+  the walk then save this to game"). On his walk (26 changes, the right thigh, calf, ball and toe held) the toes swung -27 to +27, the
+  right knee was out 15-58, and the foot jitter was 0.6.
+  - `tools/stkwalkfix.js` rebuilt it from his state, each of 240 moments:
+    - each leg twisted about the hip-ankle line to a knee of -8/+8, by how bent it is;
+    - each foot turned on its ankle to -4/+4;
+    - the legs smoothed (sigma 3).
+  - That is the walk's base in the poser now; his walk changes were cleared, with a backup in his browser (`stkBackup.beforeWalkFix`).
+  - Saved as gWalk. TRAP: `stkFootTwistFix` rewrote the saved walk's foot twist to the hold's at load and turned the toes 26-96 out
+    in the game. It now skips `_stkBaked` clips.
+  - `stkWalkFeetGame`: toes -4/+4, knees -8 and 4-10 in the game (`tools/stkwalkfeet.js` the same in the poser, jitter 0.18).
