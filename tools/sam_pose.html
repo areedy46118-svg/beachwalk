@@ -73,7 +73,7 @@
     </div>
     <p><b>Start from</b>:</p>
     <select id="moves"><option value="">— a pose —</option></select>
-    <div class="row"><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Your hold</button></div>
+    <div class="row"><button id="undo" title="Undo your last edit (Cmd+Z)">Undo last edit</button><button id="redo" title="Redo (Shift+Cmd+Z)">Redo</button><button id="reset">Your hold</button></div>
     <div class="row"><button id="mirLR">Left → right</button><button id="mirRL">Right → left</button></div>
     <div class="row"><button id="follow">Maul: in his fist</button><button id="fist">Back to his grip</button><button id="maul">Hide maul</button></div>
     <div class="row"><button id="copy">Copy pose</button></div>
@@ -674,6 +674,7 @@ const endDrag = () => {
     msg(ANIM.cur ? 'The sword sits there in his hand all through his ' + ANIM.cur.toLowerCase() + '.' : 'The sword sits there in his hand.');
     drag = null; orbit = null; tip.style.display = 'none'; return;
   }
+  if (drag && !drag.moved && !drag.wrote) { drag = null; orbit = null; tip.style.display = 'none'; return; }   /* (a click on a dot that moved nothing changes nothing: it used to keep the part as it was at that moment, a change and an Undo step each time) */
   if (drag && drag.heel) {
     const s = drag.heel, bones = LEG.map((n) => B[n + '_' + s]).filter(Boolean);
     if (ANIM.cur) { const after = bones.map((o) => o.quaternion.clone()); animPose(ANIM.t); const before = bones.map((o) => o.quaternion.clone());
@@ -695,6 +696,9 @@ const endDrag = () => {
   if (drag) { save(); if (ANIM.cur && (drag.turns || drag.curl)) { if (drag.turns) animEdit(drag.turns, drag.before); ANIM.playing = ANIM.wasPlaying; $('play').textContent = ANIM.playing ? 'Pause' : 'Play'; } }
   drag = null; orbit = null; tip.style.display = 'none';
 };
+let downAt = null;
+{ const cvs = renderer.domElement; cvs.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; }); cvs.addEventListener('pointermove', (e) => { if (drag && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 2.5) drag.moved = true; }); }
+addEventListener('keydown', (e) => { if (drag && 'qewasd'.includes((e.key || '').toLowerCase())) drag.moved = true; });
 renderer.domElement.addEventListener('pointerup', endDrag);
 renderer.domElement.addEventListener('pointercancel', endDrag);
 renderer.domElement.addEventListener('wheel', (e) => { e.preventDefault(); view.r *= Math.exp(e.deltaY * 0.0012); placeCam(); }, { passive: false });
@@ -806,16 +810,21 @@ addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if ('qewasd'.i
 const past = [], ahead = [];
 function snap() { const s = { q: [], pel: pelvis.position.clone(), free: M.free, W: M.W.clone() }; model.traverse((o) => { if (o.isBone) s.q.push([o, o.quaternion.clone()]); }); return s; }
 function put(s) { for (const [o, q] of s.q) o.quaternion.copy(q); pelvis.position.copy(s.pel); M.W.copy(s.W); if (s.free) M.free = true; else maulToFist(); model.updateMatrixWorld(true); maulHold(); }
-function remember() { if (!model) return; animMark(); past.push(snap()); if (past.length > 100) past.shift(); ahead.length = 0; }
+/* UNDO LAST EDIT (2026-12-01, the owner: "make an undo last edit in the poser"): a step is kept only when something changed since the
+ * last one (a click on a dot that moved nothing used to keep a step too, so Undo seemed to do nothing), and in a move a step holds all of
+ * it: the changes, pins, recordings, elbows, the eased turns, the locks (feet flat, left fist, right foot) and a "Go back" to a save. */
+function snapEq(a, b) { if (!a || !b || a.q.length !== b.q.length || !!a.free !== !!b.free || a.pel.distanceToSquared(b.pel) > 1e-12) return false; for (let i = 0; i < a.q.length; i++) if (a.q[i][0] !== b.q[i][0] || Math.abs(a.q[i][1].dot(b.q[i][1])) < 1 - 1e-9) return false; return true; }
+function remember() { if (!model) return; animMark(); const s = snap(); if (!snapEq(s, past[past.length - 1])) past.push(s); if (past.length > 100) past.shift(); ahead.length = 0; }
+function undoLeft(n) { return n ? ' (' + n + ' more back)' : ' (that was the first)'; }
 function undo() {
-  if (ANIM.cur) { if (!animPast.length) { msg('Nothing to undo.'); return; } animAhead.push(JSON.stringify({ k: ANIM.keys, p: ANIM.pins, r: ANIM.rec, e: ANIM.poles })); const s = JSON.parse(animPast.pop()); ANIM.keys = s.k || s; ANIM.pins = s.p || ANIM.pins; ANIM.rec = s.r || ANIM.rec; ANIM.poles = s.e || ANIM.poles; animSave(); msg('Undone.'); return; }
-  if (!past.length) return; ahead.push(snap()); put(past.pop()); save(); msg('Undone.'); }
+  if (ANIM.cur) { const cur = animState(); while (animPast.length && animSame(animPast[animPast.length - 1], cur)) animPast.pop(); if (!animPast.length) { msg('Nothing to undo.'); return; } animAhead.push(cur); animPut(animPast.pop()); msg('Undone' + undoLeft(animPast.length) + '.'); return; }
+  const cur = snap(); while (past.length && snapEq(past[past.length - 1], cur)) past.pop(); if (!past.length) { msg('Nothing to undo.'); return; } ahead.push(cur); put(past.pop()); save(); msg('Undone' + undoLeft(past.length) + '.'); }
 function redo() {
-  if (ANIM.cur) { if (!animAhead.length) return; animPast.push(JSON.stringify({ k: ANIM.keys, p: ANIM.pins, r: ANIM.rec, e: ANIM.poles })); const s = JSON.parse(animAhead.pop()); ANIM.keys = s.k || s; ANIM.pins = s.p || ANIM.pins; ANIM.rec = s.r || ANIM.rec; ANIM.poles = s.e || ANIM.poles; animSave(); msg('Redone.'); return; }
-  if (!ahead.length) return; past.push(snap()); put(ahead.pop()); save(); msg('Redone.'); }
+  if (ANIM.cur) { if (!animAhead.length) { msg('Nothing to redo.'); return; } animPast.push(animState()); animPut(animAhead.pop()); msg('Redone.'); return; }
+  if (!ahead.length) { msg('Nothing to redo.'); return; } past.push(snap()); put(ahead.pop()); save(); msg('Redone.'); }
 $('undo').onclick = undo; $('redo').onclick = redo;
 let ownerHold = null;
-$('reset').onclick = () => { if (ownerHold) { putPose(ownerHold); save(); msg('Back to your hold.'); return; } remember(); for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); maulToFist(); model.updateMatrixWorld(true); save(); msg('Back to his rest pose.'); };
+$('reset').onclick = () => { if (ownerHold) { remember(); putPose(ownerHold); save(); msg('Back to your hold.'); return; } remember(); for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); maulToFist(); model.updateMatrixWorld(true); save(); msg('Back to his rest pose.'); };
 $('fist').onclick = () => { remember(); maulToFist(); save(); msg('The maul is back in his grip as he holds it.'); };
 $('follow').onclick = () => {
   M.follow = !M.follow; $('follow').textContent = 'Maul: ' + (M.follow ? 'in his fist' : 'loose');
@@ -888,7 +897,7 @@ function loadMenu() {
     for (const [i, q] of menu.entries()) { const o = document.createElement('option'); o.value = String(i); o.textContent = q.name; $('moves').appendChild(o); }
   });
 }
-$('moves').onchange = () => { const q = menu[+$('moves').value]; if (q && putPose(q)) { save(); msg(q.name + ' — now shape him.'); } $('moves').blur(); };
+$('moves').onchange = () => { const q = menu[+$('moves').value]; if (q) remember(); if (q && putPose(q)) { save(); msg(q.name + ' — now shape him.'); } $('moves').blur(); };
 
 // ---- THE MOVE PLAYED SLOWLY, AND SHAPED AS IT PLAYS (2026-11-30, the owner: "show me the animation in the preview slowly with this pose
 // in mind and ill tweak it", "save it as i slowly tweak it as it loops play the animations very slow"). His blows as the game plays them
@@ -1097,6 +1106,7 @@ function bake() {
     const OWN = []; for (const n of OWNSET) { const o = byName[n]; if (o) OWN.push([o, o.quaternion.clone()]); }   // (yours, as you made it)
     applyAdj(s / BAKE_N);
     if (typeof stkLunge === 'function') stkLunge(s / BAKE_N);
+    if (typeof stkFeetFlat === 'function') stkFeetFlat(s / BAKE_N);
     holdIn(s / BAKE_N);
     if (plant) plantFoot(plant);
     /* (his left arm moving naturally — the owner: "his left arm is moving too weird fix it make it more natural": the fist sliding up and
@@ -1111,6 +1121,7 @@ function bake() {
     elbowsDown(s / BAKE_N);
     clearArms();
     untwist('L'); untwist('R');
+    if (typeof stkFloorKeep === 'function') stkFloorKeep();
     samCarry(samS2);
     const ownPut = (gripL) => { for (const [o, q] of OWN) { if (gripL && samIsLeftArm(o)) continue; o.quaternion.copy(q); } model.updateMatrixWorld(true); };   // (his left arm the grip's, when his left hand holds the handle)
     ownPut(); samPinKatana(); samLeftOnHandle(); samLeftWrist(); ownPut(LOCK.leftHaft); samPinKatana(); samLeftOnHandle(); samLeftWrist();
@@ -1143,6 +1154,7 @@ function bake() {
   });
   const P = new Float32Array(BAKE_N * 3);
   for (let s = 0; s < BAKE_N; s++) for (let c = 0; c < 3; c++) { let v = 0; for (let d = -K; d <= K; d++) v += pel[(((s + d) % BAKE_N + BAKE_N) % BAKE_N) * 3 + c] * wts[d + K]; P[s * 3 + c] = v / ws; }
+  if (typeof stkFloorKeepBaked === 'function') stkFloorKeepBaked(tracks, P);
   { const RC2 = ANIM.rec[ANIM.cur] || {};   // (the moments you held a part: exactly as you held them, after the smoothing)
     const qq = new THREE.Quaternion();
     for (const [o, S] of tracks) { const H = RC2[o.name]; if (!H || !Object.keys(H).length || (LOCK.leftHaft && samIsLeftArm(o))) continue; for (let s = 0; s < BAKE_N; s++) if (samRecAt(H, s, qq)) S.set([qq.x, qq.y, qq.z, qq.w], s * 4); } }
@@ -1697,7 +1709,16 @@ function keyHere(make) {
   return k;
 }
 const animPast = [], animAhead = [];
-function animMark() { if (!ANIM.cur) return; animPast.push(JSON.stringify({ k: ANIM.keys, p: ANIM.pins, r: ANIM.rec, e: ANIM.poles })); if (animPast.length > 100) animPast.shift(); animAhead.length = 0; }
+function animState() { const c = ANIM.cur, A = ANIM.data && ANIM.data[c]; return { s: JSON.stringify({ k: ANIM.keys, p: ANIM.pins, r: ANIM.rec, e: ANIM.poles, a: ANIM.adj, L: LOCKS }), c, fr: A && A.frames, b: typeof STKBASE !== 'undefined' ? STKBASE[c] : undefined }; }
+function animSame(x, y) { return !!x && !!y && x.s === y.s && x.c === y.c && x.fr === y.fr && x.b === y.b; }
+function animPut(S) {
+  const s = JSON.parse(S.s); ANIM.keys = s.k || {}; ANIM.pins = s.p || {}; ANIM.rec = s.r || {}; ANIM.poles = s.e || {}; if (s.a) ANIM.adj = s.a;
+  if (s.L) { for (const n in LOCKS) delete LOCKS[n]; Object.assign(LOCKS, s.L); lockSave(); if (typeof lockText === 'function') lockText(); if (typeof stkFlatText === 'function') stkFlatText(); }
+  const A = ANIM.data && ANIM.data[S.c]; if (A && S.fr) A.frames = S.fr;
+  if (typeof STKBASE !== 'undefined' && S.c) { if (S.b) STKBASE[S.c] = S.b; else delete STKBASE[S.c]; try { localStorage.setItem('samBase', JSON.stringify(STKBASE)); } catch (e) { /* */ } }
+  baked = null; animSave();
+}
+function animMark() { if (!ANIM.cur) return; const s = animState(); if (!animSame(animPast[animPast.length - 1], s)) animPast.push(s); if (animPast.length > 100) animPast.shift(); animAhead.length = 0; }
 /* A CHANGE TO THE WHOLE MOVE (the owner: "some changes just revert back it looks like i didnt change anything" — a small change next to
  * one of his earlier ones was blended straight back into it a moment later). By default what you do to a part is done to it all
  * through the move: the turn you gave it (before -> after, in its own frame) is laid onto every change it already has, or, if it has
@@ -1811,8 +1832,8 @@ $('spin').onclick = () => { SPIN = !SPIN; try { localStorage.setItem('samSpin', 
 $('lhHold').onclick = () => { if (!ANIM.cur) { msg('Pick a move first.'); return; } samLeftHoldTake(); msg('His left hand stays there on the handle all through his ' + ANIM.cur.toLowerCase() + '.'); };
 $('lhFree').onclick = () => { if (!ANIM.cur) return; delete SAMLH[ANIM.cur]; samLeftHoldSave(); msg('His left hand is free again in his ' + ANIM.cur.toLowerCase() + '.'); };
 $('lockW').onclick = () => { LOCK.leftWrist = !LOCK.leftWrist; lockSave(); keysVer++; lockText(); msg(LOCK.leftWrist ? 'His left wrist turns his fist onto the handle.' : 'His left wrist is yours: shape it any way.'); };
-$('lockL').onclick = () => { LOCK.leftHaft = !LOCK.leftHaft; lockSave(); keysVer++; lockText(); msg(LOCK.leftHaft ? 'His left hand holds the handle again.' : 'His left arm is yours: shape it any way.'); };
-$('lockF').onclick = () => { LOCK.plantR = !LOCK.plantR; lockSave(); keysVer++; lockText(); msg(LOCK.plantR ? 'His right foot is planted flat again.' : 'His right leg is yours: shape it any way.'); };
+$('lockL').onclick = () => { animMark(); LOCK.leftHaft = !LOCK.leftHaft; lockSave(); keysVer++; lockText(); msg(LOCK.leftHaft ? 'His left hand holds the handle again.' : 'His left arm is yours: shape it any way.'); };
+$('lockF').onclick = () => { animMark(); LOCK.plantR = !LOCK.plantR; lockSave(); keysVer++; lockText(); msg(LOCK.plantR ? 'His right foot is planted flat again.' : 'His right leg is yours: shape it any way.'); };
 lockText();
 $('whole').onclick = () => {
   mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length]; wholeMove = mode !== 'moment'; $('whole').textContent = MODE_TXT[mode];
@@ -1924,7 +1945,7 @@ window.__stkExport = (n = 60) => {
   animPose(t0);
   return { what: 'the samurai\'s ' + ANIM.cur.toLowerCase() + ' as the owner shaped it in tools/sam_pose.html (every bone\'s local turn, the pelvis\'s place, ' + (n + 1) + ' frames over the clip)', clip: A.clip, dur: A.dur, hit: A.hit, n, names, q, pel, p: P, gp: SAMGP[ANIM.cur] || null };
 };
-window.__stkDbg = () => ({ holdIn, armsIn, gripInReach, elbowsDown, ANIM, bump: () => { keysVer++; }, lockOf, lockSave, torsoBuild, torsoFrame, torsoIn, torsoCell, animPose, animPoseRaw, clearArms, leftOnHaft, untwist, applyPole, applyAdj, plantFoot, plantRef, reachArm, B, H, THREE, LOCK });
+window.__stkDbg = () => ({ undoStacks: () => ({ animPast, animAhead, past, ahead }), holdIn, armsIn, gripInReach, elbowsDown, ANIM, bump: () => { keysVer++; }, lockOf, lockSave, torsoBuild, torsoFrame, torsoIn, torsoCell, animPose, animPoseRaw, clearArms, leftOnHaft, untwist, applyPole, applyAdj, plantFoot, plantRef, reachArm, B, H, THREE, LOCK });
 window.__stkClip = (n = 120) => {   // (the elbows, the forearms and the wrists)
   const T = torsoBuild(); if (!T) return null; const out = { L: [], R: [] }, t0 = ANIM.t, pad = 0.06 * H / 2.07, o = new THREE.Vector3();
   for (let i = 0; i < n; i++) { animPose(i / n); model.updateMatrixWorld(true); torsoFrame(T);

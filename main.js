@@ -3355,7 +3355,11 @@ function updateMood() {
   /* (NO LONGER — 2026-11-30, the owner: "give this section of the castle a more misty beachwalk feel. more cold blue spooky tint like the
    * beach he should be scary ... this scene should feel like bloodborne". The beach's own cold night comes over XIII's walls now, colder
    * and darker than the sand's: its fires stay warm in it, points of light in the blue, and the mist is thicker — `scene.fog` below.) */
-  if (inC13) { T.x *= 0.56; T.y *= 0.66; T.z *= 0.86; }   // (darker as well as colder: at 0.78/0.88/1.06 and the mist at 1.7 the court went a pale wall and he was gone in it at 16 m)
+  if (inC13) { T.x *= 0.56; T.y *= 0.66; T.z *= 0.86; }
+  /* AND THROUGH THE ARCH, HIS COURT IS COLDER AND DARKER STILL (2026-12-01, the owner: "make the lighting in this area more blueish and
+   * different tone then the previous part of the castle this part should feel more sinister and dark like something lurks"): the
+   * strong knight's court eased in over the ten metres past the arch (`c13WestK`) — a deeper blue, less light, thicker air. */
+  if (inC13) { const k = c13WestK(); T.x *= 1 - 0.34 * k; T.y *= 1 - 0.20 * k; T.z *= 1 + 0.04 * k; }   // (darker as well as colder: at 0.78/0.88/1.06 and the mist at 1.7 the court went a pale wall and he was gone in it at 16 m)
   /* AND ON THE LIGHTHOUSE'S ROCK THE NIGHT IS SILVER: a little brighter and colder, more again at the top */
   if (isleMagicK > 0) { const k = isleMagicK * (1 + 0.4 * isleTopK); T.x *= 1 + 0.02 * k; T.y *= 1 + 0.06 * k; T.z *= 1 + 0.13 * k; }
   if (elvSecK > 0.001 || elvAirK > 0.001) { const k = Math.max(elvAirK, elvSecK * 0.5); T.x *= 1 - 0.20 * k; T.y *= 1 - 0.15 * k; T.z *= 1 - 0.06 * k; }   // colder and darker from Elvédor on, and most behind the dune
@@ -3384,7 +3388,7 @@ function updateMood() {
     scene.fog.density *= 1 + 0.55 * wkA * (1 - wkR);
     scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, MOOD_DENS, 0.92 * wkA * wkR);
   }
-  if (inC13) scene.fog.density *= C13_AIR_MIST;    // the beach's mist and more over the courts, cold blue (`FOG_TINT` above; was 0.9 and amber)
+  if (inC13) scene.fog.density *= C13_AIR_MIST * (1 + 0.45 * c13WestK());   // (and thicker in his court)    // the beach's mist and more over the courts, cold blue (`FOG_TINT` above; was 0.9 and amber)
   if (isleMagicK > 0) scene.fog.density *= 1 - 0.30 * isleMagicK - 0.12 * isleTopK;   // the air over the island is clearer than the beach's, and still a haze (the owner, 2026-10-13: "more misty")
   const B = MOOD_BASE || (MOOD_BASE = [
     [skyUniforms.uHorizon.value, 1.0], [skyUniforms.uTop.value, 0.6], [skyAmbient.color, 1.0], [skyHemi.color, 1.0],
@@ -14265,6 +14269,11 @@ let devFortWait = null;
  * there (`placeInC13`) — and, once he is standing at his post, 12 m out in front of him, facing him, Myles where he is. Walk in and his
  * standoff plays as it does on foot (`STK_CUT_R`). No save is written. */
 let devC13Wait = null;
+/* (THE GARGOYLES LET YOU BE AFTER THE TELEPORT — 2026-12-02, the owner: "gargoyeles should not attack when i teleport to strong knight".
+ * They wake on distance alone — within `GARG_NEAR_DOOR` of the locked arch — and the teleport sets you down on the knight's side of that
+ * same arch. While this is set they stay on their walls, the door does not wake them, and the farmers' raid after them is not owed;
+ * it holds until you leave Castle XIII.) */
+let devC13Quiet = false;
 function devTeleportC13() {
   if (devShopBusy()) return false;
   devLeaveRooms();
@@ -14277,6 +14286,9 @@ function devTeleportC13() {
   camera.position.set(x, beachGroundAt(x, z) + playerEye(), z); camBaseY = camera.position.y;
   velocity.set(0, 0, 0); knockback.set(0, 0, 0); _preMove.set(x, 0, z);
   devC13Wait = { t: performance.now(), x, z, stage: 0 }; blackoutEl.style.opacity = '1';
+  devC13Quiet = true;
+  if (GARG.phase === 1) { GARG.phase = 0; GARG.wingless = null; GARG.scene = null; for (const u of gargAlive()) { u.st.hp = u.kind.hp; gargMend(u); gargPerch(u); } }   /* (a fight already on: back on their walls, whole) */
+  gargRaidClear();
   catchBreath();
   return true;
 }
@@ -14298,6 +14310,17 @@ function devC13Tick() {
     let spot = null;
     /* (on a bearing whose straight line in to him crosses nothing — the fountain stood between at his front, and hid him) */
     const clear = (x, z) => { for (let s = 0.1; s <= 0.9; s += 0.04) { const qx = P.x + (x - P.x) * s, qz = P.z + (z - P.z) * s; if (c13CourtAt(qx, qz) === null || c13Overlaps(qx - C13_X, qz - C13_Z, 0.5)) return false; } return true; };
+    /* (AT THE WAY IN, BEFORE HIS SCENE — 2026-12-02, the owner: "make the teleport before the cutscene with strong knight then i can walk
+     * into the start of it": just through the arch into his court, on his side of it, facing in — the cold and the mist ahead of you and
+     * him in it, the standoff yours to walk into (`STK_CUT_R`). Out in front of him, as before, if the arch's side has no room.) */
+    if (c13Arch) {
+      const A = c13Arch, mx = A.ax + A.ux * A.L * 0.5, mz = A.az + A.uz * A.L * 0.5, kx = P.x - C13_X, kz = P.z - C13_Z;
+      let nx = A.ux, nz = A.uz; if (nx * (kx - mx) + nz * (kz - mz) < 0) { nx = -nx; nz = -nz; }   /* (the passage runs along u, through the wall's thickness) */
+      for (const d of [2.6, 3.4, 2.0, 4.4, 5.5]) {
+        const lx = mx + nx * (A.L * 0.5 + d), lz = mz + nz * (A.L * 0.5 + d), x = C13_X + lx, z = C13_Z + lz, f = c13CourtAt(x, z);
+        if (f !== null && !c13Overlaps(lx, lz, 0.6) && Math.hypot(P.x - x, P.z - z) > STK_CUT_R + 1.5) { spot = { x, z, f }; break; }
+      }
+    }
     for (const d of [12, 14, 10, 16]) for (const a of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0]) {
       if (spot) break;
       const x = P.x + Math.sin(yaw + a) * d, z = P.z + Math.cos(yaw + a) * d, f = c13CourtAt(x, z);
@@ -23026,22 +23049,22 @@ const blade = { hits: new Set(), first: null, prev: [], cur: [], swing: -1, wall
  * follow-through through the stone. Stone, metal, rock, concrete throw it back: the jolt up the arms, a frozen beat, the edge
  * kicked back toward where it came from and a slower way home; wood takes a bite and holds it a moment before it comes out. A cut
  * stopped by a wall cleaves nobody behind it. The rapier, the mace's overhead and the boot keep their own. */
-const SWALL = { on: false, t: 0, p0: 0, hard: true, pose: [0, 0, 0, 0, 0, 0] };
+const SWALL = { on: false, t: 0, p0: 0, hard: true, k: 1, pose: [0, 0, 0, 0, 0, 0] };
 /* (TAKEN OUT THE SAME DAY — 2026-11-27, the owner: "TAKE OUT THE WEAPONS STOPPING ON WALLS WE ADDED TODAY". Off: the edge's own lines
  * are not asked against the world through the strike, and a blow on a wall at the crosshair gives its sound, sparks, chips and scar
  * (`solidStrikeFx`) but the swing goes on through as it did before. `SWALL` itself stays for the CLASH, steel on a man's steel
  * (`bladeClash`), which still throws your blade back.) */
 const BLADE_WALL_STOP = false;
-function swallStart(surface, P, pose = null) {
+function swallStart(surface, P, pose = null, k = 1) {   /* (`k`: how hard it throws the swing back — 1 off a wall; the strong knight's plate by how whole it is) */
   if (!equipped || equipped.rapier || (equipped.slam && digOverhead) || KSTRIKE.on || SWALL.on) return;
-  SWALL.on = true; SWALL.t = 0; SWALL.p0 = Math.min(digT, 0.97); SWALL.hard = surface !== 'wood';
+  SWALL.on = true; SWALL.t = 0; SWALL.p0 = Math.min(digT, 0.97); SWALL.hard = surface !== 'wood'; SWALL.k = k;
   for (let i = 0; i < 6; i++) SWALL.pose[i] = (pose || _pose)[i];   // (where the edge MET it: the frame the line found it, not the one after)
   blade.prev.length = 0;
   if (SWALL.hard) {
     hitstop = Math.max(hitstop, 0.05 + P * 0.035);
-    guardShockV += 4.6 * (0.6 + P);
-    addTrauma(0.17 + P * 0.2);
-    vmImpulse(-(1.3 + P * 0.4));
+    guardShockV += 4.6 * (0.6 + P) * k;
+    addTrauma((0.17 + P * 0.2) * Math.min(1, k));
+    vmImpulse(-(1.3 + P * 0.4) * k);
     if (isBlade()) { try { playSample('metalClink', 0.45 + P * 0.3, 0.08, 0.85 + Math.random() * 0.2); } catch (e) {} }
   } else {
     hitstop = Math.max(hitstop, 0.065 + P * 0.04);
@@ -23095,7 +23118,7 @@ function swallTrack(out, p) {
   const hold = SWALL.hard ? 0.34 : 0.42;
   if (rt < hold) {
     const b = rt / hold;
-    const kick = SWALL.hard ? Math.sin(Math.PI * Math.min(1, b * 1.15)) * 0.45 * (1 - 0.4 * b) : 0.05 * Math.sin(Math.PI * b);
+    const kick = SWALL.hard ? Math.sin(Math.PI * Math.min(1, b * 1.15)) * 0.45 * (SWALL.k ?? 1) * (1 - 0.4 * b) : 0.05 * Math.sin(Math.PI * b);
     poseMix(out, SWALL.pose, _poseA, Math.max(0, kick));
   } else poseMix(out, SWALL.pose, REST_POSE, easeInOutCubic((rt - hold) / (1 - hold)));
 }
@@ -25008,7 +25031,7 @@ function farMaskBegin() {
 function farMaskEnd(hid) { if (hid) for (const o of hid) o.visible = true; }
 const _cuF = new THREE.Frustum(), _cuM = new THREE.Matrix4(), _cuS = new THREE.Sphere();
 function cullUnitModels() {
-  const live = introDone && !(bootHold > 0) && !restore;
+  const live = introDone && !(bootHold > 0) && !restore && !stkCut;   // (not in the strong knight's scene: its camera is not yours, and Myles was hidden in its shot — 2026-12-01)
   if (live) { camera.updateMatrixWorld(); _cuM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _cuF.setFromProjectionMatrix(_cuM); }
   for (const u of mutants) {
     const m = u.model; if (!m) continue;
@@ -44737,7 +44760,10 @@ const _knV = new THREE.Vector3();
  * death's own lesson. The alien reverses a 1.6 s reel; the knight has a real
  * fall and a real rise of his own lengths, and the whole thing has to be
  * short enough that the fight does not stop while it plays. */
-const knockOf = (u) => (u && u.kind && u.kind.knock) || NTAR_KNOCK;
+const knockOf = (u) => (u && u.st && u.st.knockK) || (u && u.kind && u.kind.knock) || NTAR_KNOCK;
+/* (AND A KNOCKDOWN MAY BRING ITS OWN REEL — 2026-12-01, the strong knight's cuirass torn off: the owner's "Shoulder Hit And Fall",
+ * `mutKnockdown(u, { clip, K })`; the kind's own fall otherwise. Both let go when he is up.) */
+const knockClipOf = (u) => (u.st && u.st.knockClip) || u.kind.knockClip;
 /* WHERE A CLIP'S OWN ROOT HAS GOT TO, a fraction of the way through it, in
  * the clip's own frame. The retarget keeps the whole curve for exactly this:
  * a gait's travel belongs to the game, which owns the speed, but a knockdown
@@ -44781,7 +44807,8 @@ function knockClipTime(s, dur, u) {
  * pack time and the heading is set here — and hands the fight to you for
  * three and a half seconds. He gets up with his poise full: it is an
  * opening, not a free kill. */
-function mutKnockdown(u) {
+function mutKnockdown(u, ov = null) {
+  u.st.knockClip = (ov && ov.clip) || null; u.st.knockK = (ov && ov.K) || null;
   u.st.knocked = true;
   u.st.down = knockTotal(u);
   u.st.atk = -1; u.st.chainAt = -1; u.st.chained = false; u.st.chainN = 0;
@@ -44804,8 +44831,8 @@ function mutKnockdown(u) {
    * measures at both ends of every clip: the rise is turned by the
    * difference and the two become one motion. Measured: the fall ends lying
    * at -136 deg and the rise starts at +170, so the rise carries +54. */
-  u.st.knockYaw = Math.atan2(camera.position.x - u.g.position.x, camera.position.z - u.g.position.z);
-  const fa = u.clipAz[u.kind.knockClip], ra = u.kind.riseClip && u.clipAz[u.kind.riseClip];
+  u.st.knockYaw = ov && ov.yaw != null ? ov.yaw : Math.atan2(camera.position.x - u.g.position.x, camera.position.z - u.g.position.z);
+  const fa = u.clipAz[knockClipOf(u)], ra = u.kind.riseClip && u.clipAz[u.kind.riseClip];
   u.st.riseYaw = (fa && ra && fa.endH > 0.5 && ra.startH > 0.5)
     ? _angDiff((fa.end - ra.start) * Math.PI / 180, 0) : 0;
   u.g.rotation.y = u.st.knockYaw;
@@ -46057,10 +46084,10 @@ function mutAnim(u, dt, moving) {
       const a = mutPlay(u, u.kind.riseClip, false);
       if (a) { a.paused = true; a.time = clampTime(a, Math.min(1, (s - KN.fall - KN.lie) / KN.rise) * a.getClip().duration); }
     } else if (u.kind.riseClip) {
-      const a = mutPlay(u, u.kind.knockClip, false);
+      const a = mutPlay(u, knockClipOf(u), false);
       if (a) { a.paused = true; a.time = clampTime(a, Math.min(1, s / KN.fall) * a.getClip().duration); }
     } else {
-      const a = mutPlay(u, u.kind.knockClip, false);
+      const a = mutPlay(u, knockClipOf(u), false);
       if (a) { a.paused = true; a.time = clampTime(a, knockClipTime(s, a.getClip().duration, u)); }
     }
   } else if (u.st.stun > 0) {
@@ -51017,8 +51044,31 @@ const _krA = new THREE.Vector3(), _krB = new THREE.Vector3(), _krQ = new THREE.Q
 const _dfB = new THREE.Vector3();
 // (the big bones a body lies and rises on — built once; `downFloorKeep` and the blend's floor check in `ragOutAll` both read it)
 function dfBonesOf(u) { return u.dfBones || (u.dfBones = (() => { const out = []; u.model.traverse((o) => { if (o.isBone && /Head$|Head_|Hand$|Hand_|Hips|Spine2|Foot$|Foot_|ForeArm|Leg$|Leg_|Calf|Thigh/.test(o.name) && !/Finger|Thumb|Index|Middle|Ring|Pinky|HeadTop|Toe/.test(o.name)) out.push(o); }); return out; })()); }
+// the lowest point of a body's skin, from a sample of its vertices (about 600), skinned as it stands this frame
+const _dfS = new THREE.Vector3();
+function dfSkinLow(u) {
+  if (!u.dfSkin) { let body = null, nv = 0; u.model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; body = o; } }); u.dfSkin = body ? { body, nv, st: Math.max(1, Math.floor(nv / 600)) } : { body: null }; }
+  const S = u.dfSkin, b = S.body; if (!b) return null;
+  u.g.updateMatrixWorld(true); b.skeleton.update();   /* (the group too: where he was moved this frame, or the lift read last frame's height and fed on itself) */
+  const PA = b.geometry.attributes.position; let lo = Infinity;
+  for (let k = 0; k < S.nv; k += S.st) { _dfS.fromBufferAttribute(PA, k); b.applyBoneTransform(k, _dfS); _dfS.applyMatrix4(b.matrixWorld); if (_dfS.y < lo) lo = _dfS.y; }
+  return lo;
+}
 function downFloorKeep(u, floorY, settle = 0) {
   if (!u.model) return;
+  /* (a body whose fall and rise are seated on its own skin — the strong knight, `stkSeatClip` — needs none of this: read by his joints,
+   * his ankles 0.2 m and more over his soles, it pulled him 0.3 m into the paving as he stood up) */
+  if (u.dfSeated && !(u.st && u.st.riseClipNow)) {   /* (and between them — the fall blending into the rise dipped him 0.1 m — his skin, not his joints, is kept on the floor) */
+    const p = u.g.position, floor = floorY !== undefined ? floorY : p.y - (u.dfLift || 0), lo = dfSkinLow(u);
+    const want = lo === null ? 0 : floor + 0.02 - (lo - (u.dfLift || 0)), cur = u.dfLift || 0;   /* (both ways: a body on the ground has something on it — the fall blending into the rise had him 0.25 m up for a moment) */
+    /* (EASED — 2026-12-02, the owner: "he lagged bad standing up from the shoulder hit": the lowest point of him passes from one part to
+     * another (a heel, the coat's hem, an elbow) and the height it asked for jumped up to 0.12 m in a frame, a stutter. Up out of the
+     * floor quickly, down onto it gently.) */
+    const now = performance.now(), dk = Math.min(0.1, Math.max(0, (now - (u.dfT || now)) / 1000)); u.dfT = now;
+    const nl = cur + (want - cur) * Math.min(1, dk * (want > cur ? 24 : 15)), d = nl - cur;
+    p.y += d; u.dfLift = nl; if (Math.abs(d) > 1e-5) u.g.updateMatrixWorld(true);
+    return;
+  }
   const L = dfBonesOf(u);
   if (!L.length) return;
   u.model.updateMatrixWorld(true);
@@ -51243,7 +51293,7 @@ function kickRagRise(u) {
   // the knockdown's own rise, from here
   S.riseDur = u.kickRiseRoar ? 1.3 : (u.clips[pick] && u.clips[pick].getClip().duration) || KN.rise;
   S.knocked = true; S.down = S.riseDur; S.knockTurn = 0; S.knockAcc = null; S.downThud = true; S.riseYaw = 0; S.knockYaw = yaw;
-  const tf = clipTravelAt(u, u.kind.knockClip, 1), cf = Math.cos(yaw), sf = Math.sin(yaw);
+  const tf = clipTravelAt(u, knockClipOf(u), 1), cf = Math.cos(yaw), sf = Math.sin(yaw);
   u.hitFrom.copy(u.g.position);
   if (tf) { u.hitFrom.x -= tf.x * cf + tf.y * sf; u.hitFrom.z -= -tf.x * sf + tf.y * cf; }
   S.cool = Math.max(S.cool || 0, S.riseDur + 0.4);
@@ -52723,7 +52773,7 @@ function updateMutantUnit(u, dt) {
        * step on the heading he has at that moment — rotating the whole of
        * the travel so far by the new heading would swing him sideways
        * across the sand as he turns. */
-      const tf = clipTravelAt(u, u.kind.knockClip, Math.min(1, s / KN.fall));
+      const tf = clipTravelAt(u, knockClipOf(u), Math.min(1, s / KN.fall));
       const T = u.st.knockAcc || (u.st.knockAcc = { tx: 0, tz: 0, ax: 0, az: 0 });
       if (tf) {
         const ddx = tf.x - T.tx, ddz = tf.y - T.tz; T.tx = tf.x; T.tz = tf.y;
@@ -52737,7 +52787,7 @@ function updateMutantUnit(u, dt) {
     } else if (KN.slide == null) {
       const cf = Math.cos(u.st.knockYaw), sf = Math.sin(u.st.knockYaw);
       p.copy(u.hitFrom);
-      const tf = clipTravelAt(u, u.kind.knockClip, s / KN.fall);
+      const tf = clipTravelAt(u, knockClipOf(u), s / KN.fall);
       if (tf) p.x += tf.x * cf + tf.y * sf, p.z += -tf.x * sf + tf.y * cf;
       if (s >= KN.fall + KN.lie && u.kind.riseClip) {
         const cr = Math.cos(yaw), sr = Math.sin(yaw);
@@ -52785,7 +52835,7 @@ function updateMutantUnit(u, dt) {
       const cur = _knV.copy(H.bone.position).sub(H.pos).dot(H.up) / up2;
       H.bone.position.copy(H.pos).addScaledVector(H.up, Math.min(cur, want));
     }
-    if (u.st.down <= 0) u.st.downThud = false;
+    if (u.st.down <= 0) { u.st.downThud = false; u.st.knockClip = null; u.st.knockK = null; }
     return;
   }
   // the roar: it does not move through it, which is the beat that says what
@@ -61886,15 +61936,19 @@ function dojoPeekAt(t) {
 let _c13LightSaved = null;
 const C13_LAMP_K = 1.7;
 const _c13Warm = new THREE.Color(1.22, 1.0, 0.8);
+// how far into the strong knight's court you are: 0 at the arch's east side, 1 ten metres past it (west)
+function c13WestK() { if (!inC13) return 0; const lx = camera.position.x - C13_X; return THREE.MathUtils.smoothstep(C13_ARCH.x + 2 - lx, 0, 10); }
+const _c13Cold = new THREE.Color(0.62, 0.78, 1.18), _c13Tone = new THREE.Color();
 function c13LightsTick(on) {
   if (on) {
     if (!_c13LightSaved) _c13LightSaved = {
       mi: moonLight.intensity, ai: skyAmbient.intensity, hg: skyHemi.groundColor.clone(), hi: skyHemi.intensity };
     const S = _c13LightSaved;
     // intensities only: the colours belong to `updateMood`, which tints them every frame (warm, in here)
-    moonLight.intensity = S.mi * 2.4;
-    skyAmbient.intensity = S.ai * 2.7;
-    skyHemi.groundColor.setHex(0x5a3a22); skyHemi.intensity = S.hi * 2.5;
+    const wk = c13WestK();   // (his court: less light, cold — `c13WestK`)
+    moonLight.intensity = S.mi * 2.4 * (1 - 0.38 * wk);
+    skyAmbient.intensity = S.ai * 2.7 * (1 - 0.45 * wk);
+    skyHemi.groundColor.setHex(0x5a3a22).lerp(_c13Tone.setHex(0x141c30), wk); skyHemi.intensity = S.hi * 2.5 * (1 - 0.4 * wk);
     /* AND THE STONE ITSELF. Castle XIII is lit mostly through its own
      * emissive map (the night's level handed back, `fortDress`'s way), which
      * no lamp or ambient moves — so inside, that self-light is lifted and
@@ -61904,7 +61958,7 @@ function c13LightsTick(on) {
       S.mats = [];
       c13World.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.emissiveMap && /^acmat/.test(m.name) && !S.mats.some((q) => q.m === m)) S.mats.push({ m, e: m.emissive.clone(), k: m.emissiveIntensity }); });
     }
-    for (const q of S.mats) { q.m.emissive.copy(q.e).multiply(_c13Warm); q.m.emissiveIntensity = q.k * 1.45; }
+    { const wk = c13WestK(); _c13Tone.copy(_c13Warm).lerp(_c13Cold, wk); for (const q of S.mats) { q.m.emissive.copy(q.e).multiply(_c13Tone); q.m.emissiveIntensity = q.k * 1.45 * (1 - 0.4 * wk); } }
   } else if (_c13LightSaved) {
     const S = _c13LightSaved;
     moonLight.intensity = S.mi;
@@ -99332,7 +99386,7 @@ function updateC13(dt) {
   updateC13Thrive(dt);
   if (c13World.visible) {
     const t = performance.now() * 0.001;
-    const K = inC13 ? C13_LAMP_K : 1;
+    const K = inC13 ? C13_LAMP_K * (1 - 0.45 * c13WestK()) : 1;   // (his court's fires lower)
     for (const l of c13Life.lamps) l.L.intensity = K * l.base * (0.86 + 0.09 * Math.sin(t * 7.1 + l.ph) + 0.05 * Math.sin(t * 12.7 + l.ph * 2));
   }
   c13LightsTick(inC13 && !inRoom());
@@ -100221,6 +100275,7 @@ function c13SwingLanterns(t) {
 const C13_DYE = {
   madder: [112, 38, 32], woad: [42, 54, 80], weld: [150, 116, 56], linen: [170, 156, 128],
   walnut: [72, 56, 42], moss: [66, 76, 46], ochre: [132, 94, 52], soot: [34, 30, 28],
+  green: [38, 104, 62], chalk: [222, 216, 200],   // (the strong knight's stall's stripes, 2026-12-01)
 };
 function c13Rgb(c, k = 1) { return `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`; }
 // value noise on a small random lattice, bilinear and smoothed: the low-frequency unevenness everything made by hand has
@@ -101149,7 +101204,9 @@ function* c13BuildMarket() {
   }
   const goods = [];
   if (best && bs >= 4.5) {
-    c13BuildFountain(G, best[0], best[1]);
+    /* (NO FOUNTAIN — 2026-12-01, the owner: "make when walking in to the strong knight fight the fountain is gone": the court is bare
+     * stone; its spot is kept, the line the strong knight stands square to across the court) */
+    c13Thrive.mid = { x: best[0], z: best[1] };
     yield;
   }
   /* AND NOTHING ELSE. The stalls in a ring round it, the stalls backed onto
@@ -101509,10 +101566,20 @@ function updateC13Air(dt) {
     const bu = typeof stkUnit === 'function' ? stkUnit() : null;
     const boss = !!(bu && bu.st.alive && (bu.st.awake || stkCut || window.__c13BossMist) && Math.hypot(camera.position.x - bu.g.position.x, camera.position.z - bu.g.position.z) < 40);
     const bx = boss ? bu.g.position.x : 0, bz = boss ? bu.g.position.z : 0;
+    /* AND BEFORE YOU HAVE MET HIM, HE STANDS IN IT (2026-12-01, the owner: "hes covered by mist which clears when getting close to
+     * him"): until his standoff, most of the court's mist is gathered round him in a column from his feet to over his helm — thick
+     * at 24 m and more, thinning as you come, gone by 10 (the standoff starts at 9.5). */
+    const sd = bu ? Math.hypot(camera.position.x - bu.g.position.x, camera.position.z - bu.g.position.z) : 99;
+    const shroud = !!(bu && bu.st.alive && !stkSeen && !stkCut && sd < 45), shK = THREE.MathUtils.smoothstep(sd, 10, 24);
     A.q.forEach((q, i) => {
       if (q.life <= 0) {
-        q.vx = q.vz = 0; q.orb = null; q.s1 = 0;
-        if (boss && r() < 0.85) {
+        q.vx = q.vz = 0; q.orb = null; q.s1 = 0; q.shroud = false;
+        if (shroud && r() < 0.9) {
+          const ang = r() * Math.PI * 2, rad = Math.pow(r(), 0.7) * 3.2, x = bu.g.position.x + Math.sin(ang) * rad, z = bu.g.position.z + Math.cos(ang) * rad;
+          q.orb = { ang, rad, w: 0.03 + r() * 0.03, cx: bu.g.position.x, cz: bu.g.position.z }; q.shroud = true;
+          q.x = x; q.z = z; q.y = Y + C13_FLOOR + 0.2 + r() * 3.2;
+          q.max = q.life = 6 + r() * 4; q.s = 5 + r() * 3.5; q.a = 0.5 + r() * 0.22;
+        } else if (boss && r() < 0.85) {
           const ang = r() * Math.PI * 2, rad = 4 + Math.pow(r(), 0.6) * 14, x = bx + Math.sin(ang) * rad, z = bz + Math.cos(ang) * rad;
           if (!c13Open(x - X, z - Z)) { qa.setX(i, 0); return; }
           q.orb = { ang, rad, w: (0.05 + r() * 0.05) * (rad < 9 ? 1.3 : 1), cx: bx, cz: bz };
@@ -101533,7 +101600,7 @@ function updateC13Air(dt) {
         q.x += q.vx * dt; q.z += q.vz * dt; const f = Math.exp(-1.8 * dt); q.vx *= f; q.vz *= f; q.s += q.s1 * dt;
       } else { q.x += wx * 0.35 * dt; q.z += wz * 0.35 * dt; }
       qp.setXYZ(i, q.x, q.y, q.z); qs.setX(i, q.s * (0.8 + 0.3 * k));
-      qa.setX(i, q.a * Math.sin(Math.PI * k));
+      qa.setX(i, q.a * Math.sin(Math.PI * k) * (q.shroud ? (shroud ? shK : 0) : 1));
     });
   }
   for (const o of [A.smoke, A.ember, A.mote, A.mist]) { const g = o.geometry.attributes; g.position.needsUpdate = g.aA.needsUpdate = g.aS.needsUpdate = true; }
@@ -101898,7 +101965,7 @@ const KN_SIDES = false;
  * arch — the first thing through it is both of them. Found the way his post was. */
 function placeSwordKnights() {
   if (knUnits.length || !c13Ready || !c13Walls || !c13Thrive || !c13Thrive.done) return;
-  const A = C13_ARCH, Fo = c13Thrive.fountain || C13_THR_DOOR;
+  const A = C13_ARCH, Fo = c13Thrive.fountain || c13Thrive.mid || C13_THR_DOOR;
   let dx = Fo.x - A.x, dz = Fo.z - A.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
   const roomy = (x, z) => {
     if (!c13Open(x, z) || c13Overlaps(x, z, 2.2)) return false;
@@ -101968,9 +102035,10 @@ function updateSwordKnights(dt) {
     if (u.st.alive && u.st.awake && !inC13) knCalm(u);
     if (u.st.alive && c13Walls) {
       const p = u.g.position, f = c13CourtAt(p.x, p.z);
-      if (f !== null) { const dy = f - p.y; p.y += Math.abs(dy) < 0.02 ? dy : Math.sign(dy) * Math.min(Math.abs(dy), Math.max(Math.abs(dy) * dt * 12, 3 * dt)); }
+      if (f !== null) { const dy = f + (u.st.down > 0 ? (u.dfLift || 0) : 0) - p.y; p.y += Math.abs(dy) < 0.02 ? dy : Math.sign(dy) * Math.min(Math.abs(dy), Math.max(Math.abs(dy) * dt * 12, 3 * dt)); }   /* (down, the lift that keeps him out of the paving is kept: eased off it, he sank 0.1 m as his fall blended into his rise) */
     }
-    if (u.g.visible) { if (!u.kind.twoHand) knFreeHand(u, dt); else if (u.model && !(u.clipsPending > 0)) { stkGrip(u, dt); stkElbowUntwist(u); } knSwordTrail(u, dt); }   // (the strong knight's maul is in both hands: no free hand)
+    if (u.g.visible) { if (!u.kind.twoHand) knFreeHand(u, dt); else if (u.model && !(u.clipsPending > 0)) { stkGrip(u, dt); stkElbowUntwist(u); } knSwordTrail(u, dt); }
+    if (u.dfSeated && u.st.down > 0 && !u.st.riseClipNow && u.g.visible) { const f = c13Walls ? c13CourtAt(u.g.position.x, u.g.position.z) : null; downFloorKeep(u, f !== null ? f : undefined); }   /* (and once more after his grip and elbows have had him: they bend him after the down code's own keep) */   // (the strong knight's maul is in both hands: no free hand)
     // the two wake together: one of them seeing you is both of them seeing you
     if (u.st.awake) for (const o of knUnits) if (o !== u && o.st.alive && !o.st.awake && !o.retired && o.kind.provoke === undefined && inC13) { o.st.awake = true; o.st.roar = 0.9 + Math.random() * 0.5; o.st.cool = 0.6; }
   }
@@ -102379,6 +102447,32 @@ function stkLay(u, mk, moves, names, then) {
   };
   bwTurn().then(step);
 }
+/* HIS FALL ON THE FLOOR, NOT THROUGH IT (2026-12-01, the owner, the poser on the shoulder-hit fall: "make sure hes not falling through
+ * the ground"). The take drops his hips 1.8 m and his plate and coat with them below the paving; the game's floor keep (`downFloorKeep`)
+ * reads his joints only, and only from halfway down the fall. Here the clip itself is seated once, as it is made: every frame of it
+ * played on him, the lowest point of his SKIN found (a sample of its vertices, skinned), and his hips lifted (or lowered) by what puts
+ * that point on his floor, eased over a few frames — so he goes down onto the stone and lies on it, in the game and in the poser. */
+function stkSeatClip(u, name) {
+  const a = u.clips && u.clips[name]; if (!a || !u.model || !u.mixer) return null;
+  const clip = a.getClip(), tr = clip.tracks.find((t) => t.name === DKB('Pelvis') + '.position'); if (!tr) return null;
+  let body = null, nv = 0; u.model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; body = o; } });
+  const pel = u.model.getObjectByName(DKB('Pelvis')), par = pel && pel.parent; if (!body || !par) return null;
+  const stride = Math.max(1, Math.floor(nv / 1800)), v = new THREE.Vector3(), PA = body.geometry.attributes.position, T = tr.times, V = tr.values, n = T.length;
+  const lift = new Float32Array(n), up = []; const M3 = new THREE.Matrix3(), inv = new THREE.Matrix4();
+  u.mixer.stopAllAction(); a.reset().play(); a.setEffectiveWeight(1);
+  const floor = u.g.position.y + 0.02;
+  for (let i = 0; i < n; i++) {
+    a.time = T[i]; u.mixer.update(0); u.model.updateMatrixWorld(true); body.skeleton.update();
+    let lo = Infinity; for (let k = 0; k < nv; k += stride) { v.fromBufferAttribute(PA, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld); if (v.y < lo) lo = v.y; }
+    lift[i] = floor - lo;
+    M3.setFromMatrix4(inv.copy(par.matrixWorld).invert()); up.push(new THREE.Vector3(0, 1, 0).applyMatrix3(M3));
+  }
+  a.stop();
+  const sm = lift;   /* (each frame exactly: eased over five and never below its own need, a fall's last frames were held 9 cm up) */
+  for (let i = 0; i < n; i++) { V[i * 3] += up[i].x * sm[i]; V[i * 3 + 1] += up[i].y * sm[i]; V[i * 3 + 2] += up[i].z * sm[i]; }
+  let mn = Infinity, mx = -Infinity; for (const x of sm) { mn = Math.min(mn, x); mx = Math.max(mx, x); }
+  return { n, min: +mn.toFixed(3), max: +mx.toFixed(3), sinkBefore: +Math.max(...lift).toFixed(3) };
+}
 const STK_SWORD_USE = ['sHitB', 'sHitC', 'sDie', 'sDieB', 'sStr1', 'sStr2', 'sWalkB'];
 function authorStkClips(u, m) {
   if (window.__stkAlignSkip !== undefined) u.kind.alignSkip = window.__stkAlignSkip ? new RegExp(window.__stkAlignSkip) : null;   // (a probe's)
@@ -102389,6 +102483,7 @@ function authorStkClips(u, m) {
     if (u.retired || !u.mixer) { u.clipsPending = 0; return; }
     stkIdle(u);
     stkAnimsSwap(u);
+    try { u.stkSeat = {}; for (const n of ['shFall', 'knockOut', 'getUp']) u.stkSeat[n] = stkSeatClip(u, n); u.dfSeated = !!(u.stkSeat.shFall && u.stkSeat.getUp); } catch (e) { console.warn('[stk] seating his fall', e); }   /* (all three: the get-up's first frames had him 0.2 m under the paving too) */
     stkFootTwistFix(u);
     if (u.kind.alias) for (const k in u.kind.alias) if (u.clips[u.kind.alias[k]]) u.clips[k] = u.clips[u.kind.alias[k]];
     seatPackClips(u);                                 // (his own and the pack's on their feet: unseated he stood 0.6 m over the paving)
@@ -102397,7 +102492,8 @@ function authorStkClips(u, m) {
   };
   const knock = () => {
     const go = () => {
-      if (!u.retired && u.mixer) { const K = knightMoves.clips; for (const c of mk({ ...knightMoves, clips: { knockOut: K.knockOut, getUp: K.getUp } })) if (c.name === 'knockOut' || c.name === 'getUp') u.clips[c.name] = u.mixer.clipAction(c); }
+      if (!u.retired && u.mixer) { const K = knightMoves.clips, KS = { knockOut: K.knockOut, getUp: K.getUp }; if (K.shFall) KS.shFall = K.shFall;   /* (and the owner's shoulder-hit fall, for his cuirass: `stkBreak`) */
+        for (const c of mk({ ...knightMoves, clips: KS })) if (c.name in KS) u.clips[c.name] = u.mixer.clipAction(c); }
       finish();
     };
     if (knightMoves) bwTurn().then(go); else { const prev = knightMovesLate; knightMovesLate = () => { if (prev) prev(); go(); }; }
@@ -102471,7 +102567,7 @@ MUT_KINDS.knStrong = Object.assign({}, KN_BASE, {
            idle: 'gIdle', idle2: 'gIdle', walk2: 'gWalk', run2: 'gWalk', roar: 'gBlock', roar2: 'gBlock', die2: 'sDieB', back: 'sWalkB', calm: 'gIdle',
            strafeL: 'sStr2', strafeR: 'sStr1', hit: 'sHitB', hitBig: 'sHitC', hitSide: 'sHitB', hitBack: 'sHitB', hitHead: 'sHitB', parry: 'sHitC', block: 'gBlock' },
   stunClip: 'sHitC', first: 'gIdle', sleepIdle: 'gIdle', wakeAt: 19,
-  voice: { f: 0.48, growl: 1.5, rasp: 1.3, throat: 'bellow', farm: true, pitch: 84, rate: 0.80 },   // (deeper, 2026-11-30 — the owner: "pitch the strong knights voice down more": his recordings at 0.80, four semitones down; at `pitch` 84 they sat on the farmers' 0.93 floor, and his growls' f 0.55 → 0.48)
+  voice: { f: 0.40, growl: 1.6, rasp: 1.3, throat: 'bellow', farm: true, pitch: 84, rate: 0.66 },   // ("make strong knights voice audio way deeper", 2026-12-01: 0.80 → 0.66, seven semitones under the farmers' own; growls f 0.48 → 0.40)   // (deeper, 2026-11-30 — the owner: "pitch the strong knights voice down more": his recordings at 0.80, four semitones down; at `pitch` 84 they sat on the farmers' 0.93 floor, and his growls' f 0.55 → 0.48)
   bloodK: 1.3,
 });
 
@@ -102497,6 +102593,7 @@ const STK_PIECES = [
   { n: 'greaveL',   bones: ['Calf_L', 'Foot_L', 'Ball_L', 'Toe_L'], hp: 9 },
   { n: 'greaveR',   bones: ['Calf_R', 'Foot_R', 'Ball_R', 'Toe_R'], hp: 9 },
 ];
+const STK_SHFALL_RATE = 1.05, STK_SHFALL_LAND = 0.56;   /* (his shoulder-hit fall a touch quicker than drawn; he is on the ground at 0.56 of it, the packer's `land`) */
 const STK_PLATE_K = 0.2, STK_BARE_K = 1.6, STK_BLEED_K = 0.8, STK_INSET = 0.03, STK_SLIT_H = 0.66;   // (the slit: 0.66 of the helm up from its rim — at 0.58 the still had it over the middle)
 function stkPieceOfBone(name) {
   for (let i = 0; i < STK_PIECES.length; i++) if (STK_PIECES[i].bones.some((b) => name === DKB(b))) return i;
@@ -102586,7 +102683,24 @@ function stkFaceFit(u, A) {
   A.faceObj = root;
 }
 const STK_GONE_DECL = '\nattribute float stkPiece;\nuniform float stkGone[11];\n';
-const STK_WEAR_DECL = '\nvarying float vStkPiece;\nuniform float stkWear[11];\nuniform float stkFlash[11];\n';
+const STK_WEAR_DECL = '\nvarying float vStkPiece;\nuniform float stkWear[11];\nuniform float stkFlash[11];\nvarying float vStkDent;\nuniform float stkLoose[11];\nvarying vec3 vStkRest;\nuniform float stkScrK;\n';
+/* (EACH PIECE WEARS DOWN AS IT IS HIT — 2026-12-01, the owner: "make each piece wear down as they are hit ... make this satisfying"):
+ * as a piece's strength goes the black paint is scored through to bright steel — a few scratches at the first blows, crossed and
+ * gouged deep by the last (`stkScr`, lines laid on the plate's own rest surface so they stay put on it while he moves) — its dents
+ * deepen and it works loose: lifted off him on its straps (`stkLoose`, along its normals, so a gap opens at its seams) and rattling
+ * after each blow. */
+const STK_SCR_DECL = '\nfloat stkScr(vec3 p, float w, float sd, float fq) {\n  float s = 0.0;\n  for (int k = 0; k < 5; k++) {\n    float fk = float(k) + sd;\n    vec3 d = normalize(vec3(sin(fk * 2.1 + 0.3), cos(fk * 1.7 + 0.9) * 0.7, sin(fk * 3.3 + 1.2)));\n    vec3 e = normalize(cross(d, vec3(0.31, 0.95, 0.07)));\n    float t = dot(p, d) * (fq + fk * 1.3);\n    float cell = floor(t);\n    float h = fract(sin(cell * 91.7 + fk * 17.3) * 43758.5453);\n    float seg = fract(sin((floor(dot(p, e) * 2.5 + cell * 0.37) + cell * 3.1 + fk) * 57.13) * 4375.85);\n    float lw = abs(fract(t) - 0.5);\n    if (h < w && seg < 0.25 + 0.2 * w) s = max(s, 1.0 - smoothstep(0.035, 0.09, lw));   /* (sparser at the last: fully worn, every cell scored and the segments long, a piece read as a white wire cage) */\n  }\n  return s;\n}\n';
+/* (THE MARKS OF THE BLOWS — 2026-12-02, the owner: "THE MARKs and dents on his armor look horrible fix this", with ArtStation's
+ * damaged-plate studies: the wear laid all over a piece as lines read as a white wire cage, and the dents pushed the low-poly plate
+ * into lumps. Now a blow leaves ITS mark where it fell and nowhere else (`stkMark`): an edge a GOUGE along its swing — a dark crease
+ * tapering to points, torn bright steel along both lips, the paint scraped back in flecks round it; a mace, a round or a heavy man's
+ * blow a DENT — a bowl dark on the side toward the light and lit on the far lip. Kept on the plate's REST surface (`vStkRest`), so
+ * each stays where it fell as he moves, and on the piece when it is knocked off. 24 at most, the oldest let go.) */
+const STK_MARK_N = 24;
+const STK_MARK_DECL = '\nuniform vec4 stkMkA[' + STK_MARK_N + '];\nuniform vec4 stkMkB[' + STK_MARK_N + '];\nfloat stkH1(float n) { return fract(sin(n * 91.345) * 43758.5453); }\nvec2 stkMarks(vec3 p) {\n  float dk = 0.0, br = 0.0;\n  for (int i = 0; i < ' + STK_MARK_N + '; i++) {\n    vec4 A = stkMkA[i]; if (A.w <= 0.0) continue;\n    vec4 B = stkMkB[i]; float ty = floor(B.w); float s = min(1.0, fract(B.w) * 1.25 + 0.2);\n    if (ty < 0.5) {\n      vec3 ab = B.xyz - A.xyz; float L2 = max(dot(ab, ab), 1e-6); float h = clamp(dot(p - A.xyz, ab) / L2, 0.0, 1.0);\n      float d = distance(p, A.xyz + ab * h);\n      if (d > A.w * 3.2) continue;\n      float fi = float(i), jag = 0.82 + 0.18 * sin(h * 37.0 + fi * 1.7) + 0.12 * sin(h * 91.0 + fi * 3.1);\n      float t = d / max(A.w * (0.15 + 0.85 * sqrt(sin(3.14159 * h))) * jag, 1e-4);\n      dk = max(dk, (1.0 - smoothstep(0.15, 0.45, t)) * s);\n      br = max(br, smoothstep(0.3, 0.5, t) * (1.0 - smoothstep(0.65, 1.0, t)) * min(1.0, 0.6 + 0.4 * s));\n      br = max(br, (1.0 - smoothstep(1.0, 2.2, t)) * 0.12 * s);\n    } else {\n      float r = A.w, d = distance(p, A.xyz), t = d / r; if (t > 1.25) continue;\n      vec3 off = (p - A.xyz) / max(d, 1e-4); float side = dot(off, B.xyz);\n      float bowl = 1.0 - smoothstep(0.1, 1.0, t);\n      dk = max(dk, bowl * (0.3 + 0.45 * max(0.0, side)) * s);\n      br = max(br, smoothstep(0.68, 0.93, t) * (1.0 - smoothstep(0.93, 1.2, t)) * max(0.0, -side) * 0.85 * s);\n    }\n  }\n  return vec2(dk, br);\n}\n';
+// (his plate DENTED where it is struck, 2026-12-01 — the owner: "make his armor start to show wear and tear and dents until it pops off": ten dents, each on the bone under it, pressed in along the skin's normal and shadowed)
+const STK_DENT_N = 16;   /* (10 until 2026-12-01: eleven pieces' worth of blows shared ten dents, the oldest let go — now a worn piece keeps its own) */
+const STK_DENT_DECL = '\nuniform vec4 stkDentP[' + STK_DENT_N + '];\nuniform float stkDentD[' + STK_DENT_N + '];\n';
 function stkArmorBuild(u) {
   let body = null, nv = 0;
   u.model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && o.geometry.index && !/weapon|maul/i.test((o.material && o.material.name) || '') && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; body = o; } });
@@ -102616,16 +102730,20 @@ function stkArmorBuild(u) {
    * steel comes up scuffed and bright as its strength goes (`stkWear`, 0..1), and flashes hot on each blow (`stkFlash`), so you can
    * see the one you are working on giving) */
   const wear = { value: new Array(STK_PIECES.length).fill(0) }, flash = { value: new Array(STK_PIECES.length).fill(0) };
+  const dentP = { value: Array.from({ length: STK_DENT_N }, () => new THREE.Vector4()) }, dentD = { value: new Array(STK_DENT_N).fill(0) };
+  const loose = { value: new Array(STK_PIECES.length).fill(0) }, scrK = { value: body.getWorldScale(new THREE.Vector3()).x || 1 };
+  const mkA = { value: Array.from({ length: STK_MARK_N }, () => new THREE.Vector4()) }, mkB = { value: Array.from({ length: STK_MARK_N }, () => new THREE.Vector4()) };
   // the plate: a gone piece's triangles thrown out of the picture (every vertex to one point outside it)
   const mat = body.material, prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
   mat.onBeforeCompile = function (sh, r) {
     if (prev) prev.call(this, sh, r);
-    sh.uniforms.stkGone = uni; sh.uniforms.stkWear = wear; sh.uniforms.stkFlash = flash;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + STK_GONE_DECL + STK_WEAR_DECL)
+    sh.uniforms.stkGone = uni; sh.uniforms.stkWear = wear; sh.uniforms.stkFlash = flash; sh.uniforms.stkDentP = dentP; sh.uniforms.stkDentD = dentD; sh.uniforms.stkLoose = loose; sh.uniforms.stkScrK = scrK; sh.uniforms.stkMkA = mkA; sh.uniforms.stkMkB = mkB;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + STK_GONE_DECL + STK_WEAR_DECL + STK_DENT_DECL)
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  vStkDent = 0.0;\n  { vec3 dn = normalize(objectNormal); for (int i = 0; i < ' + STK_DENT_N + '; i++) { vec4 D = stkDentP[i]; if (D.w <= 0.0) continue; float d = distance(transformed, D.xyz); if (d < D.w) { float k = 1.0 - d / D.w; k = k * k * (3.0 - 2.0 * k); transformed -= dn * stkDentD[i] * k; vStkDent = max(vStkDent, k * min(1.0, stkDentD[i] / D.w * 5.0)); } } }\n  vStkRest = position * stkScrK;\n  transformed += normalize(objectNormal) * stkLoose[int(stkPiece + 0.5)];')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vStkPiece = stkPiece;\n  if (stkGone[int(stkPiece + 0.5)] > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + STK_WEAR_DECL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  { int pi = int(vStkPiece + 0.5); float w = stkWear[pi]; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.025, 0.022, 0.02), w * 0.55); }')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.62, 0.3) * stkFlash[int(vStkPiece + 0.5)] * 0.16;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + STK_WEAR_DECL + STK_MARK_DECL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float stkS = 0.0;\n  { int pi = int(vStkPiece + 0.5); float w = stkWear[pi]; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + vec3(0.012, 0.011, 0.01), w * 0.35);\n    vec2 mk = stkMarks(vStkRest); diffuseColor.rgb *= 1.0 - 0.85 * mk.x; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.61, 0.58), mk.y); stkS = mk.y; }')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.62, 0.3) * stkFlash[int(vStkPiece + 0.5)] * 0.16 + vec3(0.07, 0.07, 0.075) * stkS;');
   };
   mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|stkPlate'; };
   mat.needsUpdate = true;
@@ -102651,8 +102769,7 @@ function stkArmorBuild(u) {
   body.parent.add(under);
   // the plate that comes off: one material for every piece, compiled with him (the dummy goes once he is warm)
   const B0 = body.material;
-  const drop = new THREE.MeshStandardMaterial({ map: B0.map || null, color: B0.color ? B0.color.clone() : 0xffffff, roughness: B0.roughness ?? 0.6, metalness: 0,
-    emissive: B0.emissive ? B0.emissive.clone() : 0x000000, emissiveMap: B0.emissiveMap || null, emissiveIntensity: B0.emissiveIntensity ?? 1, flatShading: true, side: THREE.DoubleSide });
+  const drop = stkDropMat(u, B0);
   const dummy = new THREE.Mesh(new THREE.TetrahedronGeometry(0.001), drop); dummy.name = 'stkDropWarm'; dummy.raycast = () => {};
   body.parent.add(dummy);
   const pb = STK_PIECES.map((P) => P.bones.map((n) => u.model.getObjectByName(DKB(n))).filter(Boolean));
@@ -102691,10 +102808,25 @@ function stkArmorBuild(u) {
     return { bone: bones[bi], c, r: r * ws };
   });
   const A = { body, under, uni, wear, flash, drop, dummy, pb, pc, face, noHelm, faceObj: null, hp: STK_PIECES.map((P) => P.hp), gone: STK_PIECES.map(() => false), bleed: 0, drip: 0, bareAt: [], drops: [], lastArmored: false };
+  A.dentP = dentP; A.dentD = dentD; A.dents = []; A.loose = loose; A.jig = STK_PIECES.map(() => 0); A.ws = ws; A.scrK = scrK.value; A.mkA = mkA; A.mkB = mkB; A.marks = [];
   stkFaceWant(u, A);
   return A;
 }
 const _stkA = new THREE.Vector3(), _stkB = new THREE.Vector3(), _stkC = new THREE.Vector3(), _stkD = new THREE.Vector3(), _stkE = new THREE.Vector3(), _stkP = new THREE.Vector3();
+/* THE PIECE YOU SWUNG AT (2026-12-01, the owner: "the chest piece the helmut the shoulder pieces then leg armor depending on which you
+ * swing at it should do damage to that peice"): the edge's first touch on him is wherever the arc came in — a cut aimed at his helm or
+ * his chest met his left pauldron first, every time (`stkPlate`) — so a blow of yours is judged where your eye puts it: the crosshair's
+ * line on his skin, the bone that triangle hangs from. Off him, the edge's contact as before. */
+const _stkAimD = new THREE.Vector3(), _stkAimC = new THREE.Vector3(), _stkAimO = new THREE.Vector3(), _stkAimN = new THREE.Vector3();
+function stkAimPiece(u, out) {
+  try {
+    camera.getWorldPosition(_stkAimO); camera.getWorldDirection(_stkAimD);
+    const h = u.kind.h || 3, c = _stkAimC.copy(u.g.position); c.y += h * 0.55;
+    const T = cutTrisNear(u, c, h * 0.75); if (!T.length) return -1;
+    if (!cutRayHit(T, _stkAimO, _stkAimD, 0.05, _stkAimO.distanceTo(c) + h, out, _stkAimN)) return -1;
+    return cutHitBone ? stkPieceOfBone(cutHitBone.name) : -1;
+  } catch (e) { return -1; }
+}
 function stkPieceAt(u, P) {
   const A = u.stkArm; let best = 1, bd = 1e9;
   for (let i = 0; i < A.pc.length; i++) {
@@ -102709,12 +102841,65 @@ function stkPieceMid(u, i, out) {
   return out.copy(q.c).applyMatrix4(q.bone.matrixWorld);
 }
 // a blow on him: where it fell (the contact on record), and what his plate makes of it
+// a dent where a blow fell on piece `i`: kept on the bone under it (in its frame), deepened by every blow near it, the oldest let go past ten
+function stkMarkPut(q, a, b) { a.set(q.a.x, q.a.y, q.a.z, q.w); b.set(q.b.x, q.b.y, q.b.z, q.ty + Math.min(0.99, q.s)); }
+function stkMarksUpload(A) {
+  for (let k = 0; k < STK_MARK_N; k++) { const q = A.marks[k]; if (!q || A.gone[q.i]) { A.mkA.value[k].set(0, 0, 0, 0); A.mkB.value[k].set(0, 0, 0, 0); } else stkMarkPut(q, A.mkA.value[k], A.mkB.value[k]); }
+}
+const _mkM = new THREE.Matrix4(), _mkI = new THREE.Matrix4(), _mkA = new THREE.Vector3(), _mkB = new THREE.Vector3(), _mkD = new THREE.Vector3();
+// a blow's mark on piece `i` at the world point `at`: into the plate's rest space through the bone it hangs from (the skinning undone)
+function stkMark(u, i, at, P, dent, big = false) {
+  const A = u.stkArm, q = A.pc && A.pc[i]; if (!q || !q.bone || !A.mkA) return;
+  const body = A.body, sk = body.skeleton, bi = sk.bones.indexOf(q.bone); if (bi < 0) return;
+  body.updateMatrixWorld(true);
+  _mkM.copy(body.matrixWorld).multiply(body.bindMatrixInverse).multiply(q.bone.matrixWorld).multiply(sk.boneInverses[bi]).multiply(body.bindMatrix);
+  _mkI.copy(_mkM).invert();
+  const rest = (v) => v.applyMatrix4(_mkI).multiplyScalar(A.scrK || 1);
+  const a = rest(_mkA.copy(at)).clone();
+  let m;
+  if (dent) {
+    const up = rest(_mkB.copy(at).add(_mkD.set(0, 0.1, 0))).sub(a).normalize();
+    m = { i, ty: 1, a, b: up, w: gunRound ? 0.035 : big ? 0.11 : 0.085 + P * 0.035, s: 0.45 + P * 0.35 };
+  } else {
+    // along the edge's sweep, as it crossed him (else across the view)
+    if (BLOW.on && BLOW.u === u && BLOW.d.lengthSq() > 1e-6) _mkD.copy(BLOW.d); else _mkD.setFromMatrixColumn(camera.matrixWorld, 0);
+    _mkD.normalize(); const len = (0.17 + P * 0.13) * (0.8 + Math.random() * 0.4), wd = 0.02 + P * 0.012;
+    const p0 = rest(_mkB.copy(at).addScaledVector(_mkD, -len / 2)).clone(), p1 = rest(_mkB.copy(at).addScaledVector(_mkD, len / 2)).clone();
+    m = { i, ty: 0, a: p0, b: p1, w: wd, s: 0.4 + P * 0.35 };
+  }
+  // a blow on a mark already there cuts it deeper
+  const c = m.ty ? m.a : _mkB.copy(m.a).add(m.b).multiplyScalar(0.5);
+  for (const o of A.marks) if (o.i === i && o.ty === m.ty) { const oc = o.ty ? o.a : _mkD.copy(o.a).add(o.b).multiplyScalar(0.5); if (oc.distanceTo(c) < 0.06) { o.s = Math.min(0.99, o.s + 0.3); m.s = Math.min(0.99, m.s + 0.15); } }
+  A.marks.push(m);
+  while (A.marks.length > STK_MARK_N) { const g = A.marks.findIndex((o) => A.gone[o.i]); A.marks.splice(g >= 0 ? g : 0, 1); }
+  stkMarksUpload(A);
+}
+function stkDent(u, i, at, P) {
+  const A = u.stkArm, q = A.pc && A.pc[i]; if (!q || !q.bone || !A.dents) return;
+  const loc = q.bone.worldToLocal(at.clone()), dep = 0.022 + 0.018 * Math.min(2, P || 1);
+  const near = A.dents.find((d) => d.i === i && d.bone === q.bone && d.loc.distanceTo(loc) < 0.12 / Math.max(1e-4, q.bone.getWorldScale(_stkD).x));
+  if (near) near.dep = Math.min(0.085, near.dep + dep * 0.6);
+  else { A.dents.push({ i, bone: q.bone, loc, dep, r: 0.15 + 0.04 * Math.random() }); if (A.dents.length > STK_DENT_N) A.dents.shift(); }
+}
+function stkDentsTick(A) {
+  if (!A || !A.dents || !A.dentP) return;
+  const ws = A.body.getWorldScale(_stkD).x || 1;
+  for (let k = 0; k < STK_DENT_N; k++) {
+    const d = A.dents[k], P = A.dentP.value[k];
+    if (!d || A.gone[d.i]) { P.w = 0; A.dentD.value[k] = 0; continue; }
+    const w = d.bone.localToWorld(_stkE.copy(d.loc)); A.body.worldToLocal(w);
+    P.set(w.x, w.y, w.z, d.r / ws); A.dentD.value[k] = d.dep / ws;
+  }
+}
 function stkArmorTake(u, dmg, P, from) {
   const A = u.stkArm; A.lastArmored = false;
-  let at = null;
-  if (BLOW.on && BLOW.u === u) at = _stkP.copy(BLOW.p);
-  else if (u.blow && performance.now() - u.blow.at < 700) at = _stkP.copy(u.g.position).add(u.blow.off);
-  const i = at ? stkPieceAt(u, at) : 1;
+  let at = null, i = !from ? stkAimPiece(u, _stkP) : -1;
+  if (i >= 0) at = _stkP;
+  else {
+    if (BLOW.on && BLOW.u === u) at = _stkP.copy(BLOW.p);
+    else if (u.blow && performance.now() - u.blow.at < 700) at = _stkP.copy(u.g.position).add(u.blow.off);
+    i = at ? stkPieceAt(u, at) : 1;
+  }
   if (!at) at = stkPieceMid(u, i, _stkP);
   if (A.gone[i]) {
     // flesh: more, and it runs
@@ -102734,9 +102919,12 @@ function stkArmorTake(u, dmg, P, from) {
   }
   const mace = !from && equipped && (equipped.slam || equipped.dmgSlam);
   const k = (P >= MUT_HEAVY ? 1.5 : 1) * (mace ? 1.6 : 1) * (gunRound ? 0.6 : 1) * (from ? 0.5 : 1);
+  const fr0 = THREE.MathUtils.clamp(A.hp[i] / STK_PIECES[i].hp, 0, 1);   /* (how whole the piece was when this blow met it) */
+  A.wearShown = A.wear.value[i];
   A.hp[i] -= dmg * k;
   noBlood = true; A.lastArmored = true;
-  A.wear.value[i] = THREE.MathUtils.clamp(1 - A.hp[i] / STK_PIECES[i].hp, 0, 1); A.flash.value[i] = 1;
+  A.wear.value[i] = THREE.MathUtils.clamp(1 - A.hp[i] / STK_PIECES[i].hp, 0, 1); A.flash.value[i] = 1; if (A.jig) A.jig[i] = 1;
+  stkMark(u, i, at, P, mace || gunRound || !!from || (P >= MUT_HEAVY && !isBlade()), !!from);
   camera.getWorldPosition(_stkD); const dx = _stkD.x - at.x, dz = _stkD.z - at.z, dl = Math.hypot(dx, dz) || 1;
   const p = _stkA.copy(at); p.x += dx / dl * 0.12; p.z += dz / dl * 0.12;
   if (A.hp[i] <= 0) { stkBreak(u, i, p, -dx / dl, -dz / dl); return dmg * STK_PLATE_K; }
@@ -102751,11 +102939,19 @@ function stkArmorTake(u, dmg, P, from) {
   worldSparks(p, n, dx / dl, dz / dl); worldSparks(p, Math.round(n * 0.6), -dz / dl, dx / dl); worldSparks(p, Math.round(n * 0.6), dz / dl, -dx / dl);
   deflectLamp.position.copy(p); deflectLamp.intensity = Math.max(deflectLamp.intensity, 38 + P * 24); deflectT = Math.max(deflectT, 0.14);
   playSampleAt('metalHeavy', p.x, p.z, { gain: 1.05 + P * 0.4, ref: 6, far: 36, rate: 0.70, jitter: 0.05 });
-  playSampleAt('metalHit', p.x, p.z, { gain: 0.65 + P * 0.25, ref: 6, far: 30, rate: 0.92, jitter: 0.06, delay: 0.008 });
-  stkPlateRing(p.x, p.z, P);
+  /* (A WORN PIECE SOUNDS IT — 2026-12-01: whole, the plate rings bright; as it goes the ring drops and dulls, and past half its
+   * straps grind and bits of it chink off) */
+  const wr = A.wear.value[i];
+  playSampleAt('metalHit', p.x, p.z, { gain: 0.65 + P * 0.25, ref: 6, far: 30, rate: 0.92 - 0.24 * wr, jitter: 0.06, delay: 0.008 });
+  if (wr > 0.45) { playSampleAt('metalScrape', p.x, p.z, { gain: 0.25 + 0.5 * wr, ref: 6, far: 28, rate: 1.15 - 0.3 * wr, jitter: 0.08, delay: 0.03 }); playSampleAt('metalClink', p.x, p.z, { gain: 0.35 + 0.3 * wr, ref: 6, far: 26, rate: 1.5, jitter: 0.1, delay: 0.16 + Math.random() * 0.1 }); }
+  stkPlateRing(p.x, p.z, P * (1 - 0.4 * wr));
   if (!from) {
     hitstop = Math.max(hitstop, 0.10 + P * 0.06); addTrauma(0.16 + P * 0.10); fovKick = Math.max(fovKick, 2.0 + P * 2.0);
-    if (!gunRound) vmImpulse(-(0.7 + P * 0.8));   /* (the arm thrown back off the plate: a blade or a hammer, not a round) */
+    /* (YOUR WEAPON GLANCES OFF IT — 2026-12-01, the owner: "make weapons sort of deflect off the armor so you can tell its there but you
+     * can tell you are breaking it. once it breaks that part should have no deflection": the swing is stopped on the plate and thrown
+     * back (`SWALL`, as off a wall), hard off whole plate and less as it goes — a worn piece gives under the edge; the blow that breaks
+     * it, and any on the cloth where it was, carries straight through) */
+    if (!gunRound) { vmImpulse(-(0.4 + P * 0.5) * (0.4 + 0.6 * fr0)); swallStart('metal', P, null, 0.3 + 0.8 * fr0); }
   }
   return dmg * STK_PLATE_K;
 }
@@ -102781,7 +102977,8 @@ function stkPlateRing(x, z, P = 0) {
 }
 function stkBreak(u, i, p, hx, hz) {
   const A = u.stkArm; if (A.gone[i]) return;
-  A.gone[i] = true; A.uni.value[i] = 1;
+  const wear0 = A.wearShown ?? A.wear.value[i]; A.wearShown = undefined;   /* (how worn it looked on him the moment before the blow that took it off: the piece on the floor keeps that) */
+  A.gone[i] = true; A.uni.value[i] = 1; if (A.marks) stkMarksUpload(A);
   /* (THE PLATE TEARS OFF HIM — "make it satisfying to knock off the armor pieces": a burst of sparks every way, the strap's tearing
    * scrape under two clangs, a beat of stillness, the plate thrown, its bits ringing down after it, and HIM rocked — his footing gone
    * for a moment (his poise broken: the stagger) and a roar of it) */
@@ -102794,27 +102991,103 @@ function stkBreak(u, i, p, hx, hz) {
   stkPlateRing(p.x, p.z, 1.6);   /* (the plate's boom under the tearing, louder than a blow's) */
   c13MistBurst(p.x, u.g.position.y, p.z, 16, 3.2);
   A.wear.value[i] = 0; A.flash.value[i] = 0;
+  /* (HIS CUIRASS TORN OFF PUTS HIM DOWN — 2026-12-01, the owner: "add this shoulder grab fall when breaking off his chest piece": the
+   * owner's "Shoulder Hit And Fall" (`shFall`, the knight pack's retarget; in the poser to shape) — he grabs at the shoulder, staggers
+   * back on its own three metres and goes over, and gets up on his own get-up. Any other piece: the stagger, as before.) */
+  const fall = i === 1 && u.clips && u.clips.shFall && u.st.alive && !(u.st.down > 0) && !stkCut;
+  if (fall) { const d = u.clips.shFall.getClip().duration, KN = u.kind.knock || {}; u.stkFallYawDbg = stkFallYaw(u); mutKnockdown(u, { clip: 'shFall', yaw: u.stkFallYawDbg, K: { fall: d / STK_SHFALL_RATE, lie: 0.5, rise: KN.rise || 1.33, land: STK_SHFALL_LAND, slide: null } }); }
+  else {
   u.st.poise = Math.min(u.st.poise ?? 1, 0.5);                       // (the same blow breaks him: a stagger, `hurtMutantCore`)
   setTimeout(() => { try { if (u.st.alive) mutFlinch(u, 1.4, null); } catch (e) { /* */ } }, 0);
+  }
   if (u.kind.voice) try { farmVox('shout', u.kind.voice, { x: u.g.position.x, z: u.g.position.z, boost: 1.2 }); } catch (e) { /* */ }
-  try { stkDrop(u, i, hx, hz); } catch (e) { console.warn('[stk] the plate did not come off', e); }
+  try { stkDrop(u, i, hx, hz, wear0); } catch (e) { console.warn('[stk] the plate did not come off', e); }
+}
+/* WHICH WAY HE GOES OVER: facing you, so the stagger carries him straight back from you — unless the court ends behind him (the
+ * room's clamp snaps a body that leaves it back where it was: with his back to the throne-room door he fell on the spot, `stkPlate`),
+ * then turned off it, the least turn whose three metres back are open paving */
+const _stkFY = new THREE.Vector3();
+function stkFallYaw(u) {
+  const P = u.g.position, face = Math.atan2(camera.position.x - P.x, camera.position.z - P.z);
+  const T = u.clipTravel && u.clipTravel.shFall; if (!T || !T.length || !inC13 || !c13Walls) return face;
+  const E = T[T.length - 1], r = (u.kind.body || 0.9) * 0.75;
+  let best = face, bestK = -1;
+  for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1, 2.45, -2.45, 2.8, -2.8, Math.PI]) {   /* (in the throne-room door only the way toward you is open) */
+    const y = face + off, c = Math.cos(y), sn = Math.sin(y); let k = 0;
+    for (let q = 1; q <= 8; q++) { const f = q / 8, x = P.x + (E[0] * c + E[1] * sn) * f, z = P.z + (-E[0] * sn + E[1] * c) * f;
+      if (c13CourtAt(x, z) === null || !maskAt(C13_M, x, z) || c13Overlaps(x - C13_X, z - C13_Z, r)) break;
+      _stkFY.set(x, P.y, z); pushOutOfKeep(_stkFY, r, P.y, 0.45, C13_SITE); keepWallPush(_stkFY, r, P.y, C13_SITE);   /* (the clamp's own walls: a path into one is held back a step at a time) */
+      if (Math.hypot(_stkFY.x - x, _stkFY.z - z) > 0.015) break; k = f; }
+    if (k >= 1) return y;
+    if (k > bestK + 1e-6) { bestK = k; best = y; }
+  }
+  return best;
+}
+/* THE PIECE THAT COMES OFF IS THE PIECE THAT WAS ON HIM (2026-12-01, the owner: "make the models of armor that get broken off 1:1
+ * replicas of his real armor pieces"). It was his triangles in a plain stand-in material: faceted (flat shading, normals made afresh),
+ * no normal map, none of the lift that keeps his black steel readable at night, no wear, no dents. Now it is his own material cloned (the
+ * physical material, its map, normal map and glow, `reexpose`'s gamma and rim as his kind sets them), his SKINNED normals (smooth as on
+ * him), the scratches it had as it came off (its wear and the same scratch lines, from the same rest-pose places — `stkRest`), its dents
+ * pressed into its shape and darkened as on him, and both faces drawn (the inside darker), so the piece on the paving is the piece. */
+function stkDropMat(u, B0, marks = null) {
+  const m = B0.clone();
+  const mkA = { value: Array.from({ length: STK_MARK_N }, () => new THREE.Vector4()) }, mkB = { value: Array.from({ length: STK_MARK_N }, () => new THREE.Vector4()) };
+  if (marks) marks.slice(-STK_MARK_N).forEach((q, k) => stkMarkPut(q, mkA.value[k], mkB.value[k]));
+  m.side = THREE.DoubleSide; m.flatShading = false;
+  const K = u.knKind ? MUT_KINDS[u.knKind] || u.kind : u.kind, rim = K.rim === undefined ? [0.070, 0.088, 0.125] : K.rim;
+  reexpose(m, K.gamma === undefined ? 1.0 : K.gamma, rim || undefined);
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    base(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float stkW;\nattribute float stkPc;\nvarying float vStkPc;\nattribute vec3 stkRest;\nattribute float stkDentV;\nvarying float vStkW;\nvarying vec3 vStkRest;\nvarying float vStkDent;\n')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vStkW = stkW; vStkPc = stkPc; vStkRest = stkRest; vStkDent = stkDentV;');
+    sh.uniforms.stkMkA = mkA; sh.uniforms.stkMkB = mkB;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vStkW;\nvarying float vStkPc;\nvarying vec3 vStkRest;\nvarying float vStkDent;\n' + STK_MARK_DECL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float stkS = 0.0;\n  { float w = vStkW; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + vec3(0.012, 0.011, 0.01), w * 0.35);\n    vec2 mk = stkMarks(vStkRest); diffuseColor.rgb *= 1.0 - 0.85 * mk.x; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.61, 0.58), mk.y); stkS = mk.y; }\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.35;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.07, 0.07, 0.075) * stkS;');
+  };
+  m.customProgramCacheKey = () => 'stkDrop';
+  m.needsUpdate = true;
+  return m;
+}
+// a vertex's normal as his skin carries it this frame, in the mesh's own frame (`applyBoneTransform`'s way, for a direction)
+const _sknM = new THREE.Matrix4(), _sknA = new THREE.Vector3(), _sknT = new THREE.Vector3();
+function stkSkinNormal(mesh, k, n) {
+  const g = mesh.geometry, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, sk = mesh.skeleton;
+  n.transformDirection(mesh.bindMatrix); _sknA.set(0, 0, 0);
+  for (let j = 0; j < 4; j++) { const w = SW.getComponent(k, j); if (!w) continue; const bi = SI.getComponent(k, j); _sknM.multiplyMatrices(sk.bones[bi].matrixWorld, sk.boneInverses[bi]); _sknA.addScaledVector(_sknT.copy(n).transformDirection(_sknM), w); }
+  return n.copy(_sknA).transformDirection(mesh.bindMatrixInverse);
 }
 // the piece as it is on him this frame, into the world as a thing of its own (on Jolt where Jolt holds the court)
-function stkDrop(u, i, hx, hz) {
-  const A = u.stkArm, body = A.body, g = body.geometry, P = g.attributes.position, UV = g.attributes.uv, pc = g.attributes.stkPiece, ix = g.index;
-  body.updateMatrixWorld(true);
-  const pos = [], uv = [], v = _stkA;
+function stkDrop(u, i, hx, hz, wear0 = 0) {
+  const A = u.stkArm, body = A.body, g = body.geometry, P = g.attributes.position, NO = g.attributes.normal, pc = g.attributes.stkPiece, ix = g.index;
+  body.updateMatrixWorld(true); body.skeleton.update();
+  const UVS = Object.keys(g.attributes).filter((n) => /^uv\d?$/.test(n));
+  const pos = [], nor = [], rest = [], dv = [], uvs = Object.fromEntries(UVS.map((n) => [n, []])), v = _stkA, nn = _stkB, ws = A.ws || 1, sk = A.scrK || 1;
+  // its dents, in the body's own frame (as `stkDentsTick` lays them for the shader)
+  const D = (A.dents || []).filter((d) => d.i === i).map((d) => { const w = body.worldToLocal(d.bone.localToWorld(_stkE.copy(d.loc))).clone(); return { p: w, r: d.r / ws, dep: d.dep / ws }; });
+  const nm = new THREE.Matrix3().getNormalMatrix(body.matrixWorld);
   for (let t = 0; t < ix.count; t++) {
     const k = ix.getX(t); if (Math.round(pc.getX(k)) !== i) continue;
-    v.fromBufferAttribute(P, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld);
-    pos.push(v.x, v.y, v.z); if (UV) uv.push(UV.getX(k), UV.getY(k));
+    v.fromBufferAttribute(P, k); rest.push(v.x * sk, v.y * sk, v.z * sk);
+    body.applyBoneTransform(k, v);
+    if (NO) { nn.fromBufferAttribute(NO, k); stkSkinNormal(body, k, nn); } else nn.set(0, 1, 0);
+    let dk = 0;
+    for (const d of D) { const dd = v.distanceTo(d.p); if (dd < d.r) { let q = 1 - dd / d.r; q = q * q * (3 - 2 * q); v.addScaledVector(nn, -d.dep * q); dk = Math.max(dk, q * Math.min(1, d.dep / d.r * 5)); } }
+    v.applyMatrix4(body.matrixWorld); nn.applyMatrix3(nm).normalize();
+    pos.push(v.x, v.y, v.z); nor.push(nn.x, nn.y, nn.z); dv.push(dk);
+    for (const n of UVS) { const U = g.attributes[n]; uvs[n].push(U.getX(k), U.getY(k)); }
   }
   if (pos.length < 9) return;
   const c = new THREE.Vector3(); for (let k = 0; k < pos.length; k += 3) { c.x += pos[k]; c.y += pos[k + 1]; c.z += pos[k + 2]; } c.divideScalar(pos.length / 3);
   for (let k = 0; k < pos.length; k += 3) { pos[k] -= c.x; pos[k + 1] -= c.y; pos[k + 2] -= c.z; }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere();
-  const m = new THREE.Mesh(geo, A.drop); m.position.copy(c); m.name = 'stkPlate'; m.frustumCulled = false;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  for (const n of UVS) geo.setAttribute(n, new THREE.Float32BufferAttribute(uvs[n], 2));
+  geo.setAttribute('stkRest', new THREE.Float32BufferAttribute(rest, 3)); geo.setAttribute('stkDentV', new THREE.Float32BufferAttribute(dv, 1));
+  geo.setAttribute('stkW', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(THREE.MathUtils.clamp(wear0, 0, 1)), 1));
+  geo.setAttribute('stkPc', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(i), 1));   /* (its own scratch pattern, as on him: seeded by the piece) */
+  geo.computeBoundingBox(); geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, stkDropMat(u, body.material, (A.marks || []).filter((q) => q.i === i))); m.position.copy(c); m.name = 'stkPlate'; m.frustumCulled = false;   /* (its own marks: a material of its own, the program shared) */
   scene.add(m);
   const sz = geo.boundingBox.getSize(_stkB), r = Math.max(0.08, Math.max(sz.x, sz.y, sz.z) * 0.4);
   const pr = new PhysProp(m, { radius: r, restH: Math.max(0.03, Math.min(sz.x, sz.y, sz.z) * 0.5), bounce: 0.22, friction: 0.8 });
@@ -103068,7 +103341,12 @@ function stkAimBaked(u, G, clip, atk, pre, preEnd, post0, post1, drop, raise = f
   const rh = r.length(); if (rh < 0.3) return;
   r.divideScalar(rh);
   const ax = _stkSaD.set(0, 1, 0).cross(r).normalize();
-  const th = Math.max(-0.35, Math.min(0.45, Math.atan2(dy, rh))) * k;   // (up as well as down where it may: 20 degrees back at most)
+  let th = Math.max(-0.35, Math.min(0.45, Math.atan2(dy, rh))) * k;   // (up as well as down where it may: 20 degrees back at most)
+  /* (ONE LEAN, NOT A ROCK — 2026-12-01, the owner: "the sweep move doesnt look like the one i edited". Chasing the head frame by frame
+   * turned his waist 11 degrees forward and 8 back within a tenth of his sweep. Raising, the lean is the one the hit needs, taken at the
+   * hit and kept on the clip, eased in and out by `k`: his shape with one smooth lean on it.) */
+  if (raise) { const near = Math.abs(f - hit) < 0.025; if (near && k > 0.9) c._aimHitTh = Math.max(-0.35, Math.min(0.45, Math.atan2(dy, rh))); th = (c._aimHitTh !== undefined ? c._aimHitTh : th / Math.max(k, 1e-3)) * k; }
+  u.stkAimTh = th;   // (a probe's)
   stkTurnWorld(sp, _stkSaQ.setFromAxisAngle(ax, th), 1);
   u.model.updateMatrixWorld(true);
 }
@@ -103337,11 +103615,20 @@ function stkFightFx(u, dt) {
     try { playSample('maceHeavy', 0.75, 0.03, 0.62); playSample('kickHit', 0.6, 0.04, 0.7); } catch (e) { /* */ }
     addTrauma(0.32); fovKick = Math.max(fovKick, 3);
   }
-  // his plate as he walks
-  if (st.alive && st.awake && st.atk < 0) {
-    const sp = u.stkLastP ? Math.hypot(u.g.position.x - u.stkLastP.x, u.g.position.z - u.stkLastP.z) / Math.max(1e-3, dt) : 0;
-    u.stkStepT = (u.stkStepT || 0) - dt;
-    if (sp > 0.5 && u.stkStepT <= 0) { u.stkStepT = 0.62; try { playSampleAt(Math.random() < 0.5 ? 'metalRattle' : 'metalClink', u.g.position.x, u.g.position.z, { gain: 0.35, ref: 6, far: 30, rate: 0.62 + Math.random() * 0.1, jitter: 0.05 }); } catch (e) { /* */ } }
+  /* HIS PLATE AT EVERY STEP (2026-12-01, the owner: "give him knight armor sounds clanking as he moves too"): each foot coming down
+   * (its height over his feet's lowest, lifted and set down again) is a clank of steel and a thud on the stone, a rattle of the plates
+   * over it every other step; swung round on the spot, a scrape. It was a rattle every 0.62 s at any walk, nothing to do with his feet. */
+  if (st.alive && st.awake && u.model) {
+    const F = u.stkFeet || (u.stkFeet = ['L', 'R'].map((s) => ({ b: u.model.getObjectByName(DKB('Foot_' + s)), min: 9, up: false })));
+    const s = (u.kind.h || 3.4) / 3.4, x = u.g.position.x, z = u.g.position.z;
+    for (const f of F) { if (!f.b) continue; const h = f.b.getWorldPosition(_stkE).y - u.g.position.y; f.min = Math.min(f.min + 0.05 * dt, h);
+      if (!f.up && h > f.min + 0.11 * s) f.up = true;
+      else if (f.up && h < f.min + 0.035 * s) { f.up = false; u.stkStepN = (u.stkStepN || 0) + 1;
+        try { playSampleAt('metalClink', x, z, { gain: 0.55, ref: 6, far: 32, rate: 0.5 + Math.random() * 0.12, jitter: 0.05 }); playSampleAt('maceHeavy', x, z, { gain: 0.16, ref: 5, far: 26, rate: 0.36, jitter: 0.05 });
+          if (u.stkStepN % 2) playSampleAt('metalRattle', x, z, { gain: 0.34, ref: 6, far: 30, rate: 0.6 + Math.random() * 0.1, jitter: 0.06, delay: 0.04 }); } catch (e) { /* */ } } }
+    const yw = u.g.rotation.y, dy = Math.abs(Math.atan2(Math.sin(yw - (u.stkYaw0 ?? yw)), Math.cos(yw - (u.stkYaw0 ?? yw)))) / Math.max(1e-3, dt); u.stkYaw0 = yw;
+    u.stkScrT = (u.stkScrT || 0) - dt;
+    if (dy > 1.6 && u.stkScrT <= 0) { u.stkScrT = 0.55; try { playSampleAt('metalRattle', x, z, { gain: 0.28, ref: 6, far: 26, rate: 0.48, jitter: 0.05 }); } catch (e) { /* */ } }
   }
   (u.stkLastP || (u.stkLastP = new THREE.Vector3())).copy(u.g.position);
   /* (A BREATH AFTER EVERY SECOND BLOW — the Scourger's rule, 2026-11-29: traded with a player who never guards he landed a blow every
@@ -103430,7 +103717,7 @@ const STK_CUT_R = 9.5;   // (close: from 15 m the fountain stood between you and
  * that anime effect stuff i just meant speed of the cutscene and editing style": no lines, flashes, grading or title card — the PACE.
  * A snap onto them; the face-off held wide and low; a crash zoom into his slit in a third of a second; held there trembling; the eyes;
  * a hard cut back to the slit; a whip back out to you as he draws. Each move on a whoosh or a hit.) */
-const STK_T = { look: 0.42, stand: 2.7, crash: 3.05, slit: 3.55, eyes: 7.55, back: 7.75, out: 8.35, title: 10.0 };
+const STK_T = { look: 0.42, stand: 3.4, crash: 3.75, slit: 4.25, eyes: 8.25, back: 8.45, out: 9.05, title: 9.05 };   // (the face-off longer for his draw, 2026-12-01; after `out` the cut goes on in `stkCutAct`)
 let stkCam = null, stkEyeVid = null, stkEyeQuad = null, stkEyeCv = null, stkEyeHas = false;
 const stkUnit = () => knUnits.find((u) => u.knKind === 'knStrong') || null;   // (by his post's name: a kind object may be swapped for a mood's copy)
 function stkHoldWake() {
@@ -103520,12 +103807,18 @@ function stkCutStart(u) {
     spot: stkStandSpot(u, camera.position), impact: -1 };
   document.body.classList.add('stk-cine');
   stkWhoosh(camera.position.x, camera.position.z, 1.2);
+  if (MAR && MAR.u && MAR.u.g && MAR.u.g.visible) { MAR.u.g.visible = false; stkCut.marHid = MAR.u; }   // (the marionette is not in this scene)
 }
 function stkCutTick(dt) {
   const C = stkCut, u = C.u;
   if (!u || u.retired || !u.st.alive || !inC13) { stkCutEnd(); return; }
   C.t += dt;
   const t = C.t, T = STK_T, hp = u.g.position;
+  // his own body through the cut (the court is `frozen()` under it, so nothing else moves him): the draw, his hold, the blows
+  { const dK = dt * (C.slow > 0 ? 0.3 : 1); if (C.slow > 0) C.slow -= dt;
+    if (u.mixer) { u.mixer.update(dK); if (u.model && u.g.visible) { try { stkGrip(u, dK); stkElbowUntwist(u); } catch (e) { /* */ } } }
+    if (C.drawA && !C.idled && (!C.drawA.isRunning() || C.drawA.time >= C.drawA.getClip().duration - 0.05)) { C.idled = true; mutPlay(u, 'gIdle', true); } }
+  if (t >= T.out) { if (!stkCutAct(C, u, dt)) stkCutEnd(true); return; }
   // the three face you while it plays (turned on the spot, not walked)
   for (const k of knUnits) if (!k.retired && k.st.alive && k.g) { const want = Math.atan2(C.p0.x - k.g.position.x, C.p0.z - k.g.position.z); let d = want - k.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.g.rotation.y += d * Math.min(1, dt * 3); }
   const F = _stkA.set(hp.x, hp.y + u.kind.h * 0.62, hp.z);
@@ -103550,6 +103843,8 @@ function stkCutTick(dt) {
     stkCam.quaternion.copy(stkLookQ(stkCam.position, _stkE.set(F.x, F.y + 0.35, F.z), _stkQ)); fov = THREE.MathUtils.lerp(46, 40, s);
     C.stand.p.copy(stkCam.position); C.stand.q.copy(stkCam.quaternion);
     if (!C.sfx.boom) { C.sfx.boom = true; stkSfxBoom(); }
+    // (HE DRAWS off his back, and comes to the hold the owner gave him — 2026-12-01)
+    if (!C.drawn && t > T.look + 0.1) { C.drawn = true; if (u.clips && u.clips.gDraw) { u.holdAnim = true; C.drawA = mutPlay(u, 'gDraw', false); } else { C.idled = true; mutPlay(u, 'gIdle', true); } stkSfxRise(); }
   } else if (t < T.crash) {
     // THE CRASH ZOOM: into his slit, in a third of a second
     const s = fast((t - T.stand) / (T.crash - T.stand));
@@ -103577,12 +103872,7 @@ function stkCutTick(dt) {
     stkCam.position.copy(C.near.p).lerp(C.p0, s); stkCam.position.y += Math.sin(s * Math.PI) * 0.6;
     stkCam.quaternion.copy(stkLookQ(stkCam.position, _stkE.copy(H).lerp(F, Math.min(1, s * 1.4)), _stkQ)); fov = THREE.MathUtils.lerp(22, C.fov0 * 0.8, s);
     if (!C.sfx.out) { C.sfx.out = true; stkWhoosh(C.p0.x, C.p0.z, 1.3); }
-  } else if (t < T.title) {
-    // back on him as he draws
-    const s = (t - T.out) / (T.title - T.out);
-    stkCam.position.copy(C.p0); stkCam.quaternion.copy(stkLookQ(C.p0, F, _stkQ)); fov = THREE.MathUtils.lerp(C.fov0 * 0.8, C.fov0, easeInOutCubic(s));
-    if (!C.drawn) { C.drawn = true; if (u.clips && u.clips.gDraw) { u.holdAnim = true; mutPlay(u, 'gDraw', false); } stkSfxRise(); }
-  } else { stkCutEnd(true); return; }
+  }
   if (shake) { stkCam.position.x += (Math.random() - 0.5) * shake; stkCam.position.y += (Math.random() - 0.5) * shake; }
   stkCam.fov = fov; stkCam.aspect = camera.aspect; stkCam.updateProjectionMatrix(); stkCam.updateMatrixWorld(true);
   // his eyes in the slit from the crash until the whip out
@@ -103595,6 +103885,15 @@ function stkCutEnd(played) {
   if (stkEyeQuad) stkEyeQuad.visible = false;
   if (stkEyeVid) try { stkEyeVid.pause(); } catch (e) { /* */ }
   for (const k of Object.values(C.sfx)) if (k && k.stop) try { k.stop(); } catch (e) { /* */ }
+  try { renderer.domElement.style.filter = ''; } catch (e) { /* */ }
+  if (C.lie) stkSenses(0, 20000);
+  if (stkSkyB) stkSkyB.P.visible = false;
+  if (C.marHid) { C.marHid.g.visible = true; try { marJoin(C.marHid); } catch (e) { /* */ } }
+  MINO.cutHeld = false;
+  if (C.endAt) {   // (where the kick left you: up out of the stall's wreck)
+    camera.position.set(C.endAt.x, C.endAt.y, C.endAt.z); camBaseY = camera.position.y; velocity.set(0, 0, 0); knockback.set(0, 0, 0); _preMove.set(C.endAt.x, 0, C.endAt.z);
+    try { clampPlayerToRoom(); } catch (e) { /* */ }
+  }
   if (!C.u) return;
   C.u.holdAnim = false;
   stkSeen = true;
@@ -103605,8 +103904,211 @@ function stkCutEnd(played) {
   if (!played) return;
   for (const k of knUnits) if (!k.retired && k.st.alive && !k.st.awake) { k.st.awake = true; k.st.roar = k === C.u ? 0 : 0.9 + Math.random() * 0.4; /* (he has just drawn: no roar on top) */ k.st.cool = 0.6; }
   setTimeout(() => { if (!applyingSave && inC13 && !dying) autosaveNow(); }, 900);
-  stkMylesCharge(C.u);
+  if (!C.mylesDone) stkMylesCharge(C.u);   // (his charge is in the cut when he came in with you)
 }
+/* ---- THE KICK, THE SKY, THE SLAM (2026-12-01, the owner: "have him draw his weapon off his back then go to the idle stance i gave you.
+ * then have the zoom into his eyes after the zoom out make him charge you and kick you sending you flying in a dramatic scene smashing
+ * into one one those green and white striped stands … after smashing through you should be looking up at the sky like you are lying on
+ * your back make it blurry and audio muffled now as you stare up you see the lighthouse light shine in the sky as it does. make your
+ * vision and audio come clear as you tilt your head to look at the strong knight. if you came in with myles he should charge him here
+ * … a huge slam down hit smashing myles … onto his back … if you came in without myles you stand up and start the fight. the
+ * marionette should not be in this cutscene"). After the eyes (`stkCutTick`, to `STK_T.out`) the cut goes on here, a phase at a time:
+ * 'charge' (he runs at you and kicks), 'fly' (you, thrown back into the stall, `stkStall`), 'lie' (on your back: the sky blurred, the
+ * sound under water, the lighthouse's beam going over, `stkSkyBeam`), 'turn' (your head turned to him, clearing), 'myles' (if he came
+ * in with you: his charge and the slam that lays him out), 'stand' (up off the ground) — and you fight. ---- */
+let stkStall = null, stkSkyB = null;
+const stkDebris = [];
+// THE STALL: green and white, on the line he will throw you along — between him and the arch, off to one side of the way in
+function stkStallPlace(post) {
+  if (stkStall || !post || !c13Thrive || !c13Thrive.stallG) return;
+  const A = C13_ARCH; let dx = A.x - post.x, dz = A.z - post.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+  let at = null;
+  for (const d of [14.5, 13, 16, 12, 17.5]) { for (const o of [2.4, -2.4, 3.4, -3.4, 1.6, -1.6]) {
+    const x = post.x + dx * d - dz * o, z = post.z + dz * d + dx * o;
+    if (c13Open(x, z) && c13Clear(x, z, 2.4) && !c13Overlaps(x, z, 2.0)) { at = { x, z }; break; } } if (at) break; }
+  if (!at) return;
+  const cloth = c13ClothMat(c13AwningTex('green', 'chalk', 9), { lift: 0.13, weave: 30 });
+  const n0 = c13Thrive.stallG.children.length, nL = c13Life.lamps.length;
+  c13Stall(c13Thrive.stallG, [], at.x, at.z, Math.atan2(post.x - at.x, post.z - at.z), 'none', cloth);
+  for (const l of c13Life.lamps.slice(nL)) { l.base = 0; l.L.intensity = 0; }   // (its lantern is never drawn, the castle's are built at load: no light hanging off nothing — it lit him white)
+  const g = c13Thrive.stallG.children[n0]; if (!g) return;
+  stkStall = { g, x: at.x, z: at.z, broken: false };
+}
+const _kkW = new THREE.Vector3(), _kkV = new THREE.Vector3(), _kkQ = new THREE.Quaternion(), _kkQ2 = new THREE.Quaternion();
+// THE STALL BROKEN: every piece of it thrown along `dir`, tumbling, down onto the stone (or laid there at once, `still`: a reload after it)
+function stkStallBreak(dirX, dirZ, still = false) {
+  const S = stkStall; if (!S || S.broken) return; S.broken = true;
+  const g = S.g, iy = -g.rotation.y, c = Math.cos(iy), s = Math.sin(iy), lx = dirX * c - dirZ * s, lz = dirX * s + dirZ * c;
+  const rnd = mulberry32(4242);
+  g.traverse((o) => { if (!o.isMesh || o === g) return;
+    const k = 0.6 + rnd() * 1.2;
+    const p = { o, vx: lx * (3 + rnd() * 4) * k + (rnd() - 0.5) * 2.5, vy: 1.5 + rnd() * 3.5, vz: lz * (3 + rnd() * 4) * k + (rnd() - 0.5) * 2.5, sx: (rnd() - 0.5) * 9, sy: (rnd() - 0.5) * 6, sz: (rnd() - 0.5) * 9, rest: 0.04 + rnd() * 0.05 };
+    if (still) { o.position.x += p.vx * 0.45; o.position.z += p.vz * 0.45; o.position.y = p.rest; o.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); }
+    else stkDebris.push(p); });
+  const i = c13Solids.findIndex((q) => Math.hypot(q.x - S.x, q.z - S.z) < 1.2); if (i >= 0) c13Solids.splice(i, 1);
+}
+function stkDebrisTick(dt) {
+  for (let i = stkDebris.length - 1; i >= 0; i--) {
+    const p = stkDebris[i], o = p.o;
+    p.vy -= 13 * dt; o.position.x += p.vx * dt; o.position.y += p.vy * dt; o.position.z += p.vz * dt;
+    o.rotation.x += p.sx * dt; o.rotation.y += p.sy * dt; o.rotation.z += p.sz * dt;
+    if (o.position.y < p.rest) { o.position.y = p.rest; p.vy = -p.vy * 0.25; p.vx *= 0.55; p.vz *= 0.55; p.sx *= 0.5; p.sy *= 0.5; p.sz *= 0.5;
+      if (Math.abs(p.vy) < 0.4 && Math.hypot(p.vx, p.vz) < 0.15) stkDebris.splice(i, 1); }
+  }
+}
+// THE LIGHTHOUSE'S BEAM over the castle: the lamp's own beam, far off over the walls, turning at its rate — over you as you lie there
+function stkSkyBeam(px, pz, floorY, tOver) {
+  const src = typeof beamPivot !== 'undefined' && beamPivot && beamPivot.userData.beam; if (!src) return null;
+  if (!stkSkyB) { const P = new THREE.Group(); const m = src.clone(); m.material = src.material; m.frustumCulled = false; P.add(m);
+    if (beamPivot.userData.haze) { const h = beamPivot.userData.haze.clone(); h.material = beamPivot.userData.haze.material; h.frustumCulled = false; P.add(h); }
+    scene.add(P); stkSkyB = { P, a0: 0, t0: 0 }; }
+  const B = stkSkyB, ang = Math.atan2(C13_ARCH.x, C13_ARCH.z) + 2.4;   // (from out over the far wall)
+  B.P.position.set(px + Math.sin(ang) * 260, floorY + 85, pz + Math.cos(ang) * 260);
+  const aim = Math.atan2(-(px - B.P.position.x), -(pz - B.P.position.z));
+  B.a0 = aim - LH_BEAM_RATE * tOver; B.t0 = performance.now() * 0.001; B.P.visible = true;
+  return B;
+}
+function stkSkyBeamTick() { const B = stkSkyB; if (!B || !B.P.visible) return; B.P.rotation.y = B.a0 + LH_BEAM_RATE * (performance.now() * 0.001 - B.t0); }
+// your eyes and ears: `blur` px over the screen, the sound low-passed at `hz` (the deep's own filter, `deepAudio`)
+function stkSenses(blur, hz) {
+  try { renderer.domElement.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px) brightness(${(1 - blur * 0.04).toFixed(3)})` : ''; } catch (e) { /* */ }
+  try { if (!uwLP) deepAudio(false, 0.05); if (uwLP && audioCtx) { const t = audioCtx.currentTime; holdParam(uwLP.frequency, t); uwLP.frequency.setTargetAtTime(hz, t, 0.08); } } catch (e) { /* */ }
+}
+const stkEase = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+// the cut from the whip back out to you: returns false when it is over
+function stkCutAct(C, u, dt) {
+  const hp = u.g.position, fov0 = C.fov0;
+  const head = u.model && u.model.getObjectByName(DKB('Head'));
+  const H = head ? head.getWorldPosition(_kkW) : _kkW.set(hp.x, hp.y + u.kind.h * 0.9, hp.z);
+  let fov = fov0, shake = C.shakeK || 0; C.shakeK = Math.max(0, (C.shakeK || 0) - dt * 2.2);
+  if (!C.ph) {
+    C.ph = 'charge'; C.pt = 0;
+    const a = mutPlay(u, 'gWalk', true); if (a) a.timeScale = 2.5;
+    stkSfxRise();
+    C.floor = C.p0.y - playerEye();
+  }
+  C.pt += dt;
+  if (C.ph === 'charge') {
+    // HE COMES: straight at you, heavier every step
+    let dx = C.p0.x - hp.x, dz = C.p0.z - hp.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    u.g.rotation.y = Math.atan2(dx, dz);
+    if (!C.kick) {
+      hp.x += dx * Math.min(6.8 * dt, Math.max(0, d - 1.5)); hp.z += dz * Math.min(6.8 * dt, Math.max(0, d - 1.5));
+      if ((C.step = (C.step || 0) - dt) <= 0) { C.step = 0.3; try { playSampleAt('metalRattle', hp.x, hp.z, { gain: 0.9, ref: 6, far: 40, rate: 0.62, jitter: 0.06 }); playSampleAt('maceHeavy', hp.x, hp.z, { gain: 0.35, ref: 6, far: 40, rate: 0.4, jitter: 0.05 }); } catch (e) { /* */ } C.shakeK = Math.max(C.shakeK, 0.012 * (1 + 6 / d)); }
+      if (d <= 4.2) { const a = mutPlay(u, 'gKick', false); if (a) a.timeScale = 1.25; C.kick = { t: 0, d0: d, hit: (a ? a.getClip().duration : 1.9) * 0.45 / 1.25 }; }
+    } else {
+      C.kick.t += dt; const s = stkEase(C.kick.t / C.kick.hit), want = THREE.MathUtils.lerp(C.kick.d0, 1.45, s);
+      hp.x = C.p0.x - dx * want; hp.z = C.p0.z - dz * want;
+      if (C.kick.t >= C.kick.hit) {
+        // THE KICK LANDS
+        C.ph = 'fly'; C.pt = 0; C.slow = 0.18; C.shakeK = 0.09; C.flash = 1;
+        try { stkSfxHit(1.5); playSample('fleshHit', 1.0, 0.02, 0.5); playSample('metalHeavy', 0.8, 0.03, 0.45); sfxKillThud(1.2); } catch (e) { /* */ }
+        const S = stkStall; const dirX = -dx, dirZ = -dz;
+        let to;
+        if (S && !S.broken) { S.g.getWorldPosition(_kkV); const kx = hp.x - _kkV.x, kz = hp.z - _kkV.z, kl = Math.hypot(kx, kz) || 1; to = new THREE.Vector3(_kkV.x + kx / kl * 0.5, _kkV.y + 0.9, _kkV.z + kz / kl * 0.5); C.lieY = _kkV.y; C.toK = { x: kx / kl, z: kz / kl }; }
+        else { to = new THREE.Vector3(C.p0.x + dirX * 6, C.floor + 0.9, C.p0.z + dirZ * 6); C.lieY = C.floor; C.toK = { x: dx, z: dz }; }
+        C.fly = { from: C.p0.clone(), to, q0: stkCam.quaternion.clone(), dirX, dirZ };
+      }
+    }
+    stkCam.position.copy(C.p0);
+    stkCam.quaternion.slerp(stkLookQ(C.p0, _kkV.set(hp.x, hp.y + u.kind.h * 0.6, hp.z).lerp(H, 0.4), _kkQ), Math.min(1, dt * 10));
+    fov = THREE.MathUtils.lerp(fov0, fov0 * 0.82, Math.min(1, C.pt / 1.2));
+  } else if (C.ph === 'fly') {
+    // THROWN: back through the air, the sky wheeling over, into the stall
+    const F = C.fly, s = Math.min(1, C.pt / 0.78), e = 1 - Math.pow(1 - s, 2.2);
+    stkCam.position.copy(F.from).lerp(F.to, e); stkCam.position.y += Math.sin(Math.PI * s) * 1.2;
+    const up = _kkV.copy(stkCam.position).add(_kkW.set(F.dirX * 1.2, 10, F.dirZ * 1.2));
+    stkCam.quaternion.copy(F.q0).slerp(stkLookQ(stkCam.position, up, _kkQ), Math.pow(s, 0.7));
+    stkCam.quaternion.multiply(_kkQ2.setFromAxisAngle(_kkW.set(0, 0, 1), Math.sin(s * Math.PI) * 0.6));
+    fov = fov0 * (0.82 + 0.3 * Math.sin(Math.PI * s)); shake = Math.max(shake, 0.02);
+    if (s >= 1) {
+      // THROUGH THE STALL
+      if (stkStall && !stkStall.broken) { stkStallBreak(F.dirX, F.dirZ); const p = stkCam.position;
+        try { playSampleAt('woodImpactHard', p.x, p.z, { gain: 1.4, ref: 6, rate: 0.75, jitter: 0.05 }); playSampleAt('woodImpactHard', p.x, p.z, { gain: 1.0, ref: 6, rate: 1.1, jitter: 0.05, delay: 0.07 }); playSampleAt('woodImpactHard', p.x, p.z, { gain: 0.7, ref: 6, rate: 0.9, jitter: 0.08, delay: 0.21 }); } catch (e) { /* */ } }
+      try { sfxKillThud(1.3); playSample('maceHeavy', 0.6, 0.02, 0.35); } catch (e) { /* */ }
+      C.ph = 'lie'; C.pt = 0; C.shakeK = 0.07; C.flash = 0.6;
+      C.lie = { p: new THREE.Vector3(F.to.x, C.lieY + 0.3, F.to.z) };
+      stkSkyBeam(F.to.x, F.to.z, C.lieY, 2.0);
+      stkSenses(9, 380);
+    }
+  } else if (C.ph === 'lie' || C.ph === 'turn') {
+    // ON YOUR BACK: the sky, swimming; then your head turned to him, and it all comes back
+    const L = C.lie; stkSkyBeamTick();
+    // (and he comes for you, slow, while you lie there — to four and a half metres, and stands over the wreck)
+    { let kx = L.p.x - hp.x, kz = L.p.z - hp.z; const kd = Math.hypot(kx, kz) || 1; kx /= kd; kz /= kd; u.g.rotation.y = Math.atan2(kx, kz);
+      if (kd > 4.6 && C.pt > 0.8) { if (!C.walking) { C.walking = true; mutPlay(u, 'gWalk', true); } hp.x += kx * Math.min(1.3 * dt, kd - 4.6); hp.z += kz * Math.min(1.3 * dt, kd - 4.6);
+        if ((C.step = (C.step || 0) - dt) <= 0) { C.step = 0.62; try { playSampleAt('metalRattle', hp.x, hp.z, { gain: 0.7, ref: 6, far: 40, rate: 0.6, jitter: 0.06 }); playSampleAt('maceHeavy', hp.x, hp.z, { gain: 0.22, ref: 6, far: 40, rate: 0.38, jitter: 0.05 }); } catch (e) { /* */ } } }
+      else if (C.walking) { C.walking = false; mutPlay(u, 'gIdle', true); } }
+    const breath = Math.sin(C.t * 1.7) * 0.012;
+    stkCam.position.copy(L.p); stkCam.position.y += breath;
+    const qUp = stkLookQ(L.p, _kkV.copy(L.p).add(_kkW.set(-C.toK.x * 1.6, 10, -C.toK.z * 1.6)), _kkQ).multiply(_kkQ2.setFromAxisAngle(_kkW.set(0, 0, 1), 0.12 + Math.sin(C.t * 0.6) * 0.03));
+    if (C.ph === 'lie') {
+      stkCam.quaternion.copy(qUp); fov = fov0 * 1.05;
+      stkSenses(9 - 3 * Math.min(1, C.pt / 3.6), 380 + 120 * Math.min(1, C.pt / 3.6));
+      if (C.pt > 3.9) { C.ph = 'turn'; C.pt = 0; C.qUp = qUp.clone(); }
+    } else {
+      const s = stkEase(C.pt / 2.1);
+      stkCam.quaternion.copy(C.qUp).slerp(stkLookQ(L.p, _kkV.set(hp.x, hp.y + u.kind.h * 0.55, hp.z).lerp(H, 0.5), _kkQ2), s);
+      fov = fov0 * (1.05 - 0.05 * s);
+      stkSenses(6 * (1 - s), 500 * Math.pow(40, s));
+      if (C.pt > 2.2) {
+        stkSenses(0, 20000); if (stkSkyB) stkSkyB.P.visible = false;
+        const mu = MINO.u;
+        if (mu && mu.st.alive && MINO.stage === 'with' && !MINO.flat && Math.hypot(mu.g.position.x - hp.x, mu.g.position.z - hp.z) < 60) { C.ph = 'myles'; C.pt = 0; C.my = { mu }; MINO.cutHeld = true;
+          { let ax = C.lie.p.x - hp.x, az = C.lie.p.z - hp.z; const al = Math.hypot(ax, az) || 1; mu.g.position.set(C.lie.p.x + ax / al * 3.2 + az / al * 1.2, C.lieY, C.lie.p.z + az / al * 3.2 - ax / al * 1.2); }   /* (from behind you, past you) */
+          const a = mutPlay(mu, 'oRun', true); if (a) a.timeScale = 1.35; mu.g.visible = true; if (mu.model) mu.model.visible = true; try { farmVox('shout', mu.kind.voice, { x: mu.g.position.x, z: mu.g.position.z, force: true }); } catch (e) { /* */ } }
+        else { C.ph = 'stand'; C.pt = 0; }
+      }
+    }
+  } else if (C.ph === 'myles') {
+    // MYLES CHARGES HIM, and the slam that lays him out
+    const M = C.my, mu = M.mu, mp = mu.g.position;
+    if (mu.mixer) mu.mixer.update(dt * (C.slow > 0 ? 0.3 : 1));
+    let dx = hp.x - mp.x, dz = hp.z - mp.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    if (!M.hit) {
+      mu.g.rotation.y = Math.atan2(dx, dz); u.g.rotation.y = Math.atan2(-dx, -dz);
+      mp.x += dx * Math.min(8 * dt, Math.max(0, d - 2.3)); mp.z += dz * Math.min(8 * dt, Math.max(0, d - 2.3));
+      if ((M.step = (M.step || 0) - dt) <= 0) { M.step = 0.27; try { playSampleAt('maceHeavy', mp.x, mp.z, { gain: 0.3, ref: 6, rate: 0.5, jitter: 0.05 }); } catch (e) { /* */ } }
+      if (!M.slam) { const a0 = u.clips && u.clips.gSlam, hitS = (a0 ? a0.getClip().duration : 1.6) * 0.467; if ((d - 2.3) / 8 <= hitS) { mutPlay(u, 'gSlam', false); M.slam = { t: 0, hit: hitS }; } }
+      else { M.slam.t += dt; if (M.slam.t >= M.slam.hit) {
+        // THE SLAM: everything stops for it
+        M.hit = true; C.slow = 0.9; C.shakeK = 0.16; C.flash = 1;
+        stkLayMylesFlat(u, mu);
+        // (thrown back and off to the side of you — straight back he came down on top of where you lie)
+        const ca = Math.cos(0.9), sa = Math.sin(0.9), bx = -(dx * ca - dz * sa), bz = -(dx * sa + dz * ca);
+        const spot = minoLieSpot(mp.x + bx * 3.8, mp.z + bz * 3.8, Math.atan2(-bx, -bz)); MINO.spot = spot;
+        M.fly = { t: 0, from: mp.clone(), to: new THREE.Vector3(spot && spot.x !== undefined ? spot.x : mp.x + bx * 3.8, mp.y, spot && spot.z !== undefined ? spot.z : mp.z + bz * 3.8) };
+        try { stkSfxHit(1.8); playSample('metalHeavy', 1.0, 0.02, 0.4); playSample('maceHeavy', 1.0, 0.02, 0.3); sfxKillThud(1.5); } catch (e) { /* */ }
+        try { c13MistBurst(hp.x - dx * 1.6, hp.y + 0.1, hp.z - dz * 1.6, 40, 7.5); } catch (e) { /* */ }
+        sprayBlood(mp.x, mp.y + mu.kind.h * 0.6, mp.z, -dx, -dz, 60, 2.4);
+      } }
+    } else if (M.fly) {
+      // thrown up and back off his feet, down on his back
+      M.fly.t += dt * (C.slow > 0 ? 0.3 : 1); const s = Math.min(1, M.fly.t / 0.62);
+      mp.copy(M.fly.from).lerp(M.fly.to, 1 - Math.pow(1 - s, 1.6)); mp.y = M.fly.from.y + Math.sin(Math.PI * s) * 1.7;
+      if (s >= 1) { M.fly = null; C.shakeK = 0.08; try { sfxKillThud(1.4); playSample('fleshHit', 0.8, 0.03, 0.5); } catch (e) { /* */ } }
+    }
+    const look = _kkV.set(hp.x, hp.y + u.kind.h * 0.5, hp.z).lerp(_kkW.set(mp.x, mp.y + 1.2, mp.z), 0.45);
+    stkCam.position.copy(C.lie.p); stkCam.quaternion.slerp(stkLookQ(C.lie.p, look, _kkQ), Math.min(1, dt * 5));
+    fov = fov0 * 0.95;
+    if (M.hit && !M.fly) { M.after = (M.after || 0) + dt; if (M.after > 1.4) { C.mylesDone = true; C.ph = 'stand'; C.pt = 0; } }
+  } else if (C.ph === 'stand') {
+    // UP: off the ground, on him
+    const s = stkEase(C.pt / 1.25), eye = C.lieY + playerEye();
+    stkCam.position.copy(C.lie.p); stkCam.position.y = THREE.MathUtils.lerp(C.lie.p.y, eye, s);
+    stkCam.quaternion.slerp(stkLookQ(stkCam.position, _kkV.set(hp.x, hp.y + u.kind.h * 0.55, hp.z), _kkQ), Math.min(1, dt * 6));
+    fov = THREE.MathUtils.lerp(fov0 * 0.95, fov0, s);
+    if (C.pt > 1.3) { C.endAt = { x: C.lie.p.x, y: eye, z: C.lie.p.z }; return false; }
+  }
+  // the knight: back to his hold once a blow is through
+  if (u.cur && u.cur !== (u.clips && u.clips.gIdle) && u.cur.getClip && !u.cur.isRunning() && C.ph !== 'charge') mutPlay(u, 'gIdle', true);
+  if (C.flash > 0) { C.flash -= dt * 3; try { renderer.domElement.style.filter = (renderer.domElement.style.filter || '').replace(/brightness\([^)]*\)/, '') + ` brightness(${(1 + 1.6 * Math.max(0, C.flash)).toFixed(2)})`; } catch (e) { /* */ } }
+  if (shake) { stkCam.position.x += (Math.random() - 0.5) * shake; stkCam.position.y += (Math.random() - 0.5) * shake; stkCam.position.z += (Math.random() - 0.5) * shake; }
+  stkCam.fov = fov; stkCam.aspect = camera.aspect; stkCam.updateProjectionMatrix(); stkCam.updateMatrixWorld(true);
+  stkDebrisTick(dt);
+  return true;
+}
+
 // an anime hit: a deep boom under a crack of steel
 function stkSfxHit(k = 1) {
   try { playSample('maceHeavy', 0.9 * k, 0.02, 0.45); playSample('metalHeavy', 0.6 * k, 0.03, 0.55, 0.01); } catch (e) { /* */ }
@@ -103700,13 +104202,21 @@ function stkTick(dt) {
   const u = stkUnit();
   if (stkCut) stkCutTick(dt);
   if (!u) return;
+  // the green and white stall he kicks you into (`stkStallPlace`); already in pieces after the scene (a reload)
+  if (!stkStall && KN_POSTS.length) { try { stkStallPlace(KN_POSTS[KN_SIDES ? 1 : 0]); } catch (e) { console.warn('[stk] the stall', e); stkStall = { broken: true, g: null }; } }
+  if (stkStall && stkStall.g && stkSeen && !stkStall.broken && !stkCut) stkStallBreak(-Math.sin(u.g.rotation.y), -Math.cos(u.g.rotation.y), true);
+  if (!stkCut) stkDebrisTick(dt);
   if (u.model && !u.stkArm && !(u.clipsPending > 0)) { try { u.stkArm = stkArmorBuild(u) || { failed: true }; } catch (e) { console.warn('[stk] his plate', e); u.stkArm = { failed: true }; } }
   const A = u.stkArm && !u.stkArm.failed ? u.stkArm : null;
+  if (A) stkDentsTick(A);
   if (A) {
     if (A.dummy && u.texW && u.texW.compiled) { A.dummy.parent && A.dummy.parent.remove(A.dummy); A.dummy = null; }
     stkBleedTick(u, dt);
     if (A.faceObj) { const on = !!A.gone[0]; A.faceObj.visible = on; A.noHelm.value = on ? 1 : 0; }
     for (let i = 0; i < A.flash.value.length; i++) if (A.flash.value[i] > 0) A.flash.value[i] = Math.max(0, A.flash.value[i] - dt * 9);
+    if (A.loose) { const t = performance.now() / 1000;   /* (a worn piece lifted off him on its straps, up to 2.2 cm, and rattling for half a second after a blow) */
+      for (let i = 0; i < A.loose.value.length; i++) { if (A.gone[i]) { A.loose.value[i] = 0; A.jig[i] = 0; continue; } const w = A.wear.value[i]; if (A.jig[i] > 0) A.jig[i] = Math.max(0, A.jig[i] - dt * 2.2);
+        A.loose.value[i] = (THREE.MathUtils.smoothstep(w, 0.45, 1) * 0.022 + A.jig[i] * A.jig[i] * (0.006 + 0.026 * w) * Math.sin(t * 47 + i * 1.7)) / (A.ws || 1); } }
     if (!inC13 && A.drops.length) stkDropsClear(A);
     if (u.g.visible) stkFightFx(u, dt);
   }
@@ -105378,6 +105888,7 @@ function updateMinotaur(dt) {
   }
   const u = MINO.u;
   if (u.retired) { updateMinoBreath(false); return; }
+  if (MINO.cutHeld) return;   // (the strong knight's scene drives him itself — his charge and his fall, `stkCutAct`)
   if (u.minoLay && MINO_PACKS.every(([g]) => !!g())) { const f = u.minoLay; u.minoLay = null; f(); }
   if (!u.mixer || u.clipsPending > 0) return;
   if (u.kind.natural && !u.natDone) u.natDone = naturalSwings(u);
@@ -105863,7 +106374,7 @@ function gargTryDoor() {
   const A = c13Arch; if (!A) return;
   const d = c13W(A.ax + A.ux * A.L * 0.5, A.az + A.uz * A.L * 0.5);
   sfxDoorLocked(d.x, d.z);
-  if (GARG.phase === 0 && GARG.units.length) {
+  if (GARG.phase === 0 && GARG.units.length && !devC13Quiet) {
     // with him at your side you turn round on him first, and they come down as he finishes swearing
     if (!GARG.told) { GARG.told = true; GARG.scene = { unit: null, phase: null, t: 0, turn: false, turnT: 0, faced: false }; if (minoAtDoor(() => gargWake())) return; GARG.scene = null; }
     gargWake();
@@ -106764,7 +107275,7 @@ function gargRaidStart() {
  * through the east door a moment after you arrive — `gargRaidStart`, whose dead ones stay dead (`retired`).) */
 let gargRaidOwedT = 0;
 function gargRaidOwedTick() {
-  if (GARG.phase !== 2 || gargRaid || !inC13 || !c13Ready || applyingSave || replaying || frozen() || dying) { gargRaidOwedT = 0; return; }
+  if (GARG.phase !== 2 || gargRaid || devC13Quiet || !inC13 || !c13Ready || applyingSave || replaying || frozen() || dying) { gargRaidOwedT = 0; return; }
   let dead = 0; for (const k of deadUnitKeys) if (k.startsWith('gargRaid')) dead++;
   if (dead >= GARG_RAID_FROM.length) return;
   if (!gargRaidOwedT) { gargRaidOwedT = performance.now() + 1500; gargRaidWarm(); }
@@ -107357,7 +107868,8 @@ function updateGargoyles(dt) {
   /* WITHOUT MYLES, THEY COME DOWN AS YOU REACH THE DOOR (2026-11-23, the owner: "if not with myles just have the gargoyles attack when
    * youre near the locked door"). With him at your side the door is tried and his scene plays (`gargTryDoor` → `minoAtDoor`); alone,
    * you do not have to put your hand on it — within `GARG_NEAR_DOOR` of its middle, in the court, they crack and come down. */
-  if (GARG.phase === 0 && !GARG.scene && inC13 && c13Arch && !c13ArchOpen && !frozen() && GARG.units.some((u) => u.model && u.st.alive && u.gp && u.gp.mode === 'perch')
+  if (devC13Quiet && !inC13 && !devC13Wait) devC13Quiet = false;   /* (out of XIII after the teleport: the walk's own rules again) */
+  if (GARG.phase === 0 && !GARG.scene && !devC13Quiet && inC13 && c13Arch && !c13ArchOpen && !frozen() && GARG.units.some((u) => u.model && u.st.alive && u.gp && u.gp.mode === 'perch')
       && !(MINO.stage === 'with' && !(MINO.u && !MINO.u.st.alive))) {   // (with him — or him still being made after a load — the door is his scene)
     const A = c13Arch, d = c13W(A.ax + A.ux * A.L * 0.5, A.az + A.uz * A.L * 0.5);
     if (Math.hypot(camera.position.x - d.x, camera.position.z - d.z) < GARG_NEAR_DOOR) { GARG.told = true; gargWake(); }

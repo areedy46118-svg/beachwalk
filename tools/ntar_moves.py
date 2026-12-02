@@ -258,6 +258,9 @@ CLIPS = [
     ('Knocked Out',             'knockOut','enough heavies to the head and he goes over'),
     ('Getting Up',              'getUp',   'and back onto his feet'),
     ('Hit On Side Of Head',     'hitHead', 'rare: caught on the side of the head'),
+    # (2026-12-01, the owner's "Shoulder Hit And Fall.fbx": the strong knight's fall when his cuirass is torn off — "add this shoulder
+    # grab fall when breaking off his chest piece"; built alone: NTAR_ONLY=shFall blender -b -P tools/ntar_moves.py -- knight)
+    ('Shoulder Hit And Fall',   'shFall',  'struck on the shoulder, he grabs it and goes down'),
 ]
 # ---- AND TWO MEN DANCING IN THE TAVERN (2026-11-17, the owner: "have two farmers each using these dance moves in the
 # tavern near the front of the storage room. make these animations exact"). Two Mixamo dances loose in ~/Downloads, each
@@ -414,7 +417,7 @@ FORCE_FLAT_YAW = {'knock'} if SET == 'ntar' else {'kPunch', 'kSwipe', 'kJump', '
 # root turn exactly as the animator drew it, and the game puts him on the
 # heading it wants ONCE, at the blow — which costs nothing, because a
 # creature on the ground is not being turned toward the player anyway.
-KEEP_YAW = {'knockOut', 'getUp', 'mStandA', 'mStandB', 'mStandC', 'mStandD'}   # (a get-up turns the body over: its own yaw kept)
+KEEP_YAW = {'knockOut', 'getUp', 'shFall', 'mStandA', 'mStandB', 'mStandC', 'mStandD'}   # (a get-up turns the body over: its own yaw kept)
 # the two tavern sets are all gaits and stands: the game turns them, so every
 # clip is de-yawed, and nothing in either leaves the vertical
 # ---- AND EVERY SWING HE HAS IS MEASURED. The other sets take their contact

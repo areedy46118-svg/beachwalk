@@ -23,6 +23,8 @@ src = _undo(src, "const LOCK_DEF = (n) => ({ leftHaft: STK_BASE_SAVED ? false : 
 src = _re.sub(r"  /\* \(once, onto the game's moves: the holds set for the raw takes let go[^\n]*\n  if \(STK_BASE_SAVED[^\n]*\n", "", src, count=1)
 src = _undo(src, "if (/[?&]run=/.test(location.search)) setTimeout(() => import(new URLSearchParams(location.search).get('run')), 500);   // (a probe's: headless only)\nwindow.__stkDrag = { cam: () => camera, dots: () => dots, get drag() { return drag; }, BAKE_N: () => BAKE_N };   // (a probe's)\n", "")
 assert 'STK_BASE_SAVED' not in src, 'STK_BASE_SAVED left in'
+src = _re.sub(r"\n[ \t]*/\*STKONLY\*/.*?/\*/STKONLY\*/", "", src, flags=_re.S)   # (the knight's page's own: its save history — whole lines)
+src = _re.sub(r"\n[ \t]*<!--STKONLY-->.*?<!--/STKONLY-->", "", src, flags=_re.S)
 src = _re.sub(r"// \(the knight's moves are the game's, smooth already[^\n]*\nfunction stkOwnHas\(n\) \{[^\n]*\n", "", src, count=1)
 src = _re.sub(r"function stkSmoothDelta\(name, R, kk\) \{[^\n]*\n", "", src, count=1)
 src = _undo(src, "    if (stkOwnHas(o.name)) return [o, stkSmoothTrack(raw[k], kernel(/_(Ball|Toe)_[LR]$/.test(o.name) ? 12 : STK_OWN_SIG))];   // (yours: smoothed lightly — \"SMOOTH IT OUT\"; a leg more: \"Make his right leg foot not wiggle like that\")\n", "")
