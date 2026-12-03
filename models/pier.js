@@ -446,6 +446,30 @@ export function makePier(opts) {
       colliders.push({ x0: xa, x1: xb, z0: z1, z1: z0, top, mat: 'wood' }); });
     for (const z of [z0 - 0.03, z1 + 0.03]) { const L = Math.hypot(2.1, 1.1), ang = Math.atan2(1.1, 2.1); box(bag('timber'), V(0.16, TOP - 0.62, z), L / 2, 0.09, 0.03, { rz: ang, grain: 0, tileL: 2, tile: 0.5 }); } }
 
+  /* ---- the steps down off the landing's land end to the sand (2026-11-30, the owner, with a screenshot: "make these stairs
+   * connect to the dock"). They were boxes left from the old dock model (`buildDockSteps`), set off the OLD deck's lip — 15 cm
+   * short of these boards and 18 cm under them, a dark gap between, and each a slab of stretched wood that read as stone. Built
+   * here now, off THIS landing's edge: three treads of two boards each in the deck's own board atlas, the top one tucked under
+   * the landing's lip, a timber body under every tread down into the sand (a closed riser at every step), a stringer down each
+   * side, every tread a collider ---- */
+  { const cz = Z - 3.11, HW = 1.55, TREAD = 0.46, RISE = 0.18, LAP = 0.07, SINK = -0.45;
+    const tops = [];
+    for (let i = 0; i < 3; i++) {
+      const top = TOP - RISE * (i + 1), xa = LD.x1 + i * TREAD - (i === 0 ? LAP : 0), xb = LD.x1 + (i + 1) * TREAD;
+      tops.push(top);
+      for (let k = 0; k < 2; k++) {
+        const c0 = xa + (xb - xa) * k / 2, c1 = xa + (xb - xa) * (k + 1) / 2, row = (i * 2 + k + 3) % 8;
+        box(bag('board'), V((c0 + c1) / 2, top - PL / 2, cz), (c1 - c0) / 2 - 0.004, PL / 2, HW, { grain: 2, tileL: 4, tile: 0.22, ou: R() * 0.8, uvRow: [0.125 * row, 0.125 * (row + 1)] });
+      }
+      // the body under it, its land face the riser down to the next tread, buried in the sand
+      box(bag('timber'), V((xa + xb) / 2 + 0.01, (top - PL + SINK) / 2, cz), (xb - xa) / 2 - 0.012, (top - PL - SINK) / 2, HW - 0.03, { grain: 2, tileL: 2, tile: 0.5, ou: R(), ov: R() });
+      colliders.push({ x0: xa, x1: xb, z0: cz - HW, z1: cz + HW, top, mat: 'wood' });
+    }
+    // a stringer down each side, from under the landing's lip into the sand
+    const run = 3 * TREAD + 0.25, drop = TOP - tops[2] + 0.30, L = Math.hypot(run, drop), ang = Math.atan2(drop, run);
+    for (const sg of [-1, 1]) box(bag('timber'), V(LD.x1 + run / 2 - 0.05, (TOP + tops[2]) / 2 - 0.26, cz + sg * (HW + 0.04)), L / 2, 0.14, 0.04, { rz: -ang, grain: 0, tileL: 2, tile: 0.5, ou: R() });
+  }
+
   /* ======================================================================== the materials */
   const night = (hex) => new THREE.Color(hex);
   const mat = (name, o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o }); m.name = 'pier.' + name; return m; };

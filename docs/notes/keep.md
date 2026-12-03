@@ -874,3 +874,63 @@ maps the walk's storeys against the drawn floor (`#` agree, `o` drawn with no st
 - Measured: from his spot 0 of 48 runs under (was 3; the one left is a jump down into the moored boat, whose floor is under the deck);
   `tools/jroomwalk.js &room=keep&only=old` with `&headoff=1` against without: falls 0 → 0, through a face 1 → 1 (the Boat, both),
   dead stops 459 → 421, walked 161 → 168 m, trapped 0 → 0.
+
+## 2026-11-30 — the storm over the tavern's island; its torches; its dock song; the hoist's ropes
+
+"change the tavern island to not be so happy and bright … a dark brooding island with storm clouds above it with the moon still out
+and in the same place … casting an ominous light that cascades over the top of the tavern … not too dark … shadows make sense",
+"make sure the torches … provide realistic light and it scatters correctly", "the rope hoist animation is horrible. the rope
+texture just like spreads". (The owner's "tavern island" is the sea keep.)
+- **The grade**: `KEEP_FOG` violet 0x2a1335 → slate 0x151b23 (0.017). `keepEnter`: the key over your shoulder grey and low (1.55),
+  the MOON (`rakeLight` at `KEEP_MOON`, unchanged) the strongest light, cold silver 3.4 over the tower's crown; ambient/hemi slate.
+  The sea (`makeKeepWater`) slate, its crest pale grey; `bwMistCol` (the keep's fog colour, `KEEP_MIST_GLSL`) a cold grey, ×1.75
+  (×2.3 washed the whole island pale); the cloud banks, the mist banks, the mist ring and the wisps all off violet/pink/green.
+- **The sky** (`makeKeepSky`): no aurora, no shooting stars, the milky way and stars only in the breaks; a heavy three-octave deck
+  with a ragged BREAK round the moon (noise on the break's edge at two scales — a smooth one read as an eye), its torn edge silver,
+  and sheet lightning far off in it (a 7.3 s slot, two flickers, one bearing of the deck — sky only, nothing lit on the island).
+- **The moonbeams** run along `KEEP_MOON` now (they ran from the key light's position, over your shoulder), so they come over the
+  top of the rock and the tower and down toward the pier; a fourth onto the water by the pier.
+- **The torches** (`buildKeepLights`): there are no torches in the model — the cressets on the pier and the brands at the door are
+  the game's. Their pooled light 0xff7a30 ×7.5, range 13, `lpAlways` 26; and a wide dim halo of the flame's own orange in the mist
+  round each (`keepGlowPoints`, 3.6, k 0.18). Measured in `keepLook` (`&cams=torch:…`): the boards and the rock beside a torch lit
+  in a warm pool that falls off to the grey.
+- **The ropes** (`buildKeepLift`, `ropeLayMat`): each fall was the model's own section scaled in height, its map stretched four
+  times at the bottom of the travel. It is a hemp cylinder of its own now (the model's foot, thickness clamped 1.4–3.4 cm, head),
+  three strands whose lay is drawn in metres from the FOOT (`uv.y` = metres up from the foot, × the group's own y-scale in the
+  vertex shader), so the line pays out through the head at its own size. `__bw.setKeepLift(k)` and `keepLook&hoist=1` for stills.
+- **The dock song**: `LOOP_SONGS.keepDock` (see audio.md).
+
+## 2026-11-30 (later) — the storm again, the owner's way: the game's moon, layered cloud, lightning over the island, fog, the squeak
+
+"it should be a dark and strange place … storm clouds over top with a skybox where the clouds hold depth and there is lightning
+in the sky … get rid of that bright light in the sky and do the moon like how it is in game and have the light coming from that.
+it should be ominous and somewhat scary", "have a nice fog to the island too but not too much to where you cant see anything",
+"add this sound effect to the rope pulley".
+- **`makeKeepSky` rebuilt**: the BEACH's moon (its screen-space disc at `MOON_ANG_R`, the moon map, the terminator; placed per
+  frame by the sky mesh's own `onBeforeRender` from `KEEP_MOON` into `KEEP_SKY_MOON`) with only its close halo — the wide bloom,
+  the torn bright break in the cloud and its silver edge were "that bright light". Three decks at their own heights and paces
+  (the desert's method), bellies near black, a thin moonlit edge only right round the moon (`pow(md, 24)`), drifting across it.
+- **The lightning is the beach's** (`updateLightning` on with `inKeep`; strikes all round the island, nearer, every 12–32 s;
+  `boltLight` ×4.2 and `boltAmb` ×2.0 there; its thunder as on the beach): the keep sky reads `skyUniforms.uBolt`/`uBoltLine`/
+  `uBoltSeed` — the cloud round a strike lit from inside (×1.8 over the first try), the stroke drawn as the beach draws it. Probe
+  `keepLook&bolt=1` (`__bw.boltStrike(dir, dist, thunderIn)`, drawn on the first pulse): from the side the storm behind the rock
+  goes white and the island stands black against it. (The stroke is under a pixel wide at a 640 px still — it is the beach's.)
+- **The grade**: the light over your shoulder a faint fill (0.75); the moon (`rakeLight` 3.6) THE light; ambient, hemi and the
+  cliff fill with a cold green-grey cast; `KEEP_FOG` 0x121a1c. The far cloud banks were dark shapes cut out of the sky: fog-
+  coloured now at 0.58. The sea's moon glitter threw whole white facets under the dark: spec ×0.3, the foam a grey.
+- **The fog**: `KEEP_MIST_H` 4.6 m and `KEEP_MIST_D` 0.17 (the sea mist's scale height and density, were 2.9/0.13 in
+  `animateFrame`), the haze 0.020; `bwMistCol` ×1.3. The island's foot in it, the tower plain from the pier's end.
+- **The pulley's squeak** (`keepRopeSqueak` from `pullKeepLever`): see audio.md. Probe `keepRope`: ride 0 starts the 19.22 s
+  buffer at 0.40, ride 1 at 9.80, each with the pickup sound.
+
+## 2026-11-30 (late) — the whole dome, and the clouds alive
+
+"make sure the whole skybox above the island is detailed and have depth", "make sure all the skyboxes move and the clouds move
+through the sky in a seamless cycle … real … depth and life". Overhead the decks thinned to black and their bellies were the sky's
+own black; and they only slid. Now: the deck scale doubled (overhead one mass had filled the dome), the threshold falls with
+elevation (fuller overhead), four octaves of billow, every deck lit on its side toward the moon (a cold grey away from it, silver
+close) over bellies dark but not black, the low decks hazed toward the horizon (and their fine octaves dropped low down — stretched
+there they fanned out like rays), a ragged thin patch round the moon so its disc shows, veiled now and then. Each deck WARPED by a
+slower field of its own drifting the other way (the beach sky's `skCloudRaw` trick), the low deck quickest. The clocks are
+`performance.now()` — they never wrap, so there is no loop to see. `keepLook&motion=1`: the same views at 0/20/40 s of the sky's
+clock. Frames 2.2–2.3 ms at the pier.

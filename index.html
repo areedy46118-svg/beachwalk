@@ -113,18 +113,22 @@
   #loadbar { --p: 0.02; position: fixed; left: 0; right: 0; bottom: 10px; height: 14px; z-index: 61; pointer-events: none; opacity: 1; transition: opacity 1.0s ease; }
   #loadbar::before, #loadbar i { content: ''; position: absolute; inset: 0; background: linear-gradient(#fff, #fff) no-repeat 0 50% / 100% 1.5px; }
   #loadbar::before { opacity: 0.09; }
-  #loadbar i { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); transition: clip-path 0.25s linear; filter: drop-shadow(0 0 2px rgba(255,255,255,0.75)) drop-shadow(0 0 6px rgba(190,210,255,0.35));
+  /* (THE WAVE KEPT AT THE LINE'S FRONT — 2026-11-30, the owner: "the wave loading icon needs to stay with the white bar … right now
+     it lags behind". The line was a clip-path and the wave a `left`: two animations, run apart, and under a load's work the wave's
+     fell behind. Both are transforms now — the line `scale`d from its left end, the wave `translate`d — the same 0.25 s, run
+     together off the main thread.) */
+  #loadbar i { scale: var(--p) 1; transform-origin: 0 50%; transition: scale 0.25s linear; will-change: scale; filter: drop-shadow(0 0 2px rgba(255,255,255,0.75)) drop-shadow(0 0 6px rgba(190,210,255,0.35));
     -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.35), #000 12%); mask-image: linear-gradient(90deg, rgba(0,0,0,0.35), #000 12%); }
   /* (AND THE WAVE RIDES ITS FRONT — 2026-11-27, the owner: "MORE LIKE THIS AND IT FOLLOWS THE PROGRESS OF THE LOAD"; then, after two
      other tries, "GO BACK TO THE FIRST WAVE STYLE JUST MAKE IT LINE UP WITH THE LOADING LINE BETTER". `assets/load-wave.svg`, drawn
      for the game, at 1 px a unit: its foot is a 1.5 px band laid exactly over the hairline (the line runs 6.25-7.75 px up the bar,
      `bottom: 6.25px`), both tails flat along it, so the line runs straight up into the curl. It does not rock (that lifted the foot
      off the line); its crest breathes, scaled from the foot. Inline so it is there on a load's first frame.) */
-  #loadbar b { position: absolute; bottom: 6.25px; left: calc(var(--p) * 100%); width: 48px; height: 32px; margin-left: -44px;
+  #loadbar b { position: absolute; bottom: 6.25px; left: 0; translate: calc(var(--p) * 100vw) 0; will-change: translate; width: 48px; height: 32px; margin-left: -44px;
     background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32' width='48' height='32'%3E%3Cpath fill='%23fff' d='M0 30.5 C9 30.2 15 27.5 18.5 21 C21.5 15 24 8 30 5 C35.5 2.2 42.5 3.4 45 8.6 C47.2 13.2 44.2 17.6 40 16.8 C36.9 16.2 36.4 12.6 38.6 11.6 C40.4 10.8 41.8 12.6 40.6 13.6 C42.6 13.2 43.2 10.4 41.4 8.8 C38.4 6.2 32.6 8.2 30.6 13.4 C28.6 18.6 30.4 26.4 38.5 29.6 C41.5 30.4 44.5 30.5 48 30.5 L48 32 L0 32 Z'/%3E%3Cg fill='none' stroke='%23000' stroke-width='0.85' stroke-linecap='round'%3E%3Cpath d='M9 29.6 C14 28.4 18.4 24.4 21.2 18.4 C23.6 13.2 26.6 9 31.4 7.2'/%3E%3Cpath d='M16 29.2 C19.6 27.2 22.4 22.6 24.2 17.4 C25.6 13.4 27.6 10.6 31 9.4'/%3E%3Cpath d='M22.6 29.4 C25 27.2 26.4 22.4 27 18'/%3E%3Cpath d='M34 29 C30.6 26.6 29.8 22.2 30.4 18.2'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='26.6' cy='4.6' r='0.9'/%3E%3Ccircle cx='23.8' cy='6.4' r='0.7'/%3E%3Ccircle cx='29.2' cy='2.4' r='0.7'/%3E%3Ccircle cx='21.8' cy='9.2' r='0.55'/%3E%3Ccircle cx='33' cy='1.6' r='0.5'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 100% / 48px 32px; transform-origin: 50% 100%;
-    filter: drop-shadow(0 0 2px rgba(255,255,255,0.75)) drop-shadow(0 0 6px rgba(190,210,255,0.35)); transition: left 0.25s linear;
-    animation: lbLip 2.4s ease-in-out infinite alternate; }
-  @keyframes lbLip { from { transform: scaleY(0.95); } to { transform: scaleY(1.04); } }
+    filter: drop-shadow(0 0 2px rgba(255,255,255,0.75)) drop-shadow(0 0 6px rgba(190,210,255,0.35)); transition: translate 0.25s linear;
+    animation: lbLip 2.4s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+  @keyframes lbLip { from { scale: 1 0.95; } to { scale: 1 1.04; } }
   #loadbar.off { opacity: 0; }
   /* THE TIP UNDER EVERY LOAD (2026-11-28, the owner: "add Loading screen tips … make them fit the ui good"). One line, centred just
      above the bar, in the game's hand and START GAME's spaced capitals at a whisper's size; "Tip" a step dimmer than the words.

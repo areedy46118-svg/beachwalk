@@ -26,6 +26,10 @@ function watchPct(t0) {
     if (shown) { const k = Math.round(parseFloat(cs.fontSize)) + 'px ' + (cs.alignItems === 'center' ? 'middle' : 'foot') + (h.contains('dcgo') ? ' (words gone)' : h.contains('died') ? ' (card up)' : ''); if (!R.look.includes(k)) R.look += (R.look ? ' -> ' : '') + k; }
     if (!shown && R.first !== null && R.off === null) R.off = T;
     { const bar = d.getElementById('loadbar'), fi = bar && bar.firstElementChild; if (bar && shown) { const r = bar.getBoundingClientRect(), fw = fi.getBoundingClientRect().width / (r.width || 1); R.barAt = Math.round(f.contentWindow.innerHeight - r.bottom) + 'px off the bottom, ' + Math.round(r.height) + 'px tall, ' + Math.round(r.width) + 'px wide'; R.barMax = Math.max(R.barMax || 0, fw); if (bar.classList.contains('off')) R.barHid = true; } }
+    // (the wave against the line's front: 2026-11-30, "the wave loading icon needs to stay with the white bar … right now it lags behind")
+    { const bar = d.getElementById('loadbar'), li = bar && bar.querySelector('i'), wv = bar && bar.querySelector('b');
+      if (bar && li && wv && shown) { const fr = li.getBoundingClientRect().right, wf = wv.getBoundingClientRect().left + 44; const g = wf - fr;
+        if (fr > 40 && fr < bar.getBoundingClientRect().width - 40) { R.gapN = (R.gapN || 0) + 1; R.gapMax = Math.max(R.gapMax || 0, Math.abs(g)); R.gapSum = (R.gapSum || 0) + Math.abs(g); } } }
   } catch (e) {} }, 20);
   return (LP = R);
 }
@@ -108,6 +112,7 @@ async function load(setup) {
     if (AT === 'whale' && P.get('leave')) { const q0 = w.__bw.restoreS().allLeft; w.__bw.placeOutOfWhale(); await sleep(12000); log('RUN', r, 'left the whale: far left', q0, '→', w.__bw.restoreS().allLeft, 'in 12 s; inWhale', w.__bw.whaleState().inWhale); }
     if (AT === 'whale') { for (let i = 0; i < 400 && !(w.__bw.SKRIM.u && w.__bw.SKRIM.u.model && !(w.__bw.SKRIM.u.clipsPending > 0)); i++) await sleep(25); log('RUN', r, 'in the whale:', w.__bw.whaleS() && w.__bw.whaleS().G.visible, '| Skrim in at', flags.sk ? flags.sk.toFixed(2) : ((performance.now() - t0) / 1000).toFixed(2) + ' (after playable)', 's'); }
     log('RUN', r, 'module built', L.built.toFixed(2), 's; playable at', up && up.toFixed(2), 's');
+    { const Q = LP; log('RUN', r, 'WAVE vs LINE: samples', Q.gapN || 0, '| mean gap', Q.gapN ? (Q.gapSum / Q.gapN).toFixed(1) : '-', 'px | worst', (Q.gapMax || 0).toFixed(1), 'px'); }
     { const Q = LP; log('RUN', r, 'LOADING SCREEN: first shown at', Q.first === null ? 'NEVER' : Q.first.toFixed(2), 's | gone at', Q.off === null ? 'never' : Q.off.toFixed(2), 's | it read', Q.seq.length, 'numbers', JSON.stringify(Q.seq.length > 24 ? Q.seq.filter((v, i) => i % Math.ceil(Q.seq.length / 24) === 0 || i === Q.seq.length - 1) : Q.seq), '| went backwards', Q.seq.some((v, i) => i && v < Q.seq[i - 1]), '| look', Q.look, '| the bar', Q.barAt, 'filled to', ((Q.barMax || 0) * 100).toFixed(0) + '%', Q.barHid ? '(HIDDEN while the number showed)' : ''); }
     log('RUN', r, 'frames', fN, 'renders', rN, 'render ms', Math.round(rT), 'world renders', mN, 'world ms', Math.round(mT), 'restore-flag share', flags.n ? (flags.restore / flags.n).toFixed(2) : 'n/a');
     log('RUN', r, 'blocked ms by span', JSON.stringify(Object.entries(sum).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ':' + Math.round(v))));

@@ -124,11 +124,13 @@ export async function isleGulls({ w, b, log, sleep, shot }) {
     if (new URLSearchParams(location.search).get('poofOnly')) break;
     if (B.gone || n >= 3) continue;
     C.position.set(B.c.x + 2, B.c.y + 0.5, B.c.z); w.__adv(2);
-    if (!B.head) { log('no head on', n); continue; }
-    log('bird', n, 'head verts', B.head.idx.length, 'of', B.m.geometry.attributes.position.count);
-    const sd = B.head.side, d = Math.max(1.2, B.r * 5);
-    for (const [nm, yw, tp] of [['l', 0.7, 0], ['c', 0, 0.3], ['r', -0.7, 0]]) {
-      B.head.t = 99; B.head.wy = yw; B.head.wt = tp;
+    const Lf = B.life;
+    if (!Lf) { log('no life on', n); continue; }
+    const hw = B.m.geometry.attributes.aHeadW; let hn = 0; for (let k = 0; k < hw.count; k++) if (hw.getX(k) > 0.5) hn++;
+    log('bird', n, 'head verts (w>0.5)', hn, 'of', hw.count);
+    const sd = new b.THREE.Vector3(1, 0, 0).applyQuaternion(new b.THREE.Quaternion().setFromRotationMatrix(B.m.matrixWorld)), d = Math.max(1.2, B.r * 5);
+    for (const [nm, yw, tp, call] of [['l', 0.7, 0], ['c', 0, 0.3], ['r', -0.7, 0], ['up', 0, -0.75]]) {
+      Lf.ht = 99; Lf.wy = yw; Lf.wt = tp; Lf.nextTurn = 99; Lf.nextShake = 99;
       for (let f = 0; f < 40; f++) { C.position.set(B.c.x + sd.x * d, B.c.y + 0.2, B.c.z + sd.z * d); b.lookAt(B.c.x, B.c.y + 0.1, B.c.z); w.__adv(1); }
       C.position.set(B.c.x + sd.x * d, B.c.y + 0.2, B.c.z + sd.z * d); b.lookAt(B.c.x, B.c.y + 0.1, B.c.z); C.updateMatrixWorld(true);
       shot('gull' + n + nm, 360, 2.2);
@@ -139,7 +141,7 @@ export async function isleGulls({ w, b, log, sleep, shot }) {
   const B = (birds || []).find((q) => !q.gone && q.m.visible);
   log('alive birds', (birds || []).filter((q) => !q.gone && q.m.visible).length, 'of', (birds || []).length);
   if (B && b.isleBirdPoofS) {
-    const sd = B.head ? B.head.side : new b.THREE.Vector3(1, 0, 0), d = Math.max(2.2, B.r * 7);
+    const sd = new b.THREE.Vector3(1, 0, 0), d = Math.max(2.2, B.r * 7);
     const hold = () => { W.visible = true; C.position.set(B.c.x + sd.x * d, B.c.y + 0.3, B.c.z + sd.z * d); b.lookAt(B.c.x, B.c.y, B.c.z); };
     log('poof bird at', B.c.toArray().map((v) => v.toFixed(1)).join(','), 'r', B.r.toFixed(2), 'visible', B.m.visible);
     hold(); w.__adv(2); shot('poof_0', 480, 1.6);
@@ -10842,6 +10844,8 @@ export async function isleLook({ w, b, log, sleep, shot }) {
   for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
   b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
   const tag = new URLSearchParams(location.search).get('tag') || 'a';
+  if (new URLSearchParams(location.search).get('nosh')) w.__bwNoIsleSh = true;
+  if (new URLSearchParams(location.search).get('nolsh')) w.__bwNoIsleLSh = true;
   const X = b.ISLE_AXIS, F = b.ISLE_FLOOR, A = b.ISLE_DOOR_A, sa = Math.sin(A), ca = Math.cos(A), C = b.camera, cv = b.renderer.domElement;
   const lum = () => { const c = document.createElement('canvas'); c.width = 96; c.height = 54; const g = c.getContext('2d'); g.drawImage(cv, 0, 0, 96, 54); const d = g.getImageData(0, 0, 96, 54).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (d.length / 4); };
   const views = [
@@ -10864,7 +10868,8 @@ export async function isleLook({ w, b, log, sleep, shot }) {
     const gl = b.renderer.getContext(), R0 = b.renderer.render.bind(b.renderer); b.renderer.render = (sc, cm) => { R0(sc, cm); gl.finish(); };
     const [nm, p, t] = views[0];
     C.position.set(p[0], p[1], p[2]); b.camBaseY = p[1]; b.lookAt(t[0], t[1], t[2]);
-    b.drsRecS(true); await sleep(3000); const r = b.drsRecS(false).filter((v) => v > 0).sort((x, y) => x - y);
+    const p0 = b.renderer.info.programs.length; b.drsRecS(true); await sleep(3000); const r = b.drsRecS(false).filter((v) => v > 0).sort((x, y) => x - y);
+    log('programs before/after', p0, b.renderer.info.programs.length, 'calls', b.renderer.info.render.calls, 'tris', b.renderer.info.render.triangles);
     log('door frame ms median', r[r.length >> 1].toFixed(1), 'p95', r[Math.floor(r.length * 0.95)].toFixed(1), 'n', r.length);
   }
 }
@@ -10916,4 +10921,1224 @@ export async function isleWalk({ w, b, log, sleep, shot }) {
     log(nm, 'at', x.toFixed(1), y.toFixed(1), z.toFixed(1));
     shot('iw_' + nm, 800);
   }
+}
+
+// EVERY GULL WHERE IT SITS: what is under its feet (rays down from its footprint into the island, gulls left out) and a still of each
+export async function isleGullSeat({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.loadIsle();
+  for (let i = 0; i < 300 && !(b.isleS().ready); i++) { b.frame(2); await sleep(100); }
+  const W = b.isleWorldG(); W.visible = true;
+  w.__clockOn();
+  for (let i = 0; i < 30; i++) w.__adv(1);
+  const birds = b.isleBirdsS();
+  for (let i = 0; i < 200 && !birds.some((B) => B.swapped); i++) { w.__adv(1); await sleep(60); }
+  const T = b.THREE, C = b.camera;
+  const meshes = []; W.traverse((o) => { if (o.isMesh && !/gull/.test(o.name) && o.name !== 'hitProxy' && o.visible) meshes.push(o); });
+  W.updateMatrixWorld(true);
+  const rc = new T.Raycaster(); const q = new URLSearchParams(location.search); const only = q.get('only');
+  birds.forEach((B, i) => {
+    if (only && !only.split(',').includes(String(i))) return;
+    const bb = new T.Box3().setFromObject(B.m), sz = bb.getSize(new T.Vector3());
+    const out = [];
+    for (const [fx, fz] of [[0.5, 0.5], [0.3, 0.5], [0.7, 0.5], [0.5, 0.3], [0.5, 0.7]]) {
+      const o = new T.Vector3(bb.min.x + sz.x * fx, bb.min.y + 0.5, bb.min.z + sz.z * fz);
+      rc.set(o, new T.Vector3(0, -1, 0)); rc.far = 30;
+      const h = rc.intersectObjects(meshes, false)[0];
+      out.push(h ? (bb.min.y - h.point.y).toFixed(3) + ':' + (h.object.material.name || h.object.name || '?').slice(0, 10) : 'none');
+    }
+    // the toes: the lowest 2 % of the body's vertices, each asked what is under it
+    { const P = B.m.geometry.attributes.position, V = []; B.m.updateMatrixWorld(true);
+      for (let k = 0; k < P.count; k++) V.push(new T.Vector3().fromBufferAttribute(P, k).applyMatrix4(B.m.matrixWorld));
+      V.sort((a, c) => a.y - c.y); const toes = V.slice(0, Math.max(8, Math.round(V.length * 0.02)));
+      let sup = 0, air = 0, sunk = 0; const gaps = [];
+      for (const t of toes) { rc.set(new T.Vector3(t.x, t.y + 0.25, t.z), new T.Vector3(0, -1, 0)); rc.far = 3; const h = rc.intersectObjects(meshes, false)[0]; const g = h ? t.y - h.point.y : 9; gaps.push(g); if (g > 0.05) air++; else if (g < -0.06) sunk++; else sup++; }
+      gaps.sort((a, c) => a - c);
+      log('  toes', i, 'n', toes.length, 'on', sup, 'air', air, 'sunk', sunk, 'gap min/med/max', gaps[0].toFixed(3), gaps[gaps.length >> 1].toFixed(3), gaps[gaps.length - 1].toFixed(3), 'toe y', toes[0].y.toFixed(2)); }
+    log('bird', i, B.gone ? 'GONE' : (B.m.visible ? 'alive' : 'dead'), 'c', B.c.toArray().map((v) => v.toFixed(2)).join(','), 'size', sz.toArray().map((v) => v.toFixed(2)).join(','), 'gap under (feet - floor):', out.join(' '));
+    if (B.gone || q.get('noshot')) return;
+    // two clear views: rays from the bird out, the first two directions nothing stands in (narrow lens)
+    const views = [];
+    for (let k = 0; k < 24 && views.length < 2; k++) {
+      const a = k * Math.PI * 2 / 24, el = k % 2 ? 0.15 : 0.45, dist = 2.2;
+      const dir = new T.Vector3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
+      rc.set(B.c, dir); rc.far = dist; if (rc.intersectObjects(meshes, false).length) continue;
+      if (views.length && views[0].dir.angleTo(dir) < 1.2) continue;
+      views.push({ dir, dist });
+    }
+    const fov0 = C.fov; C.fov = 38; C.updateProjectionMatrix();
+    views.forEach((V, k) => {
+      const put = () => { C.position.copy(B.c).addScaledVector(V.dir, V.dist); b.lookAt(B.c.x, B.c.y, B.c.z); };
+      put(); w.__adv(1); put(); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+      shot('seat' + i + 'v' + k, 360, 1.6);
+    });
+    C.fov = fov0; C.updateProjectionMatrix();
+    if (!views.length) log('  no clear view of', i);
+  });
+}
+
+// WHICH OF THE ISLAND'S PIECES THE FOG CULL HIDES, FROM FARTHER AND FARTHER UP THE BEACH (a gull left over a hidden roof floats)
+export async function isleCullGulls({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  for (let i = 0; i < 100 && !(b.isleBirdsS && b.isleBirdsS().some((B) => B.swapped)); i++) { b.frame(1); await sleep(50); }
+  const W = b.isleWorldG(), C = b.camera, X = b.ISLE_AXIS;
+  for (const dz of [40, 120, 200, 260, 320, 400, 500, 700]) {
+    C.position.set(9, 1.7, X.z + dz); b.lookAt(X.x, 20, X.z);
+    for (let i = 0; i < 160; i++) b.frame(1);
+    const hid = []; W.traverse((o) => { if (o.isMesh && (o.userData.bwCulled || !o.visible) && !/seagull|isle_gull/.test(o.name)) hid.push(o.name || '?'); });
+    const gv = b.isleBirdsS().filter((B) => !B.gone && B.m.visible && (() => { let p = B.m; while (p) { if (!p.visible) return false; p = p.parent; } return true; })()).length;
+    log('dz', dz, 'isle visible', W.visible, 'gulls drawn', gv, 'hidden pieces', [...new Set(hid)].slice(0, 30).join(','));
+  }
+}
+
+// A WALK OVER THE WHOLE ISLAND AT EYE HEIGHT: stops spread over every floor the walk knows (farthest-point), two looks at each
+//   &n=  how many stops (24)   &from=,&to= a slice of them   &look=in|out|both
+export async function isleTour({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
+  for (let i = 0; i < 100 && !(b.isleBirdsS && b.isleBirdsS().some((B) => B.swapped)); i++) { b.frame(1); await sleep(50); }
+  const S = b.ISLE_SITE, W = S.walk, X = b.ISLE_AXIS, C = b.camera;
+  const cand = [];
+  for (const [k, fl] of S.cells) {
+    const i = k % W.gw, j = Math.floor(k / W.gw);
+    for (let m = 0; m < fl.length; m += 3) if (fl[m + 2] - fl[m] > 2.2 && (i + j) % 2 === 0) cand.push([W.x0 + (i + 0.5) * W.cell, fl[m], W.z0 + (j + 0.5) * W.cell]);
+  }
+  const N = +(q.get('n') || 24), pick = [];
+  pick.push(cand.reduce((a, c) => (Math.hypot(c[0] - 16.9, c[2] - X.z - 21) < Math.hypot(a[0] - 16.9, a[2] - X.z - 21) ? c : a)));
+  const dmin = cand.map((c) => Infinity);
+  while (pick.length < N) {
+    const p = pick[pick.length - 1]; let bi = 0, bd = -1;
+    cand.forEach((c, i) => { const d = Math.hypot(c[0] - p[0], (c[1] - p[1]) * 2, c[2] - p[2]); if (d < dmin[i]) dmin[i] = d; if (dmin[i] > bd) { bd = dmin[i]; bi = i; } });
+    pick.push(cand[bi]);
+  }
+  log('cells', cand.length, 'stops', pick.length);
+  const from = +(q.get('from') || 0), to = +(q.get('to') || N), look = q.get('look') || 'both';
+  for (let s = from; s < Math.min(to, pick.length); s++) {
+    const [x, f, z] = pick[s], y = f + 1.7;
+    const dx = X.x - x, dz = X.z - z, L = Math.hypot(dx, dz) || 1;
+    const looks = [];
+    if (look !== 'out') looks.push(['in', x + dx / L * 10, y - 0.6, z + dz / L * 10]);
+    if (look !== 'in') looks.push(['out', x - dx / L * 10, y - 1.8, z - dz / L * 10]);
+    for (const [nm, lx, ly, lz] of looks) {
+      for (let i = 0; i < 20; i++) { C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz); b.frame(1); }
+      C.position.set(x, y, z); b.lookAt(lx, ly, lz); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+      shot('t' + String(s).padStart(2, '0') + nm, 640);
+    }
+    log('stop', s, 'at', x.toFixed(1), y.toFixed(1), z.toFixed(1));
+  }
+}
+
+// THE ISLAND AS A PLAYER WALKS IT: over the drawbridge, the terrace, the path and the flight to the jetty, round the deck at the
+// tower's foot, the house, inside, the gallery. &only=a,b (a name's prefix)
+export async function isleRoute({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search), only = q.get('only');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
+  for (let i = 0; i < 100 && !(b.isleBirdsS && b.isleBirdsS().some((B) => B.swapped)); i++) { b.frame(1); await sleep(50); }
+  const ez = (z) => z + (b.ISLE_RAMPS[0].z0 + 1148.05), X = b.ISLE_AXIS, F = b.ISLE_FLOOR, C = b.camera, H = b.HJ_SPOT, G = b.ISLE_GALLERY;
+  const flo = (x, z, guess) => { const f = b.isleFloorAt(x, z, guess, 0.8); return f; };
+  const SP = b.ISLE_SPAWN, ST = [-16.6, ez(-1149.0)];
+  const stops = [];   // [name, x, z, floorGuess, [[lookName, yawOrTarget]...]]   target: [x,y,z]
+  stops.push(['arrive', 16.9, ez(-1153.4), F, [['tower', [X.x, F + 6, X.z]], ['left', [16.9 - 10, F - 2, ez(-1153.4) + 8]]]]);
+  stops.push(['terrace', SP.x, SP.z, F - 5, [['tower', [X.x, F + 4, X.z]], ['sea', [SP.x - 12, F - 9, SP.z + 6]]]]);
+  for (let k = 1; k <= 2; k++) { const t = k / 3, x = SP.x + (ST[0] - SP.x) * t, z = SP.z + (ST[1] - SP.z) * t; stops.push(['path' + k, x, z, F - 6, [['ahead', [ST[0], F - 9, ST[1]]], ['back', [SP.x, F - 3, SP.z]]]]); }
+  stops.push(['stairTop', ST[0], ST[1], F - 6, [['down', [-16.6, 0, ez(-1137.5)]], ['sea', [-30, 4, ST[1]]]]]);
+  stops.push(['stairMid', -16.6, ez(-1143), 6, [['down', [-16.6, 0, ez(-1133)]], ['up', [-16.6, F - 4, ez(-1150)]]]]);
+  stops.push(['stairFoot', -16.6, ez(-1138.0), 1, [['up', [-16.6, F - 4, ez(-1149)]], ['jetty', [H.x, 0.4, H.z]]]]);
+  stops.push(['jetty', H.x, H.z, 0.41, [['island', [X.x, F, X.z]], ['out', [H.x - 30, 0, H.z - 10]]]]);
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2, r = 5.2, x = X.x + Math.cos(a) * r, z = X.z + Math.sin(a) * r;
+    stops.push(['deck' + k, x, z, F, [['in', [X.x, F + 2, X.z]], ['along', [x - Math.sin(a) * 8, F + 0.6, z + Math.cos(a) * 8]], ['out', [x + Math.cos(a) * 10, F - 3, z + Math.sin(a) * 10]]]]);
+  }
+  stops.push(['house', -6.5 + 3.5, -1267 + 3.5, F, [['house', [-6.5, F + 2.5, -1267]], ['roof', [-6.5, F + 6, -1267]]]]);
+  stops.push(['inside', X.x + 0.6, X.z + 0.3, F, [['up', [X.x, F + 8, X.z]], ['wall', [X.x + 3, F + 1.3, X.z]]]]);
+  for (let k = 0; k < 4; k++) {
+    const a = k / 4 * Math.PI * 2 + 0.4, r = 1.9, x = X.x + Math.cos(a) * r, z = X.z + Math.sin(a) * r;
+    stops.push(['gal' + k, x, z, G, [['out', [x + Math.cos(a) * 20, G - 8, z + Math.sin(a) * 20]], ['along', [x - Math.sin(a) * 3, G + 1.2, z + Math.cos(a) * 3]]]]);
+  }
+  if (q.get('key')) w.__bwIsleKeyK = +q.get('key');
+  if (q.get('nosh')) w.__bwNoIsleSh = true;
+  if (q.get('nolsh')) w.__bwNoIsleLSh = true;
+  // explicit cameras: &cams=name:x,y,z,lx,ly,lz;...  (eye where given, no floor asked)
+  for (const t of (q.get('cams') || '').split(';').filter(Boolean)) {
+    const [nm, v] = t.split(':'); const [x, y, z, lx, ly, lz] = v.split(',').map(Number);
+    for (let i = 0; i < 20; i++) { C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz); b.frame(1); }
+    C.position.set(x, y, z); b.lookAt(lx, ly, lz); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+    shot('c_' + nm, 640);
+  }
+  if (q.get('cams')) return;
+  if (q.get('lamps')) { for (const lp of b.isleLookS().lamps) log('lamp', lp.p.toArray().map((v) => v.toFixed(2)).join(','), 'k', lp.k, 'R', lp.R, 'baked', !!lp.sh); return; }
+  for (const [nm, x, z, g, looks] of stops) {
+    if (only && !only.split(',').some((p) => nm.startsWith(p))) continue;
+    const f = nm.startsWith('gal') ? G : flo(x, z, g + 0.3);
+    if (f == null) { log(nm, 'NO FLOOR at', x.toFixed(1), z.toFixed(1)); continue; }
+    const y = f + 1.7;
+    for (const [ln, T] of looks) {
+      for (let i = 0; i < 20; i++) { C.position.set(x, y, z); b.camBaseY = y; b.lookAt(T[0], T[1], T[2]); b.frame(1); }
+      C.position.set(x, y, z); b.lookAt(T[0], T[1], T[2]); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+      shot('r_' + nm + '_' + ln, 640);
+    }
+    log(nm, 'at', x.toFixed(1), y.toFixed(1), z.toFixed(1));
+  }
+}
+
+// WHAT ON THE ISLAND FLOATS, AND WHERE IT HAS HOLES. (1) every welded piece of every mesh, a ray down from under its lowest
+// points: the air between it and whatever is below. (2) a height map from straight above (0.1 m a pixel): a low pit in the
+// middle of a flat, high floor is a hole you would see the sea through.
+export async function isleFloaters({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.loadIsle();
+  for (let i = 0; i < 300 && !(b.isleS().ready); i++) { b.frame(2); await sleep(100); }
+  for (let i = 0; i < 100 && !(b.isleBirdsS && b.isleBirdsS().some((B) => B.swapped)); i++) { b.frame(1); await sleep(50); }
+  const T = b.THREE, W = b.isleWorldG(); W.visible = true; W.updateMatrixWorld(true);
+  const meshes = []; W.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && !/gull|hitProxy/.test(o.name) && !(o.userData && o.userData.bwGhost)) { let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (vis) meshes.push(o); } });
+  log('meshes', meshes.length);
+  const rc = new T.Raycaster(); const down = new T.Vector3(0, -1, 0);
+  const found = [];
+  for (const M of meshes) {
+    const g = M.geometry, P = g.attributes.position; if (!P) continue;
+    const n = P.count, idx = g.index ? g.index.array : null;
+    // weld, then union over triangles
+    const rep = new Int32Array(n), seen = new Map();
+    for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 200) + ',' + Math.round(P.getY(i) * 200) + ',' + Math.round(P.getZ(i) * 200); let r = seen.get(k); if (r === undefined) { r = i; seen.set(k, i); } rep[i] = r; }
+    const par = new Int32Array(n).map((_, i) => i), f = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    const tc = idx ? idx.length : n;
+    for (let t = 0; t < tc; t += 3) { const a = idx ? idx[t] : t, b2 = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2; const ra = f(rep[a]); par[f(rep[b2])] = ra; par[f(rep[c])] = ra; }
+    const comps = new Map();
+    const V = new T.Vector3();
+    for (let i = 0; i < n; i++) { const r = f(rep[i]); let C = comps.get(r); if (!C) comps.set(r, C = { box: new T.Box3(), low: [] }); V.fromBufferAttribute(P, i).applyMatrix4(M.matrixWorld); C.box.expandByPoint(V); C.low.push(V.clone()); }
+    for (const C of comps.values()) {
+      const sz = C.box.getSize(new T.Vector3()); if (sz.length() > 8 || sz.length() < 0.05) continue;
+      C.low.sort((a, c) => a.y - c.y); const L = C.low.slice(0, Math.max(3, Math.round(C.low.length * 0.05)));
+      let gmin = Infinity, hitN = 0;
+      for (const p of [L[0], L[(L.length / 2) | 0], L[L.length - 1]]) {
+        rc.set(new T.Vector3(p.x, p.y - 0.004, p.z), down); rc.far = 40;
+        const h = rc.intersectObjects(meshes, false)[0];
+        const gap = h ? p.y - h.point.y : (p.y - 0.0);          // nothing under it: the sea at 0
+        gmin = Math.min(gmin, gap); if (h) hitN++;
+      }
+      if (gmin > 0.12 && !/Leaf|Bark|BridgeIron|chain/i.test((M.name || '') + ((M.material && M.material.name) || ''))) found.push({ name: M.name || M.material.name || '?', mat: (M.material && M.material.name) || '', c: C.box.getCenter(new T.Vector3()), sz, gap: gmin, hitN });
+    }
+  }
+  found.sort((a, c) => c.gap - a.gap);
+  log('floating pieces (gap > 0.12 m under all three of its lowest points):', found.length);
+  for (const F of found.slice(0, +(q.get('top') || 60))) log(' ', F.name, '/', F.mat, 'at', F.c.toArray().map((v) => v.toFixed(2)).join(','), 'size', F.sz.toArray().map((v) => v.toFixed(2)).join('x'), 'gap', F.gap.toFixed(2), 'hits', F.hitN);
+  window.__floaters = found;
+  // stills: a look down on each place asked (&look=x,y,z;x,y,z), from 2.5 m over it, and a look at each of the first floaters
+  const C = b.camera; C.fov = 50; C.updateProjectionMatrix();
+  const looks = (q.get('look') || '').split(';').filter(Boolean).map((t) => t.split(',').map(Number));
+  looks.forEach(([x, y, z], k) => { C.position.set(x + 0.01, y + 2.5, z + 1.2); b.lookAt(x, y, z); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('look' + k, 520, 1.5); });
+  found.slice(0, +(q.get('shots') || 0)).forEach((F, k) => { const d = Math.max(1.5, F.sz.length() * 2.2); C.position.set(F.c.x + d * 0.7, F.c.y + d * 0.5, F.c.z + d * 0.7); b.lookAt(F.c.x, F.c.y, F.c.z); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('fl' + k, 420, 1.5); });
+  // (2) the height map
+  const bb = new T.Box3(); for (const M of meshes) bb.expandByObject(M);
+  const res = 0.1, wpx = Math.ceil((bb.max.x - bb.min.x) / res), hpx = Math.ceil((bb.max.z - bb.min.z) / res);
+  const rt = new T.WebGLRenderTarget(wpx, hpx, { type: T.FloatType, format: T.RGBAFormat });
+  const cam = new T.OrthographicCamera(bb.min.x, bb.max.x, -bb.min.z, -bb.max.z, 0.1, 200);
+  cam.position.set(0, bb.max.y + 5, 0); cam.up.set(0, 0, -1); cam.lookAt(0, -1000, 0); cam.updateMatrixWorld(true);
+  const hm = new T.ShaderMaterial({ side: T.DoubleSide, vertexShader: 'varying float vY; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vY = wp.y; gl_Position = projectionMatrix * viewMatrix * wp; }', fragmentShader: 'varying float vY; void main(){ gl_FragColor = vec4(vY, 1.0, 0.0, 1.0); }' });
+  const sc = new T.Scene(); const saved = [];
+  for (const M of meshes) { const c = new T.Mesh(M.geometry, hm); c.matrixAutoUpdate = false; c.matrix.copy(M.matrixWorld); c.matrixWorld.copy(M.matrixWorld); sc.add(c); }
+  const R = b.renderer; R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, cam); R.setRenderTarget(null);
+  const px = new Float32Array(wpx * hpx * 4); R.readRenderTargetPixels(rt, 0, 0, wpx, hpx, px);
+  const H = (i, j) => (i < 0 || j < 0 || i >= wpx || j >= hpx) ? null : (px[(j * wpx + i) * 4 + 1] > 0.5 ? px[(j * wpx + i) * 4] : -1);
+  const holes = [];
+  for (let j = 6; j < hpx - 6; j++) for (let i = 6; i < wpx - 6; i++) {
+    const h = H(i, j); const hs = [];
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { let best = null; for (let r = 1; r <= 6; r++) { const v = H(i + di * r, j + dj * r); if (v !== null && v > h + 1.2) { best = v; break; } } hs.push(best); }
+    const hi = hs.filter((v) => v !== null); if (hi.length < 7) continue;
+    const mn = Math.min(...hi), mx = Math.max(...hi); if (mx - mn > 0.5) continue;   // a flat floor all round
+    holes.push([i, j, h, (mn + mx) / 2]);
+  }
+  // cluster
+  const cl = []; for (const [i, j, h, f] of holes) { let C = cl.find((c) => Math.abs(c.i - i) < 8 && Math.abs(c.j - j) < 8); if (!C) cl.push(C = { i, j, n: 0, h, f }); C.n++; }
+  log('holes in a floor (pixels, clusters):', holes.length, cl.length);
+  // (the camera's x is world x; its row j runs from z max (top) to z min: readPixels row 0 is the bottom = bb.max.z... measured below)
+  for (const C of cl.slice(0, 40)) log('  hole near x', (bb.min.x + (C.i + 0.5) * res).toFixed(1), 'z(row)', C.j, 'px', C.n, 'floor', C.f.toFixed(2), 'under it', C.h.toFixed(2));
+  log('bb', bb.min.toArray().map((v) => v.toFixed(1)).join(','), bb.max.toArray().map((v) => v.toFixed(1)).join(','), 'px', wpx, hpx);
+  // which way row j runs: the tower's axis
+  { const X = b.ISLE_AXIS; let best = null; for (let j = 0; j < hpx; j++) { const i = Math.round((X.x - bb.min.x) / res); const v = H(i, j); if (v > 40 && (best === null)) best = j; } log('tower top at row', best, 'axis z', X.z.toFixed(1), '(z of row j = bb.min.z + (j+0.5)*res if rows run with z)'); }
+}
+
+// WHAT IS UNDER A PIXEL: &px=u,v;u,v (0..1 across the frame) from &cam=x,y,z,lx,ly,lz — the mesh, its material, metalness, colour, emissive
+export async function islePick({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  const T = b.THREE, C = b.camera, [x, y, z, lx, ly, lz] = q.get('cam').split(',').map(Number);
+  for (let i = 0; i < 10; i++) { C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz); b.frame(1); }
+  C.position.set(x, y, z); b.lookAt(lx, ly, lz); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('pick', 640);
+  const rc = new T.Raycaster();
+  for (const t of q.get('px').split(';')) {
+    const [u, v] = t.split(',').map(Number);
+    rc.setFromCamera(new T.Vector2(u * 2 - 1, 1 - v * 2), C);
+    const hs = rc.intersectObjects(b.scene.children, true).filter((h) => h.object.visible && h.object.isMesh);
+    const h = hs[0]; if (!h) { log(t, 'nothing'); continue; }
+    const m = Array.isArray(h.object.material) ? h.object.material[0] : h.object.material;
+    let p = h.object, path = []; while (p && path.length < 4) { path.push(p.name || p.type); p = p.parent; }
+    log(t, 'hit', path.join('<'), 'mat', m.name, m.type, 'metal', m.metalness, 'rough', m.roughness, 'col', m.color && m.color.getHexString(), 'emis', m.emissive && m.emissive.getHexString(), 'map', !!m.map, 'at', h.point.toArray().map((v) => v.toFixed(2)).join(','), 'verts', h.object.geometry.attributes.position.count);
+  }
+}
+
+// THE THREE CRABS' SWIM-IN, ITS WATER: the cutscene on a fixed clock; stills of what it shows, and the live water read back —
+// the highest the trail stands, its spikiness (mean |Laplacian|), and how a texel on the track behind the middle crab
+// goes up and down after it has passed (its swings: a fluid spreads out, a drum skin rings)
+export async function packWater({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  for (let i = 0; i < 300 && !b.state().started; i++) { try { b.beginGame(); } catch (e) { /* */ } b.frame(1); await sleep(40); }
+  b.settings.devMode = false;
+  for (let i = 0; i < 400 && !b.state().introDone && !(b.state().started && b.introDone); i++) { b.frame(1); await sleep(20); }
+  try { b.introDone = true; } catch (e) { /* */ }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  const C = b.camera, Z = b.PACK_Z + 20 + 2;
+  for (let i = 0; i < 120; i++) { C.position.set(8, 1.7, Z); b.camBaseY = 1.7; b.lookAt(-30, 0, Z - 6); w.__adv(1); }
+  const W = b.WSIM, R = b.renderer, T = b.THREE;
+  const read = () => { const rt = W.rt[W.i], n = rt.width, u16 = new Uint16Array(n * n * 4); try { R.readRenderTargetPixels(rt, 0, 0, n, n, u16); } catch (e) { return null; }
+    const px = new Float32Array(n * n * 4); for (let i = 0; i < px.length; i += 4) px[i] = T.DataUtils.fromHalfFloat(u16[i]); return { px, n }; };
+  const at = (F, x, z) => { const i = Math.floor((x - W.ox) / W.dx), j = Math.floor((z - W.oz) / W.dx); if (i < 1 || j < 1 || i >= F.n - 1 || j >= F.n - 1) return null; return [F.px[(j * F.n + i) * 4], i, j]; };
+  // walk on into the trigger
+  C.position.set(8, 1.7, Z - 3);
+  let probeP = null; const trace = [];
+  for (let f = 0; f < 60 * 6; f++) {
+    C.position.z = Math.min(C.position.z, Z - 3); w.__adv(1);
+    if (f % 30 === 29 || f === 0) {
+      const F = read(); const S = b.state ? b.state() : {};
+      if (F) {
+        let mx = 0, lap = 0, n = 0;
+        const crabs = b.packCrabs || [];
+        for (const u of crabs) {
+          const p = u.g.position;
+          for (let dx = -10; dx <= 2; dx += 0.4) for (let dz = -3; dz <= 3; dz += 0.4) {
+            const a = at(F, p.x + dx, p.z + dz); if (!a) continue; const [h, i, j] = a;
+            mx = Math.max(mx, Math.abs(h));
+            const L = F.px[(j * F.n + i + 1) * 4] + F.px[(j * F.n + i - 1) * 4] + F.px[((j + 1) * F.n + i) * 4] + F.px[((j - 1) * F.n + i) * 4] - 4 * h;
+            lap += Math.abs(L); n++;
+          }
+        }
+        log('t', (f / 60).toFixed(2), 'wsim', W.on, W.mode, 'steps', W.steps, 'trail max |h|', mx.toFixed(3), 'spikiness', n ? (lap / n).toFixed(4) : '-', 'crabs', crabs.length, crabs[1] ? crabs[1].g.position.x.toFixed(1) : '');
+        if (!probeP && crabs[1] && crabs[1].g.position.x > -18) probeP = crabs[1].g.position.clone().add(new T.Vector3(-3, 0, 0));
+      }
+    }
+    if (probeP && f % 3 === 0) { const F = read(); if (F) { const a = at(F, probeP.x, probeP.z); if (a) trace.push(a[0]); } }
+    if ([60, 108, 150, 200].includes(f)) shot('pw' + f, 640, 1.3);
+  }
+  let sw = 0; for (let i = 2; i < trace.length; i++) if ((trace[i] - trace[i - 1]) * (trace[i - 1] - trace[i - 2]) < 0 && Math.abs(trace[i - 1]) > 0.004) sw++;
+  log('texel behind the middle crab: samples', trace.length, 'swings > 4 mm', sw, 'peak', Math.max(...trace.map(Math.abs)).toFixed(3), 'last', trace.length ? trace[trace.length - 1].toFixed(4) : '-');
+}
+
+// THE CHANGES IN THE LIVE GAME: the real loop (no fake clock), stills a fraction of a second apart so motion can be read.
+//   &only=gulls|wade|pack|whale|crow|isle|sea
+export async function liveLook({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search), only = q.get('only') || 'gulls', C = b.camera;
+  const hold = (x, y, z, lx, ly, lz) => { let on = true; const rq = w.requestAnimationFrame.bind(w); const f = () => { if (!on) return; C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz); rq(f); }; rq(f); return () => { on = false; }; };
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  if (only === 'gulls' || only === 'isle') {
+    b.settings.devMode = true;
+    b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+    for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+    b.placeOnIsle(); await sleep(1500);
+    for (let i = 0; i < 100 && !b.isleBirdsS().some((B) => B.swapped); i++) await sleep(100);
+  }
+  if (only === 'gulls') {
+    const B5 = b.isleBirdsS()[5], B6 = b.isleBirdsS()[6];
+    const stop = hold(-17.2, 17.3, -1250.6, (B5.c.x + B6.c.x) / 2, B5.c.y, (B5.c.z + B6.c.z) / 2);
+    C.fov = 16; C.updateProjectionMatrix(); const fz = b.settings.fov; b.settings.fov = 16;
+    await sleep(1200);
+    if (B5.life) { B5.life.nextShake = 2.2; B5.life.nextTurn = 0.8; } if (B6.life) { B6.life.nextTurn = 3.5; }
+    for (let k = 0; k < 16; k++) {
+      if (k === 9 && B6.life) { B6.life.call = 1.6; B6.life.callSnd = true; }
+      shot('g' + String(k).padStart(2, '0'), 420, 1.5); await sleep(350);
+    }
+    b.settings.fov = fz;
+    log('gull5 turn', B5.life && B5.life.turn.toFixed(2), 'gull6 turn', B6.life && B6.life.turn.toFixed(2), 'frames', b.renderer.info.render.frame);
+    stop();
+  }
+  if (only === 'isle') {
+    const X = b.ISLE_AXIS;
+    // the jetty looking at the rock's foot (surf), then the deck at the door facing the moon (rim, shadows), then the stair inside
+    for (const [nm, cam] of [['surf', [-24.2, 2.3, -1256, -12, 0, -1262]], ['moon', [X.x + 4, 28.6, X.z + 9, X.x - 2, 28, X.z - 20]], ['deckBack', [X.x - 2, 28.6, X.z - 6, X.x + 6, 26.5, X.z + 10]], ['stair', [X.x + 0.6, 28.7, X.z + 0.3, X.x, 33.5, X.z]]]) {
+      const stop = hold(...cam); await sleep(1500);
+      for (let k = 0; k < 4; k++) { shot(nm + k, 420, 1.3); await sleep(500); }
+      stop();
+    }
+  }
+  if (only === 'wade') {
+    b.settings.devMode = true;
+    const z0 = -60; let z = z0, on = true; const rq = w.requestAnimationFrame.bind(w); let last = performance.now();
+    const f = (t) => { if (!on) return; const dt = Math.min(0.05, (t - last) / 1000); last = t; z -= 2.2 * dt; C.position.set(-1.8, 1.55, z); b.camBaseY = 1.55; b.lookAt(-1.0, 0.0, z + 6); rq(f); };
+    rq(f); await sleep(2500);
+    for (let k = 0; k < 12; k++) { shot('w' + String(k).padStart(2, '0'), 420, 1.4); await sleep(300); }
+    log('wsim', b.WSIM.on, b.WSIM.mode, 'z', z.toFixed(1));
+    on = false;
+  }
+  if (only === 'pack') {
+    b.settings.devMode = false;
+    const Z = b.PACK_Z + 20 + 2;
+    let st = hold(8, 1.7, Z, -30, 0, Z - 6); await sleep(1500); st();
+    C.position.set(8, 1.7, Z - 3); b.camBaseY = 1.7;
+    for (let k = 0; k < 18; k++) { shot('p' + String(k).padStart(2, '0'), 420, 1.3); await sleep(280); }
+    log('packPhase', b.packPhase);
+  }
+  if (only === 'whale') {
+    b.settings.devMode = true;
+    const P = C.position; P.set(8, 1.7, b.WB_Z + 30); b.camBaseY = 1.7;
+    for (let i = 0; i < 900 && !b.wfStartable(); i++) { P.set(8, 1.7, b.WB_Z + 30); b.frame(1); await sleep(30); }
+    log('startable', b.wfStartable()); b.startWhaleFarewell();
+    const t0 = performance.now();
+    for (let k = 0; k < 40 && b.wfState(); k++) { await sleep(900); shot('wh' + String(k).padStart(2, '0'), 420, 1.3); }
+    log('whale shots over', ((performance.now() - t0) / 1000).toFixed(0), 's');
+  }
+  if (only === 'crow') {
+    b.settings.devMode = true;
+    try { await b.audioCtx.resume(); } catch (e) { /* */ }
+    const starts = []; const AS = w.AudioBufferSourceNode.prototype, s0 = AS.start;
+    AS.start = function (...a) { try { if (this.buffer) starts.push([b.tmpS().cut, this.buffer.duration.toFixed(2)]); } catch (e) { /* */ } return s0.apply(this, a); };
+    for (let i = 0; i < 600 && !(b.tmpS().ready && b.TC.crow); i++) { b.loadTemple(); await sleep(50); }
+    const T = b.TC, sx = T.crow.position.x, sz = T.crow.position.z;
+    C.position.set(sx - 0.8, 1.7, sz + 3.2); b.camBaseY = 1.7; b.lookAt(sx, 1.2, sz); await sleep(1500);
+    b.startTempleFlight(true);
+    let lastCut = 0; const t0 = performance.now();
+    for (let k = 0; b.tmpS().cut !== -1 && performance.now() - t0 < 150000; k++) { await sleep(2000); lastCut = b.tmpS().cut; if (k % 2 === 0) shot('c' + String(k).padStart(2, '0'), 360, 1.2); }
+    log('flight ran to cut t', lastCut, 'in', ((performance.now() - t0) / 1000).toFixed(0), 's');
+    // the long sounds started during the flight, by the cut's clock (the crow's scream is the ~4 s one)
+    log('all sounds started (t:dur):', starts.map((s) => (typeof s[0] === 'number' ? s[0].toFixed(1) : s[0]) + ':' + s[1]).join(' '));
+    log('crow scream buffer:', b.lazyBuf ? !!b.lazyBuf('assets/crow-scream.m4a') : 'no export', 'ctx', b.audioCtx && b.audioCtx.state);
+    log('sounds > 1.5 s started:', starts.filter((s) => +s[1] > 1.5).map((s) => (typeof s[0] === 'number' ? s[0].toFixed(1) : s[0]) + 's:' + s[1]).join(' '));
+  }
+  if (only === 'snork' || only === 'fish') {
+    b.settings.devMode = true;
+    const sp = only === 'snork' ? { x: -8.5, z: b.CAMP_Z - 5 } : b.FISH_SPOT;
+    const ex = only === 'snork' ? 3.5 : 4.0, ez = sp.z + (only === 'snork' ? 0.5 : 1.0);
+    // walk there along the beach first (so what loads by distance has loaded), then watch it
+    for (let z = 0; z > ez; z -= 15) { C.position.set(6, 1.7, z); b.camBaseY = 1.7; await sleep(250); }
+    const stop = hold(ex, 1.7, ez, sp.x, 0.2, sp.z); if (only === 'snork' && b.setSnorkWant) b.setSnorkWant(1);
+    const fz = b.settings.fov; b.settings.fov = 45; C.fov = 45; C.updateProjectionMatrix(); await sleep(3000);
+    for (let k = 0; k < 10; k++) { shot(only + k, 420, 1.3); log(only, k, 'water at spot', b.waterSurfaceAt ? b.waterSurfaceAt(sp.x, sp.z).toFixed(2) : '-', only === 'snork' ? JSON.stringify(b.snork()) + ' sprite y ' + b.snorkSprite.position.y.toFixed(2) + ' vis ' + b.snorkSprite.visible : ''); await sleep(700); }
+    stop(); b.settings.fov = fz;
+  }
+  if (only === 'spray') {
+    // where the breakers meet things: the wreck, the rowboat, the island's rock (from its jetty)
+    b.settings.devMode = true;
+    const spots = [['wreck', b.SHIP_X + 9, 2.2, b.SHIP_Z + 8, b.SHIP_X, 0.8, b.SHIP_Z], ['rowboat', 4.0, 4.2, -222.5, 0.15, 0.0, -218.05]];
+    for (const [nm, x, y, z, lx, ly, lz] of spots) {
+      for (let zz = 0; zz > z; zz -= 20) { C.position.set(6, 1.7, zz); await sleep(150); }
+      const stop = hold(x, y, z, lx, ly, lz); await sleep(2500); const r0 = b.wfxRejS();
+      for (let k = 0; k < 8; k++) { shot(nm + k, 420, 1.3); await sleep(600); }
+      log(nm, 'spray not made inside solids in 5 s:', b.wfxRejS() - r0);
+      stop();
+    }
+  }
+  if (only === 'wreckIn') {
+    b.settings.devMode = true;
+    for (let zz = 0; zz > b.SHIP_Z + 15; zz -= 15) { C.position.set(6, 1.7, zz); await sleep(200); }
+    await sleep(2000);
+    const S = b.shipwreck, N = S.userData.nav; S.updateMatrixWorld(true);
+    const L = (x, y, z) => S.localToWorld(new b.THREE.Vector3(x, y, z));
+    const views = [['holdBow', [0, N.HOLD_Y + 1.6, 0], [-10, N.HOLD_Y + 1.2, 0]], ['holdStern', [-4, N.HOLD_Y + 1.6, 0], [8, N.HOLD_Y + 1.2, 0]],
+      ['holdSide', [-2, N.HOLD_Y + 1.6, 1.5], [-2, N.HOLD_Y + 0.8, -5]], ['deckBow', [2, N.DECK_Y + 1.7, 0], [-12, N.DECK_Y + 0.5, 0]],
+      ['deckSide', [-4, N.DECK_Y + 1.7, 2.5], [-4, N.DECK_Y - 1, -6]], ['bowDown', [-9, N.DECK_Y + 1.7, 0], [-11, N.HOLD_Y, 0]]];
+    const vsel = q.get('v'); const hide = q.get('hide') || '';
+    for (const [nm, e, t] of views) {
+      if (vsel && !vsel.split(',').includes(nm)) continue;
+      const E = L(...e), Tt = L(...t); const stop = hold(E.x, E.y, E.z, Tt.x, Tt.y, Tt.z); await sleep(1200);
+      const byName = (n) => { let r = null; b.shipwreck.traverse((o) => { if (o.name === n) r = o; }); return r; };
+      for (const [tag, fn] of [['all', () => {}], ['noFine', () => { b.oceanFine.visible = false; }], ['noSea', () => { b.oceanFine.visible = false; b.ocean.visible = false; }], ['noPool', () => { const o = byName('farMoonPool'); if (o) o.visible = false; }], ['noSpill', () => { const o = byName('farSpillIn'); if (o) o.visible = false; }], ['noFx', () => { const o = b.scene.getObjectByName('waterFx'); if (o) o.visible = false; }], ['noSurf', () => { const o = b.scene.getObjectByName('rockSurf'); if (o) o.visible = false; }], ['noAll', () => { for (const n of ['waterFx', 'rockSurf']) { const o = b.scene.getObjectByName(n); if (o) o.visible = false; } b.ocean.visible = false; b.oceanFine.visible = false; }]]) {
+        if (hide && tag === 'all') continue; if (!hide && tag !== 'all') continue;
+        fn(); shot(nm + '_' + tag, 420, 1.4);
+        // and what the middle of the frame hits, every mesh along the ray
+        C.updateMatrixWorld(true); const rc = new b.THREE.Raycaster(); const seen = new Map();
+        for (let u = -0.6; u <= 0.2; u += 0.05) for (let v = -0.5; v <= 0.1; v += 0.05) {
+          rc.setFromCamera(new b.THREE.Vector2(u, v), C);
+          const h = rc.intersectObjects(b.scene.children, true).find((q) => q.distance < 30 && q.object.isMesh && (() => { let p = q.object; while (p) { if (!p.visible) return false; p = p.parent; } return true; })());
+          if (h) { const m = Array.isArray(h.object.material) ? h.object.material[0] : h.object.material; let q2 = h.object, path = []; while (q2 && path.length < 3) { path.push(q2.name || q2.type); q2 = q2.parent; } const k = path.join('<') + ' [' + (m.name || m.type) + ']'; seen.set(k, (seen.get(k) || 0) + 1); }
+        }
+        log(nm, tag, 'what the lower left of the frame is:', [...seen.entries()].sort((a, c) => c[1] - a[1]).slice(0, 10).map(([k, n2]) => k + ' x' + n2).join(' | '));
+      }
+      b.oceanFine.visible = true; b.ocean.visible = true; for (const n of ['farMoonPool', 'farSpillIn']) { const o = byName(n); if (o) o.visible = true; } for (const n of ['waterFx', 'rockSurf']) { const o = b.scene.getObjectByName(n); if (o) o.visible = true; }
+      for (let k = 0; k < 5 && !hide; k++) { shot(nm + k, 420, 1.4); await sleep(450); }
+      stop();
+    }
+    log('nav', 'HALF', N.HALF, 'HOLD_Y', N.HOLD_Y, 'DECK_Y', N.DECK_Y, 'rej', b.wfxRejS());
+  }
+  if (only === 'tuna') {
+    b.settings.devMode = true;
+    for (let zz = 0; zz > -216; zz -= 15) { C.position.set(6, 1.7, zz); await sleep(200); }
+    await sleep(3000);
+    const F = b.fisherman, y0 = F.position.y, cx = F.position.x - 0.66, cz = F.position.z + 0.05;
+    for (const [nm, e, fov] of [['near', [cx - 0.9, y0 + 1.0, cz + 0.5], 40], ['door', [cx - 2.2, y0 + 1.6, cz + 0.6], 60]]) {
+      const fz = b.settings.fov; b.settings.fov = fov; C.fov = fov; C.updateProjectionMatrix();
+      const stop = hold(e[0], e[1], e[2], cx, y0 + 0.3, cz); await sleep(1500);
+      shot('tuna_' + nm, 560, 1.6); stop(); b.settings.fov = fz;
+    }
+    let n = 0; F.traverse((o) => { if (o.isMesh && o.material && /tuna/.test(o.material.name)) n++; });
+    log('tuna meshes in the crate', n);
+  }
+  if (only === 'sea') {
+    b.settings.devMode = true;
+    for (const [nm, cam] of [['out', [6, 1.7, -40, -200, 0, -60]], ['along', [3, 4, -40, -60, 0, -160]]]) {
+      const stop = hold(...cam); await sleep(1800);
+      for (let k = 0; k < 4; k++) { shot(nm + k, 520, 1.3); await sleep(600); }
+      stop();
+    }
+  }
+}
+export async function consts({ b, log }) { log('FISH_SPOT', JSON.stringify(b.FISH_SPOT), 'CAMP_Z', b.CAMP_Z); }
+
+// THE WRECK FROM FAR: which of her meshes ignore the fog (they stand out dark at a distance), and stills from up the beach
+export async function wreckFar({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, rq = w.requestAnimationFrame.bind(w);
+  // walk down to her and back so everything of hers has loaded
+  for (let z = 0; z > b.SHIP_Z + 20; z -= 10) { C.position.set(6, 1.7, z); await sleep(200); }
+  await sleep(2500);
+  const out = []; let n = 0;
+  b.scene.traverse((o) => {
+    if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+    const p = new b.THREE.Vector3(); o.getWorldPosition(p);
+    if (Math.abs(p.z - b.SHIP_Z) > 40 || Math.abs(p.x - b.SHIP_X) > 30) return;
+    n++;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of ms) {
+      const noFog = m.fog === false || (m.isShaderMaterial && !m.fog);
+      if (noFog) { let q = o, path = []; while (q && path.length < 3) { path.push(q.name || q.type); q = q.parent; } out.push(path.join('<') + ' [' + (m.type) + ' ' + (m.name || '') + '] vis ' + o.visible + ' verts ' + ((o.geometry && o.geometry.attributes.position) ? o.geometry.attributes.position.count : 0)); }
+    }
+  });
+  for (const o of b.scene.children) { const p = new b.THREE.Vector3(); o.getWorldPosition(p); if (Math.abs(p.z - b.SHIP_Z) < 45 && Math.abs(p.x - b.SHIP_X) < 40 && !/^shipStore|^shipwreck$/.test(o.name)) { const kids = []; o.traverse((c) => { if (c !== o && c.name && kids.length < 4) kids.push(c.name); }); const m = o.isMesh ? (Array.isArray(o.material) ? o.material[0] : o.material) : null; log('  top', o.name || o.type, 'at', p.x.toFixed(1), p.y.toFixed(1), p.z.toFixed(1), 'kids', o.children.length, kids.join(','), m ? (m.type + ' ' + (m.name || '')) : '', 'farProp', b.farPropsS ? b.farPropsS().some((f) => f.obj === o) : '?'); } }
+  log('meshes near her', n, 'that ignore fog:', out.length);
+  for (const s of out.slice(0, 40)) log('  ', s);
+  for (const [nm, z] of [['far170', b.SHIP_Z + 170], ['far135', b.SHIP_Z + 135], ['far100', b.SHIP_Z + 100], ['far60', b.SHIP_Z + 60]]) {
+    let on = true; const f = () => { if (!on) return; C.position.set(7, 1.7, z); b.camBaseY = 1.7; b.lookAt(b.SHIP_X - 6, 1.2, b.SHIP_Z); rq(f); }; rq(f);
+    await sleep(1800); shot(nm, 640, 1.6); on = false;
+    // what of hers is drawn from here: top groups near her, shown or not, and their far-prop range
+    const near = []; for (const o of b.scene.children) { const p = new b.THREE.Vector3(); o.getWorldPosition(p); if (Math.abs(p.z - b.SHIP_Z) < 45 && Math.abs(p.x - b.SHIP_X) < 40 && (o.children.length || o.isMesh)) near.push((o.name || o.type) + (o.visible ? '' : '(hidden' + (o.userData.bwCulled ? ',fog' : '') + ')')); }
+    log(nm, 'cam z', z.toFixed(0), 'groups near her:', near.join(' ').slice(0, 160));
+    { // what the middle of the frame is made of (rays across the band round the horizon)
+      C.position.set(7, 1.7, z); b.lookAt(b.SHIP_X - 6, 1.2, b.SHIP_Z); C.updateMatrixWorld(true);
+      const rc = new b.THREE.Raycaster(), seen = new Map();
+      for (let u = 0.38; u <= 0.62; u += 0.01) for (let v = 0.40; v <= 0.56; v += 0.02) {
+        rc.setFromCamera(new b.THREE.Vector2(u * 2 - 1, 1 - v * 2), C);
+        const h = rc.intersectObjects(b.scene.children, true).find((q) => { let p = q.object; while (p) { if (!p.visible) return false; p = p.parent; } return q.object.isMesh && !/ocean|sky|sand|cliff|dune/i.test(q.object.name); });
+        if (h) { let q = h.object, path = []; while (q && path.length < 3) { path.push(q.name || q.type); q = q.parent; } const k = path.join('<') + ' @' + h.point.z.toFixed(0); seen.set(k, (seen.get(k) || 0) + 1); }
+      }
+      log('  ', nm, 'centre hits:', [...seen.entries()].sort((a, c) => c[1] - a[1]).slice(0, 8).map(([k, n2]) => k + ' x' + n2).join(' | '));
+    }
+  }
+}
+export async function wreckPocket({ w, b, log, sleep }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 200 && !(b.shipwreck.userData.nav && b.shipwreck.userData.nav.props); i++) await sleep(100);
+  const N = b.shipwreck.userData.nav, x = +(new URLSearchParams(location.search).get('x') || 3.7), z = +(new URLSearchParams(location.search).get('z') || -3.3);
+  log('HOLD_Y', N.HOLD_Y, 'props', N.props.length);
+  N.props.forEach((q, i) => { const cx = (q[0] + q[2]) / 2, cz = (q[1] + q[3]) / 2; if (Math.hypot(cx - x, cz - z) < 2.5) log(' prop', i, q.map((v) => typeof v === 'number' ? v.toFixed(2) : v).join(' '), 'name', q.name || q[7] || ''); });
+  for (const k of Object.keys(N)) if (/WALL|QUART|Q_|ROOM|BULK/i.test(k)) log(' nav', k, JSON.stringify(N[k]).slice(0, 120));
+}
+
+// THE ISLAND'S WALK FROM ABOVE: every floor cell coloured by height (the top floor), red where it steps more than a stride
+// to a neighbour, and the places marked. One pixel a cell (0.2 m), drawn as a still.
+export async function isleMap({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const S = b.ISLE_SITE, W = S.walk, c = w.document.createElement('canvas'); c.width = W.gw; c.height = W.gh;
+  const g = c.getContext('2d'), im = g.createImageData(W.gw, W.gh);
+  const top = (i, j) => { const fl = S.cells.get(j * W.gw + i); if (!fl) return null; let t = null; for (let m = 0; m < fl.length; m += 3) if (fl[m + 2] - fl[m] > 1.9 && (t === null || fl[m] > t)) t = fl[m]; return t; };
+  let lo = 1e9, hi = -1e9; for (let j = 0; j < W.gh; j++) for (let i = 0; i < W.gw; i++) { const t = top(i, j); if (t !== null) { lo = Math.min(lo, t); hi = Math.max(hi, t); } }
+  for (let j = 0; j < W.gh; j++) for (let i = 0; i < W.gw; i++) {
+    const t = top(i, j), k = ((W.gh - 1 - j) * W.gw + i) * 4;
+    if (t === null) { im.data.set([20, 30, 60, 255], k); continue; }
+    let steep = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = top(i + di, j + dj); if (u !== null) steep = Math.max(steep, Math.abs(u - t)); }
+    const v = (t - lo) / (hi - lo);
+    if (steep > 0.35) im.data.set([230, 40, 40, 255], k); else if (steep > 0.22) im.data.set([230, 160, 40, 255], k);
+    else im.data.set([40 + 200 * v, 60 + 180 * v, 50 + 120 * v, 255], k);
+  }
+  g.putImageData(im, 0, 0);
+  const P = (x, z, col, r = 4) => { g.fillStyle = col; g.beginPath(); g.arc((x - W.x0) / W.cell, W.gh - 1 - (z - W.z0) / W.cell, r, 0, 7); g.fill(); };
+  const ez = (z) => z + (b.ISLE_RAMPS[0].z0 + 1148.05);
+  P(16.9, ez(-1153.4), '#fff'); P(b.ISLE_SPAWN.x, b.ISLE_SPAWN.z, '#0ff'); P(b.ISLE_AXIS.x, b.ISLE_AXIS.z, '#f0f', 6); P(-16.6, ez(-1149), '#ff0'); P(b.HJ_SPOT.x, b.HJ_SPOT.z, '#0f0'); P(-6.5, -1267, '#f80', 5);
+  const d = c.toDataURL('image/png').split(',')[1], n = Math.ceil(d.length / 8000);
+  for (let i = 0; i < n; i++) console.log('[PBIMG]', 'isleMap', i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+  log('grid', W.gw, W.gh, 'x0', W.x0.toFixed(1), 'z0', W.z0.toFixed(1), 'cell', W.cell, 'floor lo/hi', lo.toFixed(1), hi.toFixed(1));
+}
+export async function isleGrid({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const S = b.ISLE_SITE, W = S.walk;
+  const top = (x, z) => { const i = Math.floor((x - W.x0) / W.cell), j = Math.floor((z - W.z0) / W.cell); const fl = S.cells.get(j * W.gw + i); if (!fl) return null; let t = null; for (let m = 0; m < fl.length; m += 3) if (fl[m + 2] - fl[m] > 1.9 && (t === null || fl[m] > t)) t = fl[m]; return t; };
+  const [x0, x1, z0, z1, st] = (q.get('box') || '-3,6,-1266,-1252,1').split(',').map(Number);
+  log('x:   ' + Array.from({ length: Math.round((x1 - x0) / st) + 1 }, (_, k) => (x0 + k * st).toFixed(1).padStart(5)).join(''));
+  for (let z = z1; z >= z0 - 1e-6; z -= st) { let row = ''; for (let x = x0; x <= x1 + 1e-6; x += st) { const t = top(x, z); row += (t === null ? '   . ' : t.toFixed(1).padStart(5)); } log('z ' + z.toFixed(1) + ' ' + row); }
+}
+
+// THE DESERT: the ground on the walk in from the crow's landing to the temple (where the crest is), and stills on the real loop
+export async function desertLook({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.devTeleportTemple();
+  for (let i = 0; i < 900 && !(b.tmpS().ready && b.KING.u && b.KING.u.ready); i++) await sleep(50);
+  b.KING.probeHold = true;
+  const C = b.camera, X = b.TMP_X, Y = b.TMP_Y, Z = b.TMP_Z, rq = w.requestAnimationFrame.bind(w);
+  let prof = [], best = { h: -1e9 };
+  for (let x = -135; x <= 0; x += 5) { const h = b.tmpFloorAt(x, 0); prof.push(x + ':' + h.toFixed(1)); if (x > -125 && h > best.h) best = { x, h }; }
+  log('ground on the walk in (x: height):', prof.join(' '));
+  log('crest at x', best.x, 'height', best.h.toFixed(1), '-> distance from the temple', Math.abs(best.x));
+  const hold = (x, y, z, lx, ly, lz) => { let on = true; const f = () => { if (!on) return; b.KING.probeHold = true; C.position.set(X + x, Y + y, Z + z); b.camBaseY = C.position.y; b.lookAt(X + lx, Y + ly, Z + lz); rq(f); }; rq(f); return () => { on = false; }; };
+  if (q.get('time')) {
+    const gl = b.renderer.getContext(), R0 = b.renderer.render.bind(b.renderer); b.renderer.render = (sc, cm) => { R0(sc, cm); gl.finish(); };
+    for (const [nm, x, lx, ly] of [['landing', -129.6, 0, 12], ['crest', -42, 0, 10], ['ring', -12, 20, 4]]) {
+      const yy = b.tmpFloorAt(x, 0) + 1.7; let on = true; const f = () => { if (!on) return; b.KING.probeHold = true; C.position.set(X + x, Y + yy, Z); b.camBaseY = C.position.y; b.lookAt(X + lx, Y + ly, Z); rq(f); }; rq(f);
+      await sleep(1500); b.drsRecS(true); await sleep(3000); const r = b.drsRecS(false).filter((v) => v > 0).sort((a, c) => a - c); on = false;
+      log('desert', nm, 'frame ms median', r[r.length >> 1].toFixed(1), 'p95', r[Math.floor(r.length * 0.95)].toFixed(1), 'n', r.length);
+    }
+    b.renderer.render = R0; return;
+  }
+  const views = [['land', -129.6, null, 0, 0, 12, 0], ['crest', best.x + 3, null, 0, 0, 10, 0], ['near', -30, null, 4, 0, 9, 0], ['back', -60, null, 30, -250, 30, 300], ['high', -300, 160, 0, 200, 0, -400], ['dust', -90, null, 0, -60, 1.0, 20],
+    ['ground', -38, null, -6, -34.5, null, -3.5], ['groundFar', -44, null, -10, -26, null, 2]];   // (the sand itself, at your feet and a little on)
+  for (const [nm, x, y, z, lx, ly0, lz] of views) {
+    if (q.get('v') && !q.get('v').split(',').includes(nm)) continue;
+    const ly = ly0 === null ? b.tmpFloorAt(lx, lz) : ly0;
+    const yy = y === null ? b.tmpFloorAt(x, z) + 1.7 : y;
+    const stop = hold(x, yy, z, lx, ly, lz); await sleep(2500); shot('d_' + nm, +(q.get('w') || 560), 1.0); stop();
+  }
+}
+
+// THE ISLAND'S TRAILS WALKED by the real keys on the fixed clock: up and down each, the waypoints aimed at in turn; where it
+// stalls (no headway for a second), the biggest drop in a frame, and where it ends
+export async function trailWalk({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  const p = b.camera.position, EYE = 1.7;
+  const routes = {
+    lighthouse: [[3.6, -1255.2], [2.6, -1257.6], [1.3, -1260.0], [0.9, -1262.2], [0.9, -1266.0], [0.6, -1269.5]],
+    dock: [[1.6, -1253.6], [-2.9, -1252.7], [-6.4, -1251.9], [-9.7, -1250.8], [-13.2, -1249.9], [-15.6, -1249.3], [-16.6, -1249.4]],
+    flight: [[-16.6, -1250.2], [-16.6, -1243.0], [-16.6, -1236.8], [-20.0, -1237.0], [-24.2, -1240.0]],
+  };
+  for (const [nm, R0] of Object.entries(routes)) for (const dir of ['out', 'back']) {
+    const R = dir === 'out' ? R0 : R0.slice().reverse();
+    const f0 = b.isleFloorAt(R[0][0], R[0][1], 40, 40); if (f0 == null) { log(nm, dir, 'no floor at the start'); continue; }
+    b.isleSetLast(R[0][0], R[0][1], f0); b.tp(R[0][0], f0 + EYE, R[0][1]); b.camBaseY = f0 + EYE; b.groundY = f0;
+    for (let i = 0; i < 20; i++) b.step(1 / 60);
+    let stalls = 0, drop = 0, lastF = p.y - EYE, frames = 0, reached = 0;
+    for (let k = 1; k < R.length; k++) {
+      const [tx, tz] = R[k]; let best = 1e9, still = 0;
+      for (let i = 0; i < 600; i++) {
+        b.lookAt(tx, p.y - 0.4, tz); b.keys.KeyW = true; b.step(1 / 60); frames++;
+        const f = p.y - EYE; drop = Math.max(drop, lastF - f); lastF = f;
+        const d = Math.hypot(p.x - tx, p.z - tz);
+        if (d < best - 0.01) { best = d; still = 0; } else if (++still > 60) { stalls++; log('  ', nm, dir, 'STALLED going to', k, 'at', p.x.toFixed(2), f.toFixed(2), p.z.toFixed(2), 'd', d.toFixed(2)); break; }
+        if (d < 0.5) { reached++; break; }
+      }
+    }
+    b.keys.KeyW = false;
+    log(nm, dir, 'waypoints reached', reached, 'of', R.length - 1, '| stalls', stalls, '| biggest drop in a frame', drop.toFixed(2), '| ended at', p.x.toFixed(2), (p.y - EYE).toFixed(2), p.z.toFixed(2), '| frames', frames);
+  }
+}
+
+// THE WRECK FROM 150 m IN TO 12 m, on the real loop, walking up the beach toward her: a still at each, her hull's mean luma
+export async function wreckApproach({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, rq = w.requestAnimationFrame.bind(w), cv = b.renderer.domElement;
+  const lum = () => { const c = w.document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.drawImage(cv, cv.width * 0.35, cv.height * 0.3, cv.width * 0.3, cv.height * 0.35, 0, 0, 64, 36); const d = g.getImageData(0, 0, 64, 36).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (d.length / 4); };
+  const order = (new URLSearchParams(location.search).get('d') || '150,100,60,30,12').split(',').map(Number);
+  for (const d of order) {
+    let on = true; const z = b.SHIP_Z + d;
+    const f = () => { if (!on) return; C.position.set(10, 1.7, z); b.camBaseY = 1.7; b.lookAt(b.SHIP_X, 2.2, b.SHIP_Z); rq(f); }; rq(f);
+    await sleep(2200); b.renderer.render(b.scene, C);
+    // the hull's materials: maps uploaded? (a texture with no image yet draws black)
+    let maps = 0, ready = 0; b.shipwreck.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.map) { maps++; const im = o.material.map.image; if (im && (im.width || im.data)) ready++; } });
+    log('d', d, 'hull luma', lum().toFixed(1), 'maps', ready, '/', maps, 'visible', b.shipwreck.visible);
+    shot('w' + d, 420, 1.0); on = false;
+  }
+}
+
+// THE SEA IN THE WRECK'S HOLD: the outline the sea is cut by (uShipHW) against the hold's own walls, and a view from the owner's
+// spot (feet 0.23, 0.25, -157.42) with and without the sea
+export async function wreckSea({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, rq = w.requestAnimationFrame.bind(w);
+  for (let z = 0; z > -150; z -= 15) { C.position.set(6, 1.7, z); await sleep(150); }
+  await sleep(2500);
+  const U = b.oceanUniforms, half = U.uShipHalf.value, cx = U.uShipC.value.x, cz = U.uShipC.value.y, HW = U.uShipHW.value;
+  log('outline: half', half.toFixed(2), 'centre', cx.toFixed(2), cz.toFixed(2), 'half-widths', Array.from(HW).map((v) => v.toFixed(2)).join(' '));
+  const S = b.shipwreck; S.updateMatrixWorld(true);
+  // the hull's own width at the owner's x: rays across at a few heights against her meshes
+  const meshes = []; S.traverse((o) => { if (o.isMesh && o.visible && o.name !== 'hitProxy') meshes.push(o); });
+  const rc = new b.THREE.Raycaster();
+  for (const y of [-0.2, 0.2, 0.6, 1.0]) for (const x of [-0.5, 0.23, 1.0]) {
+    const out = [];
+    for (const sg of [-1, 1]) { rc.set(new b.THREE.Vector3(x, y, cz), new b.THREE.Vector3(0, 0, sg)); rc.far = 8; const h = rc.intersectObjects(meshes, false)[0]; out.push(h ? (h.point.z - cz).toFixed(2) + ':' + (h.object.material.name || '') : 'none'); }
+    const lx = x - cx, t = Math.min(16, Math.max(0, (lx + half) / (2 * half) * 16)), i0 = Math.floor(t), hw = HW[i0] + (HW[Math.min(16, i0 + 1)] - HW[i0]) * (t - i0);
+    log('x', x, 'y', y, 'hull inside walls at dz', out.join(' / '), '| sea cut half-width', hw.toFixed(2));
+  }
+  const f0 = 0.25, E = [0.23, f0 + 1.7, -157.42];
+  for (const [nm, look] of [['corner', [-1.5, 0.2, -159.5]], ['corner2', [1.8, 0.2, -159.6]], ['down', [0.4, -0.3, -158.6]]]) {
+    let on = true; const f = () => { if (!on) return; C.position.set(...E); b.camBaseY = E[1]; b.lookAt(...look); rq(f); }; rq(f);
+    for (let k = 0; k < 3; k++) { await sleep(700); shot(nm + '_' + k, 420, 1.6); }
+    b.ocean.visible = false; b.oceanFine.visible = false; await sleep(200); b.renderer.render(b.scene, C); shot(nm + '_nosea', 420, 1.6); b.ocean.visible = true; b.oceanFine.visible = true;
+    on = false;
+  }
+}
+
+// THE ISLAND'S JOINS, MEASURED: the rock's vertices round the bridge's island end, the walkway's low end and the ground under it,
+// the tower's door (its sill, the deck at it), the tree nearest the lighthouse trail
+export async function isleJoins({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const W = b.isleWorldG(), T = b.THREE; W.updateMatrixWorld(true);
+  const by = (n) => { let r = null; W.traverse((o) => { if (!r && o.isMesh && o.name === n) r = o; }); return r; };
+  const rock = by('isle_Island'), walk = by('isle_walkway'), V = new T.Vector3();
+  const near = (m, f) => { const P = m.geometry.attributes.position, out = []; for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); if (f(V)) out.push(V.clone()); } return out; };
+  const rv = near(rock, (v) => v.x > 2.5 && v.x < 9 && v.z > -1257 && v.z < -1250);
+  log('rock verts by the bridge end (x 2.5-9, z -1257..-1250):', rv.length, rv.map((v) => v.toArray().map((q) => q.toFixed(1)).join(',')).slice(0, 30).join(' | '));
+  const wv = near(walk, (v) => v.x > -0.6 && v.x < 2.4 && v.z > -1264 && v.z < -1260.5);
+  wv.sort((a, c) => a.z - c.z);
+  log('walkway verts at its low end:', wv.length, 'z range', wv.length ? wv[0].z.toFixed(2) + '..' + wv[wv.length - 1].z.toFixed(2) : '-', 'y range', wv.length ? Math.min(...wv.map((v) => v.y)).toFixed(2) + '..' + Math.max(...wv.map((v) => v.y)).toFixed(2) : '-');
+  const top = wv.filter((v) => v.z > -1262.5).sort((a, c) => c.y - a.y).slice(0, 6); log('  its highest at the foot end:', top.map((v) => v.toArray().map((q) => q.toFixed(2)).join(',')).join(' | '));
+  const rc = new T.Raycaster(), dn = new T.Vector3(0, -1, 0);
+  for (const [x, z] of [[0.4, -1261.6], [1.0, -1261.6], [1.6, -1261.6], [1.0, -1261.0], [1.0, -1260.4], [1.0, -1262.2]]) { rc.set(new T.Vector3(x, 30, z), dn); const hs = rc.intersectObjects([rock, walk], false).slice(0, 3).map((h) => (h.object === rock ? 'rock' : 'walk') + '@' + h.point.y.toFixed(2)); log('  column', x, z, hs.join(' ')); }
+  { const tr = b.isleTrunks ? b.isleTrunks() : []; log('trunks', tr.length, tr.map((t) => t.x.toFixed(1) + ',' + t.z.toFixed(1) + ' r' + t.r.toFixed(2)).join(' | ')); }
+  log('door angle', b.ISLE_DOOR_A.toFixed(3), 'axis', b.ISLE_AXIS.x.toFixed(2), b.ISLE_AXIS.z.toFixed(2), 'floor', b.ISLE_FLOOR.toFixed(2));
+  for (const r of [2.2, 2.5, 2.7, 2.9, 3.1, 3.4]) { const x = b.ISLE_AXIS.x + Math.sin(b.ISLE_DOOR_A) * r, z = b.ISLE_AXIS.z + Math.cos(b.ISLE_DOOR_A) * r; rc.set(new T.Vector3(x, 32, z), dn); const h = rc.intersectObjects(W.children, true).filter((q) => q.object.isMesh && q.object.visible)[0]; log('  door ray r', r, 'at', x.toFixed(2), z.toFixed(2), 'first floor', h ? (h.object.name || h.object.material.name) + '@' + h.point.y.toFixed(3) : 'none'); }
+  const tr = b.isleTrunks ? b.isleTrunks() : null; if (tr) log('trunks', tr.length, tr.slice(0, 12).map((t) => JSON.stringify(t).slice(0, 60)).join(' | '));
+}
+
+/* the tower's outside windows: rays from outside in at each height and bearing, what the shell's first hit is (2026-11-30) */
+export async function isleWin({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const W = b.isleWorldG(), T = b.THREE, X = b.ISLE_AXIS; W.updateMatrixWorld(true);
+  const names = new Map(); W.traverse((o) => { if (o.isMesh) { const n = o.name + '/' + (o.material.name || ''); names.set(n, (names.get(n) || 0) + 1); } });
+  log('meshes', [...names.entries()].map(([k, v]) => k + 'x' + v).join(' | '));
+  const rc = new T.Raycaster(), V = new T.Vector3(), D = new T.Vector3(), hits = {};
+  const shell = []; W.traverse((o) => { if (o.isMesh && o.visible && !(function u(q) { return q ? (q.name === 'isleInner' || u(q.parent)) : false; })(o)) shell.push(o); });
+  log('floor', b.ISLE_FLOOR.toFixed(2), 'gallery', b.ISLE_GALLERY.toFixed(2), 'axis', X.x.toFixed(2), X.z.toFixed(2), 'doorA', b.ISLE_DOOR_A.toFixed(3));
+  for (let y = b.ISLE_FLOOR + 0.3; y < b.ISLE_GALLERY; y += 0.2) {
+    let row = '';
+    for (let k = 0; k < 72; k++) {
+      const a = k / 72 * Math.PI * 2; V.set(X.x + Math.sin(a) * 6, y, X.z + Math.cos(a) * 6); D.set(-Math.sin(a), 0, -Math.cos(a));
+      rc.set(V, D); rc.far = 5.6;
+      const h = rc.intersectObjects(shell, false)[0];
+      const n = h ? (h.object.name + '/' + (h.object.material.name || '')) : '';
+      const c = !h ? '.' : /glass|window|Window|Glass/.test(n) ? 'W' : (6 - h.distance) < 2.0 ? 'o' : '#';
+      if (h) hits[n] = (hits[n] || 0) + 1;
+      row += c;
+    }
+    log('y', (y - b.ISLE_FLOOR).toFixed(1), row);
+  }
+  log('hit names', JSON.stringify(hits));
+}
+
+export async function isleWin2({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const W = b.isleWorldG(), T = b.THREE, X = b.ISLE_AXIS, F = b.ISLE_FLOOR; W.updateMatrixWorld(true);
+  let tw = null; W.traverse((o) => { if (o.isMesh && o.name === 'isle_tower') tw = o; });
+  const rc = new T.Raycaster(), V = new T.Vector3(), D = new T.Vector3();
+  const open = (a, y) => { V.set(X.x + Math.sin(a) * 6, F + y, X.z + Math.cos(a) * 6); D.set(-Math.sin(a), 0, -Math.cos(a)); rc.set(V, D); rc.far = 5.6; const h = rc.intersectObject(tw, false)[0]; return !h; };
+  const outR = (a, y) => { V.set(X.x + Math.sin(a) * 6, F + y, X.z + Math.cos(a) * 6); D.set(-Math.sin(a), 0, -Math.cos(a)); rc.set(V, D); rc.far = 5.6; const h = rc.intersectObject(tw, false)[0]; return h ? 6 - h.distance : -1; };
+  // inward too: the inside face of the tower model at the window's edge (its wall's thickness)
+  for (const yc of [4.6, 8.0, 11.4]) {
+    let a0 = 4.232, a1 = 4.232; while (open(a0 - 0.002, yc)) a0 -= 0.002; while (open(a1 + 0.002, yc)) a1 += 0.002;
+    const am = (a0 + a1) / 2; let y0 = yc, y1 = yc; while (open(am, y0 - 0.01)) y0 -= 0.01; while (open(am, y1 + 0.01)) y1 += 0.01;
+    log('window at', yc, 'angles', a0.toFixed(3), a1.toFixed(3), 'mid', am.toFixed(3), 'y', y0.toFixed(2), y1.toFixed(2), 'outer r beside', outR(a0 - 0.05, yc).toFixed(3), outR(a1 + 0.05, yc).toFixed(3), 'below', outR(am, y0 - 0.1).toFixed(3));
+    // what is in the opening: a ray from the axis outward, the first hit
+    V.set(X.x, F + yc, X.z); D.set(Math.sin(am), 0, Math.cos(am)); rc.set(V, D); rc.far = 8;
+    const hs = rc.intersectObject(tw, false).map((h) => h.distance.toFixed(2)); log('  outward from the axis through it, the tower hits at', hs.join(','));
+    V.set(X.x, F + yc, X.z); D.set(Math.sin(a0 - 0.06), 0, Math.cos(a0 - 0.06)); rc.set(V, D); log('  beside it, hits at', rc.intersectObject(tw, false).map((h) => h.distance.toFixed(2)).join(','));
+  }
+  log('bore r at', [4.6, 8.0, 11.4].map((y) => (b.isleW && 0) || "-").join(','));
+}
+
+/* WALKING INTO THE TOWER (2026-11-30, the owner: "i also just walked through a wall of the lighthouse"): from every bearing round
+ * its foot where there is ground, walk straight at the axis with the door shut, and say how close each got */
+export async function towerPush({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  const p = b.camera.position, EYE = 1.7, X = b.ISLE_AXIS, F = b.ISLE_FLOOR;
+  for (const door of [false, true]) {
+  b.setIsleDoor(door); for (let i = 0; i < 60; i++) b.step(1 / 60);
+  let bad = 0, rows = [];
+  for (let k = 0; k < 72; k++) {
+    const a = k / 72 * Math.PI * 2;
+    let st = null;
+    for (const r of [2.9, 3.2, 3.6, 4.0, 4.6, 5.4]) { const x = X.x + Math.sin(a) * r, z = X.z + Math.cos(a) * r, f = b.isleFloorAt(x, z, F + 8, 12); if (f != null && Math.abs(f - F) < 8) { st = [x, z, f, r]; break; } }
+    if (!st) { rows.push(a.toFixed(2) + ':-'); continue; }
+    b.isleReset(); b.isleSetLast(st[0], st[1], st[2]); b.tp(st[0], st[2] + EYE, st[1]); b.camBaseY = st[2] + EYE; b.groundY = st[2];
+    for (let i = 0; i < 10; i++) b.step(1 / 60);
+    let dmin = 1e9;
+    let cross = ''; for (let i = 0; i < 240; i++) { b.lookAt(X.x, p.y - 0.3, X.z); b.keys.KeyW = true; const d0 = Math.hypot(p.x - X.x, p.z - X.z); b.step(1 / 60); const d1 = Math.hypot(p.x - X.x, p.z - X.z); dmin = Math.min(dmin, d1); for (const R of [2.4, 2.0]) if (d0 >= R && d1 < R) { const aa = Math.atan2(p.x - X.x, p.z - X.z); cross += ' r' + R + ' off ' + (Math.atan2(Math.sin(aa - b.ISLE_DOOR_A), Math.cos(aa - b.ISLE_DOOR_A)) * R).toFixed(2); } }
+    b.keys.KeyW = false;
+    const tin = b.isleS().insideTower;
+    const yy = p.y - EYE;
+    const doorway = door && Math.abs(Math.atan2(Math.sin(a - b.ISLE_DOOR_A), Math.cos(a - b.ISLE_DOOR_A))) < 0.2;
+    if ((dmin < 2.3 || tin) && !doorway) { bad++; log('  THROUGH at bearing', a.toFixed(2), 'from r', st[3], 'f', st[2].toFixed(2), '→ d', dmin.toFixed(2), 'y', yy.toFixed(2), 'inside', tin, 'at', p.x.toFixed(2), p.z.toFixed(2), 'crossed', cross); }
+    rows.push(a.toFixed(2) + ':' + dmin.toFixed(2));
+  }
+  log('door', door ? 'open' : 'shut', 'through', bad, '|', rows.join(' '));
+  }
+}
+
+// the lantern room's skin round the gallery: from the axis outward at heights over the gallery floor, the first hits
+export async function galSkin({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const W = b.isleWorldG(), T = b.THREE, X = b.ISLE_AXIS, G = b.ISLE_GALLERY; W.updateMatrixWorld(true);
+  const ms = []; W.traverse((o) => { if (o.isMesh && o.visible) ms.push(o); });
+  const rc = new T.Raycaster(), V = new T.Vector3(), D = new T.Vector3(); rc.side = T.DoubleSide;
+  for (const h of [0.3, 0.8, 1.3, 1.8, 2.4]) {
+    const out = [];
+    for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; V.set(X.x, G + h, X.z); D.set(Math.sin(a), 0, Math.cos(a)); rc.set(V, D); rc.far = 4; const hs = rc.intersectObjects(ms, false).filter((q) => !/lamp/.test(q.object.name)); out.push(hs.length ? hs[0].distance.toFixed(2) + (hs[0].object.name || '').slice(5, 9) : '-'); }
+    log('h', h, out.join(' '));
+  }
+}
+
+/* THE TAVERN'S ISLAND (the sea keep) by night, from where you land and round it (2026-11-30: "a dark brooding island with storm
+ * clouds above … the moon … casting an ominous light that cascades over the top of the tavern") */
+export async function keepLook({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search), only = q.get('only');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 200; i++) { b.frame(1); await sleep(5); }
+  const K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z], W = b.keepWorld; W.updateMatrixWorld(true);
+  const bb = new b.THREE.Box3().setFromObject(W); log('keep box', bb.min.toArray().map((v, i) => (v - K[i]).toFixed(1)).join(','), '..', bb.max.toArray().map((v, i) => (v - K[i]).toFixed(1)).join(','), 'spawn', C.position.toArray().map((v, i) => (v - K[i]).toFixed(1)).join(','));
+  { const mats = new Map(); W.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { const n = (o.name + '|' + m.name); if (/torch|fire|flame|candle|lamp|lantern|brazier|light/i.test(n)) { const bb2 = new b.THREE.Box3().setFromObject(o); const c = bb2.getCenter(new b.THREE.Vector3()); mats.set(n, (mats.get(n) || '') + ' @' + [c.x - K[0], c.y - K[1], c.z - K[2]].map((v) => v.toFixed(1)).join(',')); } } });
+    log('fire-ish meshes', [...mats.entries()].map(([k, v]) => k + v).join(' || ').slice(0, 1500));
+    const lamps = []; W.traverse((o) => { if (o.isPointLight) lamps.push(o.getWorldPosition(new b.THREE.Vector3()).toArray().map((v, i) => (v - K[i]).toFixed(1)).join(',') + ' i' + o.intensity.toFixed(1)); }); log('point lights', lamps.length, lamps.join(' | ')); }
+  const S = C.position.clone(), M = b.KEEP_MOON || new b.THREE.Vector3(-0.27, 0.66, -0.7).normalize();
+  const cams = [
+    ['spawn', [S.x - K[0], S.y - K[1], S.z - K[2]], [S.x - K[0], S.y - K[1] + 4, S.z - K[2] - 40]],
+    ['spawnUp', [S.x - K[0], S.y - K[1], S.z - K[2]], [S.x - K[0], S.y - K[1] + 22, S.z - K[2] - 40]],
+    ['moon', [S.x - K[0], S.y - K[1], S.z - K[2]], [S.x - K[0] + M.x * 100, S.y - K[1] + M.y * 100, S.z - K[2] + M.z * 100]],
+    ['far', [-5, 14, 75], [0, 16, 0]],
+    ['side', [45, 8, 10], [0, 16, 0]],
+    ['west', [-45, 8, 0], [0, 16, 0]],
+    ['up', [S.x - K[0], S.y - K[1], S.z - K[2]], [S.x - K[0] + 0.5, S.y - K[1] + 40, S.z - K[2] - 8]],
+    ['high', [S.x - K[0], S.y - K[1], S.z - K[2]], [S.x - K[0] - 20, S.y - K[1] + 22, S.z - K[2] + 30]],
+  ];
+  for (const t of (q.get('cams') || '').split(';').filter(Boolean)) { const [nm, v] = t.split(':'); const a = v.split(',').map(Number); cams.push([nm, a.slice(0, 3), a.slice(3, 6)]); }
+  const tAt = +(q.get('t') || 0); if (tAt) for (let i = 0; i < tAt * 60; i++) b.step(1 / 60);
+  if (q.get('time')) {   // the real loop at the pier's end looking at the tower, and from the side: frame ms (GPU-finished)
+    const gl = b.renderer.getContext(), R0 = b.renderer.render.bind(b.renderer); b.renderer.render = (sc, cm) => { R0(sc, cm); gl.finish(); };
+    const rq = w.requestAnimationFrame.bind(w);
+    for (const [nm, p, l] of [cams[0], cams[4]]) {
+      let on = true; const f = () => { if (!on) return; C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); b.camBaseY = C.position.y; b.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); rq(f); }; rq(f);
+      await sleep(1500); b.drsRecS(true); await sleep(3000); const r = b.drsRecS(false).filter((v) => v > 0).sort((a, c) => a - c); on = false;
+      log('keep', nm, 'frame ms median', r[r.length >> 1].toFixed(1), 'p95', r[Math.floor(r.length * 0.95)].toFixed(1), 'n', r.length);
+    }
+    b.renderer.render = R0; return;
+  }
+  w.requestAnimationFrame = () => 0;
+  if (q.get('motion')) {   // the sky's clock moved on: the same view at 0, 20 and 40 s of it — the decks moved and changed
+    const U = b.keepSky.material.uniforms.uTime, t0 = U.value;
+    for (const dt of [0, 20, 40]) { U.value = t0 + dt;
+      for (const [nm, p, l] of [cams[7], cams[0]]) { C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); C.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('m_' + nm + '_' + dt, 480); } }
+    return;
+  }
+  if (q.get('bolt')) {   // a strike in front of you, drawn on its first pulse: the cloud lit from inside, the stroke, the island washed
+    for (const [nm, p, l, dir] of [['boltSpawn', [S.x - K[0], S.y - K[1], S.z - K[2]], [S.x - K[0], S.y - K[1] + 6, S.z - K[2] - 40], [-0.35, 0.13, -0.94]], ['boltSide', [45, 8, 10], [0, 16, 0], [-0.9, 0.12, -0.3]]]) {
+      C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); C.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); C.updateMatrixWorld(true);
+      b.renderer.render(b.scene, C); shot('k_' + nm + '_before', 640);
+      b.boltStrike(new b.THREE.Vector3(...dir), 0.3, 2.5);
+      b.frame(1);
+      C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); C.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); C.updateMatrixWorld(true);
+      b.renderer.render(b.scene, C); shot('k_' + nm + '_flash', 640);
+      log(nm, 'flash', b.bolt.s.toFixed(2), 'boltLight', b.boltLight.intensity.toFixed(2));
+      for (let i = 0; i < 120; i++) { b.frame(1); await sleep(16); }
+    }
+    return;
+  }
+  if (q.get('hoist')) {
+    for (const k of [0, 0.5, 1]) { b.setKeepLift(k); for (let i = 0; i < 4; i++) b.frame(1);
+      for (const [nm, p, l] of [['hoistFar', [4.5, 9, 24], [-2.6, 8.5, 14.5]], ['hoistNear', [0.8, 6.5, 18.5], [-2.6, 9, 14.5]], ['hoistClose', [0.4, 8.6, 18.1], [-0.8, 8.9, 17.1]]]) {
+        C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); C.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); C.updateMatrixWorld(true);
+        b.renderer.render(b.scene, C); shot('h_' + nm + '_' + k, 640); } }
+    return;
+  }
+  for (const [nm, p, l] of cams) {
+    if (only && !only.split(',').includes(nm) && !(q.get('cams') || '').includes(nm + ':')) continue;
+    for (let i = 0; i < 30; i++) { C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); b.camBaseY = C.position.y; b.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); b.frame(1); }
+    C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); C.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); C.updateMatrixWorld(true);
+    b.renderer.render(b.scene, C); shot('k_' + nm, 640);
+  }
+}
+
+// the desert sky's lightning: the sky's clock set to each flash slot's peak in turn, four bearings each, wide
+export async function desertBolt({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.devTeleportTemple();
+  for (let i = 0; i < 900 && !(b.tmpS().ready && b.KING.u && b.KING.u.ready); i++) await sleep(50);
+  b.KING.probeHold = true; await sleep(1500);
+  w.requestAnimationFrame = () => 0;
+  const C = b.camera, X = b.TMP_X, Y = b.TMP_Y, Z = b.TMP_Z, sky = b.tmpSkyS ? b.tmpSkyS() : null;
+  let skyM = null; b.scene.traverse((o) => { if (!skyM && o.isMesh && o.material && o.material.uniforms && o.material.uniforms.uStormD && o.material.uniforms.uT) skyM = o.material; });
+  log('sky', !!skyM, 'storm', b.TMP_BOLT.uStorm.value.toFixed(2)); if (!skyM) return;
+  C.fov = 100; C.updateProjectionMatrix();
+  const y0 = b.tmpFloorAt(-60, 0) + 1.7;
+  const q = new URLSearchParams(location.search);
+  if (q.get('dbg')) {
+    const hidden = [];
+    b.scene.traverse((o) => { if ((o.isMesh || o.isSprite || o.isPoints) && o.visible && o.material && o.material.transparent) { const bb = o.geometry && o.geometry.boundingSphere; hidden.push((o.name || o.type) + ':' + (o.renderOrder) + (bb ? ':r' + bb.radius.toFixed(0) : '')); } });
+    log('transparent drawn', hidden.length, hidden.slice(0, 40).join(' | '));
+    skyM.uniforms.uStorm.value = 1;
+    for (const hideT of [false, true]) {
+      if (hideT) b.scene.traverse((o) => { if ((o.isMesh || o.isSprite || o.isPoints) && o.material && o.material.transparent && o.material !== skyM) o.visible = false; });
+      for (const a of [1, 2]) { C.position.set(X - 60, Y + y0, Z); C.lookAt(X - 60 + Math.sin(a * Math.PI / 2) * 10, Y + y0 + 1.2, Z + Math.cos(a * Math.PI / 2) * 10); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('dbg_' + (hideT ? 'bare' : 'all') + '_' + a, 400); }
+    }
+    return;
+  }
+  for (let k = 0; k < 10; k++) {
+    for (let a = 0; a < 4; a++) {
+      skyM.uniforms.uT.value = k * 5.7 + 0.5;
+      C.position.set(X - 60, Y + y0, Z); C.lookAt(X - 60 + Math.sin(a * Math.PI / 2) * 10, Y + y0 + 1.2, Z + Math.cos(a * Math.PI / 2) * 10); C.updateMatrixWorld(true);
+      b.renderer.render(b.scene, C); shot('b_' + k + '_' + a, 280);
+    }
+  }
+}
+
+// SAILING TO THE TAVERN'S ISLAND, played: from the beach boat, the sail's cut, the landing, the sting, then the dock song (2026-11-30)
+export async function keepSail({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  try { await b.audioCtx.resume(); } catch (e) { /* */ }
+  const C = b.camera; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  const RK = b.ROOM_BACK.keep; RK.load();
+  for (let i = 0; i < 900 && !RK.ready(); i++) { b.frame(1); await sleep(20); }
+  log('keep ready', RK.ready());
+  b.startSail(1);
+  const t0 = performance.now(); let shotLand = false;
+  for (let s = 0; s < 26; s++) {
+    await sleep(1000);
+    const L = b.LOOP_SONGS.keepDock;
+    log('t', ((performance.now() - t0) / 1000).toFixed(0), 'inKeep', b.keepState().inKeep, 'song', !!L.cur, 'spent', L.spent, 'gain', L.cur ? L.cur.env.gain.value.toFixed(3) : '-');
+    if (b.keepState().inKeep && !shotLand && s > 4) { shot('ks_land', 640); shotLand = true; }
+  }
+  // paused: the menu holds the sound's clock, and the song with it; shut, it goes on from where it was
+  const L = b.LOOP_SONGS.keepDock, ctx = b.audioCtx;
+  if (new URLSearchParams(location.search).get('end')) {   // (left on the island to its end: it eases out over its last 8 s)
+    const C1 = L.cur;
+    for (let s = 28; s < 62; s++) { await sleep(1000); if (s >= 40) log('on the island', s, 's: song current', !!L.cur, 'envelope', C1 ? C1.env.gain.value.toFixed(3) : '-'); }
+    return;
+  }
+  b.openMenu(); await sleep(1500);
+  const pos0 = ctx.currentTime; await sleep(2000); const held = ctx.currentTime - pos0;
+  log('menu open: ctx', ctx.state, 'the clock moved', held.toFixed(2), 's in 2 s, song still there', !!L.cur);
+  b.closeMenu(); await sleep(1500);
+  log('menu shut: ctx', ctx.state, 'song', !!L.cur);
+  // into the tavern: the song goes out over its 7 s, not at once
+  const RB = b.ROOM_BACK.tav; RB.load(); for (let i = 0; i < 300 && !RB.ready(); i++) { b.frame(2); await sleep(50); }
+  const C0 = L.cur; b.clearRoomFlags(); RB.place();
+  for (let s = 0; s < 9; s++) { await sleep(1000); log('in the tavern', s + 1, 's: in', b.tavState().inTavern, 'song current', !!L.cur, 'its envelope', C0 ? C0.env.gain.value.toFixed(3) : '-'); }
+}
+
+// the island's own moon shadow (`ISLE_SH`, 2026-11-30): the same views drawn with it and without, how much of the frame it darkens
+export async function isleShDiff({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
+  const C = b.camera, X = b.ISLE_AXIS, F = b.ISLE_FLOOR, cv = b.renderer.domElement;
+  const grab = () => { const c = w.document.createElement('canvas'); c.width = 160; c.height = 90; const g = c.getContext('2d'); g.drawImage(cv, 0, 0, 160, 90); return g.getImageData(0, 0, 160, 90).data; };
+  const views = [['deckE', X.x + 5, F + 1.7, X.z, X.x - 2, F, X.z + 6], ['terrace', 4.0, 23.8, -1254.5, -4, 24, -1270], ['bridge', 12, 22, -1253.4, 2, 22, -1256]];
+  for (const [nm, x, y, z, lx, ly, lz] of views) {
+    const out = [];
+    for (const off of [false, true]) {
+      w.__bwNoIsleSh = off;
+      for (let i = 0; i < 12; i++) { C.position.set(x, y, z); b.camBaseY = y; b.lookAt(lx, ly, lz); b.frame(1); }
+      C.position.set(x, y, z); C.lookAt(lx, ly, lz); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+      out.push(grab()); if (!off) shot('sh_' + nm, 560);
+    }
+    let dark = 0, sum = 0; for (let i = 0; i < out[0].length; i += 4) { const d = (out[1][i] + out[1][i + 1] + out[1][i + 2]) - (out[0][i] + out[0][i + 1] + out[0][i + 2]); sum += d; if (d > 15) dark++; }
+    log(nm, 'shadowed pixels', (dark / (out[0].length / 4) * 100).toFixed(1) + '%', 'mean darkening', (sum / (out[0].length / 4) / 3).toFixed(2), 'uMShOn', b.isleLookS && b.isleLookS().uMShOn !== undefined ? b.isleLookS().uMShOn.value : '-');
+  }
+  w.__bwNoIsleSh = false;
+}
+
+// THE HOIST'S PULLEY (2026-11-30, the owner's rope squeak): a ride, and what started — the squeak's take, its offset, its level
+export async function keepRope({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  try { await b.audioCtx.resume(); } catch (e) { /* */ }
+  const RK = b.ROOM_BACK.keep; RK.load();
+  for (let i = 0; i < 900 && !(RK.ready() && b.keepLiftS()); i++) { b.frame(1); await sleep(20); }
+  RK.place(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  for (let i = 0; i < 200 && !b.lazyBuf(b.KEEP_ROPE_URL); i++) { b.frame(1); await sleep(50); }
+  log('squeak decoded', !!b.lazyBuf(b.KEEP_ROPE_URL), b.lazyBuf(b.KEEP_ROPE_URL) && b.lazyBuf(b.KEEP_ROPE_URL).duration.toFixed(2));
+  const starts = []; const AS = w.AudioBufferSourceNode.prototype, s0 = AS.start;
+  AS.start = function (...a) { try { if (this.buffer) starts.push(this.buffer.duration.toFixed(2) + '@' + (a[1] != null ? (+a[1]).toFixed(2) : '0')); } catch (e) { /* */ } return s0.apply(this, a); };
+  for (let ride = 0; ride < 2; ride++) {
+    starts.length = 0;
+    b.pullKeepLever(); await sleep(300);
+    log('ride', ride, 'state', b.keepLiftS().state, 'sounds started', starts.join(' '));
+    for (let i = 0; i < 520; i++) { b.frame(1); await sleep(16); if (b.keepLiftS().state === 'up' || b.keepLiftS().state === 'down') break; }
+    log('  ended', b.keepLiftS().state);
+  }
+}
+
+// THE STAIR BY THE SHED (2026-11-30, the owner's screenshot: "make these stairs connect to the dock" — feet 13.68, 1.07, -216.55,
+// look 0.77): his view, and every mesh with geometry in the box round it (name, material, world box)
+export async function dockStair({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera;
+  for (let z = 0; z > -217; z -= 12) { C.position.set(8, 1.7, z); b.camBaseY = 1.7; await sleep(150); }
+  await sleep(2500);
+  const q = new URLSearchParams(location.search), pitch = +(q.get('pitch') || -0.55);
+  const T = b.THREE, box = new T.Box3(new T.Vector3(10, -1.5, -224), new T.Vector3(19, 4, -209)), out = [];
+  b.scene.updateMatrixWorld(true);
+  b.scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.visible) return;
+    let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) return;
+    const bb = new T.Box3().setFromObject(o); if (bb.isEmpty() || !bb.intersectsBox(box)) return;
+    const sz = bb.getSize(new T.Vector3()); if (sz.x > 60 || sz.z > 60) return;
+    out.push((o.name || '-') + '/' + ((o.material && o.material.name) || '-') + ' [' + bb.min.toArray().map((v) => v.toFixed(2)).join(',') + ' .. ' + bb.max.toArray().map((v) => v.toFixed(2)).join(',') + ']');
+  });
+  log('meshes near', out.length, '\n' + out.join('\n'));
+  if (q.get('tint')) {   // the treads red, the deck's boards green: which is which in his view
+    b.scene.traverse((o) => { if (!o.isMesh || !o.geometry) return; const bb = new T.Box3().setFromObject(o);
+      if (o.material && o.material.name === 'pier.timber' && bb.min.x > 12.7 && bb.max.x < 14.4 && bb.max.z < -216.3) { o.material = new T.MeshBasicMaterial({ color: 0xff2020 }); }
+      else if (o.name === 'pier.board') { o.material = new T.MeshBasicMaterial({ color: 0x20c040 }); } });
+  }
+  const views = [['his', 13.68, 1.07 + 1.7, -216.55, 0.77, pitch], ['joint', 14.6, 2.3, -221.6, 0.55, -0.3], ['above', 13.0, 14.0, -217.5, 0.0, -1.5], ['down', 11.9, 3.45, -218.1, -1.5708, -0.45]];
+  for (const [nm, x, y, z, yaw, pt] of (q.get('cams') ? [] : views)) {
+    for (let i = 0; i < 20; i++) { C.position.set(x, y, z); b.camBaseY = y; b.look(yaw, pt); b.frame(1); }
+    C.position.set(x, y, z); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('ds_' + nm, 640);
+  }
+  // walked: off the landing down the steps onto the sand, and back up — the feet at every stride
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js'); w.__clockOn();
+  for (const [nm, from, to] of [['down', [11.6, -218.1], [16.0, -218.1]], ['up', [16.0, -218.1], [11.4, -218.1]]]) {
+    C.position.set(from[0], 4, from[1]); b.camBaseY = 4; for (let i = 0; i < 40; i++) b.step(1 / 60);
+    const prof = []; let still = 0, best = 1e9;
+    for (let i = 0; i < 500; i++) {
+      b.lookAt(to[0], C.position.y - 0.3, to[1]); b.keys.KeyW = true; b.step(1 / 60);
+      const d = Math.abs(C.position.x - to[0]); if (i % 12 === 0) prof.push(C.position.x.toFixed(2) + ':' + (b.camBaseY - 1.7).toFixed(2));
+      if (d < best - 0.005) { best = d; still = 0; } else if (++still > 60) { prof.push('STALLED'); break; }
+      if (d < 0.3) break;
+    }
+    b.keys.KeyW = false;
+    log('walk', nm, prof.join(' '));
+  }
+}
+
+/* THE ISLAND FROM ABOVE (2026-11-30, the owner: "make sure the paths actually connect to the different areas … random invisible
+ * walls on the lighthouse island that stop the player from moving around freely"). An orthographic still straight down with,
+ * over it: the dirt paths (yellow), the places they must reach (cyan), and every stride the real walk refuses onto ground that is
+ * level with where you stand (red, a bar toward where it would not go) — an invisible wall. Run with PB_WIN=900,1100. */
+export async function isleAtlas({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  const T = b.THREE, S = b.ISLE_SITE, Wk = S.walk, C = b.camera, EYE = 1.7;
+  const top = (x, z) => { const i = Math.floor((x - Wk.x0) / Wk.cell), j = Math.floor((z - Wk.z0) / Wk.cell); const fl = S.cells.get(j * Wk.gw + i); if (!fl) return null; let t = null; for (let m = 0; m < fl.length; m += 3) if (fl[m + 2] - fl[m] > 1.9 && (t === null || fl[m] > t)) t = fl[m]; return t; };
+  if (q.get('nobark')) { const B = b.isleBarkS(); if (B) B.clear(); const Tr = b.isleTrunks(); Tr.length = 0; log('bark and trunks cleared'); }
+  const blocked = [], ST = +(q.get('st') || 2);
+  const X0 = +(q.get('x0') || -30), X1 = +(q.get('x1') || 19), Z0 = +(q.get('z0') || -1286), Z1 = +(q.get('z1') || -1226);
+  let tried = 0;
+  if (!q.get('nowalk')) for (let z = Z0; z <= Z1; z += ST) for (let x = X0; x <= X1; x += ST) {
+    const f = top(x, z); if (f === null || f < 0.2) continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const t1 = top(x + dx * 0.6, z + dz * 0.6), t2 = top(x + dx * 1.2, z + dz * 1.2);
+      if (t1 === null || t2 === null || Math.abs(t1 - f) > 0.3 || Math.abs(t2 - f) > 0.45) continue;   // (only strides onto level ground)
+      tried++;
+      b.isleReset(); b.isleSetLast(x, z, f); b.tp(x, f + EYE, z); b.camBaseY = f + EYE; b.groundY = f;
+      for (let i = 0; i < 3; i++) b.step(1 / 60);
+      const sx = C.position.x, sz = C.position.z;
+      for (let i = 0; i < 20; i++) { b.lookAt(sx + dx * 10, C.position.y, sz + dz * 10); b.keys.KeyW = true; b.step(1 / 60); }
+      b.keys.KeyW = false;
+      const moved = (C.position.x - sx) * dx + (C.position.z - sz) * dz;
+      if (moved < 0.3) {
+        // why: one more stride with the walk's own judges exposed, asked of the point a stride ahead
+        w.__isleDbg = {}; b.lookAt(C.position.x + dx * 10, C.position.y, C.position.z + dz * 10); b.keys.KeyW = true; b.step(1 / 60); b.keys.KeyW = false;
+        const D = w.__isleDbg.f; let why = '?';
+        if (D) {
+          const tx = C.position.x + dx * 0.12, tz = C.position.z + dz * 0.12, st = b.keepFloorAt(tx, tz, D.feet, D.up, S);
+          const r = [];
+          if (!D.nextTo(st, tx, tz)) r.push('noFloor' + (st ? '(' + st.f.toFixed(2) + ')' : ''));
+          if (D.hits(D.pre.x, D.pre.z, tx, tz)) r.push('wall');
+          if (D.tower(tx, tz)) r.push('tower');
+          if (st && D.steep(tx, tz, st)) r.push('steep');
+          if (D.flank(tx, tz)) r.push('flank');
+          if (st && st.f > D.ref + 0.3 && D.narrow(tx, tz, st)) r.push('narrow');
+          why = r.join('+') || 'none';
+        }
+        w.__isleDbg = null;
+        blocked.push([x, z, dx, dz, f, +moved.toFixed(2), why]);
+      }
+    }
+  }
+  // which of them a tree accounts for: a trunk's disc or a bark cell within reach of the stride
+  const Tr = b.isleTrunks(), Bk = b.isleBarkS(), near = (x, z) => { for (const t of Tr) if (Math.hypot(x - t.x, z - t.z) < t.r + 0.6) return 'trunk'; if (Bk) { const C = 0.2; for (let i = Math.floor((x - 0.6) / C); i <= Math.floor((x + 0.6) / C); i++) for (let j = Math.floor((z - 0.6) / C); j <= Math.floor((z + 0.6) / C); j++) if (Bk.has((i + 2000) * 100000 + (j + 20000))) return 'bark'; } return ''; };
+  for (const r of blocked) { const t = near(r[0] + r[2] * 0.4, r[1] + r[3] * 0.4); if (t) r[6] += '/' + t; }
+  log('strides tried', tried, 'refused onto level ground', blocked.length, '| not by a tree, the tower or a wall:', blocked.filter((r) => !/trunk|bark|tower|wall|narrow/.test(r[6])).length, '| bark cells', Bk ? Bk.size : 0, 'trunks', Tr.length);
+  log('refused:', blocked.map((r) => r[0] + ',' + r[1] + (r[2] ? (r[2] > 0 ? '+x' : '-x') : (r[3] > 0 ? '+z' : '-z')) + '@' + r[4].toFixed(1) + '(' + r[5] + ' ' + r[6] + ')').join(' '));
+  // the overlay
+  const G = new T.Group(); b.scene.add(G);
+  const mk = (col) => new T.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.95 });
+  const yel = mk(0xffe040), red = mk(0xff2020), cy = mk(0x20e0ff);
+  for (const sg of b.ISLE_PATHS) {
+    const [ax, az, bx, bz] = sg, L = Math.hypot(bx - ax, bz - az), m = new T.Mesh(new T.BoxGeometry(L, 0.05, 0.35), yel);
+    m.position.set((ax + bx) / 2, 40, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax); m.renderOrder = 50; G.add(m);
+  }
+  for (const r of blocked) { const m = new T.Mesh(new T.BoxGeometry(r[2] ? 0.7 : 0.18, 0.05, r[3] ? 0.7 : 0.18), red); m.position.set(r[0] + r[2] * 0.35, 41, r[1] + r[3] * 0.35); m.renderOrder = 51; G.add(m); }
+  const keys = [['bridge', b.ISLE_BR.x0, b.ISLE_BR.z], ['door', b.ISLE_AXIS.x + Math.sin(b.ISLE_DOOR_A) * 2.6, b.ISLE_AXIS.z + Math.cos(b.ISLE_DOOR_A) * 2.6], ['flightTop', -16.6, -1249.0], ['flightFoot', -16.6, -1237.0], ['jetty', b.HJ_SPOT.x, b.HJ_SPOT.z], ['spawn', b.ISLE_SPAWN.x, b.ISLE_SPAWN.z]];
+  for (const [nm, x, z] of keys) { const m = new T.Mesh(new T.BoxGeometry(0.6, 0.05, 0.6), cy); m.position.set(x, 42, z); m.renderOrder = 52; G.add(m); log('key', nm, x.toFixed(2), z.toFixed(2), 'floor', top(x, z) === null ? '-' : top(x, z).toFixed(2)); }
+  // straight down, ortho, exposure up
+  w.requestAnimationFrame = () => 0;
+  // (the probe's `shot` draws through the game's own camera: it is made a telephoto straight down — near enough to a plan)
+  const cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2, hz = (Z1 - Z0) / 2 + 1, cv = b.renderer.domElement, asp = cv.width / cv.height, hx = hz * asp, H = 600;
+  C.position.set(cx, H, cz); C.up.set(0, 0, -1); C.fov = 2 * Math.atan(hz / (H - 20)) * 180 / Math.PI; C.far = 2000; C.updateProjectionMatrix(); C.lookAt(cx, 0, cz); C.updateMatrixWorld(true);
+  const fd = b.scene.fog ? b.scene.fog.density : 0; if (b.scene.fog) b.scene.fog.density = 0;
+  const ex = b.renderer.toneMappingExposure; b.renderer.toneMappingExposure = 3.0;
+  shot('atlas', 1100, 1);
+  G.visible = false; shot('atlas_bare', 1100, 1);
+  b.renderer.toneMappingExposure = ex; if (b.scene.fog) b.scene.fog.density = fd;
+  log('frame: x', (cx - hx).toFixed(1), '..', (cx + hx).toFixed(1), ' z', (cz - hz).toFixed(1), '(top) ..', (cz + hz).toFixed(1), '(bottom)');
+}
+
+// THE ISLAND'S TIMBER FROM ABOVE: rays down onto the walked wood only (walkway, joins, flights, the bridge), and the rock under
+// it, as two height maps a metre apart — where each boardwalk runs and where it meets the ground (2026-11-30)
+export async function isleWood({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  const W = b.isleWorldG(), T = b.THREE; W.updateMatrixWorld(true);
+  const wood = [], rock = [];
+  W.traverse((o) => { if (!o.isMesh || !o.visible) return; if (/walkway|isleJoins|isleJettyFlight|isleBridge$|isle_stairWall/.test(o.name)) wood.push(o); else if (o.name === 'isle_Island') rock.push(o); });
+  log('wood meshes', wood.map((o) => o.name).join(','));
+  const rc = new T.Raycaster(), dn = new T.Vector3(0, -1, 0);
+  const [x0, x1, z0, z1, st] = (q.get('box') || '-21,4,-1272,-1234,1').split(',').map(Number);
+  const hdr = '        ' + Array.from({ length: Math.round((x1 - x0) / st) + 1 }, (_, k) => String(Math.round(x0 + k * st)).padStart(5)).join('');
+  const map = (ms) => { const rows = [hdr]; for (let z = z0; z <= z1 + 1e-6; z += st) { let row = ''; for (let x = x0; x <= x1 + 1e-6; x += st) { rc.set(new T.Vector3(x, 60, z), dn); const h = rc.intersectObjects(ms, false)[0]; row += h ? h.point.y.toFixed(1).padStart(5) : '    .'; } rows.push('z ' + z.toFixed(0) + ' ' + row); } return rows.join('\n'); };
+  log('WOOD\n' + map(wood));
+  log('ROCK\n' + map(rock));
+}
+
+// THE TOWER'S STAIR WALKED TO THE TOP AND ON ROUND (2026-11-30, the owner: "make there be a railing … so the player doesnt walk off
+// the top of the stairs"): the climb, where the landing's rail stops you, the height held; and the sea's height at the dock over 10 s
+export async function isleTopWalk({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  const C = b.camera, X = b.ISLE_AXIS, F = b.ISLE_FLOOR, EYE = 1.7;
+  // in at the door
+  b.setIsleDoor(true); for (let i = 0; i < 90; i++) b.step(1 / 60);
+  const da0 = b.ISLE_DOOR_A, sx = X.x + Math.sin(da0) * 3.2, sz = X.z + Math.cos(da0) * 3.2;
+  b.isleReset(); b.isleSetLast(sx, sz, F); b.tp(sx, F + EYE, sz); b.camBaseY = F + EYE; b.groundY = F;
+  for (let i = 0; i < 200 && !b.isleS().insideTower; i++) { b.lookAt(X.x, C.position.y, X.z); b.keys.KeyW = true; b.step(1 / 60); if (Math.hypot(C.position.x - X.x, C.position.z - X.z) < 1.0) break; }
+  log('inside', b.isleS().insideTower, 'turns', b.isleS().turns);
+  // round and up: aim a little ahead round the pole each frame (the climb winds the angle down)
+  let last = null, stuck = 0, maxY = 0, prof = [];
+  for (let i = 0; i < 6000; i++) {
+    const a = Math.atan2(C.position.x - X.x, C.position.z - X.z), ta = a - 0.5;
+    b.lookAt(X.x + Math.sin(ta) * 0.78, C.position.y, X.z + Math.cos(ta) * 0.78); b.keys.KeyW = true; b.step(1 / 60);
+    const y = b.camBaseY - EYE; maxY = Math.max(maxY, y);
+    if (i % 300 === 0) prof.push(i + ':' + y.toFixed(2) + '/' + b.isleS().turns);
+    const pos = C.position.x.toFixed(3) + ',' + C.position.z.toFixed(3);
+    if (pos === last) { if (++stuck > 90) break; } else stuck = 0; last = pos;
+  }
+  b.keys.KeyW = false;
+  log('climb', prof.join(' '));
+  log('stopped after', stuck > 90 ? 'a stop (held)' : 'no stop', '| feet', (b.camBaseY - EYE).toFixed(2), 'max', maxY.toFixed(2), 'top should be', (F + b.ISLE_TOP + 0.035).toFixed(2), '| angle', Math.atan2(C.position.x - X.x, C.position.z - X.z).toFixed(3), '| turns', b.isleS().turns);
+  // and back down a little: it lets you go
+  for (let i = 0; i < 120; i++) { const a = Math.atan2(C.position.x - X.x, C.position.z - X.z), ta = a + 0.5; b.lookAt(X.x + Math.sin(ta) * 0.78, C.position.y, X.z + Math.cos(ta) * 0.78); b.keys.KeyW = true; b.step(1 / 60); }
+  b.keys.KeyW = false;
+  log('after walking back 2 s: feet', (b.camBaseY - EYE).toFixed(2), 'turns', b.isleS().turns);
+  // the sea at the dock
+  const spots = [[-26.6, -1250], [-21.2, -1245], [-24, -1240.5], [-12, -1240.4], [-27.4, -1236]];
+  const mx = spots.map(() => -9);
+  for (let i = 0; i < 600; i++) { b.step(1 / 60); spots.forEach(([x, z], k) => { const h = b.waterSurfaceAt ? b.waterSurfaceAt(x, z) : -9; if (h > mx[k]) mx[k] = h; }); }
+  log('sea top over 10 s at the dock edges:', spots.map((s2, k) => s2.join(',') + '→' + mx[k].toFixed(2)).join(' | '), '(deck 0.4–0.8)');
+}
+
+// THE PHONE'S VOICEMAIL SCREEN (2026-12-02, the owner: "make sure the phone at the start's voicemail sign is on pause because it is not
+// playing yet"): drawn by the game's own `iosScreen` as it is under the title (paused) and while a message plays, side by side, 3×
+export async function phoneVm({ w, b, log }) {
+  const c = w.document.createElement('canvas'); c.width = 180 * 2 + 20; c.height = 390;
+  const g = c.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, c.width, c.height);
+  g.save(); b.iosScreen(g, 'vm', 0.6, { m: 0, p: 0, len: 4.5, playing: false }); g.restore();
+  g.save(); g.translate(200, 0); b.iosScreen(g, 'vm', 2.4, { m: 0, p: 0.4, len: 4.5, playing: true }); g.restore();
+  const o = w.document.createElement('canvas'); o.width = c.width * 2; o.height = c.height * 2; const og = o.getContext('2d'); og.imageSmoothingEnabled = false; og.drawImage(c, 0, 0, o.width, o.height);
+  const d = o.toDataURL('image/jpeg', 0.9).split(',')[1], n = Math.ceil(d.length / 8000);
+  for (let i = 0; i < n; i++) console.log('[PBIMG]', 'phone_vm', i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+  log('drawn: left paused (the title), right playing');
+}
+
+// THE CAMERA ON ITS SIDE (2026-12-02, the owner: "if you get hit you go sideways like this … when i got hit while kicking"): a roll left
+// on the camera and in the look is levelled; a mousemove with one on it does not keep it; a hit in the middle of a kick leaves it level
+export async function rollFix({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  await ev('/tools/burntest.js'); w.__clockOn && w.__clockOn();
+  const C = b.camera, T = b.THREE, E = new T.Euler(0, 0, 0, 'YXZ');
+  const roll = () => { E.setFromQuaternion(C.quaternion, 'YXZ'); return +E.z.toFixed(4); };
+  C.position.set(4, 1.7, -30); b.camBaseY = 1.7; for (let i = 0; i < 10; i++) b.frame(1);
+  // 1: a roll forced on, then frames
+  C.rotateZ(0.45); log('forced roll', roll());
+  b.frame(1); log('after one frame', roll());
+  // 2: a roll forced on, then a mousemove (pointer lock faked)
+  C.rotateZ(0.45); const before = roll();
+  w.document.dispatchEvent(new w.MouseEvent('mousemove', { movementX: 3, movementY: 0 }));
+  log('roll on, a mousemove: before', before, 'after the move', roll(), '(the move only runs while locked: after a frame', (b.frame(1), roll()), ')');
+  // 3: a kick, and hits through it, every frame
+  b.settings.devMode = true;
+  let worst = 0;
+  if (b.startKick) b.startKick();
+  for (let i = 0; i < 90; i++) {
+    if (i % 12 === 3 && b.damagePlayer) { try { b.damagePlayer(1, new T.Vector3(C.position.x + 1, C.position.y, C.position.z)); } catch (e) { log('damagePlayer threw', String(e).slice(0, 80)); } }
+    b.frame(1); worst = Math.max(worst, Math.abs(roll()));
+  }
+  log('a kick with a hit every 12 frames: the worst roll left on the camera between frames', worst.toFixed(4), '| kick api', !!b.startKick, 'damage api', !!b.damagePlayer);
 }

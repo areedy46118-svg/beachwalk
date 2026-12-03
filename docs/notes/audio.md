@@ -1043,3 +1043,39 @@ distance from the temple; the lightning reads its clock (`eraseTime`). Details a
 
 ## 2026-11-28 — Skrim's voice down a quarter, placed better
 "skrims voice is a little loud blend it better in the scene and directionally better too": every `SKRIM_VOX` gain ×0.75; `farmVoxPlace` (only `track` voices — Skrim) darkens the line as he goes behind you (lowpass × (1 − 0.6·behind)), a touch quieter to the side (−12 %) and behind (−18 %), and the gut's wet ×1.3.
+
+## 2026-11-30 — the tavern island's dock song (`LOOP_SONGS.keepDock`, `assets/keep-dock.m4a`)
+
+The owner's "Self Imposed-BPM91-2.wav": "when you get to the tavern island dock start fading in playing this song faintly in the
+background. and even if it hasnt played all the way through yet as soon as the player enters the tavern shut it off". 54.6 s,
+48 kHz 24-bit, mastered loud (peak 0 dB, RMS −13 dB), sound from first sample to last — no loop point (91 BPM, 82.8 beats), so it
+is played through ONCE an arrival (`once: true` on the `LOOP_SONGS` entry: `src.loop = false`, `spent` set, `onended` clears `cur`;
+`spent` is cleared when the song's condition is off — in the tavern or off the island — so out of the tavern it starts over).
+On while `inKeep && !inTavern && !sailBusy` and the landing's own sting is done (`keepIntroSrc`, `keepIntroWant`); up a 9 s curve
+to level 0.13 (max 0.3); cut in 0.35 s. `startKeepDockSong` makes its own gain to the speakers; `musicGuard` covers it with the
+other `LOOP_SONGS`; the musictest scenario `keepDock` puts you on the pier (PASS at the 0.0008 floor, early in the fade) then in
+the tavern and fails if it is still playing. AAC 160 kbps via `afconvert`, 1.07 MB.
+
+## 2026-11-30 (later) — no sting at the tavern island; the song cut at the tavern, eased out at its own end; music pauses with the game
+
+- "get rid of the sound that plays when you first load in and just have the other music start fading in": the sail no longer
+  calls `playKeepIntro` (nor fetches it); `keepDock` is on from the moment the sail sets you on the pier (`!(sailBusy && sailDir < 0)`),
+  up its 9 s curve under the black lifting (keepSail probe: under way at 3 s after the press).
+- "no it needs to cut out as soon as you load into the tavern but if you havent yet it will fade out": `fadeOut` 0.35 on going in;
+  `fadeEnd: 8` — a cosine scheduled on the envelope over the file's last 8 s at the start (`loopSongPlay`, `once` songs), cancelled
+  by `loopSongStop` if you go first. Measured: full to 48 s, 0.92 at 50, 0.41 at 53, 0 at 56–57 (`keepSail&end=1`). (A (1 − x)²
+  let-go over 7 s was most of the way down in two seconds; a cosine holds and then lets go.)
+- "for all music if the game is paused pause the music also" (over his 2026-11-22 "keep the music playing"): `openMenu` holds the
+  sound's clock everywhere now (`cutPause(true)` + `menuHoldOn`), so every song — and every sound — stops where it is and goes on
+  from there; the lighthouse track (an `<audio>` element through a MediaElementSource, which would run on silently under a
+  suspended context) is paused and played again with it (`lhMenuPaused`). `keepSail`: the context's clock moved 0.00 s in 2 s
+  with the menu up, running again when it shut, the song still there.
+
+## 2026-11-30 — the tavern island hoist's squeak (`keepRopeSqueak`, `assets/keep-rope.m4a`)
+
+The owner's "rope-squeak-sound.mp3" (19.2 s, 48 kHz stereo, RMS −31 dB, peak −0.7): two takes of ~9 s with a silence at 9.5 s
+(0.4–9.2, 9.8–18.9). A ride is `LIFT.dur` 7.6 s, so each ride plays one take from its start (`KEEP_ROPE_TAKES`, in turn), up in
+0.1 s, held, down over the last 0.8 s to the car's arrival; placed at the head block over the car with `sfxAt` (ref 4 m, far
+70 m), level 1.5 through `sfxOut()` (the effects slider, hushed in a restore). Mono AAC 96 kbps (`afconvert -c 1`), 236 KB;
+decoded while you are on the island (`updateLoopSongs`' `inKeep` line) — if it is not decoded yet the ride is silent, not late.
+- (later the same night) "turn the music up a little at the tavern island": `keepDock` level 0.13 → 0.19 (max 0.42), about +3 dB.

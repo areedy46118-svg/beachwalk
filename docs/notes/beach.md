@@ -4310,3 +4310,36 @@ Saved as `fishSpot` beside `crustyLight`; the ninth entry of `RARE_ACHIEVEMENTS`
 - **The waves "very loud near elvedors"**: measured (`tools/wavewalk.js`): the wave bus is 0.120 everywhere on the beach (by the
   water, by Elvédor, the gully mouth) and falls on his land (0.086, 0.05 at the yard gate, 0.013 in the house). Nothing else plays the
   sea there. Not changed — asked the owner where.
+
+## 2026-11-29 — the water flows instead of bouncing; calmer far out
+The owner: "the water bounces up and down when moved rather than flowing out … the 3 crab cutscene … the water trail behind
+them is just a jagged mountain of water bouncing up then down … tone down the size of waves further out".
+- THE PACK'S WAKE WAS 60 IMPULSES A SECOND: `packWake` called `addRipple` at each crab every frame (strength 1-1.5 → a 7 cm
+  push) and two more in its V. The crabs swim 8-16 m/s against the live water's 1.5 m/s rings, so the pushes stacked on the
+  track into a ridge that rang. Now a BODY swept from the last spot (`waterDisturb` kind 1, r 1.0, 0.09, foam 0.8), a soft
+  push 8 % of frames, the analytic rings only outside the field.
+- THE BODY HOLD WAS A PISTON in 'near' mode: `h = mix(h, -depth, f*0.45)` every step and `hOld` left alone = a kick every
+  step. Now both h and hOld are led (k = 0.34; far keeps 0.30), as the whale's far mode already was — displaced, not kicked.
+- VISCOSITY: `uVisc` 0.12, `h += ν ∇²(h − hOld)`: short spiky waves die in a fraction of a second, long ones run.
+- Measured (`tools/probes.js packWater`: the cutscene on a fixed clock, the field read back as half floats — a Float32
+  readback of the half-float target gives ZEROS, use Uint16Array + `DataUtils.fromHalfFloat`): trail max |h| 7.1 → 0.3-0.4,
+  mean |Laplacian| 0.10 → 0.004, a texel behind the middle crab peaked 2.06 → 0.11. Stills: the white jagged "icebergs" on
+  the track gone; a smooth swell rolls out behind each with foam.
+- FAR WAVES: `oceanWave` (and `waveHeightJS`, in lockstep) × mix(1, 0.52, smoothstep(−30, −150, x)) on the swell and the mid
+  waves, before the shore build and the near chop: full height where you wade and look, a little over half 150 m out.
+- THE BREAKERS LIE DOWN at the snorkeler (z −275) and the fishing spot (z −913.5): `BRK_CALM` halves `rkSizeS`/`rkSizeSJS`
+  there, whole again ~30 m either side (the owner: "make sure the snorkeler and the fishing spot arent too effected or
+  obscured by the new waves"). Both are 10-11 m out, in the big fronts' break zone. Seen live (`liveLook &only=snork|fish`,
+  `__bw.setSnorkWant(1)` brings him up): the snorkeler above the water in every frame; the X's glow in every frame. A check
+  by FISH_SPOT warns if either moves. `liveLook` (tools/probes.js) is the real-loop look at all of this session's work:
+  &only=gulls|wade|pack|whale|crow|isle|sea|snork|fish. The crow flight runs slow headless (the cut's clock is capped per
+  frame): give it ~45 s of wall time to reach the drop.
+- SPRAY BORN INSIDE SOLIDS (the owner: "the wave crash effect and particles still glitch through buildings and models such as
+  the boat"): `wfxDry` (the shader's) knew only the wreck's outline and the pier's two boxes. A sprite whose middle is inside a
+  model is hidden there and shows round its edges — water through the wall. `wfxSolidJS` asks every `wfxEmit` (all splashes go
+  through it: `spawnSplash` → `waterChurn`) against `colNear` (circles at 0.82 r so a stone's face still throws, boxes to
+  their tops) and the island's plan (any floor over the point there). Live (`liveLook &only=spray`): 2,259-2,298 not made in
+  5 s at the wreck, 120-140 at the rowboat; what shows bursts outside. The rowboat is the third dry box (`uDryA[2]`: her hull's
+  box to 12 cm over her gunwale), so spray flying into her is not drawn either. `__bw.wfxRejS()` counts.
+- FAR WAVES CALMER AGAIN ("tone down the waves a little bit more when they are further out"): × mix(1, 0.34, smoothstep(−26,
+  −130, x)) (was 0.52 by −150), GLSL and JS together.

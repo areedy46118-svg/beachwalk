@@ -1139,3 +1139,174 @@ jetty and out to sea, the deck's seaward side, the house's side. `&only=a,b` pic
 - Still to do, as seen on the walk: the stair's treads are blocks of one plain material (they want real steps, edges and
   wear); the jetty's deck is one slab (it wants planks); the terrace grass is a smeared map; the castle walls seen from the
   terrace are untouched by any of this.
+
+## 2026-11-29 (later) — gulls seated by their feet and alive; surf round the rock; moon shadows; lamps behind walls
+The owner: "some are floating not even on a structure … they look lifeless … walk the lighthouse land and look for gaps …
+make the whole area a beautiful and cinematic moment", then "real cinematic lighting … make sure all shadows make sense".
+- FLOATING GULLS, MEASURED BY THEIR TOES (`isleGullSeat`: the lowest 2 % of each bird's vertices, a ray down from each). Box
+  middle onto box middle (the first swap) left the toes BESIDE every thin perch: the flag pole's top (130 of 130 toes over
+  nothing), the gallery's lip (130/130), the jetty post (1.5 m of air), and sunk 5-15 cm into the roofs. Now `isleToes` (the
+  scan's toes' middle) goes onto the old bird's toes, a ray down from there (and ±3 cm) stands them on the perch's top within
+  30 cm, and the birds are capped at 0.82 m tall (the jetty post's and the sea rock's old birds were 1.22 m giants).
+  After: every bird on its perch, none sunk; the pole's and the finial's toes partly over air because the perch is thinner
+  than a foot (fine to the eye).
+- THE CASTLE CULL BROUGHT OLD BIRDS BACK: `cullCastleUnseen` keys meshes by name|verts|middle and shows them again on the way
+  out. The old `isle_gull` meshes matched; a swap made while hidden in there took the bird for dead. The old mesh is renamed
+  `isle_gull_old` and taken off `castleHid`.
+- ALIVE: the head turns in the VERTEX SHADER (`aHeadW` on the one shared geometry, `uHeadQ` per bird's own material clone,
+  pivot at the neck, normals turned too; was 1,600 vertices a bird moved on the CPU, normals left behind). `isleGullLifeTick`
+  moves the whole bird by its matrix about its toes: breathing, a shuffle round on two hops every 6-20 s (±0.55 rad from its
+  own facing), a feather shake every 10-32 s, and every 14-40 s one within 40 m throws its head back (tip −0.75, beak up) and
+  calls (`sfxGull`). Probe `isleGulls` forces looks l/c/r/up.
+- THE WALK (`isleTour`: farthest-point stops over every floor cell — mostly cliff faces nobody stands on, not useful;
+  `isleRoute`: the player's route — bridge, terrace, path, flight, jetty, a ring of the deck, the house, inside, the gallery;
+  `&cams=name:x,y,z,lx,ly,lz;…` for any eye). `isleFloaters`: every welded piece of every island mesh rayed down from its
+  lowest points, and a 0.1 m height map from above searched for pits in flat floors. Found: leaves/bark over the cliff edge
+  and the bridge's chains (fine), life rings hung on the rail (fine), the house's corner posts and a walkway stilt "floating"
+  — inside the rock, not hanging (rays start inside it). Holes: only the drawbridge's plank gaps and 1-3 px seams. The jetty's
+  pilings (`lambert2`, no map, 0x3a332c) read as black boxes → 0x6e5c49.
+- SURF ROUND THE ROCK (`isleSurf`): the island's rock cut at OCEAN_Y + 0.12 (every crossing edge, world), a spot every 1.7 m,
+  0.45 m in toward the middle, r 1.05, into `addSurfSpots` (34 spots), and the pilings as piles (10). `buildRockSurf`'s beach
+  box (x −30..12) lets `isle: true` spots through. Spray bursts against the rock as a big wave strikes near you.
+- MOON SHADOWS (the game's first shadow map in the main scene): `renderer.shadowMap.enabled` from boot (a later switch
+  recompiles every program), PCF, `autoUpdate` off; `moonLight.castShadow` 2048². `isleShadowFit` fits the ortho frustum round
+  the island's box IN THE LIGHT'S VIEW without moving the target (other rooms set `moonLight.position` assuming a target at
+  the origin): off-centre left/right/top/bottom, near plane behind the light (negative, fine for ortho). `isleShadowTick` asks
+  for the map every frame within 220 m. Only island meshes cast/receive (`isleShadowSetup`; not transparent/additive/fog-less).
+  Cost: door 6.6 ms median before and after (headless 1600×1000); no new programs; `glcheck=1` clean.
+  The moon is 7° up and the player walks TOWARD it, so its direct light falls on faces turned away from you: the shadows are
+  right but quiet. In `isleLookApply`: the moon as key (+1.15 × its light on faces turned to it, shadowed), a RIM on edges
+  against the moon when you face it (silver silhouettes — the part that reads), indirect ×0.9 and the night fill ×0.85 in
+  shadow. Probe hooks: `window.__bwNoIsleSh`, `window.__bwIsleKeyK`.
+- LAMPS BEHIND WALLS: the in-shader lamps were wrapped 28 % onto faces turned away (light through walls). Now 20 % wrap that
+  dies behind, and `isleInTower` (the tower's radius by height, `ISLE_TOWER_R` − 0.12) keeps the inside's lamps inside and
+  the outside's out. Interior lamps 1.2 → 2.4 and the fill 0.55 → 0.62 put the light back: door 62, deck 31, arrive 40,
+  inside 21.5, gallery 37 (was 60/32/44/22/38).
+- LAMP SHADOWS (same day, later): each island lamp's shadow baked once into a 256² RGBA cube (`isleLShBuild` / `isleLShBake`,
+  one lamp a frame within 220 m; the island's meshes copied by matrix into a scene of their own, no gulls, no door leaf;
+  geometry within 0.45 m of the lamp discarded so its own glass does not black it out). The four nearest lamps sample theirs in
+  `isleLookApply` (`isleLampSh`, 4 taps; `isleUnpack` because three's `unpackRGBAToDepth` is declared after `<common>`). The
+  island's pooled point lights drop to 0.35 while baked lamps are on (unshadowed, through walls); lamp heads 1.6 → 2.3.
+  Cost: none measurable (door 6.4-6.5 ms with, 6.5-6.7 without, two runs each). Stills with/without are artifact-free but the
+  difference is subtle at these views. `window.__bwNoIsleLSh` turns them off for a probe; `__bw.isleLookS()` lists the lamps.
+- BUG FOUND: the lantern's in-shader lamp sat at y 13.6 (the old tower group's origin, inside the rock under the deck), not
+  41.8. Now taken from `lampCore`. And the interior-lamp boost is only for lamps inside the tower (`ISLE_TOWER_R`).
+
+## 2026-11-29 (night) — the island's surfaces, trails, the house to scale, the climb, the top gull
+The owner, with screenshots: the rock "plastic and fake", "not as steep and … a path to each spot (lighthouse and dock)",
+"geometry and collision … structures connect … use the wood textures i gave you", the red building more to scale, the
+stairs up the tower "more detailed … lighting … triumphant … a railing on the end", the top gull off-centre.
+- `isle_Island` is 1,284 triangles with a 512 px map over ~60 m. `isleLookApply` now lays REAL SURFACES by world position,
+  triplanar (`R.k`): rock = the headland's basalt (`hlRockMaps`, procedural cells and lichen) at 0.30 and 0.083 /m, its
+  cracks into `isleRelief` (the bump); wood (walkway/stair/rail/doors/lambert) = the owner's boards (`assets/dock-board.jpg`)
+  on what faces up and the wreck's timber (`wreck-wood.jpg`) on the rest; house = the shed's ox-red boards (`dock-wall.jpg`)
+  only where the house's own colour is red (`r - max(g,b)`): the white trim stays. `isleLookMaps` loads them once.
+- THE WAYS (probe `isleMap`: the walk's floors from above, red where a stride steps > 0.35 m; `isleGrid &box=`): the
+  lighthouse is reached by the timber ramp up the house's east side (x 0–1.9, z −1262…−1270, ~22°), the dock by the flight
+  down the west face — but from the terrace both were open rock, and west of the ramp the rock climbs to the house at ~36°.
+  `isleTrails`: two trails of split-log treads (0.62 m apart, a stake each side every third) laid on the ground by rays, in
+  the walkway's material, in the walk's floors: terrace → ramp foot, terrace → flight head.
+- THE HOUSE TO SCALE (`isleSquashHouse`, `ISLE_HOUSE_K` 0.82): height only, above the deck's floor, inside its footprint —
+  the house mesh and the merged props there (the roof's old birds). Footprint, floor, stilts and deck unmoved. Before the
+  walk's plan and before the gulls are measured: the roof gulls re-seat on the lower roof (toes on, 0 sunk).
+- THE TOP GULL: on the finial its toes go on the finial's tip — the highest vertex of the LIGHTHOUSE meshes within 0.9 m
+  (not the merged props: the old birds' collapsed triangles keep their vertices there, and the first try stood it 0.4 m up
+  on them; and not filtered by mesh origin: every island mesh has its origin at the island's middle).
+- THE CLIMB (`isleBuildInterior`): the rail runs on round the landing for two treads' sweep past the last, balusters, a
+  capped newel (and one at the foot); a stringer under the treads' edge and a nosing on each tread; six lamps (`LAMPS`),
+  cool white at the door to pale gold under the lantern, each stronger (`isleK` 1.8→3.4, `isleC` to the in-shader lamps);
+  a shaft of warm light down from the hatch (an open cone, additive, edge-weighted) with 90 motes turning in it.
+- Wreck: `wreckStuck`'s one trap (hold 3.7, −3.3) was `chair_2` across the mouth of the corner between the mess table and
+  the quarters' partition; moved to the table's end (3.62, −3.05): 0 traps.
+- THE OWNER'S PHOTOGRAPH TEXTURES ARE DARK: `dock-board.jpg` 0.033, `wreck-wood.jpg` 0.036, `dock-wall.jpg` 0.044 mean linear
+  luminance (the pier lights them with an emissive night tint). Laid on the island at ×2 they dimmed it: wood ×5, house
+  boards ×4, the basalt `rk / 0.105`. The stair's iron is the wreck's rusted steel (`wreck-steel.jpg` + normal) under its red
+  (0xe0584a / 0x9a3a30), the stair lamps `isleK` 2.3→4.2. After: door 62, inside 20.6, gallery 37 (as before); deck 27 and
+  arrive 36 stay ~10 % under the earlier 31/40 (the lower house shows less lit wall; the rock change did not move them).
+  Island 4.0 ms a frame at the door, desert 2.8 ms at the landing/crest/ring (headless 1600×1000).
+- `trailWalk` (tools/probes.js): both trails walked by the real keys, up and back: every waypoint reached, 0 stalls, the
+  biggest drop in a frame 0.07 m.
+
+## 2026-11-30 — a real flight to the jetty, the jetty planked, turf on the terrace, spray kept out, the night lifted
+The owner: "do all of the next suggestions".
+- THE FLIGHT climbs 14.9 m in 10.9 m (~54°, a ship's stair) and the walk takes it as the ramp `ISLE_RAMPS[0]`. `isleJettyFlight`:
+  the model's sixteen 1 m blocks are collapsed out of `isle_walkway` (156 triangles, middles over the footprint above 0.95 m),
+  and a timber flight built ON THE WALK'S LINE (`isleRampY`): 68 board treads (~0.22 m rise, a nosing over the next), open
+  risers, two stringers. The walk is untouched (the ramp's footprint overrides the cells).
+- THE JETTY: 107 boards across it, each row from deck edge to deck edge found by rays into the walkway/pilings (hits over 1 m
+  are posts, not deck), laid 1.7 cm proud. Visual only.
+- TURF: in the rock's profile, where it lies flat (`nG.y` 0.78→0.93), the headland's turf (`hlGrassMaps`) from above in
+  noise patches, ×2.6.
+- SPRAY: `WFX_DRY` 4 → 12 boxes; `isleDryBoxes` fills 3-6: the house's box, the tower's base, the flight's footprint, and
+  under the jetty's boards (the piles' spray coming up through them).
+- NIGHT: the island's fill 0.62 → 0.74. Door 66, deck 29, arrive 41, inside 21.7, gallery 37.6.
+- `trailWalk` now walks the flight too (landing → jetty → its sea end and back): all waypoints, 0 stalls, ≤ 0.08 m a frame.
+
+## 2026-11-30 (night) — paths, the flight, the tower's windows, the wall by the door, the lantern
+
+The owner's batch ("good start on the stair but … weird geometry and gaps … make it so you cant see through it", "path steps go
+through the ground all the way to the dock", "create a dirt path texture … to each place on the island", "move the tree out of
+the paths way", "flattened … so it connects better with the bridge", "windows on the outside of the lighthouse but … inside they
+are not there", "walked through a wall of the lighthouse", "the ai light above the door … use the lantern model that was on the
+rowboat", then "put metal bars to block the player from trying to get out").
+- **The timber trail steps are gone** (`isleTrails` is no longer called): they were boxes laid on rays and read as steps through
+  the ground. **Dirt paths in the rock's shader** instead (`ISLE_PATHS`, segments `[x0, z0, x1, z1]`, `isleSegD` in
+  `isleLookApply`'s rock branch, after the turf): packed earth, paler down the worn middle, a ragged noisy edge, grit and small
+  stones by noise threshold (never circles), only where `nG.y > 0.5`. The first colour (linear 0.20) read as a dark smear under
+  the night; 0.36 reads as a trodden way.
+- **The jetty flight** (`isleJettyFlight`): treads to the full width, a closed riser under every nosing, a 0.95 m skirt board down
+  each side over the stringers, and the model's patchy stone `isle_stairWall` hidden (its walk cells stay — it is still solid).
+- **The tower's windows** (`ISLE_WINS`, `ISLE_WIN_A0` 4.074, `ISLE_WIN_W` 0.322 rad, measured by rays from outside in — probes
+  `isleWin`/`isleWin2`: sills/heads 3.70–5.56, 7.12–8.75, 10.60–12.16 over the deck; the model's shaft is ONE skin, no inner face).
+  The bore lathe is cut through cleanly: its profile carries a point at every sill and head, and its segment count is chosen so
+  seven segments span a window exactly from `ISLE_WIN_A0` (`nSeg = round(2π / (W/7))`), the quads inside dropped. A stone reveal
+  (sill, head, radial jambs; 0x8a8984 read chalk-white under the stair lamps, 0x4e4a46 sits with the brick) and four iron bars
+  with a rail top and bottom in each. The inside walk is a radius clamp, so the bars are the visible reason you cannot climb out.
+- **The wall beside the door** (`isleFillThreshold`): the doorstep fill (the 2026-10-18 fix for falling at the door) gave the
+  deck's floor to a strip 2.2 m across from r 1.85 to 3.05 — through the masonry either side of a 1.1 m door. Inside the wall's
+  outer face it is the door's own width now. `towerPush` walks at the axis from 72 bearings with the door shut and open: 0 through
+  the wall (the one that gets in with the door open crosses r 2.4 at 0.30 m off the door's middle — it slid into the doorway).
+- The gallery's walk (r 1.37–2.28) clears the lantern's glass (~0.8) and its low curb ring at 1.75 (probe `galSkin`).
+- **The rowboat's lantern hangs over the tower door** (`isleBuildDoor`, from `assets/rowboat.glb`'s `lantern`/`glass`;
+  `ROWBOAT_LANT_OFF` takes it off her: meshes hidden, her lamp's light 0, halo off, `uLampP[3]` sent away, the bob guarded). The
+  keep's boat is a `clone()` of her and keeps the hidden meshes hidden.
+- `isleFlattenBridgeEnd` lets the rock round the drawbridge's island end down to its deck; `isleMoveTree` moves the tree off the
+  way up 2.7 m east and onto the ground; `isleJoinPieces` (a crib and a step) puts the ramp's foot on the grass.
+- The red house is back at its own height (`ISLE_HOUSE_K` 1.0: "upscale the red house to better fit the player scale").
+
+## 2026-11-30 (late) — the paths' ends, their earth, the lantern on the wall, the invisible walls, the flight's sides, the sea at the jetty, the rail at the top
+
+The owner, with screenshots: "make sure the paths actually connect to the different areas … make the dirt path texture better and
+more detailed … the lantern on the lighthouse door just floating above the door … random invisible walls on the lighthouse island
+that stop the player from moving around freely … the stairs have these gaps in the side where you can see through the mesh …
+make sure the waves dont go through or over the dock at the lighthouse … make the dock geometry make more sense … a railing or
+something up here at the top of the lighthouse so the player doesnt walk off the top of the stairs".
+- **Measure the layout from above** (probes `isleAtlas` — a telephoto straight down through the game's own camera, since the probe
+  page's `shot` always draws through it; run with `&fw=900&fh=1100` — and `isleWood`, ASCII height maps of the walked timber and the
+  rock). The dock's boardwalk is LEVEL at 15.6 from the flight's head east to x −7, flush with the rock there; the lighthouse ramp's
+  foot is z −1263.6 (its step at −1262.4); the red house stands on a platform level with the tower's deck (reached from there).
+  `ISLE_PATHS` now: drawbridge → junction (3.4, −1254.1) → the ramp's step; junction → the boardwalk's east end (−6.95, −1249.55).
+- **The earth** is a texture (`isleDirtTex`, 256² for 2 m, every noise on a lattice dividing the tile so it wraps): trodden earth,
+  damp hollows, grit, stones lit and shadowed by their own relief, dry cracks; alpha the relief. Laid at two sizes turned against
+  each other, blended by a broad noise; a third edge noise lets grass tufts bite the margin.
+- **The lantern** was set off the door FRAME's plane; the tower narrows above the door, so at its height the wall was 0.39 m behind
+  the bracket. Set off the wall now (`wz(y)` = `ISLE_TOWER_R` at that height − the frame's radius): a plate leaning with the stone,
+  an arm out, a brace back into the wall, the lantern clear above the lintel.
+- **The invisible walls**: `isleAtlas` walks a stride from every metre of level ground in four directions and asks the walk's own
+  judges why one is refused (`__isleDbg.f`). 106 refused at first; with the trees' collision off, 59 — **the bark grid was most of
+  them**: two samples made a 20 cm cell solid, so every twig and thin bough between knee and head was a wall in the air. Solid now
+  only where the wood is thick (`ISLE_BARK_THICK` 14 samples), the push the body's own width. And the jetty arm's east end
+  (x −12.5 … −9.7, wood at 0.6) was outside `isleBoards`/`isleJettyBox`, "the sea's level", refused: both run to x −9.6 now. What is
+  left (84, at a 1 m lattice) is the tower, the deck's and the ramp's rails, the house's walls, the bridge's rails, rock faces, the
+  dock's posts, the trader, and the flight's closed sides.
+- **The flight's sides**: last night's cut of the model's stair blocks was widened 0.2 m — which took the model's own SIDE faces —
+  and `isle_stairWall` (the game's stepped wall on its land side) was hidden as "patchy stone"; the skirts put on instead could not
+  cover a steep flight's sawtooth and ran past its foot onto the dock. The cut is back to inside the edges, the stair wall shows, the
+  skirts are gone, and the sea side gets a stepped wall of its own (a block of timber under every tread down to the deck).
+- **The sea at the jetty**: the swell is already a tenth there (`ISLE_LEE`); the BREAKERS were not — `brkCalm` and `brkCalmJS` take
+  them to 8 % within 24–52 m of the island's z. Measured (`isleTopWalk`): the sea's top at the dock's edges −0.08 … −0.13 over 10 s
+  against a deck at 0.4–0.8.
+- **The rail across the top landing**: past the top the walk wound on round at the landing's height, out over the flight. What you
+  wind past the top is the landing (`stairOver`, reset at the door, the hatch and a restore); at `ISLE_LANDING_T` (1.6 treads) the
+  stride is refused; winding back unwinds it before you descend. Drawn: a top rail, a mid rail and two balusters from the guard's
+  newel to the pole. `isleTopWalk`: 3.206 turns to the top (feet 38.31), held there, 2.30 turns after walking back 2 s.

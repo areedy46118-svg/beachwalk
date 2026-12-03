@@ -1847,3 +1847,13 @@ Opened on every side, the owner looked down through the deck at its edge: "i sho
   into her merged meshes) is cut (86 at the probe's load); the walk's own `SN.props` boxes keep you off them while they stand.
 - `tools/wreckdoor.js`: the quarters door (barricade smashed) and the wheelhouse door, in and out, walking and running, straight and on a
   slant: 24 of 24 through. `jphTrisBody(tris)` is the body-from-triangles half of `jphMeshesBody`.
+
+## 2026-11-30 — her far pieces dark; water in the hold's corner
+
+- **Dark and tinted from far away** (the owner's screenshots): her exterior read black at range before her near maps came in.
+  `models/shipwreck.js` lifts the exterior's emissive: hull 0.85, plank 0.62, paint 0.62, steel `ironCol(0.13)`, plate
+  `ironCol(0.14, PLATE_C)`. Probe `wreckFar` / `wreckApproach` (`&d=`): her hull's mean luma from 150 m in to 12 m.
+- **Water in the hold's corner**: the ocean's ship cut (`uShipHW`) is one half-width for her whole height, and her hull flares —
+  at the bilge the water stood inside her plating in one corner. A second half-width `uShipHW2` (her hull measured lower down, at
+  the punch: `m2 − 0.06`) is blended in by height over y 0.25–0.85 in the ocean fragment. Probe `wreckPocket`. (A backticked
+  name in a GLSL comment inside a JS template literal took the page down while writing this: escape them as \`.)

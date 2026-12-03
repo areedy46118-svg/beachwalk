@@ -3642,3 +3642,12 @@ trace and the swing's back after (`_mtSO`/`_mtSD`): 0 of 160. And Jolt's copy of
 a face it meets nearer than the trace's own answer (a sill, a step's nose, a slope — the indexes leave them out) is where the round
 stops, its normal for the scar, its material asked of `worldDrawnHit` there. Castle XIII 46 → 30 past a drawn face (the rest: downward
 rounds into `c13Plateau`, not in Jolt's copy); the tavern 3 rounds stopped nearer.
+
+## 2026-12-02 — the camera left on its side; the kick cut off by the hand
+
+- "if you get hit you go sideways … when i got hit while kicking": the hit's shake and the kick's lean are put on the camera for a draw
+  and taken off after it; anything that threw between left it rolled, and `applyLook` (every mousemove) read the rolled camera back
+  into the look and kept it. The taking-off is in a `finally`, `applyLook` zeroes the roll, and `levelLook` levels any roll left in
+  play each frame (not in a cut: those that roll on purpose are frozen). Probe `rollFix`.
+- "the interact animation and the kick animations get cut off": `kickTick` ended the kick the moment the hand went out (`HG.on`) —
+  an E mid-kick cut the leg off in the air. The leg plays on beside the hand now (a kick is still refused while the hand is out).

@@ -963,6 +963,9 @@ you while it loads; the first click takes the mouse back.
 | `assets/skrim-fight.m4a` | Skrim's fight, looped from his getting up to fight until he dies, a long fade then (AAC 160 kbps, the owner's "new skrim fight song" MP3, 38 s, lowered 1.2 dB to the old one's −14 LUFS; it replaced the first "skrim fight" on 2026-11-15) |
 | `assets/marauder-fight.m4a` | The marauder's fight in the throne room, looped on the bar from his standing up until he dies, a long fade then (AAC 160 kbps, 45 bars: the owner's "real boss battle 95 bpm", raised 11 dB, its trailing silence cut) |
 | `assets/scourger-fight.m4a` | The Scourger's fight in the desert temple, from the fight's first moment to his death, looped whole (AAC 160 kbps: the owner's "26.11.22 SCORE 1 idea Benpay", raised 1.5 dB, its trailing silence cut) |
+| `assets/keep-dock.m4a` | Faint on the tavern island from its dock, played through once an arrival and shut off the moment you are in the tavern (AAC 160 kbps: the owner's "Self Imposed", 91 BPM) |
+| `assets/keep-rope.m4a` | The tavern island hoist's pulley squeaking through a ride, one of its two takes a ride (mono AAC 96 kbps: the owner's "rope-squeak-sound") |
+| `assets/desert-blacksand.jpg` | The desert's sand, blended with the model's own: the owner's photograph of black volcanic sand, its sharp middle made a seamless 512² tile by `tools/sandtile.swift` |
 | `assets/farmers-fight.m4a` | The farmers' fight in the first castle, faded in as it starts and looped on the bar until it is won (AAC 160 kbps, 48 bars: the owner's "madeinabyss 130bpm") |
 | `assets/skrim-chain-*.m4a` | Skrim's chains: a crack, two lashes and two heavy crashes cut from the owner's "Chain Whip Rifle (Fantasy Weapon SFX Preview)" MP3, faded, mono, levelled (AAC 128 kbps). Supplied by the owner; check its licence before redistributing |
 | `assets/catacombs-fall.m4a` | The landing in the catacombs, played the moment you hit the stone (AAC, converted from the owner's WAV) |
@@ -1025,6 +1028,12 @@ by [Bwinji Shamutete](https://sketchfab.com/MangyMedusa) licensed under
 [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the gulls sitting on
 the lighthouse's island (`assets/seagull.glb`, its maps cut down by
 `tools/seagull_pack.py`).
+
+This work is based on ["Tuna Fish"](https://sketchfab.com/3d-models/tuna-fish-c5fad940863f47f784d792ca95e16b42)
+by [GoldenZtuff](https://sketchfab.com/dhjwdwd) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the two tuna in the old
+fisherman's gutting crate (`assets/tuna.glb`, its maps cut down by
+`tools/tuna_pack.py`).
 
 This work is based on ["Pirate Ship Assets"](https://sketchfab.com/3d-models/pirate-ship-assets-8942520c4ea94574bb1eb024f4b9ebbf)
 by [Liaval](https://sketchfab.com/Liaval) licensed under

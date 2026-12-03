@@ -1204,6 +1204,11 @@ export function makeShipwreck(opts = {}) {
    * the lifts are per material — the interior most, her deck next, her side
    * least, because her side was the one surface already catching the
    * moon. */
+  /* (2026-11-30, the owner: "the boat textures from far away … load very dark and look almost tinted from far away and as you
+   * walk up". Nothing was loading late — every map was in from 150 m — she was dark: you walk down the beach toward the moon, so
+   * the face you come up to is the one turned from it, lit only by her own night glow, and the iron plating that is most of her
+   * outside had almost none (0.044). Her hull, planks and paint ×2.5-2.9, her plating and steel ×3.1 (her maps are the owner's dark photographs, ~0.03
+   * linear: a glow through them barely shows): her timber and rust read on the side you approach.) */
   const M = {
     /* THE MAP AND THE EMISSIVE MAP ARE THE SAME TEXTURE. They used to be two
      * separate calls — two different random draws of the same hull — so the
@@ -1212,15 +1217,15 @@ export function makeShipwreck(opts = {}) {
      * And every one of them carries its own NORMAL MAP now: she is lit by
      * one low moon, and without relief a hull drawn with eighteen strakes
      * on it is a smooth brown wall. */
-    hull: new THREE.MeshStandardMaterial(Object.assign({ color: 0xece4d6, roughness: 0.94, metalness: 0.06, emissive: 0x8d8478, emissiveIntensity: 0.29, side: THREE.DoubleSide }, drawn(hullMaps()))),
+    hull: new THREE.MeshStandardMaterial(Object.assign({ color: 0xece4d6, roughness: 0.94, metalness: 0.06, emissive: 0x8d8478, emissiveIntensity: 0.85, side: THREE.DoubleSide }, drawn(hullMaps()))),
     deck: new THREE.MeshStandardMaterial(Object.assign({ color: 0xffffff, roughness: 0.97, metalness: 0.05, emissive: 0x7d7468, emissiveIntensity: 0.44, side: THREE.DoubleSide }, drawn(deckMaps()))),
-    plank: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa2988b, roughness: 0.95, metalness: 0.05, emissive: 0x6c6459, emissiveIntensity: 0.23, side: THREE.DoubleSide, flatShading: true }, drawn(plankMaps()))),
-    paint: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa8b0a6, roughness: 0.93, metalness: 0.06, emissive: 0x5c6b60, emissiveIntensity: 0.25, side: THREE.DoubleSide, flatShading: true }, drawn(paintMaps()))),
+    plank: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa2988b, roughness: 0.95, metalness: 0.05, emissive: 0x6c6459, emissiveIntensity: 0.62, side: THREE.DoubleSide, flatShading: true }, drawn(plankMaps()))),
+    paint: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa8b0a6, roughness: 0.93, metalness: 0.06, emissive: 0x5c6b60, emissiveIntensity: 0.62, side: THREE.DoubleSide, flatShading: true }, drawn(paintMaps()))),
     inner: new THREE.MeshStandardMaterial(Object.assign({ color: 0xfff9e8, roughness: 0.96, metalness: 0, emissive: 0x8a8274, emissiveIntensity: 0.75, side: THREE.DoubleSide }, drawn(innerMaps()))),
     /* (the rusted iron, 2026-11-23: metalness 0.30 → 0 — no environment to reflect, so it only darkened her iron to black
      * and the rust in the owner's scans never showed — and lifted off its own map like her timber, `emissive` x map) */
-    steel: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.34), roughness: 0.84, metalness: 0, emissive: ironCol(0.043), flatShading: true }, drawn(metalMaps()))),
-    plate: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.27, PLATE_C), roughness: 0.82, metalness: 0, emissive: ironCol(0.044, PLATE_C), side: THREE.DoubleSide }, drawn(plateMaps()))),
+    steel: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.34), roughness: 0.84, metalness: 0, emissive: ironCol(0.13), flatShading: true }, drawn(metalMaps()))),
+    plate: new THREE.MeshStandardMaterial(Object.assign({ color: ironCol(0.27, PLATE_C), roughness: 0.82, metalness: 0, emissive: ironCol(0.14, PLATE_C), side: THREE.DoubleSide }, drawn(plateMaps()))),
     dark: new THREE.MeshStandardMaterial({ map: innerMaps().map, color: 0x6c665e, roughness: 1, metalness: 0, emissive: 0x2c2822, emissiveMap: innerMaps().map, emissiveIntensity: 0.9, side: THREE.DoubleSide }),
     wood: new THREE.MeshStandardMaterial(Object.assign({ color: 0x948c80, roughness: 0.98, metalness: 0, emissive: 0x5c554a, emissiveIntensity: 0.58, flatShading: true }, drawn(woodMaps()))),
     rope: new THREE.MeshStandardMaterial({ map: woodMaps().map, emissiveMap: woodMaps().map, color: 0x9a9078, roughness: 1, metalness: 0, emissive: 0x6a6250, emissiveIntensity: 0.30, flatShading: true }),
@@ -3188,7 +3193,10 @@ export function makeShipwreck(opts = {}) {
       /* A CHAIR FACES ITS OWN +Z (its back is the only thing over 0.7 m
        * and it stands at z = -0.22), so each is turned to put its +Z on
        * the middle of the table: atan2 of the run to the table's centre. */
-      ['chair_2', 3.55, -2.70, Math.atan2(4.75 - 3.55, -3.05 + 2.70), 0.56, 0.50],
+      /* (chair_2 at the table's END, square to it: at (3.55, -2.70) it stood across the mouth of the corner between the
+       * table and the quarters' partition — a pocket with one way out (`wreckStuck`, 2026-11-29: "make sure … you dont get
+       * stuck on collision"). Here it fills that corner and leaves nothing to walk into.) */
+      ['chair_2', 3.62, -3.05, Math.atan2(4.75 - 3.62, 0), 0.56, 0.50],
       ['chair_3', 5.95, -2.70, Math.atan2(4.75 - 5.95, -3.05 + 2.70), 0.56, 0.50],
       /* `chair_4` is not here. It is a footstool 0.45 m across and 0.50
        * tall, and tipped over on her boards at this texel count it reads as

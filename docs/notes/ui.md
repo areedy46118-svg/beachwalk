@@ -1797,3 +1797,19 @@ And then: "take out load percentage text on the you died screen" — `#loadpct` 
 
 ## 2026-11-29 — the tip's wording
 "change tip to shift + heavy swings hit hard": `LOAD_TIPS` in index.html, 'Shift + heavy swings hit hard'.
+
+## 2026-11-30 — the loading bar's wave stays on its bar
+
+"the wave loading icon needs to stay with the white bar": the bar grew by `width` (layout, eased) and the wave rode `left`
+(eased on its own), so they drifted apart under load. Both are driven from the one `--p` now, on the compositor: the bar
+`scale: var(--p) 1` from its left edge and the wave `translate: calc(var(--p) * 100vw) 0`, the same 0.25 s linear ease on each.
+`tools/loadtime.html` logs WAVE vs LINE (the wave's x against the bar's end): gap 0 px through a load.
+
+## 2026-12-02 — the phone's voicemail shows paused until it plays
+
+"make sure the phone at the start's voicemail sign is on pause because it is not playing yet": `iosScreen`'s Phone app always drew
+the pause bars — the sign of a message PLAYING — under the title (where the screen is drawn once at his first message's start) and
+in the 0.6 s after START before that message begins. `vm.playing` now: false under the title (`icPhoneScreen`'s 'vmTitle'), and in
+play only once a message is under way on the speaker (`t >= a` and `IC.src` live); the play triangle otherwise. The redraw key
+carries the state. Probe `phoneVm` draws both through the game's own `iosScreen` (`__bw.iosScreen`). Musictest `call` and
+`restart` pass.

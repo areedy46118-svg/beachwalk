@@ -715,3 +715,13 @@ stain) measured 10 beside them. Board/timber/wall emissive ~0.17, a cool `color`
   window (8.12-8.98, TOP + 1.00-1.72), and read as a coil floating in the glass; the four green glass floats beside it,
   lit flat by their own glow, read as green discs stuck in the air. Both are gone; one coil remains at x 10.45. Before
   hanging anything on the shed, check it against `WIN`.
+
+## 2026-11-30 — the steps off the landing's land end, built from THIS landing
+
+"make these stairs connect to the dock" (his screenshot at x 13.68, z −216.55). `buildDockSteps` (main.js) set its three treads off
+the OLD dock model's lip (`DOCK_X − DK.Z0 · DOCK_S`): the board-by-board pier of 2026-11-27 ends at x 12.68, so they began 15 cm
+short of the boards and 18 cm under them, a dark gap between — and each was a box with the wood photo stretched over it (stone, to
+the eye). They are `models/pier.js`'s own now, off `LD.x1`: three treads of two boards each in the deck's board atlas (`uvRow`), the
+top one tucked 7 cm under the landing's lip, a timber body under each down into the sand (closed risers), a stringer each side,
+every tread a collider; `buildDockSteps` is no longer called (`DOCK_STEPS` stays, empty). Probe `dockStair` (`&tint=1` paints the
+treads red and the deck green; it also walks off the landing down the steps and back): 0.89 → 0.71 → 0.53 → 0.35 → the sand, and up.

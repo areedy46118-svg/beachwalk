@@ -280,6 +280,7 @@ const ASSET_REACH = {
   'assets/tree.glb': 814 + BEACH_EXT,
   'assets/pliosaur.glb': 814 + BEACH_EXT,         // on the end of the fisherman's line, at the tree             // the tree over the fisherman's old spot, past the five's fire
   'assets/fishing-rod.glb': 96,       // the fisherman's, at the dock
+  'assets/tuna.glb': 96,              // the two tuna in his gutting crate (2026-11-29)
   'assets/crow.glb': 98,              // the crow on the pier's post (2026-11-14)
   'assets/temple.glb': 1050 + BEACH_EXT,   // the desert the stump's crow takes you to, past the whale (2026-11-18)
   'assets/elvedor.glb': 626 + BEACH_EXT * 0.4,   // the puppeteer, on the sand in the stretch BEACH_EXT opened
@@ -1445,7 +1446,7 @@ function stepSnd(fn) { const was = stepScope; stepScope = true; try { fn(); } fi
 const CP_VOL = 0.62;
 let cpScope = false, cpBus = null;
 function cpSnd(fn) { const was = cpScope; cpScope = true; try { fn(); } finally { cpScope = was; } }
-let lhEl = null, lhGain = null, lhStarted = false;
+let lhEl = null, lhGain = null, lhStarted = false, lhMenuPaused = false;
 const LH_TRACK_LEVEL = 0.55;   // the lighthouse track sits under everything else
 // the sea keep's intro (see playKeepIntro): up here because applySettings reads it at load
 const KEEP_INTRO_LEVEL = 2.0;
@@ -1528,6 +1529,20 @@ const LOOP_SONGS = {
    * TRIM_OUT=0.35 XF=0.15` — the seam −12.5 dB in, −13.1 out, nothing in the loop under −22.) Looped on [1.0, 11.518]; faint, up a 3 s curve. */
   cellar: { url: 'assets/cellar-puppets.m4a', level: 0.2, max: 0.4, fadeIn: 3.0, fadeOut: 2.0, note: 'cellar puppets',
             loopStart: 1.0, loopEnd: 11.518, vol: null, cur: null },
+  /* THE TAVERN ISLAND'S DOCK (2026-11-30, the owner's "Self Imposed-BPM91-2.wav": "when you get to the tavern island dock start
+   * fading in playing this song faintly in the background. and even if it hasnt played all the way through yet as soon as the
+   * player enters the tavern shut it off so they can hear the tavern ambiance"). On the island (`inKeep`) once the landing's
+   * own sting (`keepIntroSrc`) is over, up a slow 9 s curve to a faint level; cut in a third of a second the moment you are in
+   * the tavern, or as you sail home. It is played through ONCE an arrival (`once`: 54.6 s, mastered loud — peak 0 dB, RMS −13 —
+   * and it ends on no loop point, so a wrap would jump); out of the tavern again it starts over. AAC 160 kbps, as delivered. */
+  /* (2026-11-30, later: "get rid of the sound that plays when you first load in and just have the other music start fading in …
+   * make the island theme fade out slower over like 5-10 seconds", then "no it needs to cut out as soon as you load into the
+   * tavern but if you havent yet it will fade out"): no sting before it; cut the moment you are in the tavern (`fadeOut`); and if
+   * you are still out on the island when it reaches its end, it goes out over its last 8 s (`fadeEnd`, a cosine held near full
+   * and let go) instead of stopping dead */
+  keepDock: { url: 'assets/keep-dock.m4a', level: 0.19, max: 0.42,   // (0.13 until 2026-11-30: "turn the music up a little at the tavern island" — +3 dB)
+              fadeIn: 9.0, fadeOut: 0.35, fadeEnd: 8.0, note: 'tavern island dock',
+              once: true, loopEnd: 54.6, vol: null, cur: null, spent: false },
 };
 let wreckThemeVol = null;
 
@@ -1556,6 +1571,10 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 const PIXEL_RATIO_U = { value: RETRO_SCALE };   // the stars size themselves by it; the dynamic resolution (`drs`) keeps it current
 renderer.setClearColor(0x05070f);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+/* (NO SHADOW MAPS — 2026-11-30, the owner: "the game is taking a while to load can we optimize these new additions". Three's
+ * shadow maps were switched on from boot for the lighthouse island's moon shadow, and that put the shadow code into EVERY lit
+ * program in the game, which the load's warming compiles one by one. The island draws its own moon shadow now — a depth map of
+ * its own meshes, read only by its own shader (`ISLE_SH`, `isleLookApply`) — and three's are off.) */
 document.body.appendChild(renderer.domElement);
 /* A LOST GPU CONTEXT IS A GAME THAT HAS STOPPED, and three cannot bring one
  * back on its own: the page goes on running with nothing drawn, which reads as
@@ -2075,8 +2094,8 @@ const KEEP_MIST_GLSL = `
 		float c = max( dot( d, moon ), 0.0 );
 		float glow = 0.55 * pow( c, 16.0 ) + 0.30 * pow( c, 5.0 ) + 0.15 * c;
 		float lb = dot( base, vec3( 0.3, 0.5, 0.2 ) );
-		vec3 b = mix( base, vec3( lb * 1.1, lb, lb * 1.35 ), 0.55 );      // a moonlit grey with the violet in it, not a violet wash
-		return b * 2.3 + vec3( 0.012, 0.011, 0.020 ) + vec3( 0.42, 0.40, 0.56 ) * glow;
+		vec3 b = mix( base, vec3( lb, lb * 1.04, lb * 1.14 ), 0.6 );      // a cold moonlit grey (violet until the storm, 2026-11-30)
+		return b * 1.3 + vec3( 0.004, 0.005, 0.006 ) + vec3( 0.20, 0.22, 0.26 ) * glow;   // (darker again for the storm: 1.75 lay a pale floor over the sea)
 	}
 `;
 /* AND THE GROUND MIST IS ITS OWN STRING. It reads `fogNoise`, which only the
@@ -3107,8 +3126,14 @@ function boltStrike(dir, dist, thunderIn) {
 function updateLightning() {
   const now = performance.now() * 0.001, dt = boltClock ? Math.min(0.1, now - boltClock) : 0;
   boltClock = now;
-  const on = (!inRoom() || inDojo) && introDone;   // the courtyard gets the storm too: a sword fight under lightning
+  const on = (!inRoom() || inDojo || inKeep) && introDone;   // the courtyard gets the storm too: a sword fight under lightning; and the tavern's island its storm (2026-11-30)
   if (on) bolt.next -= dt;
+  if (on && inKeep && bolt.next <= 0 && bolt.t < 0) {
+    // ROUND THE TAVERN'S ISLAND: anywhere round it, nearer and far, and every 12–32 s — the storm is over it, not out at sea
+    const a = Math.random() * Math.PI * 2, d = 0.15 + Math.random() * 0.8;
+    boltStrike(_boltD.set(Math.sin(a), 0.10 + Math.random() * 0.08, Math.cos(a)), d, 1.2 + d * 5.0);
+    bolt.next = 12 + Math.random() * 20;
+  }
   if (on && bolt.next <= 0 && bolt.t < 0) {
     // out over the sea (-X), anywhere across the half of the horizon it fills
     const a = (Math.random() - 0.5) * 2.2;
@@ -3140,8 +3165,8 @@ function updateLightning() {
   skyUniforms.uBolt.value.w = s;
   skyUniforms.uBoltLine.value = line * (1 - bolt.dist * 0.5);
   FOG_BOLT.w = s;
-  boltLight.intensity = s * 2.6;
-  boltAmb.intensity = s * 1.25;
+  boltLight.intensity = s * (inKeep ? 4.2 : 2.6);     // (the tavern's island: the storm is over it — the flash washes the rock and the tower white for a breath)
+  boltAmb.intensity = s * (inKeep ? 2.0 : 1.25);
 }
 /* THUNDER. A long roll of brown noise under a lowpass that closes the
  * further off it was, with bumps in it — thunder is many strikes' worth of
@@ -3877,6 +3902,7 @@ function waveHeightJS(x, z, t) {
   w += Math.sin(x * 0.33 + z * 0.28 + t * 1.70) * 0.26;
   w += Math.sin(z * 0.44 + x * 0.20 - t * 2.10) * 0.19;
   w += Math.sin(x * 0.61 - z * 0.35 + t * 2.60) * 0.13;
+  w *= 1 + (0.34 - 1) * gsmooth(-26.0, -130.0, x);     // (calmer further out: oceanWave's own)
   const build = gsmooth(-120.0, 4.0, x);
   w += Math.sin(x * 0.50 - t * 2.30) * 0.16 * build;
   w *= gsmooth(0.5, -22.0, x);
@@ -3979,6 +4005,7 @@ const oceanUniforms = THREE.UniformsUtils.merge([
     uShipHalf: { value: 0 },
     uShipC: { value: new THREE.Vector2() },
     uShipHW: { value: Array.from({ length: 17 }, () => 0) },
+    uShipHW2: { value: Array.from({ length: 17 }, () => 0) },     // (the same at crest height: `uShipHW` blended to it by the water's height)
     uSky: { value: new THREE.Color(0x1d3856) },
     // THINGS UNDER THE SURFACE: (x, z, heading, kind) and (alpha, size, seed, -)
     uSh: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
@@ -7360,6 +7387,39 @@ const DRAW_FAR = 170;            // 153 m is where the fog is done; a little sla
 const SKYLINE_R = 12;
 // `farProps` itself is declared up by lhGround — the headland registers into
 // it at module load, long before this section runs
+/* WHAT IS ABOARD HER GOES WHEN SHE DOES (2026-11-29, the owner: "some parts of the shipwreck render from super far so there
+ * will be dark pieces that are seen from far away that look strange"). She is a far prop (hidden past 170 m of z from her
+ * middle); her stores, Billy's board and its glow, the breakables' hit groups stand at the scene's top and went by the fog cull
+ * alone, each from its own spot and size — so from 150-170 m out a few barrels and tables hung dark in the sea with no ship
+ * round them. Whatever stands inside her outline (`oceanUniforms.uShip*`, the sea's own cut, a hand wider; not her gulls, who
+ * fly) is hidden while she is, and given back only if it was hidden for her (a smashed store stays gone). Gathered again every
+ * two seconds, so what lands late is in it. */
+const SHIP_KIN = []; let shipKinScan = 0;
+function shipInOutline(x, z, pad = 0.6) {
+  const U = oceanUniforms, half = U.uShipHalf.value; if (!(half > 0)) return false;
+  const lx = x - U.uShipC.value.x; if (Math.abs(lx) > half + pad) return false;
+  const W = U.uShipHW.value, t = THREE.MathUtils.clamp((lx + half) / (2 * half), 0, 1) * 16, i0 = Math.floor(t), f = t - i0;
+  const hw = W[i0] + (W[Math.min(16, i0 + 1)] - W[i0]) * f;
+  return Math.abs(z - U.uShipC.value.y) < hw * 1.12 + pad;
+}
+function shipKinTick() {
+  try { if (!shipwreck) return; } catch (e) { return; }      // (declared far below: before it, nothing aboard)
+  if (--shipKinScan <= 0) {
+    shipKinScan = 120; SHIP_KIN.length = 0;
+    const p = new THREE.Vector3();
+    for (const o of scene.children) {
+      if (o === shipwreck || o.isLight || /gull/i.test(o.name)) continue;
+      let gull = false; o.traverse((c) => { if (/gull/i.test(c.name)) gull = true; }); if (gull) continue;
+      o.getWorldPosition(p);
+      if (p.y > -2 && p.y < 10 && shipInOutline(p.x, p.z)) SHIP_KIN.push(o);
+    }
+  }
+  const on = shipwreck.visible;
+  for (const o of SHIP_KIN) {
+    if (!on) { if (o.visible) { o.visible = false; o.userData.shipKinHid = true; } }
+    else if (o.userData.shipKinHid) { o.visible = true; o.userData.shipKinHid = false; }
+  }
+}
 function updateFarProps() {
   const cz = camera.position.z;
   for (const m of rockGroup.children) m.visible = Math.abs(m.position.z - cz) < Math.min(ROCK_DRAW, DRAW_FAR);
@@ -7375,6 +7435,7 @@ function updateFarProps() {
    * there is nothing left to see. */
   for (const f of farProps) f.obj.visible = Math.abs((f.live ? f.obj.position.z : f.z) - cz) < Math.min(f.d, DRAW_FAR);
   cullBeyondFog();
+  shipKinTick();
   /* THE HALL WAS DRAWING THE BEACH THROUGH ITS OWN WALLS. The camera's far
    * plane is five kilometres and the hall is three away, so everything on
    * the beach that is not in `farProps` sat inside the frustum and was
@@ -8928,6 +8989,10 @@ function updateSpray(dt) {
  * stir) are the shapes; `spawnSplash` and `spawnSpray` now throw into it, so every splash in the game is this. */
 const WFX_N = 9000;
 let wfxClock = 0, wfxNext = 0, wfxLo = Infinity, wfxHi = -1;
+/* the water's dry boxes (\`wfxDry\`): 0-1 the pier's deck and shed, 2 the rowboat, 3-6 the lighthouse island's house, tower,
+ * flight and jetty (2026-11-30, the owner: spray "glitches through buildings": it was hidden in flight only inside the wreck
+ * and the pier) */
+const WFX_DRY = 12;
 const wfxMesh = (() => {
   const g = new THREE.BufferGeometry();
   const mk = (n) => new THREE.BufferAttribute(new Float32Array(WFX_N * n), n).setUsage(THREE.DynamicDrawUsage);
@@ -8940,13 +9005,13 @@ const wfxMesh = (() => {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNow: { value: 0 }, uPx: { value: 300 }, uMoon: { value: MOON_DIR.clone().normalize() }, uMoonK: { value: 1 }, uFogK: { value: 1 }, uMaxPx: { value: 220 }, uWind: { value: new THREE.Vector2(-WIND.x, -WIND.z) },
-      uDryA: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDryB: { value: Array.from({ length: 4 }, () => new THREE.Vector2(0, -1)) } }]),
+      uDryA: { value: Array.from({ length: WFX_DRY }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDryB: { value: Array.from({ length: WFX_DRY }, () => new THREE.Vector2(0, -1)) } }]),
     vertexShader: /* glsl */`
       #include <fog_pars_vertex>
       attribute vec3 aVel; attribute vec4 aT; attribute vec3 aK;
       uniform float uNow, uPx, uMaxPx; uniform vec2 uWind;
       uniform float uShipHalf; uniform vec2 uShipC; uniform float uShipHW[17];
-      uniform vec4 uDryA[4]; uniform vec2 uDryB[4];
+      uniform vec4 uDryA[${WFX_DRY}]; uniform vec2 uDryB[${WFX_DRY}];
       /* NO WATER INSIDE ANYTHING (2026-11-27, the owner: "make sure the water doesnt splash inside of building or structures such
        * as on the boat here where it comes through the wall … make sure this doesnt happen anywhere else"): the spray off her
        * stem flew on through her planking into the hold. A drop inside her outline (the sea's own cut, a hand wider) below her
@@ -8961,7 +9026,7 @@ const wfxMesh = (() => {
             if (abs(p.z - uShipC.y) < mix(a, b, f) * 1.12 + 0.35) return true;
           }
         }
-        for (int i = 0; i < 4; i++) { vec4 A = uDryA[i]; vec2 B = uDryB[i];
+        for (int i = 0; i < ${WFX_DRY}; i++) { vec4 A = uDryA[i]; vec2 B = uDryB[i];
           if (p.y > B.x && p.y < B.y && p.x > A.x && p.x < A.z && p.z > A.y && p.z < A.w) return true; }
         return false;
       }
@@ -9065,7 +9130,34 @@ const wfxMesh = (() => {
   scene.add(pts);
   return pts;
 })();
+/* NOR IS ANY BORN INSIDE ANYTHING (2026-11-29, the owner: "the wave crash effect and particles still glitch through buildings
+ * and models such as the boat. it is immersion breaking"). The shader's dry test (`wfxDry`) knew the wreck's outline and the
+ * pier's two boxes; every other solid — the wreck's stone and her ribs' colliders, the rocks, the rowboat, the castle's
+ * footing, the lighthouse island's rock and decks (whose new surf bursts against it) — let a crash be born inside it, and a
+ * sprite whose middle is inside a model is hidden there and shows round its edges: water coming out through the wall. Each
+ * drop, sheet and mist is asked at its birth against the beach's own collider index (`colNear`: circles a little inside their
+ * radius, so a stone's face can still throw its spray, boxes to their tops) and against the island's plan (any floor over it
+ * there is rock or deck it is under), and is not made if it is inside. */
+let wfxRej = 0;   // (how many were not made: a probe reads it, `__bw.wfxRejS`)
+function wfxSolidJS(x, y, z) {
+  const L = colNear(x, z, 0);
+  for (let i = 0; i < L.length; i++) {
+    const c = L[i], top = c.top !== undefined ? c.top : 99;
+    if (y > top + 0.05) continue;
+    if (c.r !== undefined) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < c.r * c.r * 0.67) return true; }
+    else if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return true;
+  }
+  try {
+    const S = ISLE_SITE; if (!S.cells) return false;
+    const W = S.walk, i = Math.floor((x - W.x0) / W.cell), j = Math.floor((z - W.z0) / W.cell);
+    if (i < 0 || j < 0 || i >= W.gw || j >= W.gh) return false;
+    const fl = S.cells.get(j * W.gw + i); if (!fl) return false;
+    for (let m = 0; m < fl.length; m += 3) if (fl[m] > y + 0.15) return true;
+  } catch (e) { /* (the island's plan is declared far below: before it, nothing to ask) */ }
+  return false;
+}
 function wfxEmit(kind, x, y, z, vx, vy, vz, size, life, floor, grow = 0, delay = 0) {
+  if (wfxSolidJS(x, y, z)) { wfxRej++; return; }
   // (the budget's share: on a slower machine fewer, each a little bigger so a splash keeps its body — `FX_Q.parts`)
   if (FX_Q.parts < 1) { if (Math.random() > FX_Q.parts) return; size *= kind === 0 ? 1.1 : 1 + (1 - FX_Q.parts) * 0.5; }
   const i = wfxNext; wfxNext = (wfxNext + 1) % WFX_N;
@@ -9167,6 +9259,12 @@ function updateWaterFx(dt) {
 // ------------------------------------------------------------------
 // Ocean
 // ------------------------------------------------------------------
+/* THE BREAKERS LIE DOWN WHERE YOU LOOK FOR SOMETHING IN THE WATER (2026-11-29, the owner: "make sure the snorkeler and the
+ * fishing spot arent too effected or obscured by the new waves"): both sit 10-11 m out, where a big front rises and breaks, so a
+ * crest stood between the beach and a 23 cm snorkel or a float. Each front's size (`rkSizeS` / `rkSizeSJS`, the breakers only)
+ * is halved at the snorkeler's z and the fishing spot's and back to whole ~30 m either side — a calmer stretch, not a hole.
+ * Numbers, not SNORK_Z / FISH_SPOT: those are declared far below this; a check by FISH_SPOT warns if either moves. */
+const BRK_CALM = [-275, -913.5];
 const waveGLSL = `
   float oceanWave(vec2 p, float t){
     float w = 0.0;
@@ -9181,6 +9279,9 @@ const waveGLSL = `
     w += sin(p.x * 0.33 + p.y * 0.28 + t * 1.70) * 0.26;
     w += sin(p.y * 0.44 + p.x * 0.20 - t * 2.10) * 0.19;
     w += sin(p.x * 0.61 - p.y * 0.35 + t * 2.60) * 0.13;
+    // CALMER FURTHER OUT (2026-11-29, the owner: "tone down the size of waves further out in the water. it all needs to meld
+    // seamlessly"): full height in the band you wade and look across, eased to a little over half by 150 m out (JS mirror)
+    w *= mix(1.0, 0.34, smoothstep(-26.0, -130.0, p.x));   // (0.52 by 150 m until the owner's "a little bit more": a third by 130)
     // a steeper set that stacks up as it nears the shore
     float build = smoothstep(-120.0, 4.0, p.x);
     w += sin(p.x * 0.50 - t * 2.30) * 0.16 * build;
@@ -9242,7 +9343,8 @@ const rkPhaseJS = (x, z) => -x * 0.11 + z * 0.021;
  * coarse sea further off draws only the foam and leans its normal (it has no geometry to bend). JS mirror: `bwBreakHJS`. */
 const BRK_GLSL = `
   const float BRK_L = ${(1 / 0.11).toFixed(4)};
-  float rkSizeS(float n, float z) { float b = z / 60.0 - 0.5, i = floor(b); return mix(rkSize(n, i * 60.0 + 30.0), rkSize(n, i * 60.0 + 90.0), smoothstep(0.0, 1.0, b - i)); }
+  float brkCalm(float z) { float a = (z - (${BRK_CALM[0].toFixed(1)})) / 16.0, c = (z - (${BRK_CALM[1].toFixed(1)})) / 16.0; return (1.0 - 0.5 * (exp(-a * a) + exp(-c * c))) * mix(0.08, 1.0, smoothstep(24.0, 52.0, abs(z - (${ISLE_LEE.z.toFixed(1)})))); }   // (and down to a twelfth along the lighthouse's island: they came over its jetty, 2026-11-30)
+  float rkSizeS(float n, float z) { float b = z / 60.0 - 0.5, i = floor(b); return mix(rkSize(n, i * 60.0 + 30.0), rkSize(n, i * 60.0 + 90.0), smoothstep(0.0, 1.0, b - i)) * brkCalm(z); }
   vec3 bwFront(float e, float dc, float s, float k, float zz, float t, inout float foam, inout float face) {
     if (dc < -1.5 || dc > 95.0) return vec3(0.0);
     float dB = 2.2 + 9.0 * s + (bwNoise(zz * 0.075 + k * 7.13) - 0.5) * 5.0 * s;
@@ -9279,7 +9381,8 @@ const BRK_GLSL = `
   }
 `;
 const BRK_L = 1 / 0.11;
-function rkSizeSJS(n, z) { const b = z / 60 - 0.5, i = Math.floor(b), f = b - i, u = f * f * (3 - 2 * f); return rkSizeJS(n, i * 60 + 30) * (1 - u) + rkSizeJS(n, i * 60 + 90) * u; }
+function brkCalmJS(z) { const a = (z - BRK_CALM[0]) / 16, c = (z - BRK_CALM[1]) / 16; return (1 - 0.5 * (Math.exp(-a * a) + Math.exp(-c * c))) * (0.08 + 0.92 * gsmooth(24, 52, Math.abs(z - ISLE_LEE.z))); }
+function rkSizeSJS(n, z) { const b = z / 60 - 0.5, i = Math.floor(b), f = b - i, u = f * f * (3 - 2 * f); return (rkSizeJS(n, i * 60 + 30) * (1 - u) + rkSizeJS(n, i * 60 + 90) * u) * brkCalmJS(z); }
 // the height (only) of one front, as `bwFront` draws it (less the bore's noise)
 function bwFrontHJS(e, dc, s, k, zz) {
   if (dc < -1.5 || dc > 95) return 0;
@@ -9348,7 +9451,7 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
     uniform float uCalm;   // the lighthouse's night: a glassy sea that holds the aurora
     uniform vec4 uRipples[8];
     uniform sampler2D uWSim; uniform vec4 uWSimP, uWSimK; uniform float uBrk;
-    uniform float uShipHalf; uniform vec2 uShipC; uniform float uShipHW[17];          // xz = origin, z = start time, w = strength
+    uniform float uShipHalf; uniform vec2 uShipC; uniform float uShipHW[17]; uniform float uShipHW2[17];          // xz = origin, z = start time, w = strength
     uniform float uSkyT;
     uniform vec4 uSqO;
     uniform vec4 uSh[4]; uniform vec4 uSh2[4];
@@ -9504,12 +9607,14 @@ const ocean = new THREE.Mesh(oceanGeo, new THREE.ShaderMaterial({
           float t = (lx + uShipHalf) / (2.0 * uShipHalf) * float(17 - 1);
           int i0 = int(floor(t));
           float f = t - float(i0);
-          float a = 0.0, b = 0.0;
+          float a = 0.0, b = 0.0, a2 = 0.0, b2 = 0.0;
           for (int k = 0; k < 17; k++) {
-            if (k == i0) a = uShipHW[k];
-            if (k == i0 + 1) b = uShipHW[k];
+            if (k == i0) { a = uShipHW[k]; a2 = uShipHW2[k]; }
+            if (k == i0 + 1) { b = uShipHW[k]; b2 = uShipHW2[k]; }
           }
-          if (abs(vWorld.z - uShipC.y) < mix(a, b, f)) discard;
+          // (her hull flares as it rises: a crest standing higher is cut wider, to her planking at that height: uShipHW2)
+          float hwW = mix(mix(a, b, f), mix(a2, b2, f), smoothstep(-0.35, 0.65, vWorld.y));
+          if (abs(vWorld.z - uShipC.y) < hwW) discard;
         }
       }
 
@@ -9927,14 +10032,14 @@ function wsimInit() {
       uniforms: { uPrev: { value: null }, uTx: { value: 1 / WSIM_N }, uShift: { value: new THREE.Vector2() }, uOrg: { value: new THREE.Vector2() }, uSize: { value: WSIM.size },
         uC2: { value: 0.0156 }, uDamp: { value: 0.996 }, uFDec: { value: 0.988 }, uT: { value: 0 }, uFlow: { value: 1 }, uClear: { value: 0 }, uImp: { value: 1 }, uObF: { value: 0 },
         uHz: { value: 60 }, uNS: { value: 0 }, uNO: { value: 0 }, uSB0: { value: new THREE.Vector4() }, uOB0: { value: new THREE.Vector4() },
-        uSew: { value: 0 }, uFoamK: { value: 1 }, uFar: { value: 0 }, uWR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uWF: { value: Array.from({ length: 3 }, () => new THREE.Vector2()) },
+        uSew: { value: 0 }, uFoamK: { value: 1 }, uFar: { value: 0 }, uVisc: { value: 0.12 }, uWR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uWF: { value: Array.from({ length: 3 }, () => new THREE.Vector2()) },
         uSA: { value: Array.from({ length: WSIM_SRC }, () => new THREE.Vector4()) }, uSB: { value: Array.from({ length: WSIM_SRC }, () => new THREE.Vector4()) },
         uOb: { value: Array.from({ length: WSIM_OB }, () => new THREE.Vector4()) } },
       depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `
         precision highp float;
-        uniform sampler2D uPrev; uniform float uTx, uSize, uC2, uDamp, uFDec, uT, uFlow, uClear, uImp, uObF, uHz, uNS, uNO;
+        uniform sampler2D uPrev; uniform float uTx, uSize, uC2, uDamp, uFDec, uT, uFlow, uClear, uImp, uObF, uHz, uNS, uNO, uVisc;
         uniform vec4 uSB0, uOB0;      // the boxes round every splash and every wall this step: a texel outside one skips its loop
         uniform vec2 uShift, uOrg;
         uniform vec4 uSA[${WSIM_SRC}]; uniform vec4 uSB[${WSIM_SRC}]; uniform vec4 uOb[${WSIM_OB}];
@@ -9972,6 +10077,10 @@ function wsimInit() {
           vec4 c = at(q);
           vec4 l = at(q - vec2(uTx, 0.0)), r = at(q + vec2(uTx, 0.0)), d = at(q - vec2(0.0, uTx)), u = at(q + vec2(0.0, uTx));
           float h = (2.0 * c.r - c.g + uC2 * (l.r + r.r + d.r + u.r - 4.0 * c.r)) * uDamp;
+          /* AND IT IS A LIQUID, NOT A DRUM SKIN (2026-11-29): a viscous term (the Laplacian of the surface's speed) bleeds the
+           * short, spiky waves away in a fraction of a second and leaves the long ones to run — rings spread out smooth
+           * instead of standing in peaks that pump up and down where they were made */
+          h += uVisc * ((l.r - l.g) + (r.r - r.g) + (d.r - d.g) + (u.r - u.g) - 4.0 * (c.r - c.g));
           float cf = at(qf).b;
           float foam = cf * uFDec + (l.b + r.b + d.b + u.b - 4.0 * c.b) * 0.06;
           float hOld = c.r;
@@ -9990,13 +10099,13 @@ function wsimInit() {
                * push never spreads away there — it stood as a plateau three times the splash's depth) */
               if (uSew > 0.5) hOld -= B.y * f * uImp;
             }
-            else if (uFar > 0.5) {
-              /* a body out at sea MOVES the water out of its way and gives it no kick: the height and the height a step ago
-               * both led to it, so the footprint is not a piston. Led at 0.45 on the height alone, every step, a whale's
-               * sections pumped the sea — each a little pit whose rim rang, and the bay bounced like jelly (2026-11-28) */
-              float k = f * 0.30; h = mix(h, -B.y, k); hOld = mix(hOld, -B.y, k); foam = max(foam, B.z * f);
+            else {
+              /* a body MOVES the water out of its way and gives it no kick: the height and the height a step ago both led to
+               * it, so the footprint is not a piston. Led on the height alone, every step, a whale's sections pumped the sea
+               * (2026-11-28, out at sea), and near you the crabs' trails and your own wake did the same — "a jagged mountain
+               * of water bouncing up then down" (2026-11-29): now the same everywhere */
+              float k = f * (uFar > 0.5 ? 0.30 : 0.34); h = mix(h, -B.y, k); hOld = mix(hOld, -B.y, k); foam = max(foam, B.z * f);
             }
-            else { h = mix(h, -B.y, f * 0.45); foam = max(foam, B.z * f); }               // a body: the water held down out of its way
           }
           float rim = 0.0;
           if (w.x > uOB0.x && w.x < uOB0.z && w.y > uOB0.y && w.y < uOB0.w) for (int i = 0; i < ${WSIM_OB}; i++) {
@@ -10243,7 +10352,7 @@ function addSurfSpots(list, kind = 'rock') {
  * to the stone; and the ring runs out with the stone's own wave (`rkClimb`), not a phase of its own. */
 function buildRockSurf() {
   if (rockSurf) return;
-  const list = surfRocks.concat(surfExtra).filter((r) => r.x < 12 && r.x > -30 && r.r > 0.1);
+  const list = surfRocks.concat(surfExtra).filter((r) => (r.isle || (r.x < 12 && r.x > -30)) && r.r > 0.1);
   if (!list.length) return;
   const SEG = 40, RINGS = 4, pos = [], aT = [], aS = [], aP = [], idx = [];
   for (const R of list) {
@@ -11065,7 +11174,7 @@ function iosHandset(x, cx, cy, s, rot, col) {
 function iosRound(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 // one frame of his iPhone's screen: 'incoming' (a call: slide to answer), 'vm' (the Phone app, his voicemail playing,
 // `t` seconds in), 'lock' (the lock screen, three missed calls)
-function iosScreen(x, mode, t, vm = { m: 0, p: 0, len: 4.5 }) {
+function iosScreen(x, mode, t, vm = { m: 0, p: 0, len: 4.5, playing: false }) {
   const W = 180, H = 390, F = (w, px) => `${w} ${px}px ${IOS_FONT}`;
   x.save(); x.textBaseline = 'alphabetic';
   // the wallpaper (blurred under a call, plain on the lock screen), or the app's black
@@ -11114,10 +11223,15 @@ function iosScreen(x, mode, t, vm = { m: 0, p: 0, len: 4.5 }) {
     const ss = Math.floor(p * dur), rr = Math.max(0, Math.ceil(dur - p * dur));
     x.fillStyle = 'rgba(235,235,245,0.6)'; x.font = F(400, 10); x.textAlign = 'left'; x.fillText('0:' + String(ss).padStart(2, '0'), 14, 164);
     x.textAlign = 'right'; x.fillText('-0:' + String(rr).padStart(2, '0'), 166, 164);
-    // speaker (on), play/pause (playing), delete
+    // speaker (on), play/pause, delete
     x.fillStyle = '#0a84ff'; x.beginPath(); x.arc(30, 190, 13, 0, 7); x.fill();
     x.fillStyle = '#fff'; x.fillRect(24, 186, 4, 8); x.beginPath(); x.moveTo(28, 186); x.lineTo(33, 182); x.lineTo(33, 198); x.lineTo(28, 194); x.fill();
-    x.fillStyle = '#fff'; x.fillRect(84, 182, 4, 16); x.fillRect(92, 182, 4, 16);
+    /* (2026-12-02, the owner: "make sure the phone at the start's voicemail sign is on pause because it is not playing yet": it drew
+     * the pause bars — the sign of a message PLAYING — under the title and in the moment before the first message begins. Paused
+     * there, the play triangle; the bars only while a message is playing) */
+    x.fillStyle = '#fff';
+    if (vm.playing) { x.fillRect(84, 182, 4, 16); x.fillRect(92, 182, 4, 16); }
+    else { x.beginPath(); x.moveTo(85, 181); x.lineTo(99, 190); x.lineTo(85, 199); x.closePath(); x.fill(); }
     x.strokeStyle = '#ff453a'; x.lineWidth = 1.6; iosRound(x, 145, 184, 12, 14, 2); x.stroke(); x.fillStyle = '#ff453a'; x.fillRect(143, 181, 16, 1.6);
     x.fillStyle = 'rgba(84,84,88,0.65)'; x.fillRect(14, 214, 166, 0.8);
     let y = 240;
@@ -11855,7 +11969,7 @@ function icPhoneScreen(t, title) {
   /* (then: "HAVE THE PHONE BE ON THE VOICEMAILS IN THE START NOT BLACK BUT DONT HAVE IT VIBRATING HAVE IT STILL": the
    * Phone app's voicemail, his first message at its start, drawn once — no ring, no shake, no progress moving) */
   if (title) {
-    if (ph.userData.drawn !== 'vmTitle') { ph.userData.drawn = 'vmTitle'; iosScreen(ph.userData.cv.getContext('2d'), 'vm', 0.6, { m: 0, p: 0, len: 4.5 }); ph.userData.tex.needsUpdate = true; }
+    if (ph.userData.drawn !== 'vmTitle') { ph.userData.drawn = 'vmTitle'; iosScreen(ph.userData.cv.getContext('2d'), 'vm', 0.6, { m: 0, p: 0, len: 4.5, playing: false }); ph.userData.tex.needsUpdate = true; }   // (paused: not playing yet)
     return 0.42;
   }
   // (the last beep is the end of them: the voicemail shut, the lock screen — not a fourth message)
@@ -11864,7 +11978,9 @@ function icPhoneScreen(t, title) {
   const key = mode + (mode === 'lock' ? '' : Math.floor(t * 15));
   // (in the Phone app: which message is playing — one more at each beep but the last — and how far into it)
   const m = Math.min(IC_BEEPS.length - 1, IC_BEEPS.filter((b) => t >= b).length), a = m ? IC_BEEPS[m - 1] + 0.15 : 0.6, z = IC_BEEPS[m];
-  if (ph.userData.drawn !== key) { ph.userData.drawn = key; iosScreen(ph.userData.cv.getContext('2d'), mode, t, { m, p: (t - a) / (z - a), len: z - a }); ph.userData.tex.needsUpdate = true; }
+  const playing = mode === 'vm' && t >= a && !!(IC.src && !IC.ended);              // (a message under way on the speaker: the pause bars; before it, the play sign)
+  const key2 = key + (playing ? 'p' : 's');
+  if (ph.userData.drawn !== key2) { ph.userData.drawn = key2; iosScreen(ph.userData.cv.getContext('2d'), mode, t, { m, p: (t - a) / (z - a), len: z - a, playing }); ph.userData.tex.needsUpdate = true; }
   return mode === 'incoming' ? 0.55 : mode === 'vm' ? 0.42 : 0.3;
 }
 const _icQ = new THREE.Quaternion(), _icQ2 = new THREE.Quaternion(), _icM = new THREE.Matrix4();
@@ -12047,7 +12163,7 @@ function icStop() {
   }, 4000);
 }
 setTimeout(tbStart, 0);       // after the module has run: a checkpoint load (`instantStart`, set at its foot) never builds it
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { TB, tbRender, tbStop, TB3: THREE, IC, IC_CAM, IC_SHIFT, icCanRun, icNow, icFrame, icDrawPaint, icInkAt, icPlace }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { TB, tbRender, tbStop, TB3: THREE, IC, IC_CAM, IC_SHIFT, icCanRun, icNow, icFrame, icDrawPaint, icInkAt, icPlace, iosScreen }));
 const crosshair = document.getElementById('crosshair');
 const promptEl = document.getElementById('prompt');
 const promptMidEl = document.getElementById('promptmid');
@@ -12711,12 +12827,21 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('unhandledrejection', (e) => {
   if (e.reason && String(e.reason.name || '').includes('Document')) { enterFallback(); e.preventDefault(); }
 });
+/* a roll left on the camera in play is taken off (the hit's and the kick's are put on for a draw only — anything else that rolls the
+ * camera is a cut, and play is frozen in one) */
+const _lvE = new THREE.Euler(0, 0, 0, 'YXZ');
+function levelLook() {
+  if (frozen() || cineHold) return;                    // (a cut that rolls the camera on purpose — the cave's fall — is frozen)
+  _lvE.setFromQuaternion(camera.quaternion, lookEuler.order);
+  if (Math.abs(_lvE.z) < 1e-5 && Math.abs(lookEuler.z || 0) < 1e-5) return;
+  _lvE.z = 0; camera.quaternion.setFromEuler(_lvE); lookEuler.z = 0;
+}
 function applyLook(dx, dy) {
   /* AND IT IS SLOWER DOWN THE SIGHTS. The zoom magnifies the turn as well
    * as the target, so at the same sensitivity an aimed shot is harder to
    * hold than an unaimed one, which is exactly backwards. */
   const s = 0.0022 * settings.sensitivity * (1 - magAim * 0.42) * maceTurnK();
-  lookEuler.setFromQuaternion(camera.quaternion);
+  lookEuler.setFromQuaternion(camera.quaternion, lookEuler.order); lookEuler.z = 0;   // (never keep a roll: see `levelLook`)
   lookEuler.y -= dx * s;
   lookEuler.x -= dy * s * (settings.invertY ? -1 : 1);
   lookEuler.x = Math.max(-HALF_PI, Math.min(HALF_PI, lookEuler.x));
@@ -14331,9 +14456,14 @@ function menuHoldOff() {
   if (menuDucked && sfxBusGain && audioCtx) sfxBusGain.gain.setTargetAtTime(settings.sfxVolume * SFX_TRIM, audioCtx.currentTime, 0.05);
   menuDucked = false;
 }
+/* AND THE MUSIC PAUSES WITH THE GAME (2026-11-30, the owner: "for all music if the game is paused pause the music also" — over his
+ * 2026-11-22 "keep the music playing"). The menu holds the sound's clock now wherever it is opened (`cutPause`: the AudioContext
+ * suspended, so every song — and every sound — stops where it is and goes on from there when the menu shuts), and the lighthouse
+ * track, an <audio> element that would run on silently under a suspended context, is paused and played again with it. */
 function openMenu() {
   if (ended || menuOpen) return;
-  if (introStarted && !introDone) cutPause(true); else menuHoldOn();
+  cutPause(true); menuHoldOn();
+  if (lhEl && !lhEl.paused && !lhEl.ended) { try { lhEl.pause(); lhMenuPaused = true; } catch (e) { /* never fatal */ } }
   menuOpen = true;
   mCheckpointBtn.disabled = !hasCheckpoint();
   mShopBtn.disabled = devShopBusy();
@@ -14353,6 +14483,7 @@ function closeMenu() {
   if (!menuOpen) return;
   menuOpen = false;
   cutPause(false); menuHoldOff();
+  if (lhMenuPaused) { lhMenuPaused = false; if (lhEl && !document.hidden) lhEl.play().catch(() => {}); }
   menuEl.classList.remove('show');
   if (document.activeElement && menuEl.contains(document.activeElement)) document.activeElement.blur();   // or Space clicks it again
   refreshUI();
@@ -23919,7 +24050,7 @@ const isleBirds = [];
  * geometry that moves (a few dozen vertices a bird, only near). */
 const _igV = new THREE.Vector3(), _igB = new THREE.Box3(), _igQ = new THREE.Quaternion(), _igQ2 = new THREE.Quaternion(), _igM = new THREE.Matrix4();
 const _igUp = new THREE.Vector3(0, 1, 0), _igS = new THREE.Vector3();
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { isleBirdsS: () => isleBirds, isleBirdPoofS: (B, n) => isleBirdPoof(B, n) }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { isleBirdsS: () => isleBirds, isleBirdPoofS: (B, n) => isleBirdPoof(B, n), isleLookS: () => ISLE_LOOK, lazyBuf: (u) => lazyBuf(u), wfxRejS: () => wfxRej, farPropsS: () => farProps }));
 function isleGullHead(B) {
   const m = B.m, P = m.geometry.attributes.position;
   m.updateMatrixWorld(true);
@@ -23946,9 +24077,17 @@ function isleGullHead(B) {
 function isleGullsTick(dt) {
   if (!isleBirds.length || !isleWorld || !isleWorld.visible) return;
   const c = camera.position;
+  // one of them near you calls, now and then (head back first, the call as it is up)
+  if ((isleGullCallT -= dt) <= 0 && !frozen()) {
+    isleGullCallT = 14 + Math.random() * 26;
+    const near = isleBirds.filter((B) => B.life && !B.gone && B.m.visible && B.life.shake <= 0 && B.c.distanceTo(c) < 40);
+    if (near.length) { const L = near[(Math.random() * near.length) | 0].life; L.call = 1.6; L.callSnd = true; }
+  }
   for (const B of isleBirds) {
     if (B.gone || !B.m.visible) continue;
-    if (Math.hypot(B.c.x - c.x, B.c.z - c.z) > 60) continue;
+    const dB = Math.hypot(B.c.x - c.x, B.c.z - c.z);
+    if (dB > 60) continue;
+    if (B.life) { isleGullLifeTick(B, dt, dB); continue; }
     if (!B.head) { isleGullHead(B); continue; }
     const H = B.head;
     if ((H.t -= dt) <= 0) {                                   // a new place to look: quick, then held
@@ -23968,6 +24107,64 @@ function isleGullsTick(dt) {
     }
     P.needsUpdate = true;
   }
+}
+/* THE SEA BREAKS ROUND THE ISLAND (2026-11-29, the owner: "make the whole area a beautiful and cinematic moment"). The island's
+ * rock stood in flat water: the sea met it in a clean line, nothing white, no spray, while every stone on the beach wears its
+ * surf. Its rock is cut at the sea's level (every triangle edge that crosses it, in the world) and the line laid with the
+ * beach's own surf (`addSurfSpots` → `buildRockSurf`: rings of foam that run out with each wave, a burst of spray as a big one
+ * strikes near you, and the live water near you breaking round them): a spot every 1.7 m, a little in from the line so the
+ * ring hugs the face. And the jetty's pilings, as piles. Their timber was a near-black brown with no map (`lambert2`, read at
+ * night as holes in the picture): a weathered grey-brown now, the island's grain on it. */
+function isleSurf(rockMeshes) {
+  const Y = OCEAN_Y + 0.12, pts = [], A = new THREE.Vector3(), B = new THREE.Vector3(), Cc = new THREE.Vector3();
+  let cx = 0, cz = 0;
+  for (const M of rockMeshes) {
+    M.updateWorldMatrix(true, false);
+    const g = M.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
+    for (let t = 0; t < n; t += 3) {
+      const ia = I ? I.getX(t) : t, ib = I ? I.getX(t + 1) : t + 1, ic = I ? I.getX(t + 2) : t + 2;
+      A.fromBufferAttribute(P, ia).applyMatrix4(M.matrixWorld); B.fromBufferAttribute(P, ib).applyMatrix4(M.matrixWorld); Cc.fromBufferAttribute(P, ic).applyMatrix4(M.matrixWorld);
+      for (const [p, q] of [[A, B], [B, Cc], [Cc, A]]) {
+        if ((p.y - Y) * (q.y - Y) >= 0) continue;
+        const f = (Y - p.y) / (q.y - p.y);
+        pts.push([p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f]);
+      }
+    }
+  }
+  if (!pts.length) return;
+  for (const [x, z] of pts) { cx += x; cz += z; }
+  cx /= pts.length; cz /= pts.length;
+  const spots = [];
+  for (const [x, z] of pts) {
+    if (spots.some((s) => (s.x0 - x) ** 2 + (s.z0 - z) ** 2 < 1.7 * 1.7)) continue;
+    const d = Math.hypot(x - cx, z - cz) || 1, inn = 0.45;
+    spots.push({ x0: x, z0: z, x: x - (x - cx) / d * inn, z: z - (z - cz) / d * inn, r: 1.05, top: 3, isle: true });
+  }
+  // the pilings: each piece of the jetty's dark timber that stands in the sea
+  const piles = [];
+  isleWorld.traverse((o) => {
+    if (!o.isMesh || !o.material || o.material.name !== 'lambert2') return;
+    o.material.color.setHex(0x6e5c49);
+    o.updateWorldMatrix(true, false);
+    const P = o.geometry.attributes.position, box = new THREE.Box3(), V = new THREE.Vector3();
+    // (welded pieces by a coarse grid of their x,z at the waterline)
+    const cells = new Map();
+    for (let i = 0; i < P.count; i++) {
+      V.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      if (Math.abs(V.y - Y) > 0.6) continue;
+      const k = Math.round(V.x / 0.6) + ',' + Math.round(V.z / 0.6);
+      let c = cells.get(k); if (!c) cells.set(k, c = { x: 0, z: 0, n: 0, b: new THREE.Box3() });
+      c.x += V.x; c.z += V.z; c.n++; c.b.expandByPoint(V);
+    }
+    for (const c of cells.values()) {
+      const x = c.x / c.n, z = c.z / c.n;
+      if (piles.some((p) => Math.hypot(p.x - x, p.z - z) < 0.5)) continue;
+      piles.push({ x, z, r: Math.max(0.12, Math.min(0.3, Math.max(c.b.max.x - c.b.min.x, c.b.max.z - c.b.min.z) * 0.5)), top: 2.5, isle: true });
+    }
+  });
+  addSurfSpots(spots, 'rock');
+  if (piles.length) addSurfSpots(piles, 'pile');
+  console.log('[isle] surf round the rock:', spots.length, 'spots, piles', piles.length);
 }
 const ISLE_NO_GULL = [[-9.0, 31.9, ez(-1180.3)], [-7.1, 0.1, ez(-1196.0)]];   // (measured centres, world)
 let fishSpotFound = false;   // "Find the fishing spot": the float first came down in the X's water (`landFloat`, 2026-11-28)
@@ -24023,49 +24220,184 @@ function isleBirdsExtract() {
  * (`isleGullHead`, which finds the head the same way on any bird). Under the island so the island's light takes it. */
 let isleGullSrc = null;
 const _isgV = new THREE.Vector3(), _isgB = new THREE.Box3();
+/* SEATED BY THEIR FEET (2026-11-29, the owner: "some are floating not even on a structure"). Matched box-middle to box-middle
+ * the scanned gull missed every thin perch: its feet are not under the middle of its box (the tail is long), so on the flag's
+ * pole, the jetty's post and the gallery's lip the toes stood beside the perch, over 1.5 m of air at the post (measured, each
+ * toe asked what is under it: `tools/probes.js isleGullSeat`), and on the roofs they were sunk 5-15 cm. Now the new gull's TOES
+ * (the lowest 2 % of its vertices, their middle) go onto the old bird's toes, and a ray down from there finds the perch's top
+ * within 30 cm and stands them on it. */
+function isleToes(pts) {
+  pts.sort((a, b) => a.y - b.y);
+  const n = Math.max(5, Math.round(pts.length * 0.02)), c = new THREE.Vector3();
+  for (let i = 0; i < n; i++) c.add(pts[i]);
+  return c.multiplyScalar(1 / n).setY(pts[0].y);
+}
+/* AND ALIVE (same day: "they look lifeless … make it so they move their heads or something just like back and forth"). The
+ * head turns in the vertex shader now, not by moving 1,600 vertices on the CPU every frame: a weight per vertex (`aHeadW`, one
+ * for the whole flock — the geometry is shared, every bird is the same scan turned about the up axis), a pivot at the neck and
+ * a quaternion per bird (`uHeadQ`, its own material), normals turned with it. On top, the whole bird moves by its matrix about
+ * its toes: it breathes, shuffles round a little now and then on two small hops, shakes its feathers out, and every so often
+ * one near you throws its head back and calls. */
+const ISLE_GULL_HEAD = { w: null, pivot: new THREE.Vector3(), up: new THREE.Vector3(), side: new THREE.Vector3() };
 function isleGullSwap() {
   if (!isleGullSrc || !isleWorld) return;
-  const sg = isleGullSrc.geometry, SP = sg.attributes.position;
-  // the model in its own frame (its nodes' turns taken in): its floor, its height, and where its crown is
-  const M0 = isleGullSrc.matrixWorld;
-  let lo = Infinity, hi = -Infinity, crown = null; const mid = new THREE.Vector3(); const tmp = new THREE.Vector3();
-  const sb = new THREE.Box3();
-  for (let i = 0; i < SP.count; i++) { tmp.fromBufferAttribute(SP, i).applyMatrix4(M0); sb.expandByPoint(tmp); if (tmp.y > hi) { hi = tmp.y; crown = tmp.clone(); } }
-  lo = sb.min.y; sb.getCenter(mid);
-  const srcYaw = Math.atan2(crown.x - mid.x, crown.z - mid.z), srcH = hi - lo;
-  const mat = isleGullSrc.material.clone();
-  mat.metalness = 0; mat.roughness = 0.85;
+  const sg = isleGullSrc.geometry.clone(), SP = sg.attributes.position;
+  // the model in its own frame (its nodes' turns taken in): its floor, its height, its crown, its toes
+  const M0 = isleGullSrc.matrixWorld.clone(), M0i = M0.clone().invert();
+  let hi = -Infinity, crown = null; const mid = new THREE.Vector3();
+  const sb = new THREE.Box3(), sPts = [];
+  for (let i = 0; i < SP.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(SP, i).applyMatrix4(M0); sPts.push(v); sb.expandByPoint(v); if (v.y > hi) { hi = v.y; crown = v.clone(); } }
+  sb.getCenter(mid);
+  const lo = sb.min.y, srcYaw = Math.atan2(crown.x - mid.x, crown.z - mid.z), srcH = hi - lo, srcL = Math.max(sb.max.x - sb.min.x, sb.max.z - sb.min.z);
+  // the head, once, in the model's upright frame: everything over the throat near the crown, whole above the neck and fading
+  // below it; the pivot where the neck meets the shoulders, a little back from the crown toward the body
+  {
+    const neckY = hi - srcH * 0.2, f = new THREE.Vector3(crown.x - mid.x, 0, crown.z - mid.z).normalize();
+    const w = new Float32Array(SP.count);
+    for (let i = 0; i < SP.count; i++) {
+      const v = sPts[i], k = THREE.MathUtils.smoothstep(v.y, neckY - srcH * 0.1, neckY + srcH * 0.015);
+      w[i] = Math.hypot(v.x - crown.x, v.z - crown.z) < srcL * 0.42 ? k : 0;
+    }
+    sg.setAttribute('aHeadW', new THREE.BufferAttribute(w, 1));
+    const H = ISLE_GULL_HEAD;
+    H.w = w; H.pivot.set(crown.x - f.x * srcL * 0.06, neckY - srcH * 0.06, crown.z - f.z * srcL * 0.06).applyMatrix4(M0i);
+    H.up.set(0, 1, 0).transformDirection(M0i); H.side.set(f.z, 0, -f.x).transformDirection(M0i);
+  }
+  const sToe = isleToes(sPts.map((v) => v.clone()));
+  sg.computeBoundingSphere();
+  const base = isleGullSrc.material.clone();
+  base.metalness = 0; base.roughness = 0.85;
+  const perch = []; isleWorld.updateMatrixWorld(true);
+  isleWorld.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && !/gull|hitProxy/.test(o.name)) perch.push(o); });
+  const ray = new THREE.Raycaster(); ray.far = 0.65;
   isleBirds.forEach((B, i) => {
     if (B.swapped) return;
-    const old = B.m; old.updateMatrixWorld(true);
-    // the old bird where it sits
-    const OP = old.geometry.attributes.position; let top = -Infinity, oc = null; _isgB.makeEmpty();
-    for (let k = 0; k < OP.count; k++) { _isgV.fromBufferAttribute(OP, k).applyMatrix4(old.matrixWorld); _isgB.expandByPoint(_isgV); if (_isgV.y > top) { top = _isgV.y; oc = _isgV.clone(); } }
+    const old = B.m; old.updateWorldMatrix(true, false);
+    // the old bird where it sits: its box, its crown, its toes
+    const OP = old.geometry.attributes.position, oPts = []; let top = -Infinity, oc = null; _isgB.makeEmpty();
+    for (let k = 0; k < OP.count; k++) { const v = new THREE.Vector3().fromBufferAttribute(OP, k).applyMatrix4(old.matrixWorld); oPts.push(v); _isgB.expandByPoint(v); if (v.y > top) { top = v.y; oc = v.clone(); } }
     const om = _isgB.getCenter(new THREE.Vector3()), oh = _isgB.max.y - _isgB.min.y;
+    const oToe = isleToes(oPts);
+    /* (the one on the lantern's finial stood off its middle — 2026-11-29, the owner: "the seagull on top of the lighthouse is
+     * standing off center of the thing its standing on": the old bird's own feet were. On the finial its toes go on the
+     * finial's tip, the island's highest point there, measured) */
+    if (oToe.y > ISLE_GALLERY + 2) {
+      let ty = -Infinity; const tip = new THREE.Vector3();
+      for (const o of perch) {
+        if (!/lighthouse|gallery|tower/.test(o.name)) continue;      // (the merged props still hold the old birds' collapsed vertices)
+        const P = o.geometry.attributes.position; for (let k = 0; k < P.count; k++) { _isgV.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld);
+          if (_isgV.y > ty && _isgV.y < oToe.y + 0.4 && Math.hypot(_isgV.x - oToe.x, _isgV.z - oToe.z) < 0.9) { ty = _isgV.y; tip.copy(_isgV); } } }
+      if (ty > -Infinity) { oToe.x = tip.x; oToe.z = tip.z; oToe.y = tip.y; }
+    }
     const yaw = Math.atan2(oc.x - om.x, oc.z - om.z) - srcYaw + (Math.random() - 0.5) * 0.35;
-    const k = (oh / srcH) * 1.08;
-    const m = new THREE.Mesh(sg.clone(), mat);
-    m.name = 'isle_seagull';
+    const k = (Math.min(oh, 0.82) / srcH) * 1.08;            // (the jetty post's and the sea rock's were 1.22 m: giants, their toes past the post's top)
+    // the perch under the toes (rays a little round them too, the top of whatever is there)
+    let fy = oToe.y, got = false;
+    for (const [dx, dz] of [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]]) {
+      ray.set(_isgV.set(oToe.x + dx, oToe.y + 0.3, oToe.z + dz), new THREE.Vector3(0, -1, 0));
+      const h = ray.intersectObjects(perch, false)[0];
+      if (h && (!got || h.point.y > fy)) { fy = h.point.y; got = true; }
+    }
+    const m = new THREE.Mesh(sg, base.clone());
+    m.name = 'isle_seagull'; m.castShadow = true; m.receiveShadow = true;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-    // the model's own turn first (its frame from the file), then ours; its floor and middle onto the old bird's
+    // the model's own turn first (its frame from the file), then ours; its toes onto the perch under the old bird's
     const S = new THREE.Matrix4().compose(new THREE.Vector3(), q, new THREE.Vector3(k, k, k)).multiply(M0);
-    const off = new THREE.Vector3(mid.x, lo, mid.z).applyMatrix4(S);
-    S.premultiply(new THREE.Matrix4().makeTranslation(om.x - off.x, _isgB.min.y - off.y, om.z - off.z));
-    /* into the old bird's parent's frame (the merged props mesh: the island's statics are frozen, so the matrix is set once, by
-     * hand). NOT straight under the island: the fog cull shows and hides the island's children by distance, and a gull's
-     * `visible` is whether it is alive — one under the island came back from the dead as you walked back to it */
-    const par = old.parent || isleWorld; par.updateMatrixWorld(true);
-    m.matrixAutoUpdate = false; m.matrix.copy(new THREE.Matrix4().copy(par.matrixWorld).invert().multiply(S));
-    par.add(m); m.updateMatrixWorld(true);
-    m.geometry.computeBoundingSphere();
-    m.visible = old.visible && !B.gone;
-    old.visible = false;
+    const off = sToe.clone().applyMatrix4(S);
+    S.premultiply(new THREE.Matrix4().makeTranslation(oToe.x - off.x, fy - off.y, oToe.z - off.z));
+    /* into the old bird's parent's frame (the merged props mesh: the island's statics are frozen, so the matrix is set by hand).
+     * NOT straight under the island: the fog cull shows and hides the island's children by distance, and a gull's `visible` is
+     * whether it is alive — one under the island came back from the dead as you walked back to it */
+    const par = old.parent || isleWorld; par.updateWorldMatrix(true, false);
+    const parInv = par.matrixWorld.clone().invert();
+    m.matrixAutoUpdate = false; m.matrix.copy(parInv).multiply(S);
+    par.add(m); m.matrixWorld.copy(S);
+    /* (alive is not just "the old one is shown": the castle's cull hides what cannot be seen from inside and shows it again on
+     * the way out, and the island loads beside the first castle — a swap made in there took a hidden old bird for a dead one,
+     * and the old one came back on the way out. The old one is taken off the cull's list and renamed so no key of the cull's
+     * finds it again; the new one is left shown — a save asks `visible` for who is dead, and in XIII the island's props, its
+     * parent, are hidden anyway.) */
+    const hidByCastle = !!(castleHid && castleHid.includes(old));
+    m.visible = (old.visible || hidByCastle) && !B.gone;
+    if (hidByCastle) castleHid.splice(castleHid.indexOf(old), 1);
+    old.visible = false; old.name = 'isle_gull_old';
     B.old = old; B.m = m; B.swapped = true; delete B.head;
     _isgB.setFromObject(m); _isgB.getCenter(B.c); B.r = Math.max(0.2, _isgB.getSize(_isgV).length() * 0.42);
+    isleGullLife(B, S, parInv, new THREE.Vector3(oToe.x, fy, oToe.z), Math.min(oh, 0.82) * 1.08);
   });
   isleLookApply(isleWorld);                                  // (the island's lamps and night on it too)
   try { if (renderer.compileAsync) renderer.compileAsync(isleWorld, camera, scene).catch(() => {}); } catch (e) { /* a warm is never fatal */ }
   console.log('[isle] seagulls stood:', isleBirds.filter((B) => B.swapped).length);
+}
+// a bird's head in its material, and what it is doing
+function isleGullLife(B, S, parInv, toe, h) {
+  const U = { uHeadQ: { value: new THREE.Vector4(0, 0, 0, 1) }, uHeadP: { value: ISLE_GULL_HEAD.pivot } };
+  const mt = B.m.material;
+  mt.onBeforeCompile = (sh) => {
+    sh.uniforms.uHeadQ = U.uHeadQ; sh.uniforms.uHeadP = U.uHeadP;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aHeadW; uniform vec4 uHeadQ; uniform vec3 uHeadP;
+        vec3 gqRot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec4 gq = normalize(mix(vec4(0.0, 0.0, 0.0, 1.0), uHeadQ, aHeadW));
+        objectNormal = gqRot(gq, objectNormal);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed = uHeadP + gqRot(gq, transformed - uHeadP);`);
+  };
+  mt.customProgramCacheKey = () => 'isleGullHead';
+  B.life = {
+    U, S, parInv, toe, h, ph: Math.random() * 6.28,
+    yaw: 0, tip: 0, wy: 0, wt: 0, ht: Math.random() * 2,      // the head: where it looks, where it is going to
+    turn: 0, turn0: 0, turn1: 0, tt: 1, nextTurn: 4 + Math.random() * 10,   // a shuffle round on its feet
+    shake: 0, nextShake: 8 + Math.random() * 18,                // feathers shaken out
+    call: 0,                                                     // head back, beak up, calling
+  };
+}
+let isleGullCallT = 9;
+const _iglQ = new THREE.Quaternion(), _iglQ2 = new THREE.Quaternion(), _iglM = new THREE.Matrix4(), _iglM2 = new THREE.Matrix4(), _iglV = new THREE.Vector3();
+const _iglUp = new THREE.Vector3(0, 1, 0);
+function isleGullLifeTick(B, dt, d) {
+  const L = B.life, H = ISLE_GULL_HEAD;
+  L.ph += dt;
+  // the head: a quick move to a new place every second or two, held; now and then a quick double glance
+  if (L.call > 0) {
+    L.call -= dt;
+    if (L.callSnd && L.call <= 1.3) { L.callSnd = false; sfxGull(THREE.MathUtils.clamp(panTo(B.c.x, B.c.z), -1, 1), Math.min(1, d / 90)); }
+    const c = L.call;                                            // 1.6 s: back, held while it calls, and down again
+    L.wy = L.wy * 0.9; L.wt = c > 1.35 ? 0.15 : c > 0.35 ? -0.75 + 0.06 * Math.sin(L.ph * 30) : 0;
+    L.ht = 0.4;
+  } else if ((L.ht -= dt) <= 0) {
+    const glance = Math.random() < 0.25;
+    L.ht = glance ? 0.18 + Math.random() * 0.15 : 0.7 + Math.random() * 2.2;
+    L.wy = glance ? -L.wy * 0.6 : (Math.random() - 0.5) * 1.6;
+    L.wt = (Math.random() - 0.35) * 0.4;
+  }
+  const kh = Math.min(1, dt * (L.call > 0 ? 7 : 11));
+  L.yaw += (L.wy - L.yaw) * kh; L.tip += (L.wt - L.tip) * kh;
+  _iglQ.setFromAxisAngle(H.up, L.yaw); _iglQ2.setFromAxisAngle(H.side, L.tip); _iglQ.multiply(_iglQ2);
+  L.U.uHeadQ.value.set(_iglQ.x, _iglQ.y, _iglQ.z, _iglQ.w);
+  // a shuffle round: two small hops over 0.45 s to a new facing, never far from its own
+  let hop = 0;
+  if ((L.nextTurn -= dt) <= 0 && L.tt >= 1) { L.turn0 = L.turn; L.turn1 = THREE.MathUtils.clamp(L.turn + (Math.random() - 0.5) * 0.9, -0.55, 0.55); L.tt = 0; L.nextTurn = 6 + Math.random() * 14; }
+  if (L.tt < 1) {
+    L.tt = Math.min(1, L.tt + dt / 0.45);
+    const e = L.tt * L.tt * (3 - 2 * L.tt);
+    L.turn = L.turn0 + (L.turn1 - L.turn0) * e;
+    hop = Math.abs(Math.sin(L.tt * Math.PI * 2)) * L.h * 0.035;
+  }
+  // feathers shaken out: a fast shiver across, dying away
+  let sx = 1, sy = 1 + Math.sin(L.ph * 2.3) * 0.007;            // (and breathing)
+  if ((L.nextShake -= dt) <= 0 && L.shake <= 0 && L.call <= 0) { L.shake = 0.42; L.nextShake = 10 + Math.random() * 22; }
+  if (L.shake > 0) { L.shake -= dt; const s = Math.max(0, L.shake / 0.42); sx += Math.sin(L.ph * 46) * 0.07 * s; sy += 0.025 * s; }
+  // about its toes, in the world, then into its parent's frame
+  _iglM.makeTranslation(L.toe.x, L.toe.y + hop, L.toe.z)
+    .multiply(_iglM2.makeRotationY(L.turn))
+    .multiply(_iglM2.makeScale(sx, sy, sx))
+    .multiply(_iglM2.makeTranslation(-L.toe.x, -L.toe.y, -L.toe.z))
+    .multiply(L.S);
+  B.m.matrixWorld.copy(_iglM);
+  B.m.matrix.copy(L.parInv).multiply(_iglM);
 }
 const _brdP = new THREE.Vector3();
 /* The nearest sitting gull whose body the line O + tD passes within `slack` of, between 0.2 m and `far`. The blade
@@ -34518,9 +34850,17 @@ function loopSongPlay(k) {
   for (let i = 0; i < 48; i++) up[i] = Math.max(0.0001, (i / 47) ** 2);           // up a slow (x²) curve
   env.gain.value = 0.0001; env.gain.setValueCurveAtTime(up, t, L.fadeIn);
   env.connect(L.vol);
-  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = L.loopStart || 0; src.loopEnd = Math.min(L.loopEnd, buf.duration);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !L.once; src.loopStart = L.loopStart || 0; src.loopEnd = Math.min(L.loopEnd, buf.duration);
   src.connect(env); src.start(t, L.loopStart || 0);
   L.cur = { src, env };
+  if (L.once) {
+    L.spent = true; src.onended = () => { if (L.cur && L.cur.src === src) L.cur = null; };   // (played through: not again until it has been off)
+    if (L.fadeEnd) {   // (its own end eased out: the last `fadeEnd` seconds of the file down a cosine — `loopSongStop` cancels it if you go first)
+      const dur = Math.min(L.loopEnd, buf.duration) - (L.loopStart || 0), at = t + dur - L.fadeEnd, dn = new Float32Array(48);
+      for (let i = 0; i < 48; i++) dn[i] = Math.max(0.0001, 0.5 * (1 + Math.cos(Math.PI * i / 47)));
+      if (at > t + L.fadeIn) env.gain.setValueCurveAtTime(dn, at, L.fadeEnd);
+    }
+  }
 }
 function startMarauderFight() {
   const ctx = audioCtx, L = LOOP_SONGS.marauder; if (!ctx || L.cur || !lazyBuf(L.url)) return;
@@ -34536,6 +34876,11 @@ function startTavernSong() {
   const ctx = audioCtx, L = LOOP_SONGS.tavern; if (!ctx || L.cur || !lazyBuf(L.url)) return;
   if (!L.vol) { L.vol = ctx.createGain(); L.vol.connect(ctx.destination); }
   loopSongPlay('tavern');
+}
+function startKeepDockSong() {
+  const ctx = audioCtx, L = LOOP_SONGS.keepDock; if (!ctx || L.cur || !lazyBuf(L.url)) return;
+  if (!L.vol) { L.vol = ctx.createGain(); L.vol.connect(ctx.destination); }
+  loopSongPlay('keepDock');
 }
 function startCellarSong() {
   const ctx = audioCtx, L = LOOP_SONGS.cellar; if (!ctx || L.cur || !lazyBuf(L.url)) return;
@@ -34589,7 +34934,8 @@ function updateLoopSongs() {
   if (!farmFight.done && !inFort && camera.position.z < TRADER2_Z + 160) lazyBuf(LOOP_SONGS.farmers.url);
   if (inThrone && !!U && !U.retired && U.st.alive) lazyBuf(LOOP_SONGS.marauder.url);   // (decoded before the chain parts, so it starts on it)
   // (the tavern's fetched while you are in the keep, whose door is the way in)
-  if (inKeep) lazyBuf(LOOP_SONGS.tavern.url);
+  if (inKeep) { lazyBuf(LOOP_SONGS.tavern.url); lazyBuf(LOOP_SONGS.keepDock.url); lazyBuf(KEEP_ROPE_URL); }
+  const kdOn = inKeep && !inTavern && !(sailBusy && sailDir < 0);   // (from the moment the sail sets you on the pier, under its black lifting; out as you sail home)
   if (inCel) lazyBuf(LOOP_SONGS.cellar.url);   // (decoded on the way down the stairs: it starts on the look)
   /* (the Scourger's from the fight's first moment to his death: `KING.mode` past his descent — 'wait', 'descend' and 'ready' are
    * before it, 'dying' and 'gone' after; fetched as soon as you are in the temple, so it is decoded by the time he lands) */
@@ -34600,8 +34946,11 @@ function updateLoopSongs() {
                                      ['marauder', uUp, startMarauderFight, !!U && (U.retired || !U.st.alive)],
                                      ['farmers', fUp, startFarmersFight, farmFight.done],
                                      ['tavern', inTavern, startTavernSong, !inTavern],
-                                     ['cellar', celPupMusic(), startCellarSong, !inCel]]) {
+                                     ['cellar', celPupMusic(), startCellarSong, !inCel],
+                                     ['keepDock', kdOn, startKeepDockSong, !kdOn]]) {
     const L = LOOP_SONGS[k];
+    if (L.once && !on && !L.cur && !(k === 'keepDock' && inKeep && !inTavern)) L.spent = false;   // (off — in the tavern or gone home: it may start over)
+    if (L.once && on && L.spent && !L.cur) continue;
     if (on) lazyBuf(L.url);
     if (on && !L.cur && !dying && !ended && !replaying && !applyingSave) start();
     if (L.cur && (!on || dying || ended)) loopSongStop(k, gone && !dying ? L.fadeOut : 1.5);
@@ -35744,7 +36093,7 @@ function kickTick(dt) {
   if (KICK.on && KICK.chainOK) { KICK.chain -= dt; if (KICK.chain <= 0 && KICK.buf > 0) { KICK.on = false; kickLeg.visible = false; KICK.cd = 0; KICK.chainOK = false; KICK.buf = 0; startKick(); } }
   if (!KICK.on) KICK.chainOK = false;
   if (!KICK.on) return;
-  if (peeking || dying || HG.on || inspecting) { KICK.on = false; kickLeg.visible = false; return; }
+  if (peeking || dying || inspecting) { KICK.on = false; kickLeg.visible = false; return; }   // (not `HG.on`: an E pressed mid-kick cut the leg off in the air — 2026-12-02, "the interact animation and the kick animations get cut off"; the hand and the leg both play now)
   KICK.t += dt;
   const M = KICK.m, fp = kickFP(KICK.t), fi = Math.floor(fp);
   if (fi >= KICK_SEQ.length + KICK_DROP) { KICK.on = false; kickLeg.visible = false; return; }
@@ -37371,6 +37720,13 @@ bwGlb('assets/chest.glb', (gltf) => {
     let m = Infinity;
     for (let y = -0.4; y <= 0.6; y += 0.2) m = Math.min(m, SN.halfAtY(lx, y));
     hw[i] = Math.max(0, m * 0.9 - 0.08);
+    /* AND AT CREST HEIGHT, TO HER PLANKING THERE (2026-11-30, the owner: "water can still sometimes come up in this corner of the
+     * ship"): the narrowest section ×0.9 left a strip of sea 0.3-0.6 m wide inside her walls where she flares (measured at her
+     * forward hold, x local −5.8: walls ±3.36-3.43, the cut 2.77), and a crest over her sole stood in it. The sea a crest
+     * high (0.65) is cut to just inside her planking at that height (`uShipHW2`), blended from the waterline's by height. */
+    let m2 = Infinity;
+    for (let y = 0.25; y <= 0.85; y += 0.2) m2 = Math.min(m2, SN.halfAtY(lx, y));
+    oceanUniforms.uShipHW2.value[i] = Math.max(hw[i], m2 - 0.06);
   }
   oceanUniforms.uShipC.value.set(SHIP_X, SHIP_Z);
   oceanUniforms.uShipHalf.value = SN.HALF;
@@ -53964,14 +54320,19 @@ function updateMutant(dt) {
 /* The trails. Each one leaves a widening V of ripples behind it and throws a
  * little water as it comes, so from the beach there are three wakes running
  * at you out of the dark before there is anything to see. */
+/* (2026-11-29, the owner: "the water trail behind them is just a jagged mountain of water bouncing up then down"): it was an
+ * impulse at the crab EVERY FRAME and two more in its V — sixty hammer blows a second stacked on one track, faster than the
+ * water's rings could carry them away, so they piled into a ridge that pumped. Now the crab is a BODY swept through the water
+ * from where it was (the live water's own wake and V come off it), with a soft push now and then as it ploughs, and the
+ * analytic rings only where the live water does not reach. */
 function packWake(u) {
-  const p = u.g.position;
-  addRipple(p.x, p.z, 1.0 + Math.random() * 0.5);
-  // the V behind it, widening as it goes
-  for (const sg of [1, -1]) {
-    if (Math.random() < 0.7) addRipple(p.x - 1.4 - Math.random() * 1.6, p.z + sg * (0.8 + Math.random() * 1.5), 0.5 + Math.random() * 0.5);
-  }
-  if (Math.random() < 0.5) spawnSplash(p.x, p.z, 4, 1, 0, 0.6);
+  const p = u.g.position, L = u.st.wakeP || (u.st.wakeP = p.clone());
+  if (L.distanceTo(p) > 4) L.copy(p);
+  const live = WSIM.on && waterDisturb(L.x, L.z, p.x, p.z, 1.0, 0.09, 0.8, 1);
+  L.copy(p);
+  if (live) { if (Math.random() < 0.08) waterHit(p.x + 0.6, p.z + (Math.random() - 0.5), 0.9, 0.025, 0.4); }
+  else if (Math.random() < 0.12) addRipple(p.x, p.z, 0.8 + Math.random() * 0.4);
+  if (Math.random() < 0.35) spawnSplash(p.x, p.z, 4, 1, 0, 0.6);
 }
 /* THE SWIM-IN IS HEARD BEFORE IT IS SEEN. It had two sounds — a click at
  * the start and the tell at the end — and three crabs coming out of the sea
@@ -54224,7 +54585,7 @@ queueMicrotask(() => {
   pierRects = [P.J, P.LD];
   // no spray up through her boards or inside the shed (`wfxDry`)
   [P.J, P.LD].forEach((r, i) => { wfxMesh.material.uniforms.uDryA.value[i].set(r.x0, r.z0, r.x1, r.z1); wfxMesh.material.uniforms.uDryB.value[i].set(DOCK_DECK - 0.06, DOCK_DECK + 4.2); });
-  buildDockSteps(P.deckMat);
+  // (the steps down off the landing's land end are the pier's own now, off its own edge: `models/pier.js`; `buildDockSteps` was the old model's)
   // everything on it you can walk into, as the thing you can see (the piles, the posts, the table, the steps down to the boat)
   for (const c of P.colliders) rockColliders.push(c);
   for (const c of P.casters) MOON_CASTERS.push(c);
@@ -54266,6 +54627,7 @@ queueMicrotask(() => {
  * light of its own (`ROWBOAT_LANTERN`) that lights her inside and the boards and water round her and is stopped by
  * her own planking (`pBoat`), a halo in the mist, and its broken reflection on the water. */
 const ROWBOAT = { x: 0.15, z: -218.05, y: -0.06, yaw: Math.PI };
+const ROWBOAT_LANT_OFF = true;     // her lantern hangs over the lighthouse's door now (`isleBuildDoor`)
 let rowboatG = null;
 bwGlb('assets/rowboat.glb', (gltf) => {
   const g = gltf.scene; g.name = 'rowboat';
@@ -54291,13 +54653,16 @@ bwGlb('assets/rowboat.glb', (gltf) => {
   rowboatG = g;
   /* her lantern: the glass's middle, the light a hand under the cap */
   const gb = new THREE.Box3().setFromObject(glass || lant || g), L = gb.getCenter(new THREE.Vector3());
-  ROWBOAT_LANTERN.copy(L);
-  const l4 = new THREE.PointLight(0xffa860, 3.4, 8, 1.7); l4.position.copy(L); scene.add(l4); l4.userData.lpAlways = 140;
+  if (!ROWBOAT_LANT_OFF) ROWBOAT_LANTERN.copy(L);
+  /* (HER LANTERN IS GONE to the lighthouse's door — 2026-11-30, the owner: "take it off there and put it there": `isleBuildDoor`.
+   * Its meshes hidden, its light at nothing, its halo out, the pier's in-shader lamp for it sent away; the rest of her as she was.) */
+  if (ROWBOAT_LANT_OFF) { if (glass) glass.visible = false; if (lant) lant.visible = false; }
+  const l4 = new THREE.PointLight(0xffa860, ROWBOAT_LANT_OFF ? 0 : 3.4, 8, 1.7); l4.position.copy(L); scene.add(l4); l4.userData.lpAlways = 140;
   g.userData.l4 = l4; g.userData.L0 = L.clone();
-  PIER.uniforms.uLampP.value[3].copy(L);
-  const halo = new THREE.Sprite(PIER.halos[0].material.clone()); halo.material.opacity = 0.36; halo.scale.setScalar(1.0); halo.position.copy(L); halo.renderOrder = 3; scene.add(halo);
+  PIER.uniforms.uLampP.value[3].copy(ROWBOAT_LANT_OFF ? new THREE.Vector3(0, -900, 0) : L);
+  const halo = new THREE.Sprite(PIER.halos[0].material.clone()); halo.material.opacity = 0.36; halo.scale.setScalar(1.0); halo.position.copy(L); halo.renderOrder = 3; halo.visible = !ROWBOAT_LANT_OFF; scene.add(halo);
   g.userData.halo = halo;
-  lampGlitter(L, 0xffa860, 0.8);
+  if (!ROWBOAT_LANT_OFF) lampGlitter(L, 0xffa860, 0.8);
   /* her hull's box for the light (`pBoat`): along her length (local x, turned by her yaw), her beam, keel to gunwale */
   const hull = g.getObjectByName('hull'), hb = new THREE.Box3();
   hull.geometry.computeBoundingBox(); hb.copy(hull.geometry.boundingBox);
@@ -54328,6 +54693,10 @@ bwGlb('assets/rowboat.glb', (gltf) => {
   }
   const gunY = gun.length ? gun.slice().sort((a, b) => a - b)[Math.floor(gun.length / 2)] : 0.85;
   PIER.uniforms.uBoatB.value.set((hb.max.x - hb.min.x) / 2, (hb.max.z - hb.min.z) / 2 - 0.02, ROWBOAT.y + hb.min.y, ROWBOAT.y + gunY);
+  { // (and no spray drawn inside her: the third of the water's dry boxes, her hull's box to a hand over her gunwale — `wfxDry`)
+    const hx = (hb.max.x - hb.min.x) / 2, hz = (hb.max.z - hb.min.z) / 2, U = wfxMesh.material.uniforms;
+    U.uDryA.value[2].set(ROWBOAT.x - hx, ROWBOAT.z - hz, ROWBOAT.x + hx, ROWBOAT.z + hz); U.uDryB.value[2].set(-1.5, ROWBOAT.y + gunY + 0.12);
+  }
   MOON_CASTERS.push({ cx: ROWBOAT.x, cz: ROWBOAT.z, yaw: -ROWBOAT.yaw, hx: (hb.max.x - hb.min.x) / 2 * 0.9, hz: (hb.max.z - hb.min.z) / 2 * 0.8, y0: -1, y1: ROWBOAT.y + gunY });
   /* her lines: bow and stern to the jetty's cleats, hanging slack. (2026-11-27, the owner: "make sure these ropes are actually
    * connected to the boat right now they are just floating": they were made fast 0.75 m off her centreline, which at her
@@ -54391,7 +54760,7 @@ function rowboatRide(dt) {
   if (U.l4) U.l4.position.y = U.L0.y + _rbR.y;
   if (U.halo) U.halo.position.y = U.L0.y + _rbR.y;
   if (U.box) U.box.position.y = 0.26 + _rbR.y;
-  if (U.L0) { ROWBOAT_LANTERN.y = U.L0.y + _rbR.y; PIER.uniforms.uLampP.value[3].y = ROWBOAT_LANTERN.y; }
+  if (U.L0 && !ROWBOAT_LANT_OFF) { ROWBOAT_LANTERN.y = U.L0.y + _rbR.y; PIER.uniforms.uLampP.value[3].y = ROWBOAT_LANTERN.y; }
   // her lines laid again as she lifts and settles (a few millimetres is not worth a new tube)
   if (Math.abs(_rbR.y - _rbR.lineY) > 0.006 && ((_rbR.lineT = (_rbR.lineT || 0) - dt) <= 0)) { _rbR.lineT = 0.25; _rbR.lineY = _rbR.y; rowboatLines(g); }   // (four times a second at most: each is a new tube)
   // her lifts and settles in the live water
@@ -55719,20 +56088,42 @@ scene.add(fisherman);
   const base = new THREE.Mesh(new THREE.BoxGeometry(boxW, 0.05, boxD), crateWood);
   base.position.y = boxH - 0.025;
   gut.add(base);
-  // and what is in it: two fish, pale side up, and the knife across the rim
-  const fishMatt = new THREE.MeshStandardMaterial({
-    color: 0x8d9aa6, roughness: 0.55, metalness: 0.12, flatShading: true, emissive: 0x27303a });
-  for (const [fx, fz, fr] of [[-0.13, 0.05, 0.35], [0.12, -0.06, -0.5]]) {
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), fishMatt);
-    body.scale.set(1.7, 0.40, 0.68);
-    body.position.set(fx, boxH + 0.03, fz);
-    body.rotation.y = fr;
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.1, 4), fishMatt);
-    tail.position.set(fx - Math.cos(fr) * 0.21, boxH + 0.03, fz + Math.sin(fr) * 0.21);
-    tail.rotation.set(Math.PI / 2, 0, -fr);
-    tail.scale.set(1, 1, 0.4);
-    gut.add(body, tail);
-  }
+  /* and what is in it: two tuna on their sides, and the knife across the rim. (2026-11-29, the owner: "replace the ai fish in
+   * front of the old fisherman with this fish model" — "Tuna Fish" by GoldenZtuff, CC-BY-4.0, `assets/tuna.glb` from
+   * `tools/tuna_pack.py`; they were an icosahedron and a cone each.) The scan is rigged, but a fish in a crate is still: its
+   * meshes are taken in their rest pose as plain meshes, measured, laid flat (its height turned to the crate's floor, its
+   * length along the crate) and scaled to 0.42 / 0.36 m nose to tail, lying on the boards he guts on (the crate's top). */
+  bwGlb('assets/tuna.glb', (gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    const parts = []; gltf.scene.traverse((o) => { if (o.isMesh) parts.push(o); });
+    const proto = new THREE.Group();
+    for (const o of parts) {
+      const g2 = o.geometry.clone(); g2.deleteAttribute('skinIndex'); g2.deleteAttribute('skinWeight');
+      g2.applyMatrix4(o.matrixWorld);
+      const m = o.material; m.metalness = 0;
+      const mm = new THREE.Mesh(g2, m); mm.castShadow = false; proto.add(mm);
+    }
+    const bb = new THREE.Box3().setFromObject(proto), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    for (const mm of proto.children) mm.geometry.translate(-c.x, -c.y, -c.z);
+    // its own axes by size: length > height > width (a tuna is deep and thin). Laid ON ITS SIDE: length along the crate's x,
+    // height across it (z), its width — the thin way — standing up
+    const ax = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], dims = [sz.x, sz.y, sz.z];
+    const ord = [0, 1, 2].sort((a, c2) => dims[c2] - dims[a]), len = dims[ord[0]];
+    const Mf = new THREE.Matrix4().makeBasis(ax[ord[0]], ax[ord[1]], ax[ord[2]]);
+    const Mt = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0));
+    if (Mf.determinant() * Mt.determinant() < 0) Mt.makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
+    const lay = new THREE.Quaternion().setFromRotationMatrix(Mt.multiply(Mf.transpose()));
+    for (const [fx, fz, fr, L, side] of [[-0.12, 0.04, 0.35, 0.42, 1], [0.13, -0.06, -0.5, 0.36, -1]]) {
+      const f = proto.clone(true), k = L / len;
+      f.scale.setScalar(k);
+      // turned on the crate by `fr`, and the second one flipped end for end (nose the other way)
+      f.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), fr + (side < 0 ? Math.PI : 0)).multiply(lay);
+      f.updateMatrixWorld(true);
+      const fb = new THREE.Box3().setFromObject(f);
+      f.position.set(fx, boxH - fb.min.y + 0.002, fz);           // its lower side on the boards he works on (the crate's top, at boxH)
+      gut.add(f);
+    }
+  }, () => {});
   const steel = new THREE.MeshStandardMaterial({ color: 0x9aa4b0, roughness: 0.4, metalness: 0.5, flatShading: true, emissive: 0x191d22 });
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.008, 0.028), steel);
   blade.position.set(0.16, boxH + 0.03, 0.16); blade.rotation.y = -0.5;
@@ -59398,7 +59789,7 @@ function startBunkerAudio() {
 const PLAYER_R = 0.4;
 let insideTower = false, groundY = 0, stairY = null;
 let wbBerm = null;                             // the whale's berm as a height grid (buildWhaleBeach)
-let stairTurns = 0, lastStairA = 0, doorHeard = false, atLanternTop = false;
+let stairTurns = 0, lastStairA = 0, doorHeard = false, atLanternTop = false, stairOver = 0;   // (stairOver: how far round past the top of the island's stair, on its landing, in turns)
 const _towerV = new THREE.Vector2();
 function updateTower(dt) {
   const dx = camera.position.x - LH_X, dz = camera.position.z - LH_Z;
@@ -62115,7 +62506,7 @@ function musicGuard() {
   fix(wreckThemeVol, v * WRECK_THEME_LEVEL);
   fix(IC.vol, hidden ? 0 : icGain());                                // the call at the desk (his voice: the master's level)
   fix(TB.bus, hidden ? 0 : settings.volume);                          // and the bedroom's storm under it
-  const playing = musicSrc || samScore || passSrc || endSong || wlSrc || ERASE.src || (minoSong && !minoSong.done) || (skrimSong && !skrimSong.done) || !!skrimFightM || !!LOOP_SONGS.marauder.cur || !!LOOP_SONGS.farmers.cur || !!LOOP_SONGS.tavern.cur || !!LOOP_SONGS.scourger.cur || !!LOOP_SONGS.cellar.cur || (IC.on && !IC.ended && !!IC.src);
+  const playing = musicSrc || samScore || passSrc || endSong || wlSrc || ERASE.src || (minoSong && !minoSong.done) || (skrimSong && !skrimSong.done) || !!skrimFightM || !!LOOP_SONGS.marauder.cur || !!LOOP_SONGS.farmers.cur || !!LOOP_SONGS.tavern.cur || !!LOOP_SONGS.scourger.cur || !!LOOP_SONGS.cellar.cur || !!LOOP_SONGS.keepDock.cur || (IC.on && !IC.ended && !!IC.src);
   if (playing && ctx.state === 'suspended' && started && !frozen()) ctx.resume().catch(() => {});
 }
 function animateFrame() {
@@ -62144,7 +62535,7 @@ function animateFrame() {
     FOG_SCAT.x = inSewer ? FOG_SCAT_K.sew : THREE.MathUtils.lerp(FOG_SCAT_K.drain, FOG_SCAT_K.room, drainRoomK); }
   skyUniforms.uMoonDir.value = inDojo ? DOJO_MOON : MOON_DIR;
   updateDojoSky();   // the dojo has a night of its own now; the beach's sky is hidden while it is up
-  if (inKeep) { FOG_KEEP2.x = performance.now() * 0.001; FOG_KEEP2.y = KEEP_Y + KEEP_SEA; FOG_KEEP2.z = 2.9; FOG_KEEP2.w = 0.13; FOG_KEEP.x = KEEP_MOON.x; FOG_KEEP.y = KEEP_MOON.y; FOG_KEEP.z = KEEP_MOON.z; }
+  if (inKeep) { FOG_KEEP2.x = performance.now() * 0.001; FOG_KEEP2.y = KEEP_Y + KEEP_SEA; FOG_KEEP2.z = KEEP_MIST_H; FOG_KEEP2.w = KEEP_MIST_D; FOG_KEEP.x = KEEP_MOON.x; FOG_KEEP.y = KEEP_MOON.y; FOG_KEEP.z = KEEP_MOON.z; }
   else if (isleMagicK > 0) { FOG_KEEP2.x = performance.now() * 0.001; FOG_KEEP2.y = OCEAN_Y + ISLE_MIST.sea; FOG_KEEP2.z = ISLE_MIST.h; FOG_KEEP2.w = ISLE_MIST.d * (1 + 0.25 * Math.sin(performance.now() * 0.00011)); FOG_KEEP.x = MOON_DIR.x; FOG_KEEP.y = MOON_DIR.y; FOG_KEEP.z = MOON_DIR.z; }
   updateCritters();
   updateTribe();
@@ -62283,24 +62674,33 @@ function animateFrame() {
     sharpenFrame();
     return;
   }
+  /* THE CAMERA IS NEVER LEFT ON ITS SIDE (2026-12-02, the owner, with a screenshot of the view tilted: "there is a glitch where if
+   * you get hit you go sideways like this. it just happened when i got hit while kicking"). A hit's shake and a kick's lean are put
+   * on the camera for this draw only and taken off after it — and anything that threw between the two left it rolled: the next
+   * mousemove (`applyLook`) read the rolled camera back into the look and kept the roll for good. The taking-off is in a `finally`
+   * now, the look never keeps a roll (`applyLook`), and a roll left on the camera in play is levelled each frame (`levelLook`) */
   const hRoll = hitRoll + maceLean + hurtShock * hurtRollK + stepRoll * stepRollK;
   const hPitch = hurtShock * hurtPitchK;
+  levelLook();
   if (hRoll) camera.rotateZ(hRoll);
   if (hPitch) camera.rotateX(hPitch);
   if (slamDip) camera.position.y -= slamDip;
-  ragOutAll(Math.min(0.05, dt));   // (the game's own frame time — hitstop, the kill's slow-motion and a probe's fixed clock included; it was the wall clock, `_roDt`)
-  cullUnitModels();
-  lodTick();                 // (far meshes drawn coarse: see FAR DETAIL)
-  const _fm = farMaskBegin();
   const _cutCam = keyCut && keyCut.ship && keyCut.live && shipKeyCam ? shipKeyCam : null;   // (the ship's key, seen from her deck: `updateShipKeyCut`)
-  try { wsimStep(dt); } catch (e) { bwFrameErr(e); }        // the live water, a step on before the sea is drawn reading it
-  lodBegin();
-  try { renderer.render(scene, _cutCam || camera); } finally { lodEnd(); }   // (the coarse shapes live only for this draw)
-  farMaskEnd(_fm);
-  if (HAND_LUM.want) handLumSample();         // (a hand coming out — the taunt, the grab — is lit to the frame just drawn)
-  if (slamDip) camera.position.y += slamDip;
-  if (hPitch) camera.rotateX(-hPitch);
-  if (hRoll) camera.rotateZ(-hRoll);
+  try {
+    ragOutAll(Math.min(0.05, dt));   // (the game's own frame time — hitstop, the kill's slow-motion and a probe's fixed clock included; it was the wall clock, `_roDt`)
+    cullUnitModels();
+    lodTick();                 // (far meshes drawn coarse: see FAR DETAIL)
+    const _fm = farMaskBegin();
+    try { wsimStep(dt); } catch (e) { bwFrameErr(e); }        // the live water, a step on before the sea is drawn reading it
+    lodBegin();
+    try { renderer.render(scene, _cutCam || camera); } finally { lodEnd(); }   // (the coarse shapes live only for this draw)
+    farMaskEnd(_fm);
+    if (HAND_LUM.want) handLumSample();         // (a hand coming out — the taunt, the grab — is lit to the frame just drawn)
+  } finally {
+    if (slamDip) camera.position.y += slamDip;
+    if (hPitch) camera.rotateX(-hPitch);
+    if (hRoll) camera.rotateZ(-hRoll);
+  }
   renderer.autoClear = false;
   // a film has nobody's hands in it: the whale's farewell is shown without what you are holding
   if (!_cutCam && (viewmodel.visible || elvCarrying) && !(wbFareCut && wbFareCut.cue && wbFareCut.cue.cut) && !(crabCut && crabCut.t >= CRAB_T.cut) && !tmpCut) {   // (and the puppet in your arms, which is not a held item)
@@ -82260,6 +82660,7 @@ const TRIBE_X = 11.4, TRIBE_Z = CAT_OUT_Z - 36;
  * triangles come, and twelve thousand of them re-sort every frame the camera moves — Henry's hair's lesson), no
  * metal (there is nothing here for metal to reflect), and a little of its own colour lifted so it reads at night. */
 const FISH_SPOT = { x: -10, z: TRIBE_Z + 22.5 };            // the X: in the water, a few metres past the tree's crown (and clear of the chart's fold-crossing at x -6: drawn on it the X sat in the worn hole)
+if (Math.abs(FISH_SPOT.z - BRK_CALM[1]) > 0.5 || Math.abs(SNORK_Z - BRK_CALM[0]) > 0.5) console.warn('BRK_CALM is stale: the breakers calm where the snorkeler / fishing spot used to be', FISH_SPOT.z, SNORK_Z);
 const TREE_SPOT = { x: 5.4, z: TRIBE_Z + 22, yaw: -0.31, k: 1.8 };     // its roots, on the sand above the wash; leaning out to sea — 22 m short of the five's fire (it stood 10.5 m past it until 2026-10-15: "move the tree with the fishing spot a little before the campfire")
 const FISH_FAR = 150;                                    // nothing here moves past this
 let treeG = null, treeMixer = null;
@@ -87571,7 +87972,11 @@ const KEEP_WADE = -1.95;                  // off the shelf you are in the sea, c
 const KEEP_EDGE = 46;                     // the drawn world ends: the walk stops at the rim of the shelf
 const KEEP_SPAWN = { x: -5.4, z: 34.4, yaw: 0.0 };   // the end of the long south pier, facing the rock
 const KEEP_MOOR = { x: -0.95, z: 30.6, yaw: 0.0 };   // the boat, alongside its east side
-const KEEP_FOG = { color: new THREE.Color(0x2a1335), density: 0.016 };   // a violet night haze: the horizon IS this colour
+const KEEP_FOG = { color: new THREE.Color(0x121a1c), density: 0.020 };
+/* THE FOG ON THE TAVERN'S ISLAND (2026-11-30, the owner: "have a nice fog to the island too but not too much to where you cant see
+ * anything"): the sea mist (`bwMistDepth`: its scale height and density) lies deeper and climbs higher up the rock — 2.9 → 4.6 m,
+ * 0.13 → 0.17 — and the haze over everything is 0.020; the tower stays plain from the pier's end, the island's foot is in it */
+const KEEP_MIST_H = 4.6, KEEP_MIST_D = 0.17;   // a storm's slate haze: the horizon IS this colour (violet 0x2a1335 until 2026-11-30, the owner: "not so happy and bright … a dark brooding island")
 const KEEP_LOAD_NEAR = 90;                // fetched on the walk up to the pier, not on the press
 const SAIL_OUT = 0.55, SAIL_HOLD = 1.6, SAIL_IN = 0.75;
 
@@ -87611,124 +88016,118 @@ const KEEP_MOON = new THREE.Vector3(-0.27, 0.66, -0.70).normalize();
  * silver lining; the moon wears a faint 22-degree halo. Every term is in
  * linear light through three's own tone map, like the rest of this sky. */
 const keepSkyU = { uStarAt: { value: -100 } };
+/* THE KEEP'S SKY, A STORM (rebuilt 2026-11-30, the owner: "it should be a dark and strange place … storm clouds over top with a
+ * skybox where the clouds hold depth and there is lightning in the sky … cinematic lighting and get rid of that bright light in the
+ * sky and do the moon like how it is in game and have the light coming from that. it should be ominous and somewhat scary").
+ * - THE MOON IS THE GAME'S MOON: the beach sky's own disc (drawn in screen space at `MOON_ANG_R`, its real face off the moon map,
+ *   a terminator, earthshine) at `KEEP_MOON`, with only its close halo — the wide bloom and the bright hole torn in the cloud are
+ *   gone. The island's key (`rakeLight`) and the moonbeams come from it.
+ * - THREE DECKS of storm cloud at their own heights and paces (the desert's way), the high one thin, the low one heavy and near
+ *   black in its belly; each lit on the side toward the moon, silver where a thin edge stands in front of it, and drifting ACROSS
+ *   the moon so it is veiled and comes out again.
+ * - THE LIGHTNING IS THE BEACH'S (`boltStrike`/`updateLightning`, on in the keep now, all round the island and more often): the
+ *   cloud round each strike lit from inside, the stroke itself, the island washed by `boltLight`/`boltAmb`, its thunder after. */
+const KEEP_SKY_MOON = { uRes: { value: new THREE.Vector2(1, 1) }, uMoonNdc: { value: new THREE.Vector2(0, 0) }, uMoonR: { value: 0.1 } };
 function makeKeepSky() {
   return new THREE.ShaderMaterial({
-    uniforms: { uHor: { value: KEEP_FOG.color }, uTime: skyUniforms.uTime, uMoon: { value: KEEP_MOON }, uStarAt: keepSkyU.uStarAt, uK2: { value: FOG_KEEP2 } },
+    uniforms: { uHor: { value: KEEP_FOG.color }, uTime: skyUniforms.uTime, uMoon: { value: KEEP_MOON }, uK2: { value: FOG_KEEP2 },
+      uRes: KEEP_SKY_MOON.uRes, uMoonNdc: KEEP_SKY_MOON.uMoonNdc, uMoonR: KEEP_SKY_MOON.uMoonR, uMoonMap: skyUniforms.uMoonMap, uMoonMapK: skyUniforms.uMoonMapK,
+      uBolt: skyUniforms.uBolt, uBoltLine: skyUniforms.uBoltLine, uBoltSeed: skyUniforms.uBoltSeed },
     vertexShader: 'varying vec3 vW; void main(){ vW = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: /* glsl */`
-      uniform vec3 uHor; uniform vec3 uMoon; uniform float uTime; uniform float uStarAt; uniform vec4 uK2; varying vec3 vW;
+      uniform vec3 uHor; uniform vec3 uMoon; uniform float uTime; uniform vec4 uK2; varying vec3 vW;
+      uniform vec2 uRes; uniform vec2 uMoonNdc; uniform float uMoonR; uniform sampler2D uMoonMap; uniform float uMoonMapK;
+      uniform vec4 uBolt; uniform float uBoltLine; uniform float uBoltSeed;
       ${SKY_CLOUDS}
       ${KEEP_MIST_GLSL}
-      vec3 streak(vec3 d, vec3 s, vec3 dir, float ph) {
-        vec3 head = normalize(s + dir * ph * 0.55);
-        vec3 tail = normalize(s + dir * max(ph * 0.55 - 0.16, 0.0));
-        vec3 ab = head - tail, ap = d - tail;
-        float h = clamp(dot(ap, ab) / max(dot(ab, ab), 1e-7), 0.0, 1.0);
-        float dist = length(ap - ab * h);
-        return vec3(1.0, 0.90, 1.0) * smoothstep(0.0018, 0.0, dist) * h * h * sin(3.14159 * ph) * 2.2;
-      }
       void main(){
         vec3 d = normalize(vW - cameraPosition);
-        float e = d.y;
-        vec3 zen = vec3(0.0016, 0.0012, 0.0080);
-        vec3 mid = vec3(0.013, 0.0048, 0.028);
-        vec3 c = mix(uHor, mid, smoothstep(0.0, 0.25, e));
-        c = mix(c, zen, smoothstep(0.20, 0.80, e));
-        float md = max(dot(d, uMoon), 0.0);
-        c += vec3(0.034, 0.009, 0.026) * exp(-e * e / 0.005) * (0.5 + 0.5 * md);      // a rose band on the sea's rim
+        float e = d.y, y = max(e, 0.0);
+        vec3 zen = vec3(0.0009, 0.0011, 0.0015), mid = vec3(0.0042, 0.0052, 0.0060);
+        vec3 c = mix(uHor, mid, smoothstep(0.0, 0.22, e));
+        c = mix(c, zen, smoothstep(0.18, 0.75, e));
         if (e < 0.0) c = uHor;
-        float up = smoothstep(0.03, 0.30, e);
-
-        // THE MILKY WAY: a band across the sky, grained, with a lane of dust down it
-        vec3 mwN = normalize(vec3(0.35, 0.28, -0.89));
-        vec3 u1 = normalize(cross(mwN, vec3(0.0, 1.0, 0.0))), u2 = cross(mwN, u1);
-        float mwd = dot(d, mwN);
-        float band = exp(-mwd * mwd / 0.028);
-        vec2 mq = vec2(dot(d, u1), dot(d, u2)) * 5.0;
-        c += vec3(0.022, 0.016, 0.036) * band * (0.35 + 1.2 * skF(mq * 3.0 + 7.0)) * up;
-        c -= vec3(0.010, 0.008, 0.016) * band * smoothstep(0.55, 0.72, skF(vec2(mq.x * 6.0, mwd * 40.0) + 3.0)) * up;
-        c = max(c, vec3(0.0));
-
-        // STARS, thicker in the band, and every one of them twinkling on its own count
+        float md = max(dot(d, uMoon), 0.0);
+        c += vec3(0.20, 0.25, 0.34) * pow(md, 6.0) * 0.12 + vec3(0.45, 0.50, 0.60) * pow(md, 60.0) * 0.22;   // the game moon's close halo, no more
+        // a few stars, only where the cloud lets them through (the decks below cover them)
         vec3 sc = floor(d * 230.0);
         float sh = skH(sc.xy + sc.z * 7.31);
         vec3 sp = (sc + 0.5 + (vec3(skH(sc.yz + 1.3), skH(sc.zx + 2.7), skH(sc.xy + 4.1)) - 0.5) * 0.6) / 230.0;
-        float sdist = length(d - normalize(sp));
-        float tw = 0.55 + 0.45 * sin(uTime * (1.3 + 4.0 * skH(sc.xz + 9.1)) + sh * 60.0);
-        vec3 scol = mix(vec3(0.75, 0.72, 1.0), vec3(1.0, 0.80, 0.86), skH(sc.zy + 5.0));
-        c += scol * step(0.972 - band * 0.05, sh) * smoothstep(0.0017, 0.0004, sdist) * (0.35 + 0.65 * skH(sc.xz)) * tw * up;
-
-        // AURORA: curtains on the side away from the moon, drawing slowly along
-        {
-          vec3 an = normalize(vec3(0.55, 0.0, -0.83));
-          vec3 hd = normalize(vec3(d.x, 0.0001, d.z));
-          float face = max(dot(hd, an), 0.0);
-          if (face > 0.0 && e > 0.02) {
-            vec2 p2 = d.xz / (d.y + 0.35);
-            float x = dot(p2, vec2(-an.z, an.x));
-            float wave = skF(vec2(x * 1.1 + uTime * 0.028, uTime * 0.017));
-            float fold = skF(vec2(x * 8.0 - uTime * 0.06, 1.3 + uTime * 0.01));
-            float base = 0.08 + wave * 0.16;
-            float hb = smoothstep(base, base + 0.03, e) * smoothstep(base + 0.45, base + 0.06, e);
-            float a = hb * pow(face, 1.6) * (0.25 + 1.1 * fold) * smoothstep(0.30, 0.70, wave + 0.25);
-            vec3 ac = mix(vec3(0.015, 0.15, 0.11), vec3(0.13, 0.03, 0.19), smoothstep(base, base + 0.36, e));
-            c += ac * a * 0.60;
-          }
-        }
-
-        // THE MOON, its glow, and the ring of ice round it
-        c += vec3(0.070, 0.034, 0.070) * pow(md, 5.0);
-        c += vec3(0.28, 0.18, 0.26) * pow(md, 80.0);
-        float ang = acos(clamp(md, -1.0, 1.0));
-        c += vec3(0.020, 0.017, 0.032) * exp(-pow((ang - 0.38) / 0.020, 2.0));
-        {
-          vec3 t1 = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoon);
-          vec2 mp = vec2(dot(d, t1), dot(d, t2)) / 0.040;
+        c += vec3(0.55, 0.58, 0.66) * step(0.985, sh) * smoothstep(0.0017, 0.0004, length(d - normalize(sp))) * 0.45 * smoothstep(0.05, 0.3, e);
+        // THE MOON (the beach sky's own, in screen space)
+        vec2 mp = ((gl_FragCoord.xy / uRes) * 2.0 - 1.0 - uMoonNdc) * vec2(uRes.x / uRes.y, 1.0) / uMoonR;
+        float mr = length(mp);
+        if (mr < 1.0 && md > 0.5) {
+          vec3 n = vec3(mp, sqrt(1.0 - mr * mr));
           float mare = smoothstep(0.46, 0.62, skF(mp * 1.35 + vec2(3.1, 7.7)));
-          c += mix(vec3(2.3, 2.05, 2.2), vec3(1.25, 1.10, 1.30), mare * 0.8) * smoothstep(0.99905, 0.99935, md);
-        }
-
-        // THE CLOUDS: a warped deck that billows as it goes, silver where it thins near the moon
-        float cov = 0.0;
-        if (e > -0.01) {
-          vec2 q = d.xz / (d.y + 0.28) * 0.95;
-          vec2 w = vec2(uTime * 0.020, uTime * 0.007);
-          vec2 warp = vec2(skF(q * 0.8 + w * 0.6), skF(q * 0.8 + 5.2 - w * 0.5)) - 0.5;
-          vec2 qq = q + warp * 1.1;
-          float f = skF(qq + w) * 0.7 + skF(qq * 2.4 - w * 1.6) * 0.3;
-          cov = smoothstep(0.40, 0.64, f) * smoothstep(-0.01, 0.12, e);
-          vec2 toM = normalize(uMoon.xz / (uMoon.y + 0.28) * 0.95 - q + 1e-4);
-          vec2 q2 = qq + toM * 0.05;
-          float f2 = skF(q2 + w) * 0.7 + skF(q2 * 2.4 - w * 1.6) * 0.3;
-          float rim = clamp((f - f2) * 6.0 + 0.2, 0.0, 1.0);
-          float near = pow(md, 22.0);      // only the cloud right round the moon is lit: in front of you, a wider lift washed the whole deck
-          vec3 dark = vec3(0.016, 0.008, 0.030) + uHor * 0.55;
-          vec3 lit = mix(vec3(0.08, 0.045, 0.11), vec3(0.66, 0.42, 0.60), near);
-          vec3 cc = mix(dark, lit, clamp(rim * (0.45 + 0.55 * near) + near * 0.35, 0.0, 1.0));
-          float edge = smoothstep(0.40, 0.47, f) * (1.0 - smoothstep(0.47, 0.60, f));
-          cc += vec3(0.95, 0.72, 0.98) * edge * pow(md, 12.0) * 0.9;
-          cc += vec3(0.05, 0.014, 0.040) * (1.0 - smoothstep(0.0, 0.25, e));           // lit from under by the rose rim
-          c = mix(c, cc, cov * 0.95);
-          // a second, higher and quicker deck of streaks
-          float sk = skF(vec2(q.x * 0.35, q.y * 3.2) + w * 3.0);
-          float str = smoothstep(0.55, 0.78, sk) * smoothstep(0.05, 0.3, e) * (1.0 - cov);
-          c = mix(c, vec3(0.04, 0.022, 0.06) + vec3(0.30, 0.18, 0.30) * near, str * 0.35);
-        }
-
-        // SHOOTING STARS: one every few seconds, somewhere; and one in front of you as you land
-        {
-          float P = 6.5, k = floor(uTime / P), ph = (uTime - k * P) / 0.9;
-          if (ph < 1.0 && skH(vec2(k, 3.7)) < 0.6) {
-            vec3 s0 = normalize(vec3(skH(vec2(k, 1.1)) - 0.5, 0.35 + 0.35 * skH(vec2(k, 2.2)), skH(vec2(k, 4.4)) - 0.5));
-            vec3 dir = normalize(cross(s0, normalize(vec3(skH(vec2(k, 5.5)) - 0.5, 1.0, skH(vec2(k, 6.6)) - 0.5))));
-            c += streak(d, s0, dir, ph) * (1.0 - cov);
+          float fine = skF(mp * 6.0 + 11.0);
+          vec3 L = normalize(vec3(-0.30, 0.12, 1.0));
+          float lit = clamp(dot(n, L) * 1.15, 0.0, 1.0), limb = 0.55 + 0.45 * n.z;
+          vec3 base = mix(vec3(0.92, 0.90, 0.84), vec3(0.50, 0.50, 0.52), mare * 0.85) * (0.86 + 0.28 * fine);
+          if (uMoonMapK > 0.5) {
+            vec2 muv = vec2(0.5 + atan(n.x, n.z) * 0.15915494, 0.5 + asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
+            float ml = texture2D(uMoonMap, muv).r;
+            base = mix(base, mix(vec3(0.50, 0.50, 0.52) * 0.92, vec3(0.92, 0.91, 0.86) * 1.04, smoothstep(0.08, 0.92, ml)), uMoonMapK);
           }
-          float ap = (uTime - uStarAt) / 1.15;
-          if (ap > 0.0 && ap < 1.0) c += streak(d, normalize(vec3(-0.30, 0.46, -0.83)), normalize(vec3(0.95, -0.28, -0.12)), ap) * 1.3 * (1.0 - cov * 0.7);
+          c = mix(c, base * lit * limb + vec3(0.030, 0.038, 0.055), smoothstep(1.0, 0.94, mr));
         }
-        // the moon's light held in the air round it: a wide soft bloom that the mist and the thin cloud carry
-        c += vec3(0.070, 0.056, 0.095) * pow(md, 40.0) + vec3(0.014, 0.010, 0.022) * pow(md, 10.0);
-        // and the mist lying on the sea, the same layer the island stands in, to the horizon
+        // THE DECKS: far and high first, the heavy low one over it
+        vec3 bd = normalize(uBolt.xyz); float bk = max(dot(d, bd), 0.0);
+        float thickAll = 0.0;
+        if (e > -0.02) {
+          vec2 toMh = normalize(uMoon.xz + vec2(1e-4));
+          /* (2026-11-30, the owner: "make sure the whole skybox above the island is detailed and have depth": overhead the decks
+           * thinned to black and their bellies were the black of the sky. Fuller the higher you look (the threshold falls with
+           * elevation), four octaves of billow, and EVERY deck lit on its side toward the moon — a cold grey away from it, silver
+           * close round it — over bellies dark but not black; the low decks hazed toward the horizon, so the dome has a near and
+           * a far to it everywhere you look) */
+          float near = pow(md, 24.0), wide = pow(md, 3.0);
+          for (int L = 0; L < 3; L++) {
+            float fl = float(L);
+            float hh = 0.55 - fl * 0.17;
+            vec2 q = d.xz / (hh * 0.5 + y) * (3.2 + fl * 1.0) + vec2(uTime * (0.014 + fl * 0.012), uTime * (0.004 + fl * 0.004)) + fl * 17.3;   // (×2: overhead one mass filled the dome; the low deck the quickest: near cloud slides over far)
+            /* (2026-11-30, the owner: "make sure all the skyboxes move and the clouds move through the sky in a seamless cycle … real
+             * and have depth and life": each deck's shape is WARPED by a slower field of its own that drifts the other way, the beach
+             * sky's own trick — the masses billow and change as they cross instead of sliding by as a printed sheet. The clock only
+             * ever runs on: there is no loop to see) */
+            q += (vec2(skF(q * 0.18 + vec2(uTime * 0.006, fl * 3.1)), skF(q * 0.18 + vec2(7.3, -uTime * 0.005 + fl))) - 0.5) * 1.6;
+            float base = skF(q * 0.30) * 0.55 + skF(q * 0.70 + 2.0) * 0.30 + skF(q * 1.5 + 4.0) * 0.15;
+            float det0 = skF(q * 2.0) * 0.6 + skF(q * 4.4 + 1.3) * 0.4;
+            float det = mix(det0, det0 * 0.75 + skF(q * 9.6 + 5.1) * 0.17 + skF(q * 19.0 + 8.0) * 0.08, smoothstep(0.06, 0.32, y));   // (the fine octaves off low down: stretched toward the horizon they fanned out like rays)
+            float thr = 0.47 - fl * 0.06 - y * 0.05 + pow(md, 90.0) * 0.38 + pow(md, 22.0) * 0.07;   // (a ragged thin patch round the moon: its disc shows, veiled now and then)
+            float cov = smoothstep(thr, thr + 0.14, base + (det - 0.5) * 0.5) * smoothstep(0.0, 0.12, e);
+            vec2 q2 = q + toMh * (0.06 + fl * 0.03);
+            float base2 = skF(q2 * 0.30) * 0.55 + skF(q2 * 0.70 + 2.0) * 0.30 + skF(q2 * 1.5 + 4.0) * 0.15;
+            float cov2 = smoothstep(thr, thr + 0.14, base2 + (det - 0.5) * 0.5);
+            float rim = clamp((cov - cov2) * 3.0 + 0.5, 0.0, 1.0);
+            float thick = cov * (0.5 + 0.5 * det);
+            vec3 belly = mix(vec3(0.012, 0.014, 0.017), vec3(0.004, 0.0046, 0.0055), thick) * (1.0 - fl * 0.12) + uHor * 0.18;
+            vec3 lit = mix(vec3(0.085, 0.095, 0.112), vec3(0.34, 0.37, 0.43), near) * (1.0 + wide * 0.5);
+            float shade = smoothstep(0.30, 0.90, rim + (det - 0.5) * 0.55);
+            vec3 cc = mix(belly, lit, shade * (0.55 + 0.45 * near)) * (0.78 + 0.44 * det);
+            cc += vec3(0.62, 0.66, 0.76) * smoothstep(0.30, 0.0, cov) * smoothstep(0.35, 0.75, rim) * pow(md, 30.0) * 0.5;   // a thin edge before the moon, silver
+            // lit from inside by a strike
+            float bin = pow(bk, 3.0 + fl) * (0.45 + 0.9 * skF(q * 2.1 + uBoltSeed));
+            cc += vec3(0.55, 0.62, 0.86) * uBolt.w * (0.08 + bin * 1.8) * (0.35 + 0.65 * thick) * (1.2 - fl * 0.25);
+            cc = mix(cc, uHor * 1.25, smoothstep(0.30, 0.0, e) * 0.78);         // the far, low cloud in the haze
+            c = mix(c, cc, cov * (0.74 + fl * 0.12));
+            thickAll = max(thickAll, thick);
+          }
+          // the air round the strike, low over the sea
+          c += vec3(0.30, 0.35, 0.50) * uBolt.w * pow(bk, 8.0) * 0.25 * (1.0 - smoothstep(0.0, 0.5, e));
+        }
+        // the stroke: jagged, from the cloud base down to the sea
+        if (uBoltLine > 0.0 && e > -0.01 && e < 0.30 && bk > 0.85) {
+          float az = atan(d.z, d.x) - atan(bd.z, bd.x); az = mod(az + 3.14159265, 6.2831853) - 3.14159265;
+          float sd = (0.30 - e) / 0.30;
+          float x = ((skF(vec2(e * 38.0, uBoltSeed)) - 0.5) * 0.050 + (skF(vec2(e * 170.0, uBoltSeed + 3.0)) - 0.5) * 0.013) * sd;
+          float fork = (skF(vec2(e * 50.0, uBoltSeed + 9.0)) - 0.5) * 0.08 * smoothstep(0.35, 1.0, sd) + x * 0.6;
+          float wd = 0.0024;
+          float line = smoothstep(wd, 0.0, abs(az - x)) + 0.35 * smoothstep(wd * 5.0, 0.0, abs(az - x))
+                     + 0.55 * smoothstep(wd * 0.8, 0.0, abs(az - fork)) * step(0.45, sd) * step(sd, 0.85);
+          c += vec3(0.85, 0.90, 1.0) * line * uBoltLine * 2.2;
+        }
+        // and the mist lying on the sea, to the horizon
         c = mix(c, bwMistCol(d, uMoon, uHor), 1.0 - exp(-bwMistDepth(cameraPosition, d, 700.0, uK2)));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -87886,8 +88285,8 @@ function makeKeepWater() {
       uField: { value: null }, uCamPos: { value: new THREE.Vector3() }, uFar: { value: 0 },
       uMoonDir: { value: new THREE.Vector3(-124, 72, 140).normalize() },   // the KEY light's direction, not the sky's moon: a moon this high in front lays its road under the pier, and between the planks it read as white holes
       // violet-blue under a pink sky: the beach's blue here clashed with it
-      uDeep: { value: new THREE.Color(0x1a1f4a) }, uShallow: { value: new THREE.Color(0x3e4a8c) },
-      uCrest: { value: new THREE.Color(0xd2b8e2) }, uSky: { value: new THREE.Color(0x2a1838) },
+      uDeep: { value: new THREE.Color(0x0e1419) }, uShallow: { value: new THREE.Color(0x24333d) },   // (violet-blue under the pink sky until the storm)
+      uCrest: { value: new THREE.Color(0xa9b6bf) }, uSky: { value: new THREE.Color(0x161d25) },
     }]),
     vertexShader: `
       #include <fog_pars_vertex>
@@ -87939,13 +88338,13 @@ function makeKeepWater() {
         vec3 moonFlat = normalize(vec3(uMoonDir.x, 0.0, uMoonDir.z));
         vec3 viewFlat = normalize(vec3(-viewDir.x, 0.0, -viewDir.z));
         float road = pow(max(dot(viewFlat, moonFlat), 0.0), 8.0);
-        col += vec3(0.90, 0.94, 1.0) * spec * (0.15 + road * 1.4);
-        col += vec3(0.26, 0.34, 0.50) * road * 0.14;
+        col += vec3(0.80, 0.85, 0.92) * spec * (0.05 + road * 0.42);   // (0.15 + 1.4: under the storm's dark it threw whole white facets)
+        col += vec3(0.16, 0.21, 0.30) * road * 0.08;
         // foam where the sea meets a shore, fizzing like the beach's swash
         float near = smoothstep(60.0, 12.0, camD);     // fine foam aliases into streaks from afar
         float band = smoothstep(1.6, 0.0, ds) * near;
         float fizz = 0.5 + 0.5 * sin(vLocal.x * 1.7 + vLocal.y * 1.5 + uTime * 6.0) * sin(vLocal.y * 1.1 - vLocal.x * 0.8 - uTime * 3.5);
-        col = mix(col, vec3(0.78, 0.85, 0.92), clamp(band * fizz, 0.0, 0.75));
+        col = mix(col, vec3(0.46, 0.51, 0.55), clamp(band * fizz, 0.0, 0.75));
         float lace = smoothstep(0.4, 1.4, ds) * smoothstep(3.6, 1.4, ds) * near;
         col += vec3(0.14) * lace * (0.35 + 0.65 * bwNoise(vLocal.x * 0.9 + vLocal.y * 0.9 + uTime * 1.2));
         gl_FragColor = vec4(col, 1.0);
@@ -88017,6 +88416,13 @@ function loadKeep() {
         keepClouds = src.emissiveMap || src.map || null;
         o.material = makeKeepSky();
         o.renderOrder = -2; o.frustumCulled = false;
+        o.onBeforeRender = (r, _s, cam) => {          // (the game moon's disc, as the beach sky places its own: `sky.onBeforeRender`)
+          const vp = r.getCurrentViewport(_moonVp);
+          KEEP_SKY_MOON.uRes.value.set(Math.max(1, vp.z), Math.max(1, vp.w));
+          _moonP.copy(cam.position).addScaledVector(KEEP_MOON, 1000).project(cam);
+          KEEP_SKY_MOON.uMoonNdc.value.set(_moonP.x, _moonP.y);
+          KEEP_SKY_MOON.uMoonR.value = Math.tan(MOON_ANG_R) / Math.tan(THREE.MathUtils.degToRad((cam.fov || 75) / 2));
+        };
         keepSky = o;
         return;
       }
@@ -89198,11 +89604,18 @@ function keepEnter() {
       ground: l.groundColor ? l.groundColor.clone() : null,
     }));
     // a silver key over your shoulder as you land, and a rose rim off the far side so the tower has an edge
-    moonLight.color.setHex(0xdce6ff); moonLight.intensity = 3.3; moonLight.position.set(-124, 72, 140);
-    rakeLight.color.setHex(0xd8d0ff); rakeLight.intensity = 2.1; rakeLight.position.copy(KEEP_MOON).multiplyScalar(200);   // the moon itself, behind the tower: a silver rim on everything
-    cliffFill.color.setHex(0x51749b); cliffFill.intensity = 0.42; cliffFill.position.set(50, 18, 140);
-    skyAmbient.color.setHex(0x44406f); skyAmbient.intensity = 1.2;
-    skyHemi.color.setHex(0x6a5096); skyHemi.groundColor.setHex(0x20182e); skyHemi.intensity = 0.95;
+    /* THE STORM (2026-11-30, the owner: "a dark brooding island with storm clouds above it with the moon still out and in the same
+     * place, … casting an ominous light that cascades over the top of the tavern … not too dark … make sure shadows make
+     * sense"). The light from over your shoulder is the storm's grey, low; the MOON, through the one break in the deck behind
+     * the tower, is the strongest light on the island — a cold silver that comes over the top of the rock and the tavern and
+     * rims everything that faces it, the faces toward you left in the storm's dark. Ambient slate, never violet. */
+    /* (again, 2026-11-30: "do the moon like how it is in game and have the light coming from that … ominous and somewhat scary":
+     * the light over your shoulder is only a faint storm fill now; the moon is THE light, and the dark has a cold, sick cast) */
+    moonLight.color.setHex(0x8796a8); moonLight.intensity = 0.75; moonLight.position.set(-124, 72, 140);
+    rakeLight.color.setHex(0xd6e0ee); rakeLight.intensity = 3.6; rakeLight.position.copy(KEEP_MOON).multiplyScalar(200);   // the moon itself, behind the tower: the silver over its crown
+    cliffFill.color.setHex(0x35504f); cliffFill.intensity = 0.30; cliffFill.position.set(50, 18, 140);
+    skyAmbient.color.setHex(0x2a3638); skyAmbient.intensity = 0.95;
+    skyHemi.color.setHex(0x4a5c5e); skyHemi.groundColor.setHex(0x111416); skyHemi.intensity = 0.8;
   }
   if (!_keepFogSaved) {
     _keepFogSaved = { color: scene.fog.color.clone(), density: scene.fog.density, sky: sky.visible || !!(hallHid && hallHid.includes(sky)) };   // read under the cull (see _ucFogSaved)
@@ -89284,13 +89697,14 @@ function buildKeepLife() {
         float rim = clamp((n - n2) * 4.5 + 0.3, 0.0, 1.0);
         float lightSide = clamp(0.5 + p.x * side * 1.5 + p.y * 1.1, 0.0, 1.0);
         float back = pow(max(dot(-toCam, uMoon), 0.0), 5.0);
-        vec3 dark = vec3(0.020, 0.010, 0.036) + uHor * 0.55;
-        vec3 lit = vec3(0.50, 0.33, 0.50);
-        vec3 col = mix(dark, lit, clamp(lightSide * 0.40 + rim * 0.40, 0.0, 1.0) * 0.75);
-        col += vec3(0.85, 0.62, 0.90) * back * smoothstep(0.75, 0.15, body) * 1.4;   // a silver lining when it stands before the moon
+        vec3 dark = vec3(0.005, 0.006, 0.007) + uHor * 0.45;
+        vec3 lit = vec3(0.075, 0.085, 0.095);          // (0.30 and a 1.3 silver lining: "get rid of that bright light in the sky")
+        vec3 col = mix(dark, lit, clamp(lightSide * 0.40 + rim * 0.40, 0.0, 1.0) * 0.6);
+        col += vec3(0.40, 0.44, 0.50) * back * smoothstep(0.75, 0.15, body) * 0.35;   // a silver lining when it stands before the moon
         float dist = length(vWp - cameraPosition);
         col = mix(col, uHor * 1.3, smoothstep(110.0, 420.0, dist) * 0.65);
-        gl_FragColor = vec4(col, body * 0.93 * smoothstep(20.0, 55.0, dist));
+        col = mix(col, uHor * 1.45, 0.55);                // (the storm, 2026-11-30: fog banks standing on the sea — dark, they read as shapes cut out of the sky)
+        gl_FragColor = vec4(col, body * 0.58 * smoothstep(20.0, 55.0, dist));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -89340,7 +89754,7 @@ function buildKeepLife() {
         vec3 vd = normalize(vWp - cameraPosition);
         vec3 col = bwMistCol(vd, uMoon, uHor);
         float c = max(dot(vd, uMoon), 0.0);
-        col += vec3(0.30, 0.27, 0.42) * pow(c, 6.0) * smoothstep(0.35, 0.9, vUv.y) * smoothstep(0.3, 0.7, n);   // the moon on its crown
+        col += vec3(0.26, 0.28, 0.33) * pow(c, 6.0) * smoothstep(0.35, 0.9, vUv.y) * smoothstep(0.3, 0.7, n);   // the moon on its crown
         float dist = length(vWp - cameraPosition);
         float a = body * 0.78 * smoothstep(2.5, 11.0, dist) * (1.0 - smoothstep(170.0, 280.0, dist));
         gl_FragColor = vec4(col * 1.4, a);
@@ -89373,7 +89787,7 @@ function buildKeepLife() {
   const wc = new Float32Array(KEEP_WISPS * 3);
   for (let i = 0; i < KEEP_WISPS; i++) {
     const k = Math.random();
-    wc.set(k < 0.5 ? [0.55, 0.85, 1.0] : k < 0.85 ? [1.0, 0.62, 0.92] : [0.85, 1.0, 0.80], i * 3);
+    wc.set((k < 0.6 ? [0.62, 0.70, 0.80] : [0.80, 0.80, 0.78]).map((v) => v * 0.55), i * 3);   // (blue, pink and green until the storm: spray and salt in the air now, dim)
   }
   wg.setAttribute('aCol', new THREE.BufferAttribute(wc, 3));
   const wm = new THREE.ShaderMaterial({
@@ -89698,12 +90112,19 @@ function buildKeepLights() {
   }
   if (fires.length) {
     group.add(...keepFirePoints(fires));
+    /* (the storm, 2026-11-30, the owner: "make sure the torches … provide realistic light and it scatters correctly and matches
+     * the cinematic look"): fire in a wet night air is a light AND the air round it lit — a wide dim halo of the flame's own
+     * orange held in the mist round each, beside the hot core the flame points already draw; and the light itself a deeper
+     * fire colour, stronger and further, so the boards and the stone round a torch are lit in a pool that falls off to the
+     * storm's grey (it read as a flame with nothing lit by it) */
+    group.add(keepGlowPoints(fires.map((F) => F.c.clone().add(new THREE.Vector3(0, 0.12, 0))), 3.6, 520, 0.18, '1.0, 0.40, 0.11'));
     keepLights.torches = [];
     fires.forEach((F, i) => {
-      const l = new THREE.PointLight(0xff8a3c, 5.0 * F.k, 11, 2);
+      const l = new THREE.PointLight(0xff7a30, 7.5 * F.k, 13, 2);
       l.position.copy(F.c).add(new THREE.Vector3(0, 0.25, 0));
+      l.userData.lpAlways = 26;                           // (lit from the pier's end, not as you walk up to it)
       group.add(l); keepLights.lamps.push(l);
-      keepLights.torches.push({ l, base: 5.0 * F.k, seed: i * 2.9 + 0.7 });
+      keepLights.torches.push({ l, base: 7.5 * F.k, seed: i * 2.9 + 0.7 });
     });
   }
   /* AND MOONBEAMS. Great soft shafts slanting down out of the cloud onto the
@@ -89712,8 +90133,10 @@ function buildKeepLights() {
    * one when it falls, not when it lies along the sea), lit by how squarely
    * you see through it so its edges dissolve, fading up out of the cloud
    * and out again before the ground, with slow streaks turning in it. */
-  const rayDir = new THREE.Vector3(-124, 72, 140).normalize();
-  rayDir.y = 0; rayDir.normalize(); rayDir.y = 1.35; rayDir.normalize();
+  /* (the storm, 2026-11-30: along the MOON's line now, through the break behind the tower — they come over the top of the rock
+   * and the tavern and down onto the terrace, the pier and the water in front of you; they ran from the key over your shoulder) */
+  const rayDir = KEEP_MOON.clone();
+  rayDir.y = 0; rayDir.normalize(); rayDir.y = 1.1; rayDir.normalize();
   const rayU = { uTime: KEEP_GLOW_U.uTime };
   const rayMat = new THREE.ShaderMaterial({
     uniforms: rayU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -89732,11 +90155,11 @@ function buildKeepLights() {
         float near = smoothstep(6.0, 22.0, vD);                    // walk into one and it is air
         float k = f * along * streak * near * 0.11;
         if (k < 0.001) discard;
-        gl_FragColor = vec4(vec3(0.80, 0.80, 1.0) * k, 1.0);
+        gl_FragColor = vec4(vec3(0.74, 0.80, 0.92) * k * 1.25, 1.0);
       }`,
   });
   keepLights.rays = [];
-  for (const [tx, ty, tz, rb, rt, L] of [[-1.5, 20, 3, 5.5, 12, 52], [-2.6, 15.8, 11, 3.6, 8.5, 44], [9, -1, 24, 4.2, 10, 50]]) {
+  for (const [tx, ty, tz, rb, rt, L] of [[-1.5, 20, 3, 5.5, 12, 52], [-2.6, 15.8, 11, 3.6, 8.5, 44], [9, -1, 24, 4.2, 10, 50], [-6, -0.5, 20, 3.4, 9, 60]]) {
     const g = new THREE.CylinderGeometry(rt, rb, L, 28, 1, true).translate(0, L / 2, 0);
     const me = new THREE.Mesh(g, rayMat);
     me.position.set(tx, ty, tz);
@@ -89762,7 +90185,7 @@ function buildKeepLights() {
         float near = smoothstep(4.0, 18.0, length(cameraPosition - vW));
         float k = smoothstep(0.35, 0.85, c) * band * near * 0.16;
         if (k < 0.002) discard;
-        gl_FragColor = vec4(vec3(0.62, 0.58, 0.92) * k, 1.0);
+        gl_FragColor = vec4(vec3(0.55, 0.60, 0.68) * k, 1.0);
       }`,
   }));
   mist.position.set(0, KEEP_SEA + 0.35, 0);
@@ -90181,6 +90604,27 @@ const LIFT = {
   slim: 0.36,           // a deck timber is thin in SOME axis; a cannon is not
   dur: 7.6,
 };
+// the hoist's falls: hemp, three strands laid along metres from the foot (uv.y × the group's own stretch), grooves dark, fibres grained
+let _ropeLayMat = null;
+function ropeLayMat() {
+  if (_ropeLayMat) return _ropeLayMat;
+  const m = new THREE.MeshStandardMaterial({ color: 0x8a7350, roughness: 0.95, metalness: 0, emissive: 0x0b0905 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRope;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRope = vec2(uv.x, uv.y * length(modelMatrix[1].xyz));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRope;\nfloat ropeH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float ph = vRope.x * 3.0 + vRope.y / 0.05;                 // three strands, a lay every 15 cm
+          float g = abs(fract(ph) - 0.5) * 2.0;                       // 0 on a strand's crown, 1 in the groove
+          diffuseColor.rgb *= mix(1.08, 0.36, smoothstep(0.5, 0.96, g));
+          float fib = ropeH(floor(vec2(vRope.x * 48.0 + vRope.y * 6.0, vRope.y * 140.0)));
+          diffuseColor.rgb *= 0.86 + 0.26 * fib;
+        }`);
+  };
+  m.customProgramCacheKey = () => 'ropeLay1';
+  return (_ropeLayMat = m);
+}
 function buildKeepLift() {
   if (keepLift || !keepWorld) return;
   // `matrixWorld` IS ONLY WRITTEN BY A RENDER, and this runs in the loader:
@@ -90357,13 +90801,24 @@ function buildKeepLift() {
       took += move.length / 3;
       for (const [r, e] of box) if (kind.get(r) === 'car') grab.union(e);
     }
+    /* A REAL ROPE (2026-11-30, the owner: "the rope hoist animation is horrible. the rope texture just like spreads. fix it to be
+     * more real"). Each fall was the model's own section scaled in height, so its map stretched to four times its length at the
+     * bottom of the travel and squeezed at the top. It is a rope of its own now, where the model's stood (its foot, its
+     * thickness, its head): a round hemp line whose three strands lay their twist in METRES MEASURED FROM ITS FOOT — the end on
+     * the car — so as the car goes down the line pays out through the head block at its own size, the lay running with the car,
+     * and nothing stretches. `ropeLayMat` below; the group still pivots at the head and scales, which only ever adds line. */
     for (const [r, tris] of ropes) {
       const e = box.get(r), pivot = cutAt.get(r) - kOff.y;   // keepWorld is a pure translation
       const grp = new THREE.Group();
       grp.position.y = pivot;
-      const cm = piece(tris);
-      cm.matrix.premultiply(new THREE.Matrix4().makeTranslation(0, -pivot, 0));
-      grp.add(cm);
+      const f = foot.get(r), L = Math.max(0.2, cutAt.get(r) - e.min.y);
+      const rad = THREE.MathUtils.clamp(Math.min(e.max.x - e.min.x, e.max.z - e.min.z) * 0.5, 0.014, 0.034);
+      const rg = new THREE.CylinderGeometry(rad, rad, L, 8, Math.max(2, Math.round(L * 2)), true).translate(0, -L / 2, 0);
+      { const P = rg.attributes.position, U = rg.attributes.uv; for (let i = 0; i < P.count; i++) U.setY(i, P.getY(i) + L); }   // (uv.y: metres up from the foot)
+      const rm = new THREE.Mesh(rg, ropeLayMat());
+      rm.position.set((f.n ? f.x : (e.min.x + e.max.x) / 2) - kOff.x, 0, (f.n ? f.z : (e.min.z + e.max.z) / 2) - kOff.z);
+      rm.frustumCulled = false; rm.name = 'keepFall';
+      grp.add(rm);
       keepWorld.add(grp);
       falls.push({ grp, base: e.min.y - KEEP_Y, cut: cutAt.get(r) - KEEP_Y });
     }
@@ -90518,6 +90973,8 @@ function buildKeepLift() {
 /* Everything the hoist does is written from ONE number — how far through
  * the travel it is — so the timber you are looking at and the floor you are
  * standing on can never disagree. */
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { setKeepLift: (k) => setKeepLift(k), boltStrike: (d, k, t) => boltStrike(d, k, t) }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { ISLE_PATHS, ISLE_BR, ISLE_WINS, ISLE_DOOR_W, ISLE_DOOR_H, ISLE_TOWER_R, ISLE_BORE }));   // (probes of the island's layout)   // (a probe's: the hoist at any point of its travel)
 function setKeepLift(k) {
   const L = keepLift, P = keepLiftParts; if (!L || !P) return;
   /* ZERO IS WHERE THE MODEL DRAWS THE CAR, and the travel runs either side
@@ -90550,8 +91007,29 @@ function pullKeepLever() {
    * sound when used take out the claude sound": the lever's synthesised clack, the rope running out, the creaks on the way
    * and the thud at the stop are gone; the pickup sound, once, as his hand takes the rope — `doorPick`, as every door and lift) */
   doorPick();
+  keepRopeSqueak();
   L.first = false;
 }
+/* THE PULLEY SQUEAKS (2026-11-30, the owner's "rope-squeak-sound.mp3": "add this sound effect to the rope pulley"). 19.2 s of it,
+ * two takes of about nine seconds (0.4–9.2 and 9.8–18.9, a silence between): a ride is 7.6 s (`LIFT.dur`), so each ride plays one
+ * take, the two in turn, up in a tenth of a second and eased out as the car arrives — from the head block over the car
+ * (`sfxAt`: its distance and side). `assets/keep-rope.m4a`, mono AAC 96 kbps (a sound from one place); decoded while you are on
+ * the island (`updateLoopSongs`), and if it is not yet, that ride is quiet rather than late. */
+const KEEP_ROPE_URL = 'assets/keep-rope.m4a', KEEP_ROPE_TAKES = [0.4, 9.8], KEEP_ROPE_GAIN = 1.5;
+let keepRopeN = 0;
+function keepRopeSqueak() {
+  const ctx = audioCtx; if (!ctx) return;
+  const buf = lazyBuf(KEEP_ROPE_URL); if (!buf) return;
+  const off = KEEP_ROPE_TAKES[keepRopeN++ % KEEP_ROPE_TAKES.length], dur = LIFT.dur;
+  sfxAt(KEEP_X + (LIFT.x0 + LIFT.x1) / 2, KEEP_Z + (LIFT.z0 + LIFT.z1) / 2, () => {
+    const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(KEEP_ROPE_GAIN, t + 0.1);
+    g.gain.setValueAtTime(KEEP_ROPE_GAIN, t + dur - 0.6); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.2);
+    src.connect(g).connect(sfxOut()); src.start(t, off); src.stop(t + dur + 0.3);
+  }, { ref: 4, far: 70 });
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { keepRopeSqueak, KEEP_ROPE_URL }));
 
 function updateKeepLift(dt) {
   const L = keepLift; if (!L) return;
@@ -90636,7 +91114,7 @@ function sfxKeepThud() {
  * the honest failure. */
 function startSail(dir) {
   if (sailBusy || frozen()) return;
-  if (dir > 0) { loadKeep(); loadKeepIntro(); }
+  if (dir > 0) { loadKeep(); lazyBuf(LOOP_SONGS.keepDock.url); }   // (the island's song decoded on the way: no sting at the landing now — `keepDock`)
   sailBusy = true; sailDir = dir; sailT = 0; sailCut = false;
   blocking = false;
   sfxSetSail();
@@ -90652,7 +91130,9 @@ function updateSailCut(dt) {
     if (sailDir > 0 && !keepReady) { sailT = SAIL_OUT + 0.05; return; }
     if (sailDir > 0) buildKeepIsland();          // half a second, behind full black
     sailCut = true;
-    if (sailDir > 0) { placeInKeep(); parkKeepLiftDown(); playKeepIntro(); keepArrive(); castGateHere(60); } else { placeBackOnBoat(); stopKeepIntro(); }
+    /* (2026-11-30, the owner: "get rid of the sound that plays when you first load in and just have the other music start fading
+     * in": the landing's eight-second sting (`playKeepIntro`) is not played; the island's song comes up from the landing) */
+    if (sailDir > 0) { placeInKeep(); parkKeepLiftDown(); keepArrive(); castGateHere(60); } else { placeBackOnBoat(); stopKeepIntro(); }
     autosaveNow(sailDir > 0 ? 'keepIn' : null);
   }
   if (t >= D) { sailBusy = false; blackoutEl.style.opacity = '0'; catchBreath(); }
@@ -118342,7 +118822,11 @@ const ISLE_TOWER_R = (y) => { const m = y - ISLE_Y; return m < 3.75 ? 2.58 : m <
 const ISLE_BORE = (y) => ISLE_TOWER_R(y) - 0.30;     // and the brick inside it
 const ISLE_DOOR_A = Math.PI / 2 + 0.25;              // the door faces the deck's land arm (world angle, atan2(dx, dz))
 const ISLE_DOOR_W = 0.55, ISLE_DOOR_H = 2.1;
+// the shaft's three windows, one over another on its seaward side (measured by rays through the model, 2026-11-30): from bearing
+// A0, W wide; sill and head over the deck at the tower's foot
+const ISLE_WIN_A0 = 4.074, ISLE_WIN_W = 0.322, ISLE_WINS = [{ y0: 3.70, y1: 5.56 }, { y0: 7.12, y1: 8.75 }, { y0: 10.60, y1: 12.16 }];
 const ISLE_RISE = 3.6, ISLE_PER_TURN = 18, ISLE_STEP = ISLE_RISE / ISLE_PER_TURN, ISLE_TREAD_T = 0.07;
+const ISLE_LANDING_T = 1.6 / ISLE_PER_TURN;          // how far round past the last tread the top landing goes before its rail (the guard runs two treads)
 const ISLE_CEIL = ISLE_GALLERY - 0.45;               // the ceiling under the lantern floor
 const ISLE_TOP = ISLE_CEIL - ISLE_FLOOR - 2.15;      // the climb: the last tread a man's height under the ceiling, where the ladder goes up
 const ISLE_TREAD_R = 1.22, ISLE_RAIL_R = 1.14, ISLE_POLE_R = 0.07;
@@ -118376,7 +118860,10 @@ function isleFillThreshold() {
   for (let j = 0; j < w.gh; j++) for (let i = 0; i < w.gw; i++) {
     const x = S.X + w.x0 + (i + 0.5) * w.cell, z = S.Z + w.z0 + (j + 0.5) * w.cell;
     const dx = x - ISLE_AXIS.x, dz = z - ISLE_AXIS.z, r = dx * sa + dz * ca, c = Math.abs(dx * ca - dz * sa);
-    if (r < 1.85 || r > 3.05 || c > half) continue;
+    /* (2026-11-30, the owner: "i also just walked through a wall of the lighthouse so fix the collision": this strip, 2.2 m
+     * across, ran in through the masonry either side of a 1.1 m door — the wall beside the door had a floor in it and the walk
+     * went through. Inside the wall's outer face it is the door's own width now; the wider step is only on the deck before it) */
+    if (r < 1.85 || r > 3.05 || c > (r < ISLE_TOWER_R(ISLE_FLOOR) + 0.12 ? ISLE_DOOR_W - 0.04 : half)) continue;
     const key = j * w.gw + i, fl = S.cells.get(key) || [];
     let top = null, at = fl.length;
     for (let k = 0; k < fl.length; k += 3) { if (fl[k] <= F + 0.45) top = fl[k]; if (fl[k] > F + 0.01 && at === fl.length) at = k; }
@@ -118450,7 +118937,7 @@ function isleFindTrunks(barkMeshes) {
  * push, which slides along a row of cells rather than catching on it. The
  * cliff stair and the drawbridge are left clear. */
 let isleBark = null;
-const ISLE_BARK_C = 0.2;
+const ISLE_BARK_C = 0.2, ISLE_BARK_THICK = 14;
 const isleBarkKey = (i, j) => (i + 2000) * 100000 + (j + 20000);
 function isleFindBark(barkMeshes) {
   const n = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -118471,12 +118958,16 @@ function isleFindBark(barkMeshes) {
       }
     }
   }
+  /* (2026-11-30, the owner: "there is just random invisible walls on the lighthouse island that stop the player from moving around
+   * freely get rid of them". Two samples made a cell solid, so every twig and thin bough between knee and head was a wall in the
+   * air: of the strides the walk refused onto level ground, 47 of 106 went with this grid. A cell is solid now only where the wood
+   * is THICK — trunks, the fallen log, heavy low limbs: many samples in it — and the push is the body's own width) */
   isleBark = new Set();
-  for (const [key, cnt] of n) if (cnt >= 2) isleBark.add(key);
+  for (const [key, cnt] of n) if (cnt >= ISLE_BARK_THICK) isleBark.add(key);
 }
 function isleBarkPush(p, r) {
   if (!isleBark || !isleBark.size) return;
-  const C = ISLE_BARK_C, R = r + 0.1;
+  const C = ISLE_BARK_C, R = r;
   for (let it = 0; it < 3; it++) {
     let bx = 0, bz = 0, bd = R;
     const i0 = Math.floor((p.x - R) / C), i1 = Math.floor((p.x + R) / C), j0 = Math.floor((p.z - R) / C), j1 = Math.floor((p.z + R) / C);
@@ -118787,7 +119278,7 @@ const ISLE_NOWALK = [{ x0: 1.95, x1: 3.15, z0: ez(-1168.6), z1: ez(-1163.3), abo
 const ISLE_BLOCK = [{ x0: -1.1, x1: -0.12, z0: ez(-1167.7), z1: ez(-1164.1), y0: 23.0, y1: 26.2 }];
 const isleBlocked = (x, z, feet) => ISLE_BLOCK.some((B) => x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1 && feet > B.y0 && feet < B.y1);
 // the jetty and its landing at the stair's foot: the one place on the rock where a floor at the sea's height is boards, not water
-const isleJettyBox = (x, z) => x > -27.5 && x < -13 && z > ez(-1162) && z < ez(-1135.5);
+const isleJettyBox = (x, z) => x > -27.5 && x < -9.4 && z > ez(-1162) && z < ez(-1135.5);   // (to the arm's east end, x −9.7: -13 cut it short, 2026-11-30)
 /* THE BOARDS THEMSELVES (2026-10-19, the owner's screenshot from the sea mist with the jetty's lamp at the edge of it: "i
  * fell and got stuck like this at the lighthouse"). `isleJettyBox` is the jetty and everything round it, and inside it a
  * floor of any height was one you could drop onto — the sea-level rock beside the stair's foot (x −18…−16.5, z −1153…
@@ -118796,7 +119287,7 @@ const isleJettyBox = (x, z) => x > -27.5 && x < -13 && z > ez(-1162) && z < ez(-
  * the walkway out to sea and the landing at the stair's foot (and on them nothing at the sea's own level, under 0.2).
  * The boards' rim is a ragged fringe of 0.2–0.37 a cell wide; a body sliding up the edge into a corner of it is
  * stepped round by the walk (the notch sidestep in `updateIsle`). */
-const isleBoards = (x, z) => (x > -27.2 && x < -21.3 && z > ez(-1161.8) && z < ez(-1139)) || (x > -27.2 && x < -12.5 && z > ez(-1140.2) && z < ez(-1135));
+const isleBoards = (x, z) => (x > -27.2 && x < -21.3 && z > ez(-1161.8) && z < ez(-1139)) || (x > -27.2 && x < -9.6 && z > ez(-1140.2) && z < ez(-1135));   // (the arm's boards run to x −9.7: at −12.5 its east end was "the sea's level", an invisible wall on the dock — 2026-11-30)
 const ISLE_RAMPS = [{ x0: -18.0, x1: -15.2, z0: ez(-1148.05), z1: ez(-1137.15), prof: ISLE_STAIR_PROF }];   // z1 the jetty end, z0 the landing's nose
 const isleRampY = (R, z) => {
   const P = R.prof;
@@ -118814,6 +119305,216 @@ const isleRampAt = (x, z) => { for (const R of ISLE_RAMPS) if (x >= R.x0 && x <=
  * a tile of its own (colour and normal), so the rail is the same timber in the same light, its grain along each member.
  * One draw; out of the wall index (`bwGhost`) — the flight's clamp already keeps you 0.32 m off its edges. */
 const ISLE_RAIL_X = -17.94;
+/* THE RED HOUSE TO A MAN'S SIZE (2026-11-29, the owner: "if there is a way to make the red building a little more to scale with
+ * the player while not hurting the geometry of the area please do"). Its door and windows stood a head and a half over you. It
+ * is brought down in HEIGHT only, above its own floor (the deck's), by 0.82 — so its footprint, its floor, its stilts and the
+ * deck round it are where they were and nothing it meets moves; the merged props over its footprint (the roof's birds, the
+ * chimney) come down with it. Before the walk's plan is built, so its roofs are where you jump to. */
+const ISLE_HOUSE_K = 1.0;   // (0.82 for a night; then the owner: "upscale the red house to better fit the player scale" — back to its own height)
+function isleSquashHouse() {
+  let house = null, props = null;
+  isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_house') house = o; if (o.isMesh && o.name === 'isle_props') props = o; });
+  if (!house || ISLE_HOUSE_K === 1) return;
+  isleWorld.updateMatrixWorld(true);
+  const hb = new THREE.Box3().setFromObject(house).expandByScalar(0.25), y0 = ISLE_FLOOR + 0.12, k = ISLE_HOUSE_K;
+  const V = new THREE.Vector3(), N = new THREE.Vector3();
+  for (const m of [house, props]) {
+    if (!m) continue;
+    const g = m.geometry, P = g.attributes.position, Nm = g.attributes.normal, M = m.matrixWorld, Mi = M.clone().invert();
+    const nM = new THREE.Matrix3().getNormalMatrix(M);
+    for (let i = 0; i < P.count; i++) {
+      V.fromBufferAttribute(P, i).applyMatrix4(M);
+      if (V.y <= y0 || V.x < hb.min.x || V.x > hb.max.x || V.z < hb.min.z || V.z > hb.max.z) continue;
+      V.y = y0 + (V.y - y0) * k;
+      V.applyMatrix4(Mi); P.setXYZ(i, V.x, V.y, V.z);
+      if (Nm) { N.fromBufferAttribute(Nm, i).applyMatrix3(nM); N.y /= k; N.normalize().transformDirection(Mi); Nm.setXYZ(i, N.x, N.y, N.z); }
+    }
+    P.needsUpdate = true; if (Nm) Nm.needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox();
+  }
+}
+/* TRAILS OFF THE TERRACE (2026-11-29, the owner: "make sure it is not as steep and there is a path to each spot on the island
+ * (lighthouse and dock)"). From where you come in, the way to the lighthouse is the timber ramp up the house's east side and
+ * the way to the dock the flight down the west face — but between them and the terrace was open rock, and the rock beside
+ * the ramp climbs to the house at forty degrees: you went straight up it. Two trails of timber steps laid on the rock, the
+ * owner's boards (the walkway's material, which the island's shader lays them on): one to the ramp's foot, one to the head of
+ * the flight. Each tread sits on the ground under it (rays into the island) and is walked (in the walk's floors). */
+function isleTrails(woodMt) {
+  const ground = []; isleWorld.updateMatrixWorld(true);
+  isleWorld.traverse((o) => { if (o.isMesh && !/gull|hitProxy|Leaf|Bark/.test(o.name) && o.visible) ground.push(o); });
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  const at = (x, z, near) => { ray.set(new THREE.Vector3(x, near + 2.5, z), down); ray.far = 6; const h = ray.intersectObjects(ground, false)[0]; return h ? h.point.y : null; };
+  const geos = [];
+  const lay = (path, y0) => {
+    let y = y0;
+    for (let s = 0; s + 1 < path.length; s++) {
+      const [ax, az] = path[s], [bx, bz] = path[s + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.62));
+      const yaw = Math.atan2(bx - ax, bz - az);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, g = at(x, z, y);
+        if (g === null) continue;
+        y = g;
+        // a tread: a split log laid across the way, a little proud of the rock, its ends dug in
+        const b = new THREE.BoxGeometry(1.15, 0.12, 0.34);
+        b.rotateY(yaw + (Math.random() - 0.5) * 0.08); b.translate(x, g + 0.03, z);
+        geos.push(b);
+        // a stake at each end of every third, holding it
+        if (k % 3 === 0) for (const sd of [-1, 1]) { const st = new THREE.BoxGeometry(0.07, 0.34, 0.07); st.translate(x + Math.cos(yaw) * 0.6 * sd, g + 0.06, z - Math.sin(yaw) * 0.6 * sd); geos.push(st); }
+      }
+    }
+  };
+  // to the lighthouse: from the terrace's south edge to the foot of the ramp up the house's east side
+  lay([[3.6, -1255.2], [2.6, -1257.6], [1.3, -1260.0], [0.9, -1262.2]], 20.7);
+  // to the dock: along the rock from the terrace's west edge to the head of the flight
+  lay([[1.6, -1253.6], [-2.9, -1252.7], [-6.4, -1251.9], [-9.7, -1250.8], [-13.2, -1249.9], [-15.6, -1249.3]], 20.5);
+  if (!geos.length) return null;
+  const merged = mergeGeometries(geos, false); if (!merged) return null;
+  const m = new THREE.Mesh(merged, woodMt); m.name = 'isleTrails';
+  return m;
+}
+/* A REAL FLIGHT DOWN TO THE JETTY, AND THE JETTY PLANKED (2026-11-30, the owner: "do all of the next suggestions" — the treads
+ * were blocks of one plain material a metre high, the jetty one slab). The flight climbs 14.9 m in 10.9 m, ~54° — a ship's
+ * stair, not a house's — and the walk takes it as a smooth ramp (`ISLE_RAMPS`, `isleRampY`), so the drawing is made to
+ * match the walk: the model's sixteen blocks are taken out of the merged walkway (their triangles collapsed, the way the
+ * gulls were lifted out) and a timber flight is built on the walk's own line — two stringers, a board tread every ~0.22 m
+ * of rise with a nosing over the one below, open risers. The jetty gets boards across it, each laid on the deck under it
+ * (rays: the posts and the rails over 1 m are not deck), a hand's gap between. Visual only: the walk is the ramp and the
+ * deck's own floor, 3-4 cm under the boards' tops. */
+function isleDryBoxes() {
+  const U = wfxMesh.material.uniforms, set = (i, x0, z0, x1, z1, y0, y1) => { U.uDryA.value[i].set(x0, z0, x1, z1); U.uDryB.value[i].set(y0, y1); };
+  let house = null; isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_house') house = o; });
+  if (house) { const b = new THREE.Box3().setFromObject(house); set(3, b.min.x, b.min.z, b.max.x, b.max.z, b.min.y, b.max.y); }
+  const r = ISLE_TOWER_R(ISLE_FLOOR) * 0.92;
+  set(4, ISLE_AXIS.x - r, ISLE_AXIS.z - r, ISLE_AXIS.x + r, ISLE_AXIS.z + r, ISLE_FLOOR - 4, ISLE_GALLERY);
+  const R = ISLE_RAMPS[0]; set(5, R.x0, R.z0, R.x1, R.z1, 0.5, 16.2);
+  set(6, -26.5, -1261.4, -22.0, -1240.5, -1.2, 0.44);              // under the jetty's boards (the piles' spray coming up through them)
+}
+/* THE JOINS (2026-11-30, the owner, with screenshots: the bridge's island end "needs to be flattened … so it connects better",
+ * the ramp "isn't even connected to the ground", "make sure the lighthouse actually connects to this walkway area").
+ * - The rock round the drawbridge's island end stood 0.65-0.95 m over its deck (20.05): those vertices let down to it.
+ * - The walkway's foot ended ~0.4 m over the grass with its slab's end in the air: a timber crib under it and a step.
+ * - The tower's doorway: a stone sill across the wall's thickness, the deck's boards to the floor inside. */
+const ISLE_PATHS = [
+  /* (2026-11-30, the owner: "make sure the paths actually connect to the different areas … make sure the paths actually connect and
+   * make sense". Measured off the timber from above (\`isleWood\`): the drawbridge's island end; the lighthouse ramp's foot (its
+   * step at z −1262.4); and the dock's boardwalk — LEVEL at 15.6 from the flight's head east to x −7, where it meets the ground
+   * flush. The dock's path ran on along those boards to x −13.6; it ends where they begin now) */
+  [6.7, -1253.4, 3.4, -1254.1],                                                                                  // the drawbridge → the junction
+  [3.4, -1254.1, 2.5, -1256.8], [2.5, -1256.8, 1.5, -1259.8], [1.5, -1259.8, 0.95, -1262.2],                    // → the lighthouse's ramp
+  [3.4, -1254.1, 0.0, -1253.0], [0.0, -1253.0, -3.6, -1251.5], [-3.6, -1251.5, -6.95, -1249.55],                // → the dock's boardwalk
+];
+function isleFlattenBridgeEnd(rockMeshes) {
+  const V = new THREE.Vector3(), tx = ISLE_BR.x0 - 0.3, tz = ISLE_BR.z, ty = ISLE_BR.y - 0.03;
+  for (const m of rockMeshes) {
+    m.updateWorldMatrix(true, false);
+    const P = m.geometry.attributes.position, Mi = m.matrixWorld.clone().invert(); let n = 0;
+    for (let i = 0; i < P.count; i++) {
+      V.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
+      if (V.y < ty + 0.05 || V.y > ty + 1.8) continue;
+      const d = Math.hypot(V.x - tx, V.z - tz), k = 1 - THREE.MathUtils.smoothstep(d, 1.6, 3.6);
+      if (k <= 0) continue;
+      V.y += (ty - V.y) * k; V.applyMatrix4(Mi); P.setXYZ(i, V.x, V.y, V.z); n++;
+    }
+    if (n) { P.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); console.log('[isle] the rock let down to the bridge:', n, 'vertices'); }
+  }
+}
+/* THE TREE ON THE WAY UP (2026-11-30: "move the tree out of the paths way kinda sticking off the island"): the one whose trunks
+ * stood at (3.5, −1257.6) and (4.4, −1258.7), on the way to the lighthouse's ramp. Its bark and leaves (everything of the trees'
+ * meshes within 3.4 m of it) moved 2.7 m east to the rock's edge, where it leans out over the drop, let down to the ground there. */
+function isleMoveTree() {
+  const parts = []; isleWorld.traverse((o) => { if (o.isMesh && /Leaf|Bark/.test(o.name)) parts.push(o); });
+  let rock = null; isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_Island') rock = o; });
+  if (!parts.length || !rock) return;
+  const ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0);
+  const gy = (x, z) => { ray.set(new THREE.Vector3(x, 40, z), dn); const h = ray.intersectObject(rock, false)[0]; return h ? h.point.y : null; };
+  const cx = 3.95, cz = -1258.15, dx = 2.7, dz = 0.1;
+  const g0 = gy(3.5, -1257.6), g1 = gy(3.5 + dx, -1257.6 + dz); if (g0 === null || g1 === null) return;
+  const dy = g1 - g0 - 0.15, V = new THREE.Vector3(); let n = 0;
+  for (const m of parts) {
+    m.updateWorldMatrix(true, false);
+    const P = m.geometry.attributes.position, Mi = m.matrixWorld.clone().invert();
+    for (let i = 0; i < P.count; i++) {
+      V.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
+      if (Math.hypot(V.x - cx, V.z - cz) > 3.4 || V.y < g0 - 1.5) continue;
+      V.x += dx; V.y += dy; V.z += dz; V.applyMatrix4(Mi); P.setXYZ(i, V.x, V.y, V.z); n++;
+    }
+    P.needsUpdate = true; m.geometry.computeBoundingSphere();
+  }
+  console.log('[isle] the tree off the way:', n, 'vertices moved', dx, dy.toFixed(2), dz);
+}
+function isleJoinPieces(woodMt) {
+  const geos = [];
+  // the walkway's foot: a crib of timbers under its end down to the ground, and a step onto it
+  { const x0 = 0.02, x1 = 1.86, zA = -1262.42, gy = 22.62;
+    const crib = new THREE.BoxGeometry(x1 - x0, 0.62, 0.55); crib.translate((x0 + x1) / 2, gy + 0.25, zA - 0.3); geos.push(crib);
+    const st = new THREE.BoxGeometry(x1 - x0 - 0.1, 0.24, 0.42); st.translate((x0 + x1) / 2, gy + 0.08, zA + 0.16); geos.push(st); }
+  if (!geos.length) return null;
+  const mg = mergeGeometries(geos, false); const m = new THREE.Mesh(mg, woodMt); m.name = 'isleJoins';
+  return m;
+}
+function isleJettyFlight(woodMt) {
+  const R = ISLE_RAMPS[0], z0 = R.z0, z1 = R.z1;                      // z0 the landing's nose (high), z1 the jetty end (low)
+  let walk = null; isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_walkway') walk = o; });
+  if (walk) {
+    // the model's blocks out: every walkway triangle whose middle is over the flight's footprint, above the jetty's deck
+    if (walk.geometry.index) walk.geometry = walk.geometry.toNonIndexed();
+    const P = walk.geometry.attributes.position, M = walk.matrixWorld, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    let n = 0;
+    for (let t = 0; t < P.count; t += 3) {
+      A.fromBufferAttribute(P, t).applyMatrix4(M); B.fromBufferAttribute(P, t + 1).applyMatrix4(M); C.fromBufferAttribute(P, t + 2).applyMatrix4(M);
+      const cx = (A.x + B.x + C.x) / 3, cy = (A.y + B.y + C.y) / 3, cz = (A.z + B.z + C.z) / 3;
+      if (cx < R.x0 + 0.05 || cx > R.x1 - 0.05 || cz < z0 + 0.12 || cz > z1 - 0.05 || cy < 0.95) continue;   // (the model's sides kept: cut 0.2 wider they went too, and the flight's side was open)
+      for (let v = 1; v < 3; v++) P.setXYZ(t + v, P.getX(t), P.getY(t), P.getZ(t)); n++;
+    }
+    P.needsUpdate = true; walk.geometry.computeBoundingSphere();
+    console.log('[isle] the flight\'s blocks out:', n, 'triangles');
+  }
+  const geos = [], W = R.x1 - R.x0, xm = (R.x0 + R.x1) / 2;
+  const yAt = (z) => isleRampY(R, THREE.MathUtils.clamp(z, z0, z1));
+  // the treads: top on the walk's line at the tread's middle
+  const rise = yAt(z0) - yAt(z1), nT = Math.round(rise / 0.22), run = (z1 - z0) / nT;
+  /* (2026-11-30, the owner: "they also have weird geometry and gaps that dont make sense. expand and upgrade the stairs. make it so
+   * you cant see through it"): the treads to the full width, a closed riser under every nosing, skirt boards down both sides
+   * over the stringers, and the model's patchy stone wall beside the flight (`isle_stairWall`) hidden — the blocks' sides left by
+   * the cut (a strip 0.2 m wider now) with it */
+  let prevTop = yAt(z1) - 0.22;
+  for (let k = 0; k < nT; k++) {
+    const zc = z1 - (k + 0.5) * run, top = yAt(zc), zf = z1 - k * run;
+    const tr = new THREE.BoxGeometry(W + 0.04, 0.05, run + 0.05); tr.translate(xm, top - 0.025, zc - 0.02); geos.push(tr);   // (a nosing proud of the next down)
+    const rs = new THREE.BoxGeometry(W, Math.max(0.05, top - prevTop), 0.03); rs.translate(xm, (top + prevTop) / 2 - 0.03, zf - 0.015); geos.push(rs);
+    prevTop = top;
+  }
+  /* (2026-11-30, again: "down on the dock at the lighthouse the stairs have these gaps in the side where you can see through the
+   * mesh", "make the dock geometry make more sense for the player to walk on". The flight is steep — a metre of rise to a tread of
+   * the model's — so a straight skirt along its pitch left a sawtooth of open triangles under every step, and it ran past the foot
+   * onto the dock where you walk. The land side is the game's own stepped wall again (`isle_stairWall`, hidden for a night), and
+   * the sea side gets the same: under every tread a block of the walkway's timber from the tread down to the jetty's deck, the
+   * flight closed from the side like a built stair, ending at its own foot) */
+  const Lz = z1 - z0, Ly = yAt(z0) - yAt(z1), L = Math.hypot(Lz, Ly), ang = Math.atan2(Ly, Lz);
+  for (const x of [R.x0 + 0.05, R.x1 - 0.05]) {
+    const st = new THREE.BoxGeometry(0.09, 0.32, L + 0.3); st.rotateX(ang); st.translate(x, (yAt(z0) + yAt(z1)) / 2 - 0.2, (z0 + z1) / 2); geos.push(st);
+  }
+  for (let k = 0; k < nT; k++) {
+    const zf = z1 - k * run, zb = zf - run, top = yAt(zf - run * 0.5), base = 0.42;
+    const blk = new THREE.BoxGeometry(0.14, top - base, run + 0.02); blk.translate(R.x0 - 0.07, (top + base) / 2 - 0.05, (zf + zb) / 2); geos.push(blk);
+  }
+  // the jetty's boards: rows across it, each from the deck's edge to its edge, on the deck under it
+  let deck = []; isleWorld.traverse((o) => { if (o.isMesh && (o.name === 'isle_walkway' || o.name === 'isle_lambert2')) deck.push(o); });
+  const ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0);
+  const deckY = (x, z) => { ray.set(new THREE.Vector3(x, 3.0, z), dn); ray.far = 4; for (const h of ray.intersectObjects(deck, false)) { if (h.point.y < 1.0 && h.point.y > 0.1) return h.point.y; } return null; };
+  let boards = 0;
+  for (let z = -1235.4; z > -1261.6; z -= 0.235) {
+    let xa = null, xb = null, ys = [];
+    for (let x = -28; x <= -13.5; x += 0.1) { const y = deckY(x, z); if (y !== null && !(x > R.x0 - 0.1 && x < R.x1 + 0.1 && z < z1 - 0.3)) { if (xa === null) xa = x; xb = x; ys.push(y); } else if (xa !== null && xb !== null && x - xb > 0.35) break; }
+    if (xa === null || xb - xa < 0.6) continue;
+    const y = ys.reduce((a, c) => a + c, 0) / ys.length;
+    const bd = new THREE.BoxGeometry(xb - xa + 0.08, 0.035, 0.205); bd.translate((xa + xb) / 2, y + 0.017, z); geos.push(bd); boards++;
+  }
+  console.log('[isle] the flight:', nT, 'treads; the jetty:', boards, 'boards');
+  if (!geos.length) return null;
+  const mg = mergeGeometries(geos, false); if (!mg) return null;
+  const m = new THREE.Mesh(mg, woodMt); m.name = 'isleJettyFlight';
+  return m;
+}
 function isleStairRail(woodMt) {
   const crop = (tex) => {
     const img = tex && tex.image; if (!img || !img.width) return null;
@@ -118894,11 +119595,28 @@ function isleBridge(woodMat) {
   // posts, a top rail and a middle one, each side
   const posts = [];
   for (let x = B.x0 + 0.3; x <= B.x1 - 0.35; x += (B.x1 - 0.35 - B.x0 - 0.3) / 5) posts.push(x);
+  /* THE BRIDGE MEETS THE CASTLE (2026-11-30, the owner: "make sure that pieces like this bridge and structures that connect;
+   * actually connect to each other"). The deck stopped at x 18.15 square across and the castle's face is SLANTED (`ISLE_WALL`,
+   * x 18.36 → 19.09 across the bridge's width): 0.2-0.9 m of air between the last plank and the stone, and both rails ended in
+   * it. Now the rails run on into the face at their own z, and a threshold of the same boards fills the deck to the wall's
+   * line (a plank per 0.29 m, each cut to the face). */
+  const wallX = (z) => { const W = ISLE_WALL, t = THREE.MathUtils.clamp((z - W.z0) / (W.z1 - W.z0), 0, 1); return W.x0 + (W.x1 - W.x0) * t; };
   for (const s of [-1, 1]) {
-    const z = B.z + s * (B.w / 2 + 0.03);
+    const z = B.z + s * (B.w / 2 + 0.03), xe = wallX(z) + 0.06, xs = B.x0 + 0.25;
     for (const x of posts) { box(timber, 0.14, 1.12, 0.14, x, B.y + 0.5, z); box(timber, 0.18, 0.06, 0.18, x, B.y + 1.1, z); }
-    box(timber, L - 0.5, 0.1, 0.11, cx, B.y + 1.02, z);
-    box(timber, L - 0.5, 0.07, 0.07, cx, B.y + 0.52, z);
+    box(timber, xe - xs, 0.1, 0.11, (xs + xe) / 2, B.y + 1.02, z);
+    box(timber, xe - xs, 0.07, 0.07, (xs + xe) / 2, B.y + 0.52, z);
+  }
+  for (const s of [-1, 1]) { const z = B.z + s * 0.55, xe = wallX(z) + 0.05; box(timber, xe - (B.x1 - 0.2), 0.24, 0.16, (xe + B.x1 - 0.2) / 2, B.y - 0.18, z); }
+  {
+    const zA = B.z - B.w / 2, zB = B.z + B.w / 2, xMax = Math.max(wallX(zA), wallX(zB)) + 0.06;
+    for (let x = B.x1 - 0.1 + 0.145; x < xMax; x += 0.29) {
+      // this plank's span across: where the wall's line still lies past it
+      const zs = []; for (let k = 0; k <= 20; k++) { const z = zA + (zB - zA) * k / 20; if (wallX(z) + 0.06 > x - 0.13) zs.push(z); }
+      if (zs.length < 2) continue;
+      const z0 = Math.min(...zs), z1 = Math.max(...zs);
+      const g = new THREE.BoxGeometry(0.26, 0.06, z1 - z0); g.translate(x, B.y - 0.03, (z0 + z1) / 2); geos.push(g);
+    }
   }
   /* WHAT IT STANDS ON (2026-10-13, the owner: "make the drawbridge look
    * better too the bridge support doesn't even connect to the land its
@@ -119021,8 +119739,51 @@ function isleBuildInterior(G) {
   // three's lathe measures phi from +Z the way the game measures angles: start just past the door, run round to just before it
   const gap = (ISLE_DOOR_W + 0.06) / ISLE_BORE(ISLE_FLOOR);
   const lowG = new THREE.LatheGeometry(lower, 40, ISLE_DOOR_A + gap, Math.PI * 2 - gap * 2);
-  const upG = new THREE.LatheGeometry(upper, 40);
+  /* THE WINDOWS (2026-11-30, the owner: "why are there windows on the outside of the lighthouse but when you are walking inside
+   * they are not there? make it so you can look out and see the ocean as you go up", then "put metal bars to block the player
+   * from trying to get out"). The model's shaft has three openings one over another on its seaward side (`ISLE_WINS`,
+   * measured by rays: 0.322 rad wide, the same bearing for all three), and the bore was whole behind them. The bore's lathe is
+   * cut through at each: its profile carries a point at every window's sill and head, and its segments are laid so that seven
+   * of them span a window exactly, starting at its left jamb — the quads inside dropped, a clean rectangle. A stone reveal
+   * lines the wall's thickness (sill, head, jambs), and four iron bars stand in each */
+  for (const W of ISLE_WINS) for (const y of [W.y0, W.y1]) if (!upper.some((p) => Math.abs(p.y - y) < 0.02)) upper.push(new THREE.Vector2(ISLE_BORE(ISLE_FLOOR + y), y));
+  upper.sort((p, q) => p.y - q.y);
+  const segW = ISLE_WIN_W / 7, nSeg = Math.round(Math.PI * 2 / segW);
+  const upG = new THREE.LatheGeometry(upper, nSeg, ISLE_WIN_A0, Math.PI * 2);
+  {
+    const I = upG.index, P = upG.attributes.position, keep = [], A = new THREE.Vector3(), B = new THREE.Vector3(), Cc = new THREE.Vector3();
+    for (let t = 0; t < I.count; t += 3) {
+      A.fromBufferAttribute(P, I.getX(t)); B.fromBufferAttribute(P, I.getX(t + 1)); Cc.fromBufferAttribute(P, I.getX(t + 2));
+      const cx = (A.x + B.x + Cc.x) / 3, cy = (A.y + B.y + Cc.y) / 3, cz = (A.z + B.z + Cc.z) / 3;
+      let da = Math.atan2(cx, cz) - ISLE_WIN_A0; da = ((da % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (da < ISLE_WIN_W && ISLE_WINS.some((W) => cy > W.y0 && cy < W.y1)) continue;
+      keep.push(I.getX(t), I.getX(t + 1), I.getX(t + 2));
+    }
+    upG.setIndex(keep);
+  }
   for (const g of [lowG, upG]) { g.translate(ISLE_AXIS.x, ISLE_FLOOR, ISLE_AXIS.z); G.add(new THREE.Mesh(g, brick)); }
+  {
+    const stone = new THREE.MeshStandardMaterial({ color: 0x4e4a46, roughness: 1, metalness: 0, emissive: 0x070606 });   // (0x8a8984 read chalk-white beside the brick under the stair lamps)
+    const bar = new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.6, metalness: 0, emissive: 0x050404 });
+    const sg = [], bg = [], am = ISLE_WIN_A0 + ISLE_WIN_W / 2;
+    for (const W of ISLE_WINS) {
+      const yA = ISLE_FLOOR + W.y0, yB = ISLE_FLOOR + W.y1, rIn = ISLE_BORE(yA) - 0.02, rOut = ISLE_TOWER_R(yA) - 0.025, dep = rOut - rIn + 0.05, rm = (rIn + rOut) / 2;
+      const hw = Math.sin(ISLE_WIN_W / 2) * rIn, h = yB - yA;
+      const at = (g, r, y, a = am) => { g.rotateY(a); g.translate(ISLE_AXIS.x + Math.sin(a) * r, y, ISLE_AXIS.z + Math.cos(a) * r); return g; };
+      // the sill (sloped a touch out, its lip proud inside), the head, the jambs on the window's own radial lines
+      sg.push(at(new THREE.BoxGeometry(hw * 2 + 0.16, 0.07, dep + 0.08), rm - 0.04, yA - 0.035));
+      sg.push(at(new THREE.BoxGeometry(hw * 2 + 0.16, 0.09, dep), rm, yB + 0.045));
+      for (const s of [-1, 1]) {
+        const a = am + s * ISLE_WIN_W / 2, j = new THREE.BoxGeometry(0.06, h + 0.04, dep);
+        j.translate(s * 0.03, 0, 0); sg.push(at(j, rm, (yA + yB) / 2, a));
+      }
+      // the bars: four uprights through a rail top and bottom, set in the middle of the wall
+      for (let k = 0; k < 4; k++) { const u = (k + 0.5) / 4 * 2 - 1, g = new THREE.CylinderGeometry(0.014, 0.014, h + 0.04, 6); g.translate(u * hw * 0.92, 0, 0); bg.push(at(g, rm + 0.02, (yA + yB) / 2)); }
+      for (const y of [yA + 0.1, yB - 0.1]) bg.push(at(new THREE.BoxGeometry(hw * 2, 0.03, 0.03), rm + 0.02, y));
+    }
+    const SM = new THREE.Mesh(mergeGeometries(sg), stone), BM = new THREE.Mesh(mergeGeometries(bg), bar);
+    SM.name = 'isleWinReveal'; BM.name = 'isleWinBars'; G.add(SM, BM);
+  }
   // the floor: big worn flags
   const flagT = makeTreadTexture(); flagT.repeat.set(3, 3);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(ISLE_BORE(ISLE_FLOOR) + 0.05, 28), new THREE.MeshStandardMaterial({ map: flagT, color: 0x9a948a, roughness: 1, metalness: 0, emissive: 0x100e0c }));
@@ -119032,8 +119793,13 @@ function isleBuildInterior(G) {
   const ceil = new THREE.Mesh(new THREE.RingGeometry(0.0, ISLE_BORE(ceilY) + 0.05, 28), new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 1, metalness: 0, side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2; ceil.position.set(ISLE_AXIS.x, ceilY, ISLE_AXIS.z); G.add(ceil);
   // the stair: wedge treads, one shared shape, instanced; a nose under each; a baluster on each; one rail
-  const iron = new THREE.MeshStandardMaterial({ color: 0x7a2a22, roughness: 0.75, metalness: 0, emissive: 0x1a0806 });
-  const ironDark = new THREE.MeshStandardMaterial({ color: 0x4a1a16, roughness: 0.8, metalness: 0, emissive: 0x0e0504 });
+  /* (2026-11-29, "the stairs up to the lighthouse needs to be more detailed": the iron was flat paint. The wreck's rusted steel
+   * under the red — worn, pitted, its paint gone at the edges of things — and its relief in the normal map) */
+  const stl = new THREE.TextureLoader(), stT = stl.load('assets/wreck-steel.jpg'), stN = stl.load('assets/wreck-steel-n.jpg');
+  for (const t of [stT, stN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.5, 2.5); t.anisotropy = 2; }
+  stT.colorSpace = THREE.SRGBColorSpace;
+  const iron = new THREE.MeshStandardMaterial({ color: 0xe0584a, map: stT, normalMap: stN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.78, metalness: 0, emissive: 0x1a0806 });
+  const ironDark = new THREE.MeshStandardMaterial({ color: 0x9a3a30, map: stT, normalMap: stN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.82, metalness: 0, emissive: 0x0e0504 });
   const da = (Math.PI * 2) / ISLE_PER_TURN;
   const sh = new THREE.Shape();
   const a0 = -da * 0.56, a1 = da * 0.56;
@@ -119061,7 +119827,42 @@ function isleBuildInterior(G) {
   treads.instanceMatrix.needsUpdate = true; bal.instanceMatrix.needsUpdate = true;
   treads.frustumCulled = bal.frustumCulled = false;
   G.add(treads, bal);
-  const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), nT * 3, 0.025, 6), iron);
+  /* THE TOP IS GUARDED (2026-11-29, the owner: "the stairs shouldnt just stop and not have like a railing or something on the
+   * end"). The rail ran out with the last tread under the ladder and the landing's open edge fell straight down the well. It
+   * goes on round at the landing's height for two treads' sweep past the last, a baluster under it at each, and ends on a
+   * newel post with a cap, so the top of the climb is closed. And the flight has a stringer under its outer edge and a nosing
+   * on every tread: iron that was built, not plates hanging in the air. */
+  const topY = ISLE_FLOOR + ISLE_TOP + ISLE_TREAD_T / 2;
+  const guard = [];
+  for (let j = 1; j <= 4; j++) {
+    const a = ISLE_DOOR_A - (nT - 0.5 + j * 0.5) * da, bx = ISLE_AXIS.x + Math.sin(a) * ISLE_RAIL_R, bz = ISLE_AXIS.z + Math.cos(a) * ISLE_RAIL_R;
+    railPts.push(new THREE.Vector3(bx, topY + 0.92, bz)); guard.push([bx, bz]);
+  }
+  const balT = new THREE.CylinderGeometry(0.014, 0.014, 0.92, 5), extra = [];
+  for (const [bx, bz] of guard) { const g2 = balT.clone(); g2.translate(bx, topY + 0.46, bz); extra.push(g2); }
+  { const [nx, nz] = guard[guard.length - 1];
+    const post = new THREE.CylinderGeometry(0.035, 0.04, 1.02, 8); post.translate(nx, topY + 0.51, nz); extra.push(post);
+    const cap = new THREE.SphereGeometry(0.055, 8, 6); cap.translate(nx, topY + 1.04, nz); extra.push(cap);
+    const [fx, fz] = [ISLE_AXIS.x + Math.sin(ISLE_DOOR_A - 0.5 * da) * ISLE_RAIL_R, ISLE_AXIS.z + Math.cos(ISLE_DOOR_A - 0.5 * da) * ISLE_RAIL_R];
+    const p0 = new THREE.CylinderGeometry(0.035, 0.04, 1.02, 8); p0.translate(fx, ISLE_FLOOR + 0.51, fz); extra.push(p0);   // and one at the foot
+    /* and ACROSS the landing from that newel to the pole: a top rail, a mid rail and two balusters, the landing's end (the walk
+     * stops at it: `ISLE_LANDING_T`) — the climb's top is closed on every side */
+    const aS = ISLE_DOOR_A - (nT - 0.5 + 2) * da, r0 = ISLE_POLE_R + 0.01, r1 = ISLE_RAIL_R;
+    for (const [h, th] of [[0.92, 0.05], [0.5, 0.035]]) { const rb = new THREE.BoxGeometry(th, th, r1 - r0); rb.translate(0, topY + h, (r0 + r1) / 2); rb.rotateY(aS); rb.translate(ISLE_AXIS.x, 0, ISLE_AXIS.z); extra.push(rb); }
+    for (const fr of [0.38, 0.7]) { const r = r0 + (r1 - r0) * fr, bb = new THREE.CylinderGeometry(0.014, 0.014, 0.92, 5); bb.translate(ISLE_AXIS.x + Math.sin(aS) * r, topY + 0.46, ISLE_AXIS.z + Math.cos(aS) * r); extra.push(bb); }
+  }
+  // the stringer: a flat iron band under the treads' outer edge, all the way up; a nosing bar on each tread's lip
+  const strPts = [];
+  for (let k = 0; k <= nT * 2; k++) { const kk = k / 2, a = ISLE_DOOR_A - kk * da, y = ISLE_FLOOR + Math.min(ISLE_TOP, (kk - 0.5) * ISLE_STEP) - 0.05;
+    strPts.push(new THREE.Vector3(ISLE_AXIS.x + Math.sin(a) * (ISLE_TREAD_R - 0.03), Math.max(ISLE_FLOOR + 0.02, y), ISLE_AXIS.z + Math.cos(a) * (ISLE_TREAD_R - 0.03))); }
+  const stringer = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strPts), nT * 4, 0.045, 4), ironDark); G.add(stringer);
+  for (let k = 0; k < nT; k++) {
+    const a = ISLE_DOOR_A - (k + 0.5) * da, top = ISLE_FLOOR + Math.min(ISLE_TOP, k * ISLE_STEP) + ISLE_TREAD_T / 2;
+    const nb = new THREE.BoxGeometry(0.03, 0.035, ISLE_TREAD_R - ISLE_POLE_R - 0.05);
+    nb.translate(0, 0, (ISLE_TREAD_R + ISLE_POLE_R) / 2); nb.rotateY(a - da * 0.5); nb.translate(ISLE_AXIS.x, top - 0.01, ISLE_AXIS.z); extra.push(nb);
+  }
+  { const mg = mergeGeometries(extra.map((g2) => (g2.index ? g2.toNonIndexed() : g2)).map((g2) => { g2.deleteAttribute('uv'); return g2; }), false); if (mg) G.add(new THREE.Mesh(mg, ironDark)); }
+  const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), nT * 3 + 8, 0.025, 6), iron);
   G.add(rail);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(ISLE_POLE_R, ISLE_POLE_R, ISLE_GALLERY - ISLE_FLOOR, 10), new THREE.MeshStandardMaterial({ color: 0x5a5c60, roughness: 0.6, metalness: 0, emissive: 0x0c0c0e }));
   pole.position.set(ISLE_AXIS.x, (ISLE_FLOOR + ISLE_GALLERY) / 2, ISLE_AXIS.z); G.add(pole);
@@ -119081,14 +119882,41 @@ function isleBuildInterior(G) {
   // the lamps up the stair: a bracket, a caged bulb, and a warm light that keeps the brick from going red
   const lampG = new THREE.Group();
   const bulbM = new THREE.MeshBasicMaterial({ color: 0xffe2b8, fog: false });
-  for (const [h, a] of [[2.2, ISLE_DOOR_A + 2.2], [7.2, ISLE_DOOR_A + 0.4], [12.0, ISLE_DOOR_A - 2.0]]) {
+  /* THE CLIMB GROWS INTO THE LIGHT (2026-11-29, the owner: "the stairs up to the lighthouse needs to be more detailed and so
+   * does the lighting as you go up. it needs to be cinematic and feel triumphant"). Six lamps up the bore, not three, each a
+   * little stronger and a little warmer than the one below (a cool white at the door, a pale gold under the lantern — never a
+   * deep warm, which turns this brick one red), and down through the hatch a shaft of the lantern's own light with dust
+   * turning in it: the climb is toward something. `isleK`/`isleC` carry each lamp's strength and colour to the island's
+   * in-shader lamps (`isleLookAddLamp`). */
+  const LAMPS = [[1.9, ISLE_DOOR_A + 2.2], [4.3, ISLE_DOOR_A + 0.9], [6.7, ISLE_DOOR_A - 0.5], [9.0, ISLE_DOOR_A - 1.9], [11.2, ISLE_DOOR_A - 3.2], [ISLE_TOP + 0.9, ISLE_HATCH_A + 1.6]];
+  LAMPS.forEach(([h, a], i) => {
+    const t = i / (LAMPS.length - 1);
     const y = ISLE_FLOOR + h, r = ISLE_BORE(y) - 0.06;
     const x = ISLE_AXIS.x + Math.sin(a) * r, z = ISLE_AXIS.z + Math.cos(a) * r;
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), bulbM); b.position.set(x, y, z); lampG.add(b);
+    const col = new THREE.Color(0.96, 0.93, 0.90).lerp(new THREE.Color(1.0, 0.86, 0.62), t);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.0), fog: false })); b.position.set(x, y, z); lampG.add(b);
     const br = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), ironDark); br.position.set(ISLE_AXIS.x + Math.sin(a) * (r + 0.07), y + 0.05, ISLE_AXIS.z + Math.cos(a) * (r + 0.07)); br.rotation.y = a; lampG.add(br);
-    const l = new THREE.PointLight(0xffeedd, 5.5, 7.5, 1.6); l.position.set(ISLE_AXIS.x + Math.sin(a) * (r - 0.25), y, ISLE_AXIS.z + Math.cos(a) * (r - 0.25)); lampG.add(l);
-  }
+    const l = new THREE.PointLight(col.getHex(), 4.5 + 2.5 * t, 7.0, 1.6); l.position.set(ISLE_AXIS.x + Math.sin(a) * (r - 0.25), y, ISLE_AXIS.z + Math.cos(a) * (r - 0.25));
+    l.userData.isleK = 2.3 + 1.9 * t; l.userData.isleC = new THREE.Vector3(col.r, col.g, col.b); lampG.add(l);
+  });
   G.add(lampG);
+  // the shaft down from the hatch: an open cone, brightest at the hatch and thinning as it falls, the lantern's warm light
+  {
+    const H = 7.5, cone = new THREE.CylinderGeometry(0.34, 1.15, H, 20, 1, true);
+    cone.translate(0, -H / 2, 0);
+    const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: { uT: { value: 0 } },
+      vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = position.y; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uT; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float f = clamp(1.0 + vY / 7.5, 0.0, 1.0); float edge = pow(abs(dot(vN, vV)), 1.6); float a = f * f * edge * 0.16 * (0.9 + 0.1 * sin(uT * 1.3 + vY * 0.8)); gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * a, a); }' });
+    const shaft = new THREE.Mesh(cone, sm); shaft.position.set(lx, ISLE_CEIL, lz); shaft.renderOrder = 4; shaft.userData.bwGhost = true; shaft.name = 'isleHatchShaft';
+    sm.onBeforeRender = () => {}; shaft.onBeforeRender = () => { sm.uniforms.uT.value = performance.now() * 0.001; };
+    G.add(shaft);
+    const N = 90, dp = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const rr = Math.sqrt(Math.random()) * 0.9, aa = Math.random() * 6.283, yy = -Math.random() * 6.5; dp.set([Math.cos(aa) * rr * (1 + -yy / 9), yy, Math.sin(aa) * rr * (1 + -yy / 9)], i * 3); }
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+    const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffe2b0, size: 0.022, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    // (the motes are out — 2026-11-30, the owner: "get rid of the pixels that appear in the light as you go up": squares at the
+    // game's resolution)
+  }
   return { hatchProxy, ladder };
 }
 
@@ -119130,7 +119958,8 @@ function isleBuildDoor(G) {
   const depth = 0.55;
   for (const sx of [-1, 1]) { const j = new THREE.Mesh(new THREE.BoxGeometry(0.22, ISLE_DOOR_H + 0.18, depth), surround); j.position.set(sx * (ISLE_DOOR_W + 0.11), (ISLE_DOOR_H + 0.18) / 2, -depth / 2 + 0.06); frame.add(j); }
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(ISLE_DOOR_W * 2 + 0.6, 0.24, depth), surround); lintel.position.set(0, ISLE_DOOR_H + 0.12, -depth / 2 + 0.06); frame.add(lintel);
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(ISLE_DOOR_W * 2 + 0.5, 0.08, depth + 0.2), surround); sill.position.set(0, 0.0, -depth / 2 + 0.12); frame.add(sill);
+  // (the sill runs out over the deck's boards: a dark band of gap showed between them and the doorway — 2026-11-30)
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(ISLE_DOOR_W * 2 + 0.5, 0.08, depth + 0.65), surround); sill.position.set(0, 0.0, -depth / 2 + 0.34); frame.add(sill);
   const soffit = new THREE.Mesh(new THREE.BoxGeometry(ISLE_DOOR_W * 2, 0.06, depth), surround); soffit.position.set(0, ISLE_DOOR_H, -depth / 2 + 0.06); frame.add(soffit);
   G.add(frame);
   const leaf = new THREE.Group(); leaf.position.set(-ISLE_DOOR_W, 0, -0.06); frame.add(leaf);
@@ -119144,7 +119973,41 @@ function isleBuildDoor(G) {
   proxy.name = 'hitProxy'; proxy.position.set(0, ISLE_DOOR_H / 2, 0.1); frame.add(proxy);
   // a lamp over it, the one warm thing on the deck by the tower
   const l = new THREE.PointLight(0xffc890, 4.5, 6, 1.7); l.position.set(0, ISLE_DOOR_H + 0.45, 0.5); l.userData.lpAlways = ISLE_LAMP_ALWAYS; frame.add(l);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffdcae, fog: false })); bulb.position.set(0, ISLE_DOOR_H + 0.42, 0.22); frame.add(bulb);
+  /* THE ROWBOAT'S LANTERN OVER THE DOOR (2026-11-30, the owner: "the ai light above the door of the lighthouse has to go so use the
+   * lantern model that was on the rowboat i gave you take it off there and put it there"): the bulb is gone; the rowboat's own
+   * lantern (`assets/rowboat.glb`'s `lantern` and `glass`, taken off her: `ROWBOAT_LANT_OFF`) hangs from an iron bracket out of the
+   * wall over the door, its glass lit, the door's light in it. */
+  /* (2026-11-30, the owner: "there is still floating geometry such as the lantern on the lighthouse door just floating above the
+   * door". The bracket was set off the door frame's plane, and the tower narrows above the door — at the lantern's height its wall
+   * stood 0.39 m behind the bracket's foot. It is set off the WALL now, wherever the wall is at each height (`wz`): a plate on the
+   * stone leaning with it, an arm straight out of it, a brace under it back into the stone, the lantern hung from the arm's end
+   * clear above the lintel) */
+  const wz = (y) => ISLE_TOWER_R(ISLE_FLOOR + y) - r0;          // the wall's face at a height over the floor, in the frame's z
+  const lean = Math.atan2(ISLE_TOWER_R(ISLE_FLOOR + ISLE_DOOR_H + 0.4) - ISLE_TOWER_R(ISLE_FLOOR + ISLE_DOOR_H + 1.2), 0.8);
+  const yA = ISLE_DOOR_H + 0.8, zW = wz(yA), zL = zW + 0.5;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.3, 0.025), strap); plate.position.set(0, yA - 0.07, wz(yA - 0.07) + 0.012); plate.rotation.x = -lean; frame.add(plate);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, zL - zW + 0.03), strap); arm.position.set(0, yA, (zW + zL) / 2 + 0.015); frame.add(arm);
+  { const y0 = yA - 0.32, zb = wz(y0) + 0.01, za = zW + (zL - zW) * 0.62, Lb = Math.hypot(yA - y0, za - zb);
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, Lb), strap); brace.position.set(0, (yA + y0) / 2, (za + zb) / 2); brace.rotation.x = -Math.atan2(yA - y0, za - zb); frame.add(brace); }
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.06, 0.015), strap); hook.position.set(0, yA - 0.05, zL); frame.add(hook);
+  l.position.set(0, yA - 0.3, zL);
+  bwGlb('assets/rowboat.glb', (gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    const parts = []; gltf.scene.traverse((o) => { if (o.isMesh && (o.name === 'lantern' || o.name === 'glass')) parts.push(o); });
+    if (!parts.length) return;
+    const lg = new THREE.Group(), bb = new THREE.Box3();
+    for (const o of parts) { const m = o.clone(); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.material = o.material.clone(); m.material.metalness = 0;
+      if (o.name === 'glass') { m.material.transparent = true; m.material.opacity = 0.62; m.material.depthWrite = false; m.material.color.setHex(0xffe2b0); m.material.emissive = new THREE.Color(0xffb062); m.material.emissiveIntensity = 2.2; m.renderOrder = 2; }
+      else { m.material.emissive = new THREE.Color(0x3a2a1c); m.material.emissiveIntensity = 0.5; }
+      lg.add(m); }
+    lg.updateMatrixWorld(true); bb.setFromObject(lg);
+    const sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()), k = 0.42 / Math.max(sz.y, 1e-3);
+    const holder = new THREE.Group(); holder.scale.setScalar(k); lg.position.set(-c.x, -bb.max.y, -c.z); holder.add(lg);
+    holder.position.set(0, yA - 0.07, zL); frame.add(holder);
+    l.position.set(0, yA - 0.28, zL);
+    holder.traverse((o) => { o.userData.bwGhost = true; });
+    try { isleLookApply(holder); } catch (e) { /* */ }
+  }, () => {});
   return { leaf, proxy, frame };
 }
 
@@ -119305,10 +120168,58 @@ function isleTidyPlan(root) {
  *  - WEATHER on the surfaces: salt and grime from a noise field in world space (never circles), so the diorama's flat
  *    painted faces have a grain to them close to, and their foot darker where the damp stands. */
 const ISLE_LOOK = { N: 12, lamps: [], uLamp: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uLampC: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
-  uLampR: { value: new Array(12).fill(1) }, uFill: { value: 0 }, uSky: { value: new THREE.Color(0.30, 0.44, 0.48) }, uGround: { value: new THREE.Color(0.07, 0.075, 0.09) }, uWeather: { value: 1 }, done: new Set() };
+  uLampR: { value: new Array(12).fill(1) }, uFill: { value: 0 }, uSky: { value: new THREE.Color(0.30, 0.44, 0.48) }, uGround: { value: new THREE.Color(0.07, 0.075, 0.09) }, uWeather: { value: 1 }, uKey: { value: 0 }, uLSh: { value: [] }, uLShF: { value: new THREE.Vector4() }, uMSh: { value: null }, uMShM: { value: new THREE.Matrix4() }, uMShOn: { value: 0 }, uDirt: { value: null }, uRock: { value: null }, uGrass: { value: null }, uBoard: { value: null }, uTimber: { value: null }, uWall: { value: null }, done: new Set() };
 function isleLookAddLamp(p, k = 1, R = 9, col = null) {
   for (const L of ISLE_LOOK.lamps) if (L.p.distanceTo(p) < 0.6) return;
   ISLE_LOOK.lamps.push({ p: p.clone(), k, R, c: col || new THREE.Vector3(1.0, 0.76, 0.50), d: 0 });
+}
+// the island's surfaces' own maps: the headland's basalt (procedural), and the owner's wood — the pier's boards, the wreck's
+// timber, the shed's ox-red wall boards (once, at the first material that asks)
+function isleLookMaps() {
+  const L = ISLE_LOOK; if (L.uRock.value) return;
+  L.uRock.value = hlRockMaps().map; L.uGrass.value = hlGrassMaps().map;
+  const ld = new THREE.TextureLoader(), get = (u) => { const t = ld.load(u); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t; };
+  L.uBoard.value = get('assets/dock-board.jpg'); L.uTimber.value = get('assets/wreck-wood.jpg'); L.uWall.value = get('assets/dock-wall.jpg');
+  L.uDirt.value = isleDirtTex();
+}
+/* THE PATHS' EARTH (2026-11-30, the owner: "make the dirt path texture better and more detailed to look more real"). Drawn once,
+ * 256² for two metres of path, every noise on a lattice that divides the tile so it wraps without a seam: trodden earth broken
+ * into lighter and darker patches and damp hollows, grit, small stones each lit from one side and shadowed on the other by its
+ * own relief, fine cracks where it has dried — irregular shapes from noise thresholds, never circles. Alpha is the relief (the
+ * island's shader bumps the light with it). */
+function isleDirtTex() {
+  const N = 256, rnd = mulberry32(7717);
+  const mkN = (P) => { const v = new Float32Array(P * P); for (let i = 0; i < v.length; i++) v[i] = rnd(); const sm = (t) => t * t * (3 - 2 * t);
+    return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi), x0 = ((xi % P) + P) % P, y0 = ((yi % P) + P) % P, x1 = (x0 + 1) % P, y1 = (y0 + 1) % P;
+      const a = v[y0 * P + x0], b = v[y0 * P + x1], c = v[y1 * P + x0], d = v[y1 * P + x1]; return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }; };
+  const fb = (P0, oct) => { const ns = []; for (let o = 0; o < oct; o++) ns.push([mkN(P0 << o), P0 << o]); return (u, v) => { let s = 0, a = 0.5, t = 0; for (const [nz, P] of ns) { s += a * nz(u * P, v * P); t += a; a *= 0.5; } return s / t; }; };
+  const base = fb(4, 5), wet = fb(2, 3), stN = fb(20, 2), stW = fb(6, 2), stC = fb(40, 1), grN = fb(64, 2), crN = fb(10, 3);
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const H = new Float32Array(N * N), K = new Float32Array(N * N * 4);   // relief; and per pixel: earth tone, damp, stone, grit
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = i / N, v = j / N, k = j * N + i;
+    const b = base(u, v), w = wet(u, v), sw = stW(u, v);
+    const st = ss(0.62, 0.70, stN(u + (sw - 0.5) * 0.04, v + (sw - 0.5) * 0.04)), gr = ss(0.74, 0.82, grN(u, v));
+    const cr = (1 - Math.abs(crN(u, v) * 2 - 1)), crack = ss(0.93, 0.985, cr) * (1 - st) * ss(0.35, 0.6, w);
+    H[k] = 0.42 + (b - 0.5) * 0.28 + st * (0.38 + 0.12 * stC(u, v)) + gr * 0.10 - crack * 0.22;
+    K[k * 4] = b; K[k * 4 + 1] = w; K[k * 4 + 2] = st; K[k * 4 + 3] = gr - crack;
+  }
+  const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i, b = K[k * 4], w = K[k * 4 + 1], st = K[k * 4 + 2], gr = K[k * 4 + 3];
+    const hx = H[j * N + ((i + 1) % N)] - H[j * N + ((i + N - 1) % N)], hy = H[((j + 1) % N) * N + i] - H[((j + N - 1) % N) * N + i];
+    const lit = Math.max(-0.4, Math.min(0.4, (-hx - hy) * 3.2));          // (lit from one side: the stones stand up)
+    const damp = 0.80 + 0.20 * (1 - ss(0.45, 0.8, w));
+    let r = (92 + 40 * b) * damp, gg = (72 + 32 * b) * damp, bb = (52 + 24 * b) * damp;
+    if (st > 0) { const sv = 0.82 + 0.36 * rnd(); r = r * (1 - st) + 120 * sv * st; gg = gg * (1 - st) + 114 * sv * st; bb = bb * (1 - st) + 104 * sv * st; }
+    if (gr > 0) { r *= 1 - gr * 0.25; gg *= 1 - gr * 0.25; bb *= 1 - gr * 0.22; } else { r *= 1 + gr * 0.45; gg *= 1 + gr * 0.45; bb *= 1 + gr * 0.45; }
+    const L = 1 + lit * (0.35 + 0.65 * st);
+    d[k * 4] = Math.min(255, r * L); d[k * 4 + 1] = Math.min(255, gg * L); d[k * 4 + 2] = Math.min(255, bb * L); d[k * 4 + 3] = Math.round(Math.min(1, Math.max(0, H[k])) * 255);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.premultiplyAlpha = false;
+  return t;
 }
 function isleLookApply(root) {
   const L = ISLE_LOOK;
@@ -119321,18 +120232,37 @@ function isleLookApply(root) {
        * it, and the stair and the jetty flat grey slabs). Each material a profile: the rock cracked and stratified, lichen in
        * its hollows; the stone and wood walked on (walkway, stair, rail) grained; the rest a little; leaves none */
       const nm = m.name || '';
-      const R = /^Island$/.test(nm) ? { b: 1.0, s: 0.75, lich: 1 } : /walkway|stair|Rail|Doors|lambert/i.test(nm) ? { b: 0.5, s: 2.4, lich: 0 }
-        : /Leaf/i.test(nm) ? { b: 0, s: 1, lich: 0 } : { b: 0.22, s: 3.2, lich: 0 };
+      const R = /^Island$/.test(nm) ? { b: 1.0, s: 0.75, lich: 1, k: 'rock' } : /walkway|stair|Rail|Doors|lambert/i.test(nm) ? { b: 0.5, s: 2.4, lich: 0, k: 'wood' }
+        : /Leaf/i.test(nm) ? { b: 0, s: 1, lich: 0, k: '' } : /^house$/.test(nm) ? { b: 0.22, s: 3.2, lich: 0, k: 'house' } : { b: 0.22, s: 3.2, lich: 0, k: '' };
+      isleLookMaps();
       const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
       m.onBeforeCompile = (sh, r) => {
         if (prev) prev.call(m, sh, r);
         sh.uniforms.uIsleLamp = L.uLamp; sh.uniforms.uIsleLampC = L.uLampC; sh.uniforms.uIsleLampR = L.uLampR;
-        sh.uniforms.uIsleFill = L.uFill; sh.uniforms.uIsleSky = L.uSky; sh.uniforms.uIsleGround = L.uGround; sh.uniforms.uIsleWeather = L.uWeather;
+        sh.uniforms.uIsleFill = L.uFill; sh.uniforms.uIsleSky = L.uSky; sh.uniforms.uIsleGround = L.uGround; sh.uniforms.uIsleWeather = L.uWeather; sh.uniforms.uIsleKey = L.uKey; sh.uniforms.uIsleLSh = L.uLSh; sh.uniforms.uIsleLShF = L.uLShF; sh.uniforms.uIsleMSh = L.uMSh; sh.uniforms.uIsleMShM = L.uMShM; sh.uniforms.uIsleMShOn = L.uMShOn; sh.uniforms.uIsleDirt = L.uDirt;
+        sh.uniforms.uIsleRock = L.uRock; sh.uniforms.uIsleGrass = L.uGrass; sh.uniforms.uIsleBoard = L.uBoard; sh.uniforms.uIsleTimber = L.uTimber; sh.uniforms.uIsleWall = L.uWall;
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', `#include <common>
             uniform vec4 uIsleLamp[${L.N}]; uniform vec3 uIsleLampC[${L.N}]; uniform float uIsleLampR[${L.N}];
-            uniform float uIsleFill, uIsleWeather; uniform vec3 uIsleSky, uIsleGround;
+            uniform float uIsleFill, uIsleWeather, uIsleKey; uniform vec3 uIsleSky, uIsleGround;
+            uniform sampler2D uIsleRock, uIsleBoard, uIsleTimber, uIsleWall, uIsleGrass;
+            float isleTowerR(float y) { float m = y - ${ISLE_Y.toFixed(3)}; return m < 3.75 ? 2.58 : m < 7.0 ? 2.58 - (m - 3.75) * 0.1723 : m < 8.5 ? 2.02 - (m - 7.0) * 0.273 : 1.61; }
+            uniform samplerCube uIsleLSh[4]; uniform vec4 uIsleLShF; uniform sampler2D uIsleMSh; uniform mat4 uIsleMShM; uniform float uIsleMShOn; uniform sampler2D uIsleDirt;
+            // a lamp's own shadow (\`isleLShBake\`): the cube holds the distance to the nearest thing each way from the lamp
+            float isleUnpack(vec4 v) { return dot(v, (255.0 / 256.0) / vec4(16777216.0, 65536.0, 256.0, 1.0)); }   // (three's unpackRGBAToDepth: declared after this)
+            float isleLampSh(samplerCube m, vec3 v, float far) {
+              float d = length(v); vec3 n = v / max(d, 1e-4);
+              vec3 t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), b = cross(n, t);
+              float bias = 0.05 + d * 0.022, o = 0.014 * d + 0.012, dd = (d - bias) / far, s = 0.0;
+              s += step(dd, isleUnpack(textureCube(m, v + t * o)));
+              s += step(dd, isleUnpack(textureCube(m, v - t * o)));
+              s += step(dd, isleUnpack(textureCube(m, v + b * o)));
+              s += step(dd, isleUnpack(textureCube(m, v - b * o)));
+              return s * 0.25;
+            }
+            bool isleInTower(vec3 p) { return p.y > ${(ISLE_FLOOR - 0.6).toFixed(3)} && p.y < ${(ISLE_GALLERY - 0.15).toFixed(3)} && length(p.xz - vec2(${ISLE_AXIS.x.toFixed(3)}, ${ISLE_AXIS.z.toFixed(3)})) < isleTowerR(p.y) - 0.12; }
             float isleH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+            float isleSegD(vec2 p, vec4 s){ vec2 ab = s.zw - s.xy; float t = clamp(dot(p - s.xy, ab) / dot(ab, ab), 0.0, 1.0); return length(p - s.xy - ab * t); }
             float isleN(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
               return mix(mix(isleH(i), isleH(i + vec2(1,0)), u.x), mix(isleH(i + vec2(0,1)), isleH(i + vec2(1,1)), u.x), u.y); }`)
           .replace('#include <map_fragment>', `#include <map_fragment>
@@ -119356,6 +120286,60 @@ function isleLookApply(root) {
               float lich = smoothstep(0.55, 0.78, isleN(pW.xz * 0.45 + pW.y * 0.2 + 11.0)) * smoothstep(0.2, 0.7, 1.0 - isleRelief);
               diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.86, 0.62), lich * 0.6);
               diffuseColor.rgb *= vec3(0.86, 0.85, 0.82);       // (darker stone: the map read as ice under the night's fill)` : ''}` : ''}
+              ${R.k ? `
+              /* REAL SURFACES (2026-11-29, the owner: "all of this near the lighthouse needs to be fixed to not look so plastic and
+               * fake … use the wood textures i gave you to update the whole area"). Laid by WORLD position from three sides (its
+               * own UVs are a stretched atlas): the rock the headland's basalt at two scales, its cracks into the relief; the
+               * walked wood the owner's boards on what faces up and his timber on the rest; the house his ox-red boards on its
+               * red paint only (the white trim stays). */
+              vec3 nG = normalize(cross(dFdx(pW), dFdy(pW)));
+              vec3 wt = pow(abs(nG), vec3(4.0)); wt /= (wt.x + wt.y + wt.z + 1e-4);` : ''}
+              ${R.k === 'rock' ? `
+              vec3 ra = texture2D(uIsleRock, pW.zy * 0.30).rgb * wt.x + texture2D(uIsleRock, pW.xz * 0.30).rgb * wt.y + texture2D(uIsleRock, pW.xy * 0.30).rgb * wt.z;
+              vec3 rb = texture2D(uIsleRock, pW.zy * 0.083 + 0.37).rgb * wt.x + texture2D(uIsleRock, pW.xz * 0.083 + 0.61).rgb * wt.y + texture2D(uIsleRock, pW.xy * 0.083 + 0.19).rgb * wt.z;
+              vec3 rk = ra * 0.6 + rb * 0.4;
+              float rl = dot(rk, vec3(0.3333));
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * clamp(rk / 0.105, 0.0, 2.8), 0.8);
+              isleRelief = mix(isleRelief, clamp(rl / 0.2 * 0.5, 0.0, 1.0), 0.75);
+              /* (and turf where the rock lies flat — the terrace, the shelves: the owner's "the terrace grass is a smeared map",
+               * the model's own green stretched thin. The headland's close dark turf laid from above, in patches, the rock
+               * showing through at their ragged edges; never on a face) */
+              float flatK = smoothstep(0.78, 0.93, nG.y);
+              float patchK = smoothstep(0.35, 0.62, isleN(pW.xz * 0.21 + 3.3) * 0.7 + isleN(pW.xz * 0.9) * 0.3);
+              vec3 tf = texture2D(uIsleGrass, pW.xz * 0.42).rgb * 0.55 + texture2D(uIsleGrass, pW.xz * 0.11 + 0.3).rgb * 0.45;
+              diffuseColor.rgb = mix(diffuseColor.rgb, tf * 2.6, flatK * patchK * 0.9);
+              isleRelief = mix(isleRelief, 0.5 + 0.3 * (dot(tf, vec3(0.333)) * 4.0 - 0.5), flatK * patchK);
+              /* THE DIRT PATHS (2026-11-30, the owner: "create a dirt path texture that is also used to create the path to each place
+               * on the island"): \`ISLE_PATHS\`, the ways actually walked (drawbridge → terrace → the lighthouse's ramp; terrace →
+               * the dock's flight), trodden into the turf: packed earth, paler down the worn middle, its edge ragged and broken by
+               * the grass, grit and small stones in it (noise thresholds, never circles), only where the ground lies walkable */
+              float pd = 1e3;
+              ${ISLE_PATHS.map((g) => `pd = min(pd, isleSegD(pW.xz, vec4(${g.map((v) => v.toFixed(2)).join(', ')})));`).join(' ')}
+              float pe = (isleN(pW.xz * 1.3 + 9.0) - 0.5) * 0.42 + (isleN(pW.xz * 4.7) - 0.5) * 0.16 + (isleN(pW.xz * 11.0 + 3.0) - 0.5) * 0.10;   // (the last: grass tufts biting its edge)
+              float pathK = (1.0 - smoothstep(0.5, 0.82, pd + pe)) * smoothstep(0.5, 0.72, nG.y);
+              if (pathK > 0.0) {
+                /* (2026-11-30, "make the dirt path texture better and more detailed to look more real": the earth drawn as a texture,
+                 * \`isleDirtTex\` — trodden earth, damp hollows, grit, stones lit by their own relief, fine dry cracks — laid at two
+                 * sizes turned against each other and blended by a broad noise so the tile never shows, its relief into the light) */
+                vec2 dq2 = mat2(0.8, -0.6, 0.6, 0.8) * pW.xz * 0.23 + 0.31;
+                vec4 d1 = texture2D(uIsleDirt, pW.xz * 0.5), d2 = texture2D(uIsleDirt, dq2);
+                vec4 dt = mix(d1, d2, smoothstep(0.3, 0.7, isleN(pW.xz * 0.35 + 2.0)) * 0.6);
+                vec3 dirt = dt.rgb * 2.1;
+                dirt *= mix(1.0, 1.12, 1.0 - smoothstep(0.0, 0.38, pd + pe * 0.5));      // (the worn middle, paler)
+                dirt *= 0.84 + 0.16 * smoothstep(0.78, 0.45, pd + pe);                  // (and darker where the grass meets it)
+                diffuseColor.rgb = mix(diffuseColor.rgb, dirt, pathK);
+                isleRelief = mix(isleRelief, dt.a, pathK);
+              }` : ''}
+              ${R.k === 'wood' ? `
+              vec3 wa = texture2D(uIsleBoard, pW.xz * vec2(0.25, 1.0)).rgb;
+              vec3 wb = texture2D(uIsleTimber, pW.zy * vec2(0.6, 0.9)).rgb, wc = texture2D(uIsleTimber, pW.xy * vec2(0.6, 0.9)).rgb;
+              vec3 wd = wa * wt.y + wb * wt.x + wc * wt.z;
+              diffuseColor.rgb = mix(diffuseColor.rgb, wd * 5.0 * vec3(0.92, 0.88, 0.84), 0.82);   // (the owner's photographs average 0.035 linear: brought up to the walkway's own level)
+              isleRelief = mix(isleRelief, clamp(dot(wd, vec3(0.3333)) * 12.0, 0.0, 1.0), 0.5);` : ''}
+              ${R.k === 'house' ? `
+              float red = smoothstep(0.04, 0.16, diffuseColor.r - max(diffuseColor.g, diffuseColor.b));
+              vec3 wl = texture2D(uIsleWall, (wt.x > wt.z ? pW.zy : pW.xy) * vec2(0.45, 0.45)).rgb;
+              diffuseColor.rgb = mix(diffuseColor.rgb, wl * 4.0, red * 0.85 * (1.0 - wt.y));` : ''}
             }`)
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             ${R.b > 0 ? `
@@ -119371,21 +120355,57 @@ function isleLookApply(root) {
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {
               vec3 pV = -vViewPosition;
+              vec3 pWl = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+              // THE MOON AS THE KEY (2026-11-29): its shadow (the island's own map, \`isleShadowFit\`), its light on the faces
+              // turned to it raised, and what it cannot reach a shade deeper in the night's fill too
+              float isleSh = 1.0;
+              if (uIsleMShOn > 0.5 && uIsleKey > 0.0) {
+                vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+                vec4 sc = uIsleMShM * vec4(pWl + nW * 0.06, 1.0);
+                vec3 sq = sc.xyz / sc.w * 0.5 + 0.5;
+                if (sq.x > 0.0 && sq.x < 1.0 && sq.y > 0.0 && sq.y < 1.0 && sq.z < 1.0) {
+                  float o = 1.6 / 2048.0, zb = sq.z - 0.0004;
+                  isleSh = step(zb, texture2D(uIsleMSh, sq.xy).r) * 0.28
+                    + (step(zb, texture2D(uIsleMSh, sq.xy + vec2(o, 0.0)).r) + step(zb, texture2D(uIsleMSh, sq.xy - vec2(o, 0.0)).r)
+                     + step(zb, texture2D(uIsleMSh, sq.xy + vec2(0.0, o)).r) + step(zb, texture2D(uIsleMSh, sq.xy - vec2(0.0, o)).r)) * 0.18;
+                }
+              }
+              #if NUM_DIR_LIGHTS > 0
+              {
+                vec3 mL = directionalLights[0].direction;
+                reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * max(dot(normal, mL), 0.0) * isleSh * uIsleKey;
+                // and walking toward the moon, everything's edge against it silvered (a rim where the face turns away from you)
+                float fr = 1.0 - max(dot(normal, geometryViewDir), 0.0);
+                float rim = fr * fr * fr * max(-dot(geometryViewDir, mL), 0.0);
+                reflectedLight.directDiffuse += mix(diffuseColor.rgb, vec3(0.6), 0.5) * directionalLights[0].color * rim * 1.1 * min(uIsleKey, 1.0);
+              }
+              #endif
+              reflectedLight.indirectDiffuse *= mix(1.0, mix(0.9, 1.0, isleSh), min(uIsleKey, 1.0));
+              // THE LAMPS KEEP TO THEIR SIDE OF A WALL: no light on a face turned away (it was wrapped 28 % round, through
+              // walls), and the tower's inside and its outside light only themselves (its wall is a few cm in the walk's plan)
+              bool fIn = isleInTower(pWl);
+              vec3 nWs = normalize((vec4(normal, 0.0) * viewMatrix).xyz), pSh = pWl + nWs * 0.03;
+              float lsh[4]; lsh[0] = 1.0; lsh[1] = 1.0; lsh[2] = 1.0; lsh[3] = 1.0;
+              if (uIsleLShF.x > 0.0) lsh[0] = isleLampSh(uIsleLSh[0], pSh - uIsleLamp[0].xyz, uIsleLShF.x);
+              if (uIsleLShF.y > 0.0) lsh[1] = isleLampSh(uIsleLSh[1], pSh - uIsleLamp[1].xyz, uIsleLShF.y);
+              if (uIsleLShF.z > 0.0) lsh[2] = isleLampSh(uIsleLSh[2], pSh - uIsleLamp[2].xyz, uIsleLShF.z);
+              if (uIsleLShF.w > 0.0) lsh[3] = isleLampSh(uIsleLSh[3], pSh - uIsleLamp[3].xyz, uIsleLShF.w);
               for (int i = 0; i < ${L.N}; i++) {
                 vec4 Lp = uIsleLamp[i]; if (Lp.w <= 0.0) continue;
+                if (isleInTower(Lp.xyz) != fIn) continue;
                 vec3 lv = (viewMatrix * vec4(Lp.xyz, 1.0)).xyz - pV;
                 float d = length(lv), R = uIsleLampR[i]; if (d >= R) continue;
                 float fall = 1.0 - d / R; fall *= fall;
-                float att = Lp.w * fall / (1.0 + d * d * 0.18);
-                float ndl = max(dot(normal, lv / max(d, 1e-3)), 0.0) * 0.72 + 0.28;      // (wrapped: a wall beside the lamp is lit round its corner)
+                float att = Lp.w * fall / (1.0 + d * d * 0.18) * (i < 4 ? lsh[i] : 1.0);
+                float ndl = max(dot(normal, lv / max(d, 1e-3)) * 0.8 + 0.2, 0.0);      // (a little wrap round a corner, none behind)
                 reflectedLight.directDiffuse += diffuseColor.rgb * uIsleLampC[i] * att * ndl;
               }
               // the night's own light: the aurora's cold from above, the sea's dark from below
               vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-              reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(uIsleGround, uIsleSky, nW.y * 0.5 + 0.5) * uIsleFill;
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(uIsleGround, uIsleSky, nW.y * 0.5 + 0.5) * uIsleFill * mix(0.85, 1.0, isleSh);
             }`);
       };
-      m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|isleLook|' + R.b + R.s + R.lich;
+      m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|isleLook|' + R.b + R.s + R.lich + R.k;
       m.needsUpdate = true;
     }
   });
@@ -119394,7 +120414,8 @@ function isleLookApply(root) {
 function isleLookTick(dt) {
   const L = ISLE_LOOK; if (!isleReady || !L.lamps.length) return;
   const c = camera.position, near = Math.hypot(c.x - ISLE_AXIS.x, c.z - ISLE_AXIS.z) < 320 && !inRoom();
-  L.uFill.value = near ? 0.55 : 0;
+  L.uFill.value = near ? 0.74 : 0;   // (0.62 until the night-light pass: the deck and the terrace read ~10 % under after the owner's darker wood)
+  isleShadowTick(near);
   for (const lp of L.lamps) lp.d = lp.p.distanceToSquared(c) - lp.R * lp.R * 0.5;
   const list = L.lamps.slice().sort((a, b) => a.d - b.d), t = performance.now() * 0.001;
   for (let i = 0; i < L.N; i++) {
@@ -119403,6 +120424,140 @@ function isleLookTick(dt) {
     const fl = 0.94 + 0.06 * Math.sin(t * 7.3 + i * 2.1) * Math.sin(t * 3.1 + i);           // a little life in each flame
     L.uLamp.value[i].set(lp.p.x, lp.p.y, lp.p.z, lp.k * fl); L.uLampC.value[i].copy(lp.c); L.uLampR.value[i] = lp.R;
   }
+  for (let i = 0; i < 4; i++) {
+    const lp = list[i], ok = near && lp && lp.sh;
+    L.uLSh.value[i] = ok ? lp.sh.texture : ISLE_LSH.dummy;
+    L.uLShF.value.setComponent(i, ok ? lp.R : 0);
+  }
+  isleLShTick(near, list);
+}
+/* THE ISLAND'S MOON SHADOW: every mesh of it casts and takes it (not the glows, the glass, the sprites), and the moon's shadow
+ * frustum is fitted round the island's box in the light's own view — the moon's target stays where every other room expects it
+ * (the origin), the frustum is just off-centre, its near plane behind the light's position (an orthographic camera does not
+ * mind), so the island alone fills the 2048 map: ~4 cm a texel under a moon 7° over the sea, whose shadows run long toward the
+ * drawbridge. Drawn every frame within 220 m of the tower (a gull turning its head is in it), not at all elsewhere. */
+const ISLE_SH = { box: null, key: '', on: false, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10), rt: null, scene: null, drawn: '' };
+/* the moon's depth of the island, drawn into a map of its own: the island's casters copied by matrix into a scene of their own
+ * (the lamps' bake does the same), alpha-cut leaves cut; drawn when the fit changes — the island and the moon are still, so once */
+function isleMShBuild() {
+  const S = ISLE_SH; if (S.scene) return;
+  S.scene = new THREE.Scene();
+  const vs = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const fs = 'uniform float uAT; uniform sampler2D uMap; varying vec2 vUv; void main() { if (uAT > 0.0 && texture2D(uMap, vUv).a < uAT) discard; gl_FragColor = vec4(1.0); }';
+  const mk = (src) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: vs, fragmentShader: fs, uniforms: { uAT: { value: src ? src.alphaTest : 0 }, uMap: { value: src ? src.map : null } } });
+  const plain = mk(null), byMat = new Map(), skip = new Set();
+  const D = isleWorld.userData.DOOR; if (D && D.leaf) D.leaf.traverse((o) => skip.add(o));
+  isleWorld.updateMatrixWorld(true);
+  isleWorld.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || skip.has(o) || /gull/.test(o.name) || !o.visible) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    let dm = plain; if (m && m.alphaTest > 0 && m.map) { dm = byMat.get(m); if (!dm) byMat.set(m, dm = mk(m)); }
+    const c = new THREE.Mesh(o.geometry, dm); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.matrixWorld.copy(o.matrixWorld);
+    S.scene.add(c);
+  });
+  S.rt = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: true, depthTexture: new THREE.DepthTexture(2048, 2048), generateMipmaps: false });
+  S.rt.depthTexture.minFilter = S.rt.depthTexture.magFilter = THREE.NearestFilter;
+}
+function isleMShDraw() {
+  const S = ISLE_SH; isleMShBuild();
+  if (S.drawn === S.key) return;
+  S.drawn = S.key;
+  const prev = renderer.getRenderTarget(), ac = renderer.autoClear;
+  renderer.autoClear = true;
+  try { renderer.setRenderTarget(S.rt); renderer.render(S.scene, S.cam); } finally { renderer.setRenderTarget(prev); renderer.autoClear = ac; }
+  ISLE_LOOK.uMShM.value.multiplyMatrices(S.cam.projectionMatrix, S.cam.matrixWorldInverse);
+  ISLE_LOOK.uMSh.value = S.rt.depthTexture;
+}
+const _ishV = new THREE.Vector3(), _ishB = new THREE.Box3();
+function isleShadowSetup() {
+  isleWorld.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  isleWorld.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!m || m.transparent || m.blending === THREE.AdditiveBlending || m.fog === false || /glow|halo|beam|glass/i.test(o.name + (m.name || ''))) return;
+    o.castShadow = true; o.receiveShadow = true;
+    if (o.visible && o.geometry.attributes.position) { _ishB.setFromObject(o); if (_ishB.max.y > -3) box.union(_ishB); }
+  });
+  ISLE_SH.box = box; ISLE_SH.key = '';
+}
+function isleShadowFit() {
+  const b = ISLE_SH.box; if (!b || b.isEmpty()) return;
+  const cam = ISLE_SH.cam;
+  moonLight.updateMatrixWorld(); moonLight.target.updateMatrixWorld();
+  const p = moonLight.position, t = moonLight.target.position;
+  const k = p.x.toFixed(2) + ',' + p.y.toFixed(2) + ',' + p.z.toFixed(2) + '|' + t.x.toFixed(1) + ',' + t.z.toFixed(1);
+  if (k === ISLE_SH.key) return;
+  ISLE_SH.key = k;
+  cam.position.setFromMatrixPosition(moonLight.matrixWorld); cam.lookAt(_ishV.setFromMatrixPosition(moonLight.target.matrixWorld)); cam.updateMatrixWorld(true);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    _ishV.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(cam.matrixWorldInverse);
+    x0 = Math.min(x0, _ishV.x); x1 = Math.max(x1, _ishV.x); y0 = Math.min(y0, _ishV.y); y1 = Math.max(y1, _ishV.y); z0 = Math.min(z0, _ishV.z); z1 = Math.max(z1, _ishV.z);
+  }
+  cam.left = x0 - 0.5; cam.right = x1 + 0.5; cam.bottom = y0 - 0.5; cam.top = y1 + 0.5; cam.near = -z1 - 2; cam.far = -z0 + 2;
+  cam.updateProjectionMatrix();
+}
+function isleShadowTick(near) {
+  const c = camera.position;
+  const on = !window.__bwNoIsleSh && near && !!ISLE_SH.box && !!isleWorld && isleWorld.visible && Math.hypot(c.x - ISLE_AXIS.x, c.z - ISLE_AXIS.z) < 220;
+  if (on) { isleShadowFit(); isleMShDraw(); }
+  ISLE_LOOK.uMShOn.value = on ? 1 : 0;
+  ISLE_LOOK.uKey.value = on ? (window.__bwIsleKeyK || 1.15) : 0;
+  ISLE_SH.on = on;
+}
+/* THE LAMPS CAST SHADOWS TOO (2026-11-29, the owner: "make sure all shadows make sense and look good when looked at thoroughly").
+ * At night the island is lit by its lamps far more than by a moon 7° up, and the lamps cast nothing: rails, crates, posts, the
+ * stair's turns threw no shadow on the boards under them, and the tower's inside light came through its wall. The island and its
+ * lamps do not move, so each lamp's shadow is BAKED once into a little cube (256² a face, RGBA-packed distance to the nearest thing
+ * each way from the lamp: `isleLShBake`, one lamp a frame as you come within 220 m, the island's meshes copied by matrix into a
+ * scene of their own — not the gulls, not the door's leaf) and the four nearest lamps sample theirs (`isleLampSh`, four taps,
+ * a bias growing with distance). Geometry within 0.45 m of a lamp is left out of its own cube, or its glass would put it in the
+ * dark. And the island's pooled point lights (unshadowed, through every wall) are turned down to a third while the baked ones
+ * are on, the shadowed lamps carrying the light in their place. */
+const ISLE_LSH = { res: 256, scene: null, uRef: { value: new THREE.Vector3() }, uFar: { value: 10 }, virt: null, dummy: null, busy: false };
+ISLE_LSH.dummy = (() => { const im = []; for (let i = 0; i < 6; i++) { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); im.push(c); } const t = new THREE.CubeTexture(im); t.needsUpdate = true; return t; })();
+for (let i = 0; i < 4; i++) ISLE_LOOK.uLSh.value[i] = ISLE_LSH.dummy;
+function isleLShBuild() {
+  const S = ISLE_LSH; if (S.scene) return;
+  S.scene = new THREE.Scene();
+  const vs = 'varying vec3 vW; varying vec2 vUv; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * w; }';
+  const fs = `#include <packing>
+    uniform vec3 uRef; uniform float uFar, uAT; uniform sampler2D uMap; varying vec3 vW; varying vec2 vUv;
+    void main() { if (uAT > 0.0 && texture2D(uMap, vUv).a < uAT) discard; float d = length(vW - uRef); if (d < 0.45) discard; gl_FragColor = packDepthToRGBA(clamp(d / uFar, 0.0, 0.999)); }`;
+  const mk = (src) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: vs, fragmentShader: fs,
+    uniforms: { uRef: S.uRef, uFar: S.uFar, uAT: { value: src ? src.alphaTest : 0 }, uMap: { value: src ? src.map : null } } });
+  const plain = mk(null), byMat = new Map(), skip = new Set();
+  const D = isleWorld.userData.DOOR; if (D && D.leaf) D.leaf.traverse((o) => skip.add(o));
+  isleWorld.updateMatrixWorld(true);
+  isleWorld.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || skip.has(o) || /gull/.test(o.name)) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    let dm = plain; if (m && m.alphaTest > 0 && m.map) { dm = byMat.get(m); if (!dm) byMat.set(m, dm = mk(m)); }
+    const c = new THREE.Mesh(o.geometry, dm); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.matrixWorld.copy(o.matrixWorld);
+    S.scene.add(c);
+  });
+  S.virt = []; isleWorld.traverse((o) => { if (o.isPointLight) S.virt.push([o, o.intensity]); });
+}
+function isleLShBake(lp) {
+  const S = ISLE_LSH;
+  S.uRef.value.copy(lp.p); S.uFar.value = lp.R;
+  const rt = new THREE.WebGLCubeRenderTarget(S.res, { generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const cc = new THREE.CubeCamera(0.05, lp.R, rt); cc.position.copy(lp.p); cc.updateMatrixWorld(true);
+  const col = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha(), ac = renderer.autoClear, prev = renderer.getRenderTarget();
+  renderer.setClearColor(0xffffff, 1); renderer.autoClear = true;
+  try { cc.update(renderer, S.scene); } finally { renderer.setClearColor(col, al); renderer.autoClear = ac; renderer.setRenderTarget(prev); }
+  lp.sh = rt;
+}
+function isleLShTick(near, list) {
+  const S = ISLE_LSH, c = camera.position;
+  const on = near && !window.__bwNoIsleLSh && Math.hypot(c.x - ISLE_AXIS.x, c.z - ISLE_AXIS.z) < 220;
+  if (on) {
+    isleLShBuild();
+    const todo = list.find((lp) => !lp.sh);                 // the nearest not yet baked: one a frame
+    if (todo) isleLShBake(todo);
+  }
+  if (S.virt) { const k = on && list.some((lp) => lp.sh) ? 0.35 : 1; for (const [l, b] of S.virt) l.intensity = b * k; }
 }
 function loadIsle() {
   if (isleWorld) return;
@@ -119501,6 +120656,13 @@ function loadIsle() {
     isleWorld.add(BR.mesh, BR.chains, BR.frame); floorMeshes.push(BR.slab);
     isleWorld.userData.BR = BR;
     if (woodMt) isleWorld.add(isleStairRail(woodMt.mt));      // the handrail down the flight to the jetty (`isleStairRail`)
+    isleSquashHouse();                                          // the red house brought down to a man's size (`isleSquashHouse`)
+    // (the log trails are out — 2026-11-30, the owner: "the path steps go through the ground all the way to the dock … none of the
+    // paths line up": DIRT PATHS on the ground instead, `ISLE_PATHS` in the rock's shader)
+    isleFlattenBridgeEnd(rockMeshes); isleMoveTree();
+    if (woodMt) { const JN = isleJoinPieces(woodMt.mt); if (JN) { isleWorld.add(JN); floorMeshes.push(JN); } }
+    if (woodMt) { const JF = isleJettyFlight(woodMt.mt); if (JF) isleWorld.add(JF); }   // a real flight down to the jetty, and its planking
+    isleDryBoxes();                                             // and no spray drawn inside any of it
     loadThrone();                      // its door is the postern's (`isleFitThroneDoor`): in before you can see it
     // the lamps on their posts: a warm light and a glow at each head
     const glowT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,214,160,0.9)'); gr.addColorStop(0.25, 'rgba(255,180,110,0.3)'); gr.addColorStop(1, 'rgba(255,150,80,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -119546,13 +120708,20 @@ function loadIsle() {
     isleFindBark(barkMeshes);
     isleMoveLight();
     isleBirdsExtract();
+    isleSurf(rockMeshes);
     // the island's own light (`isleLookApply`): every lamp on it, and its materials taught to take them
-    for (const c of lampHeads) isleLookAddLamp(c, 1.6, 11);
+    for (const c of lampHeads) isleLookAddLamp(c, 2.3, 11);
     isleWorld.updateMatrixWorld(true);
-    isleWorld.traverse((o) => { if (o.isPointLight && !lampHeads.some((c) => c.distanceTo(o.getWorldPosition(_isleLkV)) < 0.6)) isleLookAddLamp(o.getWorldPosition(_isleLkV), 1.2, 7.5, new THREE.Vector3(0.96, 0.92, 0.88)); });   // (near white inside: warm on the red stair in the brick went all one red, as the old tower taught)
+    isleWorld.traverse((o) => {
+      if (!o.isPointLight || lampHeads.some((c) => c.distanceTo(o.getWorldPosition(_isleLkV)) < 0.6)) return;
+      const p = o.getWorldPosition(_isleLkV), inT = p.y > ISLE_FLOOR - 0.6 && p.y < ISLE_GALLERY && Math.hypot(p.x - ISLE_AXIS.x, p.z - ISLE_AXIS.z) < ISLE_TOWER_R(p.y);
+      isleLookAddLamp(p, o.userData.isleK || (inT ? 2.4 : 1.2), 7.5, o.userData.isleC || (inT ? new THREE.Vector3(0.96, 0.92, 0.88) : null));   // (the tower's inside brighter, shut in by its wall now; the rest as they were)
+    });   // (near white inside: warm on the red stair in the brick went all one red, as the old tower taught)
     if (BR.lantern) isleLookAddLamp(BR.lantern, 1.2, 8);
-    if (typeof lighthouse !== 'undefined' && lighthouse) { lighthouse.updateMatrixWorld(true); isleLookAddLamp(lighthouse.getWorldPosition(_isleLkV), 1.5, 14, new THREE.Vector3(1.0, 0.84, 0.60)); }
+    // (the lantern's own lamp, not the old tower's group: its origin is 28 m under the lantern, in the rock under the deck)
+    if (typeof lampCore !== 'undefined' && lampCore) { lighthouse.updateMatrixWorld(true); isleLookAddLamp(lampCore.getWorldPosition(_isleLkV), 1.5, 14, new THREE.Vector3(1.0, 0.84, 0.60)); }
     isleLookApply(isleWorld);
+    isleShadowSetup();
     console.log('[isle] lit: lamps', ISLE_LOOK.lamps.length, 'materials', ISLE_LOOK.done.size);
     // its shaders built now, off the walk, rather than on the frame it first comes out of the fog
     try { if (renderer.compileAsync) renderer.compileAsync(isleWorld, camera, scene); else renderer.compile(isleWorld, camera, scene); } catch (e) {}
@@ -119608,7 +120777,7 @@ function updateIsleCut(dt) {
       islePlace(x, ISLE_GALLERY + 0.02, z, a + Math.PI);
     } else {
       isleOnGallery = false; insideTower = true;
-      stairTurns = ISLE_TOP / ISLE_RISE - 0.06; lastStairA = ISLE_HATCH_A; stairY = null;
+      stairTurns = ISLE_TOP / ISLE_RISE - 0.06; stairOver = 0; lastStairA = ISLE_HATCH_A; stairY = null;
       const a = ISLE_HATCH_A + 0.25, r = 0.85;
       islePlace(ISLE_AXIS.x + Math.sin(a) * r, ISLE_FLOOR + ISLE_TOP - 0.2, ISLE_AXIS.z + Math.cos(a) * r, a + Math.PI / 2);
     }
@@ -120986,15 +122155,25 @@ function updateIsle(dt) {
     if (lim !== null && d > 1e-4) { p.x = ISLE_AXIS.x + dx / d * lim; p.z = ISLE_AXIS.z + dz / d * lim; }
     if (d > ISLE_TOWER_R(ISLE_FLOOR) + 0.3) {
       // out of the door: the walk outside picks up from the doorstep (the cut down the ladder left its own last spot up on the stair)
-      insideTower = false; stairTurns = 0; stairY = null;
+      insideTower = false; stairTurns = 0; stairOver = 0; stairY = null;
       isleLastSpot.x = p.x; isleLastSpot.z = p.z; isleLastFloor = ISLE_FLOOR; groundY = ISLE_FLOOR;
     }
     else {
+      /* THE LANDING ENDS AT A RAIL (2026-11-30, the owner: "make there be a railing or something up here at the top of the lighthouse so
+       * the player doesnt walk off the top of the stairs"). The climb is the turns you wind round the pole, held at the top — and
+       * past the top you walked on round at the landing's height, out over the flight below. What you wind past the top is the
+       * landing (`stairOver`); at `ISLE_LANDING_T` the rail across it stops you (the stride is refused), and winding back unwinds
+       * the landing before it takes you down */
+      let blockedTop = false;
       if (d > 0.25) {
         let w = lastStairA - ang; w = Math.atan2(Math.sin(w), Math.cos(w));
-        stairTurns = THREE.MathUtils.clamp(stairTurns + w / (Math.PI * 2), 0, ISLE_TOP / ISLE_RISE);
+        const maxT = ISLE_TOP / ISLE_RISE; let dT = w / (Math.PI * 2);
+        if (dT > 0) { const room = Math.max(0, maxT - stairTurns); if (dT > room) { stairOver += dT - room; dT = room; } }
+        else if (stairOver > 0) { const back = Math.min(stairOver, -dT); stairOver -= back; dT += back; }
+        if (stairOver > ISLE_LANDING_T) { stairOver = ISLE_LANDING_T; blockedTop = true; p.x = _preMove.x; p.z = _preMove.z; }
+        else stairTurns = THREE.MathUtils.clamp(stairTurns + dT, 0, maxT);
       }
-      lastStairA = ang;
+      if (!blockedTop) lastStairA = ang;
       const raw = Math.min(ISLE_TOP, stairTurns * ISLE_RISE);
       const stepped = Math.min(ISLE_TOP, Math.floor(raw / ISLE_STEP + 1e-4) * ISLE_STEP) + ISLE_TREAD_T / 2;
       stairY = stairY === null ? stepped : stairY + (stepped - stairY) * Math.min(1, dt * 18);
@@ -121004,7 +122183,7 @@ function updateIsle(dt) {
     }
   }
   // stepping in at the door
-  if (!insideTower && throughDoor && d < ISLE_BORE(ISLE_FLOOR) - 0.25) { insideTower = true; stairTurns = 0; stairY = null; lastStairA = ang; groundY = ISLE_FLOOR; onIsle = true; return; }
+  if (!insideTower && throughDoor && d < ISLE_BORE(ISLE_FLOOR) - 0.25) { insideTower = true; stairTurns = 0; stairOver = 0; stairY = null; lastStairA = ang; groundY = ISLE_FLOOR; onIsle = true; return; }
   if (!ISLE_SITE.walls) { onIsle = onIsle && isleLastFloor !== null; if (onIsle) groundY = isleLastFloor; return; }
   const S = ISLE_SITE;
   if (onIsle) {
@@ -121217,7 +122396,7 @@ function isleRestoreAt(x, y, z) {
   if (ISLE_SITE.ready && (!ISLE_SITE.walls || ISLE_SITE._rk)) while (!fortWallsStep(1e9, ISLE_SITE)) { /* behind the black */ }
   const d = Math.hypot(x - ISLE_AXIS.x, z - ISLE_AXIS.z);
   if (feet > ISLE_GALLERY - 0.5 && d < ISLE_GAL_R1 + 0.5) { isleOnGallery = true; onIsle = true; return; }
-  if (d < ISLE_BORE(ISLE_FLOOR) && feet >= ISLE_FLOOR - 0.3) { insideTower = true; stairTurns = THREE.MathUtils.clamp((feet - ISLE_FLOOR) / ISLE_RISE, 0, ISLE_TOP / ISLE_RISE); lastStairA = Math.atan2(x - ISLE_AXIS.x, z - ISLE_AXIS.z); onIsle = true; return; }
+  if (d < ISLE_BORE(ISLE_FLOOR) && feet >= ISLE_FLOOR - 0.3) { insideTower = true; stairOver = 0; stairTurns = THREE.MathUtils.clamp((feet - ISLE_FLOOR) / ISLE_RISE, 0, ISLE_TOP / ISLE_RISE); lastStairA = Math.atan2(x - ISLE_AXIS.x, z - ISLE_AXIS.z); onIsle = true; return; }
   onIsle = true; isleLastFloor = feet; isleLastSpot.x = x; isleLastSpot.z = z;
 }
 
@@ -145562,7 +146741,7 @@ window.__bw = {
   updateHurt, hurtEl,
   militaryItem, militaryWorld, milModel, get toolVM() { return toolVM; }, vmScene, vmCamera, toolMount,
   get settings() { return settings; }, get hp() { return hp; }, get stamina() { return stamina; }, get exhausted() { return exhausted; },
-  snorkSprite, updateSnorkeler, snork: () => ({ up: snorkUp, want: snorkWant, talkT: snorkTalkT, hasTex: !!snorkOpenTex }),
+  snorkSprite, updateSnorkeler, snork: () => ({ up: snorkUp, want: snorkWant, talkT: snorkTalkT, hasTex: !!snorkOpenTex }), setSnorkWant: (v) => { snorkWant = v; },
   snorkFake: () => { const c = document.createElement('canvas'); c.width = 80; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#e0407a'; g.fillRect(10, 30, 60, 98); g.fillStyle = '#ff7030'; g.fillRect(58, 0, 10, 60); snorkSetFrames(c); },
   // aim the camera from the harness: writes the look state itself, so nothing
   // overwrites it on the next frame the way a bare camera.lookAt() gets undone
@@ -146312,9 +147491,11 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
   const inv = W.matrixWorld.clone().invert();
   // (at their 1× size and place: the root's TMP_SCALE is for the near temple, taken back out of these two here)
   const unS = new THREE.Matrix4().makeScale(1 / TMP_SCALE, 1 / TMP_SCALE, 1 / TMP_SCALE);
+  const farCols = [];                                  // (their middles and sizes before the pull: the sand mountains under them)
   for (const n of ['temple025_25', 'temple026_26']) {
     const o = byName(n); if (!o) continue;
     const bb = new THREE.Box3().setFromObject(o).applyMatrix4(inv).applyMatrix4(unS), c = bb.getCenter(new THREE.Vector3()), c2 = c.clone();
+    { const sz = bb.getSize(new THREE.Vector3()); farCols.push({ x: c.x, z: c.z, w: Math.max(sz.x, sz.z), h: sz.y, y0: bb.min.y }); }
     const k = tmpPull(c2, eyeY);
     const T = new THREE.Matrix4().makeTranslation(c2.x, c2.y, c2.z).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
     const parentInRoom = inv.clone().multiply(o.parent.matrixWorld), objInRoom = unS.clone().multiply(inv).multiply(o.matrixWorld);
@@ -146325,8 +147506,42 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
   // THE SAND: one mesh, the grid's own vertices (pulled in far off), its own two triangles a quad, the model's sand
   {
     const pos = new Float32Array(N * N * 3), uv = new Float32Array(N * N * 2), idx = new Uint32Array((N - 1) * (N - 1) * 6);
+    /* THE FAR DUNES ROUNDED (2026-11-29, the owner: "make the other mountains and valleys less jagged especially the outer area
+     * when you are flying down from the sky … they look just blocky and jagged not like a mountain of sand and ash"). The far
+     * rings of the grid are cells of tens to hundreds of metres, every one a hard facet. The heights past the walk (430 m) are
+     * smoothed — eased in to five passes of a neighbour average by 900 m — and the sand is shaded smooth, not flat. The walk
+     * (`tmpSandRaw`) is inside 420 m and untouched. */
+    const Hd = Float32Array.from(H);
+    for (let pass = 0; pass < 5; pass++) {
+      const Hn = Float32Array.from(Hd);
+      for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+        const r = Math.hypot(ax[i], ax[j]), wgt = THREE.MathUtils.smoothstep(r, 430, 900); if (wgt <= 0) continue;
+        const k = j * N + i, av = (Hd[k - 1] + Hd[k + 1] + Hd[k - N] + Hd[k + N] + Hd[k] * 2 + (Hd[k - N - 1] + Hd[k - N + 1] + Hd[k + N - 1] + Hd[k + N + 1]) * 0.5) / 8;
+        Hn[k] = Hd[k] + (av - Hd[k]) * wgt;
+      }
+      Hd.set(Hn);
+    }
+    /* THE FAR RUINS ON MOUNTAINS OF SAND (2026-11-30, the owner: "make the other structures be higher up on bigger mountains of
+     * sand"). The two far colonnades stood 300 m and more over the dunes in the model and were let down onto them. A mountain of
+     * drifted sand is raised under each instead, up to where the model put it (its flat top a little wider than the ruin, its
+     * flanks out to three and a half times its width, eased) — so they stand high on the skyline, on the ground. The drawn sand
+     * only: the far grid is kilometres out, past anything walked (`tmpSandRaw` reads the model's own heights). */
+    const hAt = (x, z) => {
+      let i = 0, j = 0; while (i < N - 2 && ax[i + 1] < x) i++; while (j < N - 2 && ax[j + 1] < z) j++;
+      const u = THREE.MathUtils.clamp((x - ax[i]) / (ax[i + 1] - ax[i]), 0, 1), v = THREE.MathUtils.clamp((z - ax[j]) / (ax[j + 1] - ax[j]), 0, 1);
+      return (Hd[j * N + i] * (1 - u) + Hd[j * N + i + 1] * u) * (1 - v) + (Hd[(j + 1) * N + i] * (1 - u) + Hd[(j + 1) * N + i + 1] * u) * v;
+    };
+    for (const f of farCols) {
+      const top = f.y0 + f.h * 0.85, R0 = f.w * 0.8, R1 = f.w * 4.4;   // (higher than the model had them: a mountain, not a mound)
+      if (top <= hAt(f.x, f.z) + 1) continue;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const d = Math.hypot(ax[i] - f.x, ax[j] - f.z); if (d > R1) continue;
+        const k = j * N + i, pr = 1 - THREE.MathUtils.smoothstep(d, R0, R1);   // (three's smoothstep takes its edges low to high)
+        Hd[k] += Math.max(0, top - Hd[k]) * pr;
+      }
+    }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const k = j * N + i; _tmpV.set(ax[i], H[k], ax[j]); tmpPull(_tmpV, eyeY);
+      const k = j * N + i; _tmpV.set(ax[i], Hd[k], ax[j]); tmpPull(_tmpV, eyeY);
       if (Math.hypot(ax[i], ax[j]) < TMP_BOWL_R + 0.4) _tmpV.y = Math.min(_tmpV.y, TMP_FLOOR - 1.0);   // (off the carved floor: drawn only — the walk is `tmpSandRaw`'s, untouched)
       pos[k * 3] = _tmpV.x; pos[k * 3 + 1] = _tmpV.y; pos[k * 3 + 2] = _tmpV.z;
       uv[k * 2] = ax[i] / 4.5; uv[k * 2 + 1] = ax[j] / 4.5;
@@ -146339,17 +147554,107 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals(); g.computeBoundingSphere();
-    retroTex(sandTex); sandTex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.MeshStandardMaterial({ map: sandTex, color: new THREE.Color(0.5, 0.485, 0.46), roughness: 1, metalness: 0, flatShading: true });
+    /* (2026-11-30, the owner: "make it darker it look less pixelated": the model's sand under the retro filter — nearest texels, no
+     * mips — crawled into blocks at the game's resolution. Filtered and mip-mapped, like his photograph beside it) */
+    sandTex.colorSpace = THREE.SRGBColorSpace; sandTex.magFilter = THREE.LinearFilter; sandTex.minFilter = THREE.LinearMipmapLinearFilter;
+    sandTex.generateMipmaps = true; sandTex.anisotropy = 4; sandTex.needsUpdate = true;
+    /* THE SAND LIGHTER, AND THE OWNER'S SAND IN IT (2026-11-30, the owner: "the ground is too dark … a lighter grey kinda like how
+     * you had it but make sure the sand is seeable. use the textures i am providing for it and the one you have now just blend
+     * them seamlessly"). His black volcanic sand (`assets/desert-blacksand.jpg`: the sharp middle of his photograph, its shading
+     * taken out and made to wrap, `tools/sandtile.swift`) laid by world position at two sizes turned against each other, brought
+     * up to an ash grey, and blended with the model's own sand in drifting patches, neither ever alone; the whole a good deal
+     * paler than it was. Mip-mapped, not the retro nearest: a photograph's grain at a pixel a texel only crawls. */
+    const bsT = new THREE.TextureLoader().load('assets/desert-blacksand.jpg');
+    bsT.wrapS = bsT.wrapT = THREE.RepeatWrapping; bsT.colorSpace = THREE.SRGBColorSpace; bsT.anisotropy = 4;
+    const m = new THREE.MeshStandardMaterial({ map: sandTex, color: new THREE.Color(1, 1, 1), roughness: 1, metalness: 0, flatShading: false });
+    /* AND THE GROUND IS SAND UP CLOSE (2026-11-29, "the ground needs to be more detailed"): wind ripples across the wind's way,
+     * wandered and broken by noise, their troughs darker and their slope bumped into the light (a surface gradient off the
+     * derivatives: no tangents), a finer grain under them, gone by 60 m where they would only shimmer; and the cloud shadows */
     m.onBeforeCompile = (sh) => {               // (the clouds' shadows drifting over it: `tmpCloudShade`)
-      sh.uniforms.uCS = TMP_CS;
+      sh.uniforms.uCS = TMP_CS; sh.uniforms.uBS = { value: bsT }; sh.uniforms.uWT = TMP_WT; sh.uniforms.uWG = TMP_WG;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCSP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCSP = position.xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCS; varying vec2 vCSP;\n' + TMP_CS_GLSL)
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= tmpCloudShade(vCSP, uCS);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform float uCS; varying vec2 vCSP; uniform sampler2D uBS; uniform float uWT, uWG;
+        ${TMP_CS_GLSL}
+        float tsH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float tsN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(tsH(i), tsH(i + vec2(1, 0)), f.x), mix(tsH(i + vec2(0, 1)), tsH(i + vec2(1, 1)), f.x), f.y); }
+        float tsRip = 0.5;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          {
+            vec3 old = diffuseColor.rgb * vec3(0.5, 0.485, 0.46) * 2.0;    // the model's sand (×2.9, then 2.45 "a little bit darker", then 2.0 "make it darker", 2026-11-30)
+            vec2 rq = mat2(0.8, -0.6, 0.6, 0.8) * vCSP;
+            /* (and "less pixelated": the photo's fine grain is kept near and eased out by ~25 m — a grain finer than a pixel only
+             * sparkles — where its broad size carries the ground alone, its contrast softened with it) */
+            float fineK = 1.0 - smoothstep(6.0, 26.0, length(vViewPosition));
+            vec3 bsBig = texture2D(uBS, rq * 0.15 + 0.37).rgb;
+            vec3 bs = mix(bsBig, texture2D(uBS, vCSP * 0.62).rgb * 0.62 + bsBig * 0.38, fineK);
+            vec3 bsN = bs / 0.186;
+            bsN = min(bsN, vec3(1.3)) + max(bsN - 1.3, vec3(0.0)) * 0.18;           // (2026-11-30, "make the white specs less": his photo's brightest grains and shell bits held down, softly)
+            bsN = mix(vec3(1.0), bsN, 0.62 + 0.25 * fineK);
+            vec3 ash = vec3(0.33, 0.326, 0.322) * bsN;                                   // his sand at an ash grey, its grain kept
+            float pm = 0.42 + 0.3 * (tsN(vCSP * 0.045 + 5.0) - 0.5) + 0.16 * (tsN(vCSP * 0.21) - 0.5);
+            diffuseColor.rgb = mix(old, ash, clamp(pm, 0.18, 0.78));
+          }
+          diffuseColor.rgb *= tmpCloudShade(vCSP, uCS);
+          /* AND THE WIND ON THE GROUND (2026-11-30: "wind blowing on the ground just looks like white being flashed every few
+           * seconds"): sand running over the sand — long thin streams along the wind, broken and braided, carried downwind at
+           * the wind's own pace (\`TMP_WT\`, its travel) and thick in a gust; a shade paler than the ground they run over,
+           * continuous, never a shape that comes and goes. Within ~45 m. */
+          {
+            float dv2 = length(vViewPosition), nearS = 1.0 - smoothstep(18.0, 46.0, dv2);
+            if (nearS > 0.0) {
+              vec2 wd2 = vec2(${TMP_WIND.x.toFixed(3)}, ${TMP_WIND.z.toFixed(3)}), sd2 = vec2(-wd2.y, wd2.x);
+              float aa = dot(vCSP, wd2), cc = dot(vCSP, sd2);
+              float s1 = tsN(vec2((aa - uWT) * 0.22, cc * 1.7)) * 0.6 + tsN(vec2((aa - uWT * 1.25) * 0.55, cc * 4.3 + 3.0)) * 0.4;
+              float s2 = tsN(vec2((aa - uWT * 1.6) * 1.4, cc * 11.0 + 7.0));
+              float stream = smoothstep(0.52, 0.78, s1) * (0.55 + 0.45 * s2) * nearS * (0.25 + 0.75 * uWG);
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.32 + vec3(0.025, 0.024, 0.022), stream * 0.6);
+            }
+          }
+          {
+            float dv = length(vViewPosition), near = 1.0 - smoothstep(25.0, 60.0, dv);
+            vec2 wd = vec2(${TMP_WIND.x.toFixed(3)}, ${TMP_WIND.z.toFixed(3)});
+            float warp = tsN(vCSP * 0.09) * 6.0 + tsN(vCSP * 0.31) * 1.6;
+            float ph = dot(vCSP, wd) * 4.2 + warp;
+            float rip = 0.5 + 0.5 * sin(ph);
+            rip = pow(rip, 1.6) * (0.55 + 0.45 * tsN(vCSP * 0.6 + 3.1));
+            float grain = tsN(vCSP * 9.0) * 0.6 + tsN(vCSP * 23.0) * 0.4;
+            tsRip = mix(0.5, rip, near);
+            diffuseColor.rgb *= mix(1.0, (0.84 + 0.22 * rip) * (0.955 + 0.07 * grain), near);   // (the grain softer: "less pixelated")
+            diffuseColor.rgb *= 0.94 + 0.10 * tsN(vCSP * 0.035);          // (and broad patches of darker and paler sand, far as near)
+          }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+            float hh = tsRip * 0.045;
+            float hx = dFdx(hh), hy = dFdy(hh);
+            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+            normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));
+          }`);
     };
-    m.customProgramCacheKey = () => 'tmpSandCS';
+    m.customProgramCacheKey = () => 'tmpSandCS3';
     const sand = new THREE.Mesh(g, m); sand.name = 'desertSand'; sand.frustumCulled = false;
     W.add(sand); tmpG.sand = sand;
+    /* THE FAR COLONNADES ON THE GROUND (2026-11-29, the owner: "make sure the structures all are actually sitting on the ground
+     * and not floating. the ones in the back are floating above the ground"). Pulled in and scaled about their own middles they
+     * kept the far terrain's height (the model's own, which the bake replaced): each is let down onto the drawn sand under it
+     * — the lowest of nine rays over its footprint — and sunk a little more, its foot in the drift. */
+    W.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0);
+    for (const n of ['temple025_25', 'temple026_26']) {
+      const o = byName(n); if (!o) continue;
+      o.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(o); let lo = Infinity;
+      for (const fx of [0.15, 0.5, 0.85]) for (const fz of [0.15, 0.5, 0.85]) {
+        rc.set(new THREE.Vector3(bb.min.x + (bb.max.x - bb.min.x) * fx, bb.max.y + 2000, bb.min.z + (bb.max.z - bb.min.z) * fz), dn); rc.far = 1e5;
+        const h = rc.intersectObject(sand, false)[0]; if (h) lo = Math.min(lo, h.point.y);
+      }
+      if (!isFinite(lo)) continue;
+      const dy = lo - bb.min.y - (bb.max.y - bb.min.y) * 0.04;
+      const T = new THREE.Matrix4().makeTranslation(0, dy, 0), pInv = o.parent.matrixWorld.clone().invert();
+      o.matrix.copy(pInv.multiply(T).multiply(o.matrixWorld)); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true);
+      console.log('[temple] far colonnade', n, 'let down', dy.toFixed(1), 'm onto the sand');
+    }
   }
   // THE SKY: a pale overcast of its own, brighter at the horizon, slow cloud moving in it (no fog: it IS the haze)
   {
@@ -146366,10 +147671,63 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
           return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
         void main(){
           float y = max(vD.y, 0.0);
-          vec3 c = mix(uHor, uTop, pow(y, 0.55));
-          vec2 p = vD.xz / (0.25 + y) * 2.2 + vec2(uT * 0.004, uT * 0.0015);
-          float cl = n(p) * 0.55 + n(p * 2.1) * 0.3 + n(p * 4.3) * 0.15;
-          c *= 0.86 + 0.24 * cl * smoothstep(0.0, 0.25, y);
+          /* (2026-11-29, the owner: "the clouds and skybox needs to be worked on also to be more cinematic and atmospheric … the
+           * idea they have stumbled into something higher than them"). A heavier sky: darker overhead, a pale band at the
+           * horizon, and the cloud in great slow masses — a coverage field at a broad scale shaping billows at a finer one,
+           * their undersides dark and their edges toward the low sun lit (the field sampled again a step toward it) */
+          /* (2026-11-30, the owner: "the skybox more detailed and have lightning … clouds have depth and weight"). THREE DECKS, the
+           * high thin one first and the low heavy one over it, each at its own height (so they slide past each other as you
+           * move and as they drift, at their own paces): masses shaped by a broad coverage field and billowed by finer octaves,
+           * lit on the side toward the low sun (the field read again a step toward it), their bellies dark and the lower the
+           * darker, so the sky has a top and a bottom to it. And a storm somewhere out in it: now and then a flash deep in the
+           * low deck, the cloud round it lit from inside, twice, sometimes with the stroke itself down to the dunes */
+          vec3 c = mix(uHor, uTop * 0.74, pow(y, 0.45));
+          float yk = smoothstep(0.015, 0.30, y);          // (kept off the horizon: stretched there, the masses fanned out like rays)
+          vec2 sunH = normalize(uSun.xz + vec2(1e-4));
+          float sunF = pow(max(dot(normalize(vD), uSun), 0.0), 3.0);
+          float thickAll = 0.0, cl = 0.5; vec3 boltAdd = vec3(0.0);   // (the lightning, added after the storm's bank has darkened the sky behind it)
+          for (int L = 0; L < 3; L++) {
+            float fl = float(L);
+            float hh = 0.62 - fl * 0.2;
+            vec2 p = vD.xz / (hh * 0.45 + y) * (1.5 + fl * 0.6) + vec2(uT * (0.007 + fl * 0.006), uT * (0.002 + fl * 0.002)) + fl * 13.7;   // (livelier, 2026-11-30: the low deck the quickest)
+            p += (vec2(n(p * 0.21 + vec2(uT * 0.004, fl * 2.3)), n(p * 0.21 + vec2(5.9, -uT * 0.0035 + fl))) - 0.5) * 1.3;   // (and its shape warped by a slower field: the masses billow as they go)
+            float base = n(p * 0.32) * 0.62 + n(p * 0.74 + 2.0) * 0.38;
+            float det = n(p * 1.9) * 0.5 + n(p * 4.2 + 1.3) * 0.3 + n(p * 9.1 + 5.1) * 0.2;
+            float thr = 0.46 - fl * 0.07;
+            float cov = smoothstep(thr, thr + 0.26, base + (det - 0.5) * 0.42);
+            vec2 ps = p + sunH * (0.08 + fl * 0.03);
+            float base2 = n(ps * 0.32) * 0.62 + n(ps * 0.74 + 2.0) * 0.38;
+            float cov2 = smoothstep(thr, thr + 0.26, base2 + (det - 0.5) * 0.42);
+            float lit = clamp((cov - cov2) * 3.0 + 0.45, 0.0, 1.0);
+            float thick = cov * (0.55 + 0.45 * det);
+            vec3 belly = uTop * (0.62 - fl * 0.14) * vec3(0.96, 0.97, 1.0);
+            vec3 crown = uHor * (1.02 - fl * 0.06) + vec3(1.0, 0.86, 0.66) * sunF * 0.35 * lit;
+            vec3 cc = mix(belly, crown, lit * (0.75 - fl * 0.12)) * (0.92 + 0.16 * det);
+            c = mix(c, cc, cov * yk * (0.60 + fl * 0.16));
+            thickAll = max(thickAll, thick);
+            if (L == 2) cl = det;
+          }
+          {
+            float P = 5.7, k = floor(uT / P), ph = uT - k * P;
+            float live = step(0.42, h(vec2(k, 7.7)));
+            float fl = (exp(-pow((ph - 0.5) / 0.045, 2.0)) + 0.7 * exp(-pow((ph - 0.72) / 0.06, 2.0)) + 0.35 * exp(-pow((ph - 1.05) / 0.09, 2.0))) * live;
+            if (fl > 0.002) {
+              float az = atan(uStormD.x, uStormD.y) + (h(vec2(k, 3.1)) - 0.5) * 1.3, el = 0.03 + 0.09 * h(vec2(k, 5.3));   // (in the front on the horizon)
+              vec3 bd = normalize(vec3(sin(az), el, cos(az)));
+              float bk = max(dot(normalize(vD), bd), 0.0);
+              boltAdd += vec3(0.80, 0.84, 0.95) * fl * (pow(bk, 22.0) * (0.6 + 0.9 * thickAll) + pow(bk, 5.0) * 0.10) * max(uStorm, 0.3) * 1.6;
+              // the stroke: jagged, from the cloud's foot to the dunes, on one flash in three
+              if (h(vec2(k, 9.9)) < 0.34) {
+                vec2 hz = normalize(vD.xz + vec2(1e-5)); float ang = atan(hz.x, hz.y), ba = az;
+                float dA = ang - ba; dA = mod(dA + 3.14159, 6.28318) - 3.14159;
+                float yy = vD.y;
+                float jag = (n(vec2(yy * 60.0, k)) - 0.5) * 0.016 + (n(vec2(yy * 220.0, k + 3.0)) - 0.5) * 0.004;
+                float line = smoothstep(0.0016, 0.0, abs(dA - jag)) * step(-0.005, yy) * step(yy, el);
+                boltAdd += vec3(0.92, 0.95, 1.0) * line * fl * 2.2;
+              }
+            }
+          }
+          c = mix(c, uHor * 1.04, smoothstep(0.10, 0.0, vD.y) * 0.55);                     // the pale band at the horizon
           c = mix(c, uHor * 0.92, smoothstep(0.08, -0.04, vD.y));          // under the horizon: the haze
           // THE SUN, low in the haze: the sky warmed round it, a wide glow, a disc the cloud passes over (TMP_SUN)
           float sd = max(dot(normalize(vD), uSun), 0.0), veil = 1.0 - 0.55 * smoothstep(0.35, 0.75, cl);
@@ -146393,6 +147751,7 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
             float lit = pow(bd, 40.0) * (0.35 + 0.9 * lump) + pow(bd, 9.0) * 0.30 * lump * (0.4 + bank);
             c += vec3(0.86, 0.90, 1.0) * uBoltK * (lit * (0.5 + 0.8 * bank) + 0.035);
           }
+          c += boltAdd;
           gl_FragColor = vec4(c * uK, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -146400,6 +147759,36 @@ function tmpBuild(gltf, X, H, ax, sandTex) {
     });
     tmpSky = new THREE.Mesh(g, m); tmpSky.frustumCulled = false; tmpSky.renderOrder = -10; tmpSky.raycast = () => {};
     W.add(tmpSky);
+  }
+  /* MIST LIES IN THE VALLEYS (2026-11-29, the owner: "cinematic lighting and atmosphere"): two thin sheets at the valleys' floor
+   * (the walk in dips to -7 between the crow's rise and the temple's ground), torn by drifting noise, thickest far off and
+   * thinning to nothing round you and over the high ground (they are flat: the dunes rise through them) */
+  {
+    const mk = (y, a, sc, sp) => {
+      /* (round now, 2026-11-30, the owner: "make sure the rendering of the sand storm cant be seen as you fly in (you could see the
+       * square where the effect was rendering)": two 1800 m SQUARES, their edges plain from the crow's height — wider, and faded
+       * out by their own radius well inside their edge, so from anywhere there is no edge) */
+      const g2 = new THREE.PlaneGeometry(3000, 3000, 1, 1); g2.rotateX(-Math.PI / 2);
+      const mm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false,
+        uniforms: { uT: TMP_CS, uA: { value: a }, uSc: { value: sc }, uSp: { value: sp }, uWd: { value: new THREE.Vector2(TMP_WIND.x, TMP_WIND.z) } },
+        vertexShader: 'varying vec3 vW; varying float vD; varying float vR; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vR = length(position.xz); vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+        fragmentShader: `uniform float uT, uA, uSc, uSp; uniform vec2 uWd; varying vec3 vW; varying float vD; varying float vR;
+          float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+          void main(){
+            vec2 q = vW.xz * uSc - uWd * uT * uSp;
+            float m = n(q) * 0.55 + n(q * 2.3 + 4.1) * 0.3 + n(q * 5.1 + 9.3) * 0.15;
+            m = smoothstep(0.42, 0.85, m);
+            float a = m * uA * smoothstep(8.0, 45.0, vD) * (1.0 - smoothstep(900.0, 1500.0, vD)) * (1.0 - smoothstep(700.0, 1350.0, vR + (n(vW.xz * 0.004) - 0.5) * 300.0));
+            if (a < 0.004) discard;
+            gl_FragColor = vec4(vec3(0.70, 0.68, 0.64), a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }` });
+      const me = new THREE.Mesh(g2, mm); me.position.y = y; me.renderOrder = 2; me.frustumCulled = false; me.raycast = () => {}; me.name = 'desertMist';
+      W.add(me); return me;
+    };
+    mk(-5.6, 0.2, 0.012, 2.5); mk(-3.2, 0.1, 0.02, 4.0);
   }
   // THE CLOUD DECK the crow brings you out over, and the light that comes down through it when it parts
   tmpClouds = tmpMakeClouds(); W.add(tmpClouds.g);
@@ -146614,7 +148003,7 @@ const TMP_WIND = new THREE.Vector3(0.84, 0, -0.54);     // the way it blows (roo
 const TMP_SUN = new THREE.Vector3(0.82 * Math.cos(0.157), Math.sin(0.157), 0.57 * Math.cos(0.157)).normalize();
 // (42° and 1.6: the flat sand lit as it was under the old overcast key — 1.25 at ~55° — measured off the stills; 32° darkened it a third)
 const TMP_SUN_L = new THREE.Vector3(0.82 * Math.cos(0.73), Math.sin(0.73), 0.57 * Math.cos(0.73)).normalize();
-const TMP_CS = { value: 0 }, TMP_ATM = { still: 1 };
+const TMP_CS = { value: 0 }, TMP_ATM = { still: 1 }, TMP_WT = { value: 0 }, TMP_WG = { value: 0.5 };   // (TMP_WT: how far the wind has carried the ground's streams, metres; TMP_WG its gust)
 // the cloud shadows' pattern (room frame, metres; `t` the clock): soft patches ~200 m across moving downwind at ~8 m/s
 const TMP_CS_GLSL = `float tcsH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float tcsN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(tcsH(i), tcsH(i + vec2(1, 0)), f.x), mix(tcsH(i + vec2(0, 1)), tcsH(i + vec2(1, 1)), f.x), f.y); }
@@ -146667,7 +148056,13 @@ function tmpAirBuild() {
   // dust motes
   const dg = new THREE.BufferGeometry(), dp = new Float32Array(TMP_DUST_N * 3);
   dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0x8f8778, size: 0.016, sizeAttenuation: true, transparent: true, opacity: 0.32, depthWrite: false }));
+  /* (2026-11-29, the owner: "the wind blowing by you with sand needs to be more detailed and not as pixelated just white shapes
+   * flying by"): square points, a pixel block each at the game's resolution. Now soft motes, stretched a little the way the wind
+   * takes them, the sand's colour, faded out near the lens (where a mote is a blot) and away in the distance */
+  const dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { uCol: { value: new THREE.Color(0.58, 0.57, 0.55) }, uPx: PIXEL_RATIO_U, uLow: { value: 1 } },
+    vertexShader: 'uniform float uPx; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vA = smoothstep(2.2, 5.0, d) * (1.0 - smoothstep(16.0, 34.0, d)); gl_PointSize = clamp(55.0 * uPx / d, 1.0, 7.0); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 uCol; uniform float uLow; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float r = length(c * vec2(0.75, 1.9)); float a = 1.0 - smoothstep(0.0, 0.5, r); a *= a; if (a * vA * uLow < 0.01) discard; gl_FragColor = vec4(uCol, a * vA * 0.26 * uLow); }' }));   // (0.42 hard-edged: specks — "they look like pixels")
   dust.frustumCulled = false; dust.raycast = () => {};
   // far walls of blown dust
   const wt = tmpWallTex(), walls = [];
@@ -146688,17 +148083,60 @@ function tmpAirBuild() {
   const cg = new THREE.BufferGeometry(), cp = new Float32Array(TMP_CREST_N * 12), cc = new Float32Array(TMP_CREST_N * 16), cu = new Float32Array(TMP_CREST_N * 8), ci = [];
   for (let i = 0; i < TMP_CREST_N; i++) { cu.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8); const b = i * 4; ci.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('color', new THREE.BufferAttribute(cc, 4)); cg.setAttribute('uv', new THREE.BufferAttribute(cu, 2)); cg.setIndex(ci);
-  const crest = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ map: salt.material.map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  /* (2026-11-30, the owner: "wind blowing on the ground just looks like white being flashed every few seconds" — these were the
+   * flashes: a hard card of streak up to 0.45 over the dark dunes for a second or two. A plume now: soft, its sand streaming
+   * through it along its length (scrolling noise), fainter, living four to nine seconds and coming and going slowly) */
+  const crest = new THREE.Mesh(cg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,   // (its colour attribute declared below: no `vertexColors`, or three declares it too)
+    uniforms: { uT: TMP_CS },
+    vertexShader: 'attribute vec4 color; varying vec2 vU; varying float vA; void main(){ vU = uv; vA = color.a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uT; varying vec2 vU; varying float vA;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        float along = smoothstep(0.0, 0.18, vU.x) * (1.0 - smoothstep(0.45, 1.0, vU.x));
+        float across = exp(-pow((vU.y - 0.5 + (n(vec2(vU.x * 3.0 - uT * 0.4, 1.0)) - 0.5) * 0.3) * 3.2, 2.0));
+        float st = n(vec2(vU.x * 7.0 - uT * 1.6, vU.y * 4.0)) * 0.6 + n(vec2(vU.x * 15.0 - uT * 2.4, vU.y * 9.0)) * 0.4;
+        float a = vA * along * across * (0.35 + 0.65 * smoothstep(0.3, 0.8, st));
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(vec3(0.62, 0.61, 0.58), a);
+        #include <colorspace_fragment>
+      }` }));
   crest.frustumCulled = false; crest.raycast = () => {}; crest.renderOrder = 3;
   const CR = []; for (let i = 0; i < TMP_CREST_N; i++) CR.push({ x: 0, y: 0, z: 0, age: 1e9, life: 1, L0: 4, w0: 0.6, sp: 1, a: 0 });
-  tmpAir = { salt, S, dust, walls, rnd, seeded: false, gust: 0.5, crest, CR, crests };
-  tmpWorld.add(salt, dust, crest); for (const w of walls) tmpWorld.add(w.m);
+  /* THE VEILS (2026-11-30, "upgrade the particles and effects of the sand and wind going by"): two open rings round you, 6 and 14 m
+   * out, a man's height and more, through which the air's sand streams downwind — a field of long soft streaks in WORLD space,
+   * carried at the wind's pace, so whichever way you look it runs past the same way and nothing is a shape on a card; thin at the
+   * foot where it meets the sand and fading out above the head */
+  const veils = [];
+  for (const [rad, k] of [[6.0, 0.075], [14.0, 0.11]]) {
+    const vg = new THREE.CylinderGeometry(rad, rad, 4.6, 40, 1, true).translate(0, 2.3, 0);
+    const vm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uWT: TMP_WT, uK: { value: 0 }, uA: { value: k } },
+      vertexShader: 'varying vec3 vW; varying float vY; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vY = position.y; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uWT, uK, uA; varying vec3 vW; varying float vY;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        void main(){
+          vec2 wd = vec2(${TMP_WIND.x.toFixed(3)}, ${TMP_WIND.z.toFixed(3)}), sd = vec2(-wd.y, wd.x);
+          float a = dot(vW.xz, wd) - uWT * 1.3, c = dot(vW.xz, sd);
+          float s = n(vec2(a * 0.16, c * 0.5 + vW.y * 1.1)) * 0.55 + n(vec2(a * 0.42, c * 1.3 + vW.y * 2.6 + 4.0)) * 0.3 + n(vec2(a * 1.1, c * 3.0 + vW.y * 6.0 + 9.0)) * 0.15;
+          float st = smoothstep(0.48, 0.80, s);
+          float hy = smoothstep(0.6, 1.4, vY) * (1.0 - smoothstep(1.8, 4.4, vY));
+          float al = st * hy * uA * uK;
+          if (al < 0.003) discard;
+          gl_FragColor = vec4(vec3(0.63, 0.62, 0.59), al);
+          #include <colorspace_fragment>
+        }` });
+    const v = new THREE.Mesh(vg, vm); v.frustumCulled = false; v.raycast = () => {}; v.renderOrder = 4; v.name = 'desertVeil'; veils.push(v);
+  }
+  tmpAir = { salt, S, dust, walls, rnd, seeded: false, gust: 0.5, crest, CR, crests, veils };
+  tmpWorld.add(salt, dust, crest, ...veils); for (const w of walls) tmpWorld.add(w.m);
 }
 const TMP_CREST_N = 90;
 // sand off the ridges: born on a crest 30-260 m off you, running downwind, rising a little, lengthening and spreading as it goes
 function tmpCrestTick(A, dt, g, cx, cz, t) {
   const C = A.CR, P = A.crest.geometry.attributes.position, K = A.crest.geometry.attributes.color, wx = TMP_WIND.x, wz = TMP_WIND.z, speed = 4 + 10 * g;
-  const want = (0.2 + 0.8 * g * g) * 14;            // births a second, the pool's worth in a gust
+  const want = (0.2 + 0.8 * g * g) * 9;             // births a second (they live twice as long now)
   camera.getWorldDirection(_tairF); { const fl = Math.hypot(_tairF.x, _tairF.z) || 1; A.fx = _tairF.x / fl; A.fz = _tairF.z / fl; }
   let births = A.crN = (A.crN || 0) + want * dt;
   for (let i = 0; i < C.length; i++) {
@@ -146708,8 +148146,8 @@ function tmpCrestTick(A, dt, g, cx, cz, t) {
         const q = A.crests[(A.rnd() * A.crests.length) | 0], d = Math.hypot(q[0] - cx, q[2] - cz);
         const fw = ((q[0] - cx) * A.fx + (q[2] - cz) * A.fz) / Math.max(1, d);   // (mostly the ridges in front of you: the ones you can see)
         if (d > 25 && d < 200 && Math.hypot(q[0], q[2]) > 55 && (fw > 0.35 || A.rnd() < 0.15)) {       // (none off the ground round the ring: it is still there)
-          births -= 1; c.x = q[0] + (A.rnd() - 0.5) * 3; c.z = q[2] + (A.rnd() - 0.5) * 3; c.y = q[1] + 0.05; c.age = 0; c.life = 1.8 + A.rnd() * 2.2;
-          c.L0 = 6 + A.rnd() * 8; c.w0 = 0.7 + A.rnd() * 0.9; c.sp = 0.8 + A.rnd() * 0.4; c.a = 0.28 + A.rnd() * 0.17;   // (at 0.2 they were there and not seen: the dunes behind them are dark)
+          births -= 1; c.x = q[0] + (A.rnd() - 0.5) * 3; c.z = q[2] + (A.rnd() - 0.5) * 3; c.y = q[1] + 0.05; c.age = 0; c.life = 4.0 + A.rnd() * 5.0;
+          c.L0 = 8 + A.rnd() * 10; c.w0 = 1.0 + A.rnd() * 1.2; c.sp = 0.8 + A.rnd() * 0.4; c.a = 0.16 + A.rnd() * 0.12;   // (paler ground now: fainter, longer, slower)
         }
       }
     }
@@ -146718,7 +148156,7 @@ function tmpCrestTick(A, dt, g, cx, cz, t) {
       const k = c.age / c.life;
       c.x += wx * speed * c.sp * dt; c.z += wz * speed * c.sp * dt; c.y += (0.25 + 0.5 * k) * dt;
       L = c.L0 * (1 + 2.2 * k); w = c.w0 * (1 + 2.5 * k);
-      al = c.a * Math.sin(Math.PI * Math.min(1, k * 1.15)) * (0.4 + 0.6 * g);
+      { const e = Math.sin(Math.PI * Math.min(1, k * 1.05)); al = c.a * e * e * (0.4 + 0.6 * g); }
     }
     _tairC.set(c.x, c.y + w * 0.5, c.z);
     _tairS.set(wx, 0, wz).cross(_tairF.set(_tairC.x - cx, _tairC.y - (camera.position.y - TMP_Y), _tairC.z - cz)).normalize().multiplyScalar(w * 0.5);
@@ -146728,7 +148166,7 @@ function tmpCrestTick(A, dt, g, cx, cz, t) {
     P.array[o + 3] = _tairC.x + hx - _tairS.x; P.array[o + 4] = _tairC.y - _tairS.y; P.array[o + 5] = _tairC.z + hz - _tairS.z;
     P.array[o + 6] = _tairC.x + hx + _tairS.x; P.array[o + 7] = _tairC.y + _tairS.y; P.array[o + 8] = _tairC.z + hz + _tairS.z;
     P.array[o + 9] = _tairC.x - hx + _tairS.x; P.array[o + 10] = _tairC.y + _tairS.y; P.array[o + 11] = _tairC.z - hz + _tairS.z;
-    for (let k2 = 0; k2 < 4; k2++) K.array.set([0.6, 0.53, 0.42, al], i * 16 + k2 * 4);   // (lifted sand against the dark dunes, a shade under the pale sky)
+    for (let k2 = 0; k2 < 4; k2++) K.array.set([0.62, 0.61, 0.58, al], i * 16 + k2 * 4);
   }
   A.crN = Math.min(births, 3);
   P.needsUpdate = true; K.needsUpdate = true;
@@ -146739,7 +148177,7 @@ const _tairF = new THREE.Vector3(), _tairS = new THREE.Vector3(), _tairC = new T
 function tmpAirTick(dt, on) {
   if (!tmpAir) { if (!on) return; tmpAirBuild(); }
   const A = tmpAir;
-  A.salt.visible = A.dust.visible = A.crest.visible = on; for (const w of A.walls) w.m.visible = on;
+  A.salt.visible = A.dust.visible = A.crest.visible = on; for (const w of A.walls) w.m.visible = on; for (const v of A.veils) v.visible = on;
   if (!on) return;
   const t = performance.now() * 0.001, cx = camera.position.x - TMP_X, cy = camera.position.y - TMP_Y, cz = camera.position.z - TMP_Z;
   TMP_CS.value = t;
@@ -146749,6 +148187,9 @@ function tmpAirTick(dt, on) {
   const gRaw = tmpGust(t), g = gRaw * (0.12 + 0.88 * TMP_ATM.still); A.gust = g;
   tmpCrestTick(A, dt, gRaw, cx, cz, t);
   const wx = TMP_WIND.x, wz = TMP_WIND.z, speed = 3.5 + 9 * g;
+  TMP_WT.value += speed * 0.8 * dt; TMP_WG.value = g;             // (the ground's streams ride it: the sand's shader)
+  const airH = cy - tmpFloorAt(cx, cz);                           // (how high over the sand you are: on the crow, the ground's air is not drawn round you)
+  const lowK = 1 - smooth01(6, 18, airH);
   // the wind bed rises with it (`airGust`, the beach's own gust channel)
   airGust = Math.max(airGust, 0.45 * Math.max(0, g - 0.45) / 0.55);
   // SALTATION: born upwind of you or round you, running downwind a second or two, fading in and out; more in a gust
@@ -146762,8 +148203,9 @@ function tmpAirTick(dt, on) {
       if (!A.seeded || A.rnd() < want * dt * 6 || !A.seeded) {
         const r = Math.sqrt(A.rnd()) * R, a = A.rnd() * 6.283;
         s.x = cx + Math.cos(a) * r - wx * 4; s.z = cz + Math.sin(a) * r - wz * 4;
-        s.life = 0.7 + A.rnd() * 1.6; s.age = A.seeded ? 0 : A.rnd() * s.life;
-        s.L = 0.5 + A.rnd() * 1.4; s.w = 0.12 + A.rnd() * 0.32; s.h = Math.pow(A.rnd(), 2.6) * 0.22; s.sp = 0.75 + A.rnd() * 0.5; s.a = 0.1 + A.rnd() * 0.2;
+        // (2026-11-30, "white being flashed every few seconds": they lived a second and were up to 0.3 — slow faint wisps now, under the ground's own streams)
+        s.life = 2.2 + A.rnd() * 2.6; s.age = A.seeded ? 0 : A.rnd() * s.life;
+        s.L = 0.9 + A.rnd() * 1.8; s.w = 0.10 + A.rnd() * 0.22; s.h = Math.pow(A.rnd(), 2.6) * 0.18; s.sp = 0.75 + A.rnd() * 0.5; s.a = 0.035 + A.rnd() * 0.05;
         // (never at your feet: a ribbon a metre off the lens was a white slash across the screen — rain, not sand)
         { const ex = s.x - cx, ez = s.z - cz, ed = Math.hypot(ex, ez); if (ed < 3) { const k = 3 / Math.max(0.01, ed); s.x = cx + ex * k; s.z = cz + ez * k; } }
       } else { s.age = 1e9; }
@@ -146772,7 +148214,7 @@ function tmpAirTick(dt, on) {
     if (s.age <= s.life) {
       s.x += wx * speed * s.sp * dt; s.z += wz * speed * s.sp * dt;
       const fade = Math.sin(Math.PI * Math.min(1, s.age / s.life));
-      al = s.a * fade * (0.35 + 0.65 * g) * smooth01(2.5, 5, Math.hypot(s.x - cx, s.z - cz));
+      al = s.a * fade * fade * (0.35 + 0.65 * g) * smooth01(2.5, 5, Math.hypot(s.x - cx, s.z - cz)) * lowK;
     }
     // turned about the wind's axis to face you, lying a hand to a knee over the ground under it
     const y = tmpFloorAt(s.x, s.z) + 0.04 + s.h;
@@ -146784,7 +148226,7 @@ function tmpAirTick(dt, on) {
     SP.array[o + 3] = _tairC.x + hx - _tairS.x; SP.array[o + 4] = _tairC.y - _tairS.y; SP.array[o + 5] = _tairC.z + hz - _tairS.z;
     SP.array[o + 6] = _tairC.x + hx + _tairS.x; SP.array[o + 7] = _tairC.y + _tairS.y; SP.array[o + 8] = _tairC.z + hz + _tairS.z;
     SP.array[o + 9] = _tairC.x - hx + _tairS.x; SP.array[o + 10] = _tairC.y + _tairS.y; SP.array[o + 11] = _tairC.z - hz + _tairS.z;
-    for (let k = 0; k < 4; k++) SC.array.set([0.62, 0.56, 0.47, al], i * 16 + k * 4);   // (the sand's own colour lifted a little: white read as rain)
+    for (let k = 0; k < 4; k++) SC.array.set([0.56, 0.55, 0.53, al], i * 16 + k * 4);   // (the ash's own grey, lifted a little: white read as rain)
   }
   SP.needsUpdate = true; SC.needsUpdate = true;
   // DUST: fine motes round you, carried slower than the sand and wandering in the eddies
@@ -146803,7 +148245,9 @@ function tmpAirTick(dt, on) {
     DP.array[i * 3] = x; DP.array[i * 3 + 1] = y; DP.array[i * 3 + 2] = z;
   }
   DP.needsUpdate = true;
-  A.dust.material.opacity = 0.16 + 0.24 * g;
+  A.dust.material.opacity = 0.16 + 0.24 * g; A.dust.material.uniforms.uLow.value = lowK;
+  // THE VEILS: sand blowing past at knee to head height all round you, carried on the same wind
+  for (const V of A.veils) { V.visible = lowK > 0.01; V.position.set(cx, cy - airH - 1.0, cz); V.material.uniforms.uK.value = (0.3 + 0.7 * g) * lowK; }
   // WALLS: far off, sliding downwind across the dunes, thicker in a surge; round again upwind when they have gone by
   for (const w of A.walls) {
     w.along += w.v * (0.5 + g) * dt;
@@ -147129,7 +148573,7 @@ const TMP_STRETCH = [[TMP_T.grab + 0.4, TMP_T.climb - 0.5, 0.62], [TMP_T.deck + 
  * from the temple once you stand (whole past 68 m, gone by 33 — the podium's edge is 31, the king comes at 28) and let go when
  * gone: once a game. Both fades are shaped in decibels (`eraseGain`), so they swell and die evenly, never popping in or out.
  * ==== */
-const ERASE_T0 = 14.18, ERASE_BAR = 3.4448, ERASE_LAST = 100.31, ERASE_R1 = 68, ERASE_R0 = 33, ERASE_IN = 8;
+const ERASE_T0 = 14.18, ERASE_BAR = 3.4448, ERASE_LAST = 100.31, ERASE_R1 = 85, ERASE_R0 = 46, ERASE_IN = 8;   // (gone by the crest of the rise onto the temple's ground, ~40 m out: 2026-11-29, the owner — it was 68 → 33)
 // eased 0..1 → a gain even in loudness: -36 dB to whole, the ends eased (a linear gain from silence jumps in, then hangs; -48 was gone to the ear by halfway)
 function eraseGain(e) { e = Math.min(1, Math.max(0, e)); e = e * e * (3 - 2 * e); const f = 0.015849; return Math.max(0, (Math.pow(10, 1.8 * (e - 1)) - f) / (1 - f)); }
 function eraseLoad() {
@@ -147188,7 +148632,10 @@ function eraseTick(dt) {
   // the storm comes up on the horizon with the drop, and goes as the song does
   const want = room && pos >= 0 ? k * smooth01(ERASE_T0 - 2.5, ERASE_T0 + 0.3, pos) : 0;
   B.storm += (want - B.storm) * Math.min(1, dt * (want > B.storm ? 1.6 : 0.45));
-  B.uStorm.value = B.storm;
+  /* (2026-11-30, the owner: "the skybox more detailed and have lightning"): the front stays out on the horizon after the song, a
+   * distant storm working over the far dunes, its own lightning in it (the sky's shader: a flash every few seconds) — the song's
+   * drop still brings it up to its full height and darkness */
+  B.uStorm.value = Math.max(B.storm, room ? 0.85 : 0);
   // a stroke on every boom
   if (room && k > 0.04 && pos >= ERASE_T0 - 0.05) {
     const i = Math.round((pos - ERASE_T0) / ERASE_BAR), at = ERASE_T0 + i * ERASE_BAR;
@@ -147321,7 +148768,8 @@ function updateTempleCut(dt) {
   eraseTick(dt);
   const T = tmpCut; if (!T || menuOpen) return;
   T.t += dt * tmpCutRate(T.t);
-  if (!T.farCry && T.room && T.t > TMP_T.deck + 2.6) { T.farCry = true; tmpScreech(0.32); }   // (over the cloud sea: its cry, far)
+  // (no cry while he carries you: 2026-11-29, the owner: "get rid of the crow caw while he has you in the air only do it when he
+  // drops you off" — the far one over the cloud sea is gone; the drop's own scream, `tmpScreech(0.8)`, is the one)
   const t = T.t, C = TC, cam = camera;
   if (C.mixer) C.mixer.update(dt);
   const whiteEl = tmpWhiteEl();
@@ -149711,7 +151159,8 @@ function kingAtmos(dt) {
 let _tmpFilt = '';
 function tmpFilter() {
   const k = KA.k, fl = TMP_BOLT.flash;       // (and the lightning's flash: the whole picture a breath brighter)
-  const f = k > 0.002 || fl > 0.01 ? `grayscale(1) contrast(${(1 + 0.24 * k).toFixed(3)}) brightness(${(1 - 0.06 * k + 0.2 * fl).toFixed(3)})` : 'grayscale(1)';
+  // (a little more contrast always — 2026-11-29, "cinematic lighting and atmosphere": the grey picture was flat)
+  const f = `grayscale(1) contrast(${(1.12 + 0.24 * k).toFixed(3)}) brightness(${(0.98 - 0.06 * k + 0.2 * fl).toFixed(3)})`;
   if (f !== _tmpFilt || renderer.domElement.style.filter !== f) { renderer.domElement.style.filter = f; _tmpFilt = f; }
 }
 function kingAtmosOff() {

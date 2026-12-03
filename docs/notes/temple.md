@@ -852,3 +852,74 @@ music". `tools/kingstudy.js` (`&w___kingFaceOld=1`, `&guard=1`; logs tells, brea
   spammed fight; read the blows' times.
 - **His death quieter**: the thunder's `loud` set it PAST the sliders (at effects 15 % many times the bus's own level) over the stats
   song's first bars; it follows the effects slider now (`sfxThunder(0.3, 0, 0)`), the two hits ~4 dB lower again.
+
+## 2026-11-29 — no cry while the crow carries you
+"get rid of the crow caw while he has you in the air only do it when he drops you off": the far `tmpScreech(0.32)` over the
+cloud sea (`T.farCry`, deck + 2.6 s) is gone. The scream on the stump before the grab and the drop's `tmpScreech(0.8)` stay.
+
+## 2026-11-29 (night) — the desert: grounded, rounded, ripples, soft dust, a heavier sky, mist, the song gone at the crest
+- THE FAR COLONNADES FLOATED: pulled in (`tmpPull`) and scaled about their middles, they kept the model's far terrain
+  height, which the bake replaced. After the sand mesh is built each is let down onto it (the lowest of nine rays over its
+  footprint) and sunk 4 % of its height: 143.5 and 113.8 m.
+- THE OUTER DUNES WERE FACETS: the sand material was `flatShading: true` and the far rings' cells are tens to hundreds of
+  metres. Smooth shading, and the DRAWN heights past 430 m smoothed (five neighbour-average passes, eased in by 900 m). The
+  walk (`tmpSandRaw`, inside 420 m) is untouched.
+- THE GROUND UP CLOSE (`tmpSandCS2`): ripples across the wind (`TMP_WIND`), warped by noise, troughs darker, their slope a
+  derivative bump; a finer grain; broad paler/darker patches; faded out by 60 m.
+- THE DUST was square points (a pixel block each at RETRO_SCALE): a ShaderMaterial of soft motes stretched along the wind,
+  sand-coloured, faded under 2.2–5 m and past 16–34 m, `gl_PointSize` by distance and `PIXEL_RATIO_U`.
+- THE SKY (`tmpSky`): darker overhead, a pale horizon band, cloud MASSES (a broad coverage field shaping the billows), dark
+  undersides, a sun-side rim. The first rim (pow 2 toward the sun, ×1.6, from the horizon up) fanned out as RAYS — the owner
+  had them taken out once ("TAKE THOSE RAYS OF LIGHT OUT FROM THE SKY"): pow 6, ×0.7, and the masses kept off the horizon
+  (`yk` from 0.06).
+- MIST in the valleys (`desertMist`): two sheets at −5.6 / −3.2, drifting noise, faded near you and far off (α 0.2 / 0.1;
+  0.34 read as water from the flight). `tmpFilter`: contrast 1.12 always (was 1 off the fight).
+- THE SONG ("erasing") fades from 85 m and is gone by 46 m (`ERASE_R1/R0`, was 68/33): the walk in from the crow's rise
+  (+5.9) dips to −7.3 at x −65 and crests onto the temple's ground at ~−40 (probe `desertLook` prints the profile).
+
+## 2026-11-30 — the desert's second pass: the owner's black sand, wind on the ground, veils, mountains, the sky's storm
+
+"upgrade the sand and wind particles … they look like pixels", "wind blowing on the ground just looks like white being flashed
+every few seconds", "make the other structures be higher up on bigger mountains of sand", "make sure the rendering of the sand
+storm cant be seen as you fly in (you could see the square …)", "the skybox more detailed and have lightning … clouds have depth
+and weight", "the ground is too dark … a lighter grey … use the textures i am providing … blend them seamlessly".
+- **The sand**: `assets/desert-blacksand.jpg` from his photograph by `tools/sandtile.swift` (no PIL here): the middle 40 % only
+  (the photo is sharp only in its middle — the blurred edges tiled as blotches), 512², divided by a 12 px wrapped box blur (its
+  broad shading out), made to wrap by blending with itself rolled half a tile, weighted sin²·sin² — and VARIANCE-KEPT (a plain mix
+  of two grains is flatter where they meet: a visible ring). In the sand's shader (`tmpSandCS3`): his sand at two sizes turned
+  against each other brought to an ash grey (0.47), blended with the model's sand ×2.9 in drifting patches (never either alone);
+  `m.color` is white now and the old tint is in the shader. Mip-mapped, not `retroTex`: a photo's grain at nearest crawls.
+- **The flashes were the crest plumes** (`tmpCrestTick`): a hard streak card at up to 0.45 alpha for 1.8–4 s over the dark dunes.
+  A ShaderMaterial plume now (sand scrolling through it along its length), 0.16–0.28, living 4–9 s, sin² in and out. Its colour
+  attribute is declared in the shader: no `vertexColors` on a ShaderMaterial that declares its own `attribute vec4 color`.
+- **Wind on the ground**: streams in the sand's shader along `TMP_WIND`, advected by `TMP_WT` (metres the wind has carried,
+  `tmpAirTick`) and thick by `TMP_WG` (the gust), within ~45 m — continuous, never a shape that comes and goes. The saltation
+  ribbons are faint slow wisps (0.035–0.085, 2.2–4.8 s); the motes soft-edged at 0.26; **veils**: two open cylinders round you
+  (6 and 14 m, `desertVeil`) through which world-space streaks run downwind at knee-to-head height. All the air round you fades
+  out from 6–18 m over the sand (`lowK`): on the crow it is not drawn round you.
+- **The square from the air was the valley mist** (`desertMist`, two 1800 m PLANES): 3000 m now and faded by its own radius
+  (700–1350, broken by noise) — no edge from anywhere.
+- **The far colonnades on mountains**: their pre-pull middles and sizes are kept (`farCols`) and a sand mountain raised under each
+  in the DRAWN heights only (`Hd`, after the smoothing): flat top out to 0.8× its width at `y0 + 0.85 h` (higher than the model
+  had them), flanks to 4.4×. The existing let-down then sets them on it (−8.8 / −12.8 m). **`THREE.MathUtils.smoothstep` takes
+  its edges low to high** — written high-to-low it returned 0 everywhere and the first try raised nothing.
+- **The sky**: three decks at their own heights and paces, each a coverage field billowed by finer octaves, lit toward the sun
+  (the field read a step toward it), bellies darker the lower the deck. **Lightning**: against a pale daylight overcast a flash is
+  lost (measured, `desertBolt` with the clock set to each slot's peak), so the song's storm front (`TMP_BOLT.uStorm`) now STANDS
+  on the horizon at 0.85 whenever you are in the room (`eraseTick`; the drop still takes it to full) and the sky's own flashes
+  (a 5.7 s slot, three pulses, a stroke on one in three) are in that front, added AFTER the bank darkens the sky (`boltAdd`).
+
+## 2026-11-30 (late) — fewer white specks; the sky alive
+
+- "show me the old textures … then one of the newest version but make the white specs less": his photo's brightest grains and
+  shell bits are held down in the shader with a soft knee (`bsN` over 1.3 ×0.18). The comparison: `desertLook&v=ground,groundFar`
+  from `git archive HEAD` (with today's `tools/probes.js` copied in) beside the current build.
+- The decks' drift livelier (the low one quickest) and each warped by a slower field of its own, so the masses billow as they go.
+  Frames 2.4–2.6 ms.
+- (then) "use the newer sand just make it a little bit darker": both halves of the blend ×0.85 (the model's sand ×2.45, his ash grey
+  0.40) — a darker grey that still reads as sand, its grain and the held-down specks kept.
+- (then) "make it darker it look less pixelated": darker again (the model's sand ×2.0, the ash 0.33); the model's sand texture OFF
+  the retro filter — `retroTex` (nearest texels, no mips) made it crawl into blocks at the game's resolution — linear and
+  mip-mapped like the photo; the photo's fine grain kept within ~6 m and eased out by 26 m (`fineK`), its contrast softened as it
+  goes (a grain finer than a pixel only sparkles); the procedural near grain ±3.5 % (was ±6 %). The temple ring's floor is the
+  temple's own stone and keeps the retro look. Stills at the render's own width: `desertLook&v=…&w=794`.

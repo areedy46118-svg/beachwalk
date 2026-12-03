@@ -2257,3 +2257,21 @@ held — the release (`imgRelTick`) only ran under a menu, the pack, a black or 
 - The whale tooth's `scene.bin` is stored gzipped (29.8 → 18.5 MB, the owner's call, byte-identical when inflated: `tools/toothload.js`).
 - `pavkick.js` at 180° (the gate) counts a body leaning on the bars as "inside" (its line is the wall's 5.55; the bars stand at 5.08-
   5.16): one run of four showed 1/7 with the hips at 5.26 and the deepest joint outside the bars. A known flake of the check.
+
+## 2026-11-30 — tonight's additions off the boot: three's shadow maps off, the tuna slimmed
+
+"the game is taking a while to load can we optimize these new additions". `sh tools/loadtime.sh 3` against the last commit
+(`git archive HEAD` into the scratchpad, its own `tools/loadtime.sh`): playable 9.4/9.4/13.3 s there, 14.0/11.1/10.0 here, the
+module built 3.3–3.8 → 3.6–4.3 s.
+- **`renderer.shadowMap.enabled` + `moonLight.castShadow` from boot** (for the lighthouse island's moon shadow, 2026-11-29) put
+  the shadow-map code into EVERY lit program in the game — compiled one by one in the load's warming, and paid on every lit pixel
+  after. Off; the island draws its own moon depth (`ISLE_SH`: an ortho camera fitted round its box, its casters copied by matrix
+  into a scene of their own with alpha-cut variants, a 2048² `DepthTexture` drawn ONCE — the island and the moon are still —
+  and read only in `isleLookApply`, five taps). `isleShDiff` (with it / without, 6–10 % of a view's pixels shadowed) and the
+  stills match the old look. **A global renderer switch for one place's look is a cost on every program; keep it in that place's
+  own shader.**
+- **`assets/tuna.glb` 1.10 → 0.31 MB** (`tools/tuna_slim.py`): the rig, both clips, the joints/weights, the tangents and the
+  second UV set were dead weight (the crate takes the fish in their rest pose from the raw geometry); body maps 1024 → 512 and
+  512 → 256. (The first try kept the old accessor list beside the remapped primitives: "Invalid typed array length" and an empty
+  crate — reassign `g['accessors']`.)
+- After: playable 9.5/10.4/10.2 s, the module built 3.0–3.3 s — the last commit's again.
