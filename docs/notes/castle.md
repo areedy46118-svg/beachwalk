@@ -3154,3 +3154,846 @@ this). `hp` 68 → 92. Not watched in a full fight yet.
 "give the farmers and paladin slightly more health": `FARM_HP_K` 1.3 → 1.5 (each role's own times it, rounded) and the paladin
 (`darkKnight`) 117 → 135. Read off a fresh game: the twenty 5-12 (hacker 5 → 6, smith 8 → 9, brawler 7 → 8, maniac/coward 4 → 5,
 brute 10 → 12); the pavilion's gate men copy theirs (farmer0/5/2: 6, 5, 9), the raid's too (0/3/1/7: 6, 8, 6, 6).
+
+## 2026-11-29 — the strong knight at the throne room door (`knStrong`)
+The owner, with `~/Downloads/STRONG KNIGHT/` (DJMaesen's Sketchfab "Strong Knight", CC-BY-4.0, and two Mesh2Motion exports): "put this
+strong knight make him big at the 3rd castle section before the throne room … in the middle of the two other clearly taller … when you
+get close to him it zooms in to a standoff … a hyper realistic shot of his eyes looking around and scared breaths … then it zooms back
+out to you and the fight begins … scary and hard … his armor … more sparks like he has heavy armor but you can break each piece off of
+him … when you exspose under his armor you can bleed him. use jolt"; then "check his rig it looks wrong".
+- **THE TWO GLBs ARE THE MESH2MOTION MANNEQUIN, NOT HIM** (rendered: a grey wooden mannequin, UE skeleton). They carry the moves only:
+  Two_Handed_Horizontal_Swing, Two_Handed_Overhead_Slam (`exported-model.glb`), Kick_Breach, Spear_Thrust, Walk_Large, Walk_Texting (a
+  man looking at his phone — not packed), Weapon_Block, Weapon_Draw (`-2`). No idle. His body is the Sketchfab gltf: the paladin's rig
+  under other numbers (the legs numbered the other way, the ankle spelt "anke").
+- **PACK**: `tools/strong_pack.py` (the paladin's packer, names by pattern), the maul at `GRIP_T` 0.16 from its butt in the right fist
+  on `b_MF_Weapon_R`, the dagger and its case dropped. 1.26 MB. Moves: `glb_split.py --ue` both files, `NTAR_SRC=<that>
+  blender -b -P tools/ntar_moves.py -- strong` → `assets/strong-moves.json` (74 KB), with each clip's GRIP LINE (below).
+- **HIS LEGS WERE FOLDED** (the owner's "his rig looks wrong"; stills `tmp-preview/strong-knight/rig.jpg`): a knee to his chest in his
+  stance, a frog's splay in his walk — the Mesh2Motion takes are measured from Mixamo's bind and the retarget lined his straight legs
+  up on the file's rest (the Scourger's trap, `noAlign`). `kind.alignSkip` (new, `ntarRetarget`): the bones whose Mixamo names match
+  are not aligned — his legs (`/UpLeg|Leg$|Foot|ToeBase/`); the A-posed rest of him is. Upright since, feet under him.
+- **SEATED**: his clips stood him 0.3 m over the paving — `seatPackClips` seats only `/^s[A-Z]/` (the sword pack); `kind.seatRe`.
+- **THE MAUL IN BOTH HANDS (`stkGrip`)**: held by the right fist alone its head never once came in front of him (`stkBlows`: beside and
+  behind, the thrust straight back) — the retarget carries each arm's turns, not the grip, and his wide pauldrons part fists the
+  mannequin's kept together. `ntar_moves.py` writes per frame the take's right-fist→left-fist line and gap (`grip`); after the mixer
+  (updateSwordKnights runs after updateMutant), while the take's hands are within ~0.6 m the maul is turned in his fist along it and
+  his left hand IK'd onto the haft (`samIK2`, the samurai's) at the gap ×h/1.83. WHICH END THE HEAD IS ON differs by take
+  (`STK_GRIP_SIGN`): the sweep's and the slam's right hand is the upper (−1), and the walk, the flinches, the side-steps carry it in
+  the stance's grip (`STK_GRIP_CARRY`). The Spear_Thrust holds its haft low across the hip: either end leads, the head stays beside
+  or behind him — packed, NOT in his `use`.
+- **HIS BLOWS** (`stkBlows` on the maul head, grip on): sweep hit 0.383 (crosses his middle 1.5 m ahead at chest height), slam 0.475
+  (down from 3.6 m, through your eye 1.5 m ahead), kick 0.483. dmg 2 / 3 / 1. `stkFight` (a player trading light blows, never blocking,
+  healed): ~40 blows to kill in ~110 s; his kick 6/6, the sweep every throw, the slam 7/17 at 0.46 (re-timed after).
+- **HIS PLATE (`stkArmorBuild`)**: the body's mesh cut into 11 pieces by the bone each triangle hangs from (seam vertices doubled, a
+  `stkPiece` attribute), a piece gone is a bit of a uniform array both materials read (one draw): the plate's vertex shader throws
+  that piece out; an UNDER-BODY, the same mesh 3 cm in along its skinned normals in blood-soaked quilting, shows only the gone pieces.
+  Where a blow fell: each piece's vertex centre on its main bone, by distance over its size (by bones, a helm blow read as the
+  cuirass: the head bones sit at the neck). On plate: a fifth of the damage, 26-50 sparks three ways, `metalHit`/`metalHeavy` at 0.82
+  rate, a hitstop; the piece takes the blow (heavy 1.5x, the mace 1.6x, a round 0.6x). Broken (`stkBreak`): sparks, two clangs, the
+  piece as it is on him this frame into the world as a `PhysProp` handed to Jolt at once (`jphPropStrike` — measured: on Jolt in the
+  court, at rest on the paving); cleared when you leave XIII. On flesh: 1.6x and a bleed (0.8 of it into a pool, max 25, run at
+  max(1, 0.18·pool)/s, drips from the open pieces) that cannot itself kill him. `hurtMutantCore` hook; `noBloodKind` stops the cut
+  mark on plate. TRAP: `u.kind` is SWAPPED for a rage copy at 45% — find him by `u.knKind`, never `kind ===`.
+- **THE STANDOFF (`stkCut`)**: nobody in the court wakes while he lives and it has not played (`c13MayWake` → `stkHoldWake`); within
+  9.5 m (from 15 the fountain stood between) the cut: its own camera (`stkCam`, drawn as `_cutCam`), the look, a clear spot 5-7 m off
+  his front (`stkStandSpot`: c13Overlaps along the line), the push to his slit — aimed at a POINT eased from his chest to the slit (two
+  eased turns drifted him off the frame mid-push) — the slit measured off the bind in the head bone's frame (`face`, `STK_SLIT_H`
+  0.66), then the eyes: `stkEyesMake`, a canvas painted at the screen's own resolution (bloodshot, wet, darting saccades, blinks,
+  sweat, the helm's slit and rivets, grain), over synthesized scared breaths in the helm and a heartbeat; back out on an arc, he draws
+  (`gDraw`), all three wake, an autosave 0.9 s later. `stkSeen` saved; dev mode skips it. `body.stk-cine`: the letterbox and the HUD
+  away (the temple's `king-cine` is toggled per frame by the desert). Probes `stkCut`, `stkFight`, `stkBlows`, `stkHold &big=1`,
+  `stkPose`; stills `tmp-preview/strong-knight/`.
+- The man-at-arms and the iron knight stand 2.5 m either side now (1.8) to leave him room; `mnCourt` (the old knight probes) counts
+  three and filters him out.
+- **HIS ARMS, AND THE TRUE FIX FOR THE LEGS** (later the same night, the owner: "i can tell his rig is off look at his arms"). Measured
+  bone by bone against the mannequin (`tools/probes.js stkArms` beside `scratchpad/sk/refnum.py`: each arm/leg bone's direction in
+  key frames of four takes): 20-40° off — and ALL of it one turn of his whole body about the upright, 38-40° in every take; with that
+  turn out every bone is within ~5°. Two causes, both fixed: (1) `ntar_moves.py`'s GLB path wrote the bind's ROTATIONS but the
+  stance's joint POSITIONS (`restPos`), and the game lines a body up on the positions — for the `strong` set it writes the bind's
+  (`alignSkip` on the legs, the first patch, is out again); four line-ups measured, this one best. (2) the 39° turn: Mixamo's bind
+  rests turned in its file — `STK_TAKE_YAW` puts it back on his hips' track, in their parent's frame, for these takes only
+  (`stkTurnTake`; the sword pack's clips face true). Mean error after: 3-7° a bone. His blows re-measured after it (`stkBlows`): the
+  sweep at 0.383 crosses your eye 2.15 m out (stop 1.85), the slam at 0.467 2.4 m out (stop 2.1), the kick at 0.45 (stop 1.3).
+- **HIS BLOWS READ AND HEARD** ("make hits connect make fight fun good sound effects", `stkFightFx`): a glint and a ring on the maul
+  0.3 s before every contact (the Scourger's `kingTell` rule); his own deep whoosh (`stkWhoosh`) as it comes; the slam strikes the
+  paving hit or miss (a boom, sparks, grit, the view shaken by your nearness); a landed blow a thump and a knock; his plate rattling
+  as he walks; and a BREATH after every second blow (1.2 s, `openT`: the Scourger's every third) — `stkFight`: one landed blow every
+  ~3 s on a player who never guards (was 2.5), your blows 44 in 95 s (36 in 120).
+- **THE STANDOFF'S PACE** (the owner: "dramatic and theatrical like an anime", then "dont do any of that anime effect stuff i just meant
+  speed of the cutscene and editing style"): no lines, flashes, grading or title card (built and taken out). `STK_T`: a snap onto them
+  (0.42 s), the face-off held wide and low to 2.7, a CRASH ZOOM into the slit in 0.35 s (`near` 0.9 m out at 22°: at 0.5 the helm
+  overfilled the lens), held trembling, the eyes 3.55-7.55, a hard cut back to the slit, a whip out to you in 0.6 s, he draws; a whoosh
+  or a hit (`stkSfxHit`) on each move. His breath in the helm from the slit on ("have him breathing in his helmut able to be heard"):
+  2.5x louder (it was near nothing at the owner's 15 % effects), rung by two narrow peaks (880, 2150) and a 4.5 ms comb off the plate.
+- **HIS EYES ARE THE OWNER'S, IN HIS SLOT** (2026-11-29 late, `~/Downloads/IMG_7269.mov`: "use this clip for the eyes and make the
+  helmet pieces shown in the clip match the model better … make all this fight the games style … zoom in so far it looks like all you
+  see is his eyes and a little bit of his helm … trim it to match his eye holes of the helm exactly"). The painted-canvas eyes are gone.
+  The band across both eyes cut from the clip, graded down and warm (`assets/strong-eyes.mp4`, 384x128 H.264 baseline, 34 KB), copied a
+  frame at a time into a canvas texture (nearest, as every texture: a VideoTexture with no frame yet drew a black bar, and its updates
+  ride the page's frame callbacks) on a CURVED STRIP (`stkEyeQuad`: an arc of `STK_EYE_R` 0.15 round his helm's front) set
+  `STK_EYE_IN` 1.2 cm behind the slot's lips — the slot is a groove 2.3 cm deep between lips 2.7 cm apart (the file's helm profiled in
+  Blender, scaled) — so his own steel trims it to the slot's exact outline; its edges fade to clear where it stands proud of the curve.
+  Levelled with the shot (the slot's two ends, taken off the mesh, gave a line 15° off). Shown once it has a frame; loaded in the court.
+  The eye shot pushes in to 0.27 m (both eyes and a rim of helm fill the screen) and back out. Probe stills `stk_c5*`.
+- **HIS BREATH IS THE OWNER'S** ("New Recording.m4a": "use this for the breaths make it sound like its in the helmut with ambience
+  too") — `assets/strong-breath.m4a` (ffmpeg: trimmed, 140 Hz-6.5 kHz, the plate's peaks at 850 and 2100 Hz, a 4-9 ms ring off the
+  steel, the court's stone at 70-320 ms; −1 dB peak, 65 KB), from the slit on, gain 1.5, his heart quietly under it.
+- **MYLES CHARGES HIM** ("once zoomed out make myles charge him then he gets laid flat … into his laying down to die position. when the
+  fight is over make him say his dialog while laying there then die"): `stkMylesCharge` at the standoff's end — he and the strong knight
+  each other's foe; the knight's first blow on him (`mutLandBlow` hook; or after 6 s) is `stkLayMylesFlat`: `minoGoDown` without the
+  knee — `mnFall` whole at `MINO.fallK` 3 (minoLaidDown and the swords' drop scaled by it), thrown 1.3 m along the blow, blood. He
+  lies through the fight, nobody's foe; the talk waits for it (`MINO.flat`, saved as `fl`); 1.6 s after the last of them dies, within
+  14 m, his song and his 'last' words start on their own (`stkMylesFlatStep`), and he dies as he always has. Probe `stkCut`: laid
+  flat ~2 s after the cut, his words 1.6 s after the fight. TRAP FIXED: his old going-down asked `knUnits.length === 2` — three at the
+  door since the strong knight, it never fired (`>= 2`). The creature warm (`compileAsync`) now gives up after 4 s: three's ready-poll
+  threw on a material whose program was being rebuilt and the promise never settled.
+- **THE FEEL OF HIM** (the owner: "make sure the strong knight looks good has good swing and personality. make it satisfying to knock off
+  the armor pieces then satisfying to cut him"):
+  - PLATE SHOWS WHAT IT TOOK: two more uniform arrays on his plate's shader (`stkWear`, `stkFlash`, a `vStkPiece` varying): a struck piece
+    comes up scuffed-lighter as its strength goes (×1.35 at most, 0.55 of the way) and glints warm for a tenth of a second on each blow
+    (0.16 emissive; at 0.55 and ×1.9 it read as cream paint on the cuirass — stills `stk_worn_*`).
+  - THE TEAR-OFF: sparks every way (110/60/60/40), the strap's scrape under two clangs, three clinks of bits ringing down after
+    (0.28-0.61 s), hitstop 0.15, the plate thrown harder and spinning (4.6 m/s out, 3.2-5 up), and HIM rocked: his poise broken by the
+    same blow (the stagger, his stun clip), a heavy `mutFlinch`, and a shout.
+  - A CUT INTO HIM: the wet weight (`fleshHit` at 0.62), a gout along the edge's way and a stain, a short hitstop, a flinch round the blow,
+    and his voice ("hurt") as often as not.
+  - HIS BREATH-BEAT (`stkBreathBeat`, in the breath after his second blow): 45 % he lifts and brings the maul round in front of him
+    (`gDraw` at 1.35x, a scrape), 35 % you hear him breathe in his helm (the owner's recording, a slice of it, low); bare, he growls.
+  - `stkFight` after: ~43 of your light blows in 85 s, 27 of his landed (the probe never guards), the cuirass off at 13.
+- **HIS FISTS AND HIS HOLD** (the owner: "make sure his hands are wrapped on the weapon correctly … hes holding the weapon all wrong …
+  his fingers are messed up too … the fingers need to be like this around the weapon", with pictures of a fist round a grip and of
+  knights holding great hammers):
+  - THE FINGERS: this rig's fingertip bones' TAILS POINT NOWHERE (R_middle3's runs off 1.3 m; its leaf sits at the origin), and the
+    paladin's curl took the fingertip's way from its tail — every fingertip of both hands bent out about a junk axis, the fingers hung
+    under the haft. `tools/strong_pack.py` now carries the middle bone's line on for the tip; each joint curls toward the palm (the
+    THUMB's side — not "toward the thigh"), 70/92/68°, round a haft; the thumb turns toward the middle knuckle. And the haft is seated
+    where a grip is — the centre of the arc each curled finger's knuckle, middle joint and tip lie on, averaged (the mean of the joints
+    sat out on the knuckles: the haft ran across the backs of his fingers). Stills `scratchpad/sk/fistR.jpg`.
+  - THE RIGHT FIST TURNS WITH THE MAUL (`stkGrip`): the grip line turned the maul inside his fist — the haft came out of his hand at an
+    angle; now his wrist turns (`stkTurnWorld` on Hand_R) and the haft stays through the fist.
+  - THE LEFT FIST ON THE HAFT: IK'd, then its knuckle line turned onto the haft and the middle of the fist (not the wrist) set on it.
+  - THE HOLD (`STK_HOLD`): standing, walking, stepping, flinching — the haft across his chest, butt low by his right hip, head up by his
+    left shoulder ({r: [0.26 right, -0.12, 0.52 ahead], dir [0.9 left, 0.85 up, 0.3 ahead], left fist 0.58 up it}; 0.55/1.0 stood it
+    near upright beside him), both arms IK'd there (`samIK2`), eased against the take's grip line by the weights of the clips in the
+    mix (`stkCarryW`, `G.c` vs `G.k`). Blows unchanged after (`stkBlows`, `stkFight`). Stills `tmp-preview/strong-knight/`.
+- **TWO HANDS THROUGH EVERY MOVE, AND THE PALADIN'S FIST** (the owner, with a picture of a knight holding a warhammer two-handed in a
+  low guard: "he should be two handing the weapon with the moves i gave you"; then "check how the paladins fingers are wrapped around
+  his weapon for ref"):
+  - The kick joins the hold (`STK_GRIP_CARRY`): the take lets the left hand go; he keeps both on the haft across his chest and kicks
+    under it. His rage, roar and between-blows flourish are the BLOCK (two-handed, the haft up across him) — the one-handed draw is
+    left only to the standoff's draw. Contacts re-traced after: unchanged.
+  - The fist: rendered beside the paladin's from six angles (`tmp-preview/strong-knight/fist.jpg`). With the fingertip axis fixed (above),
+    the PALADIN'S OWN rule is right on him too — the grip at the mean of the curled joints, curled 72/95/65 — the haft between palm and
+    fingers, the fingers round its far side; the arcs' centre (the try before) put it outside the curl (`SK_HOLE=arc` keeps it).
+
+## The strong knight's grip is Mesh2Motion's (2026-11-30)
+
+The owner: "this is where i got the strong knights move … use the props on website for example of finger and arm placement fix his
+rig to be like those now" (app.mesh2motion.org — Explore, the Human rig, the Props button, e.g. a Sledgehammer in the right hand).
+
+- **How the site holds a prop** (its bundle, `compute_grip_frame` / `attach_prop`): the prop is parented to the hand bone, its +Y (the
+  haft, head up) along the hand's **bind-pose forward** (world +Z at the bind, in the hand's local frame), its X along forward x up
+  (the head's faces: for a T-posed hand that is the bone's own +Y, toward the fingers), placed 0.09 m along the bone and 0.035 m
+  under the palm (bind world down). The bind is the SKIN's (inverse bind matrices): the export's node rests are a pose, not the
+  bind — measured off them the haft came out 20-40 degrees wrong. The sledgehammer (`props/hammer_A.glb`) is gripped 35% up from its butt.
+- **Both his two-handed blows are authored round that haft**: both fists' hafts agree to ~1 degree and the left fist's grip point
+  sits on the right's haft line within 1 cm, 0.13 m below it (mannequin metres) — fists stacked, both thumbs toward the head. The
+  wrist-to-wrist line the game used to turn the maul along was 25 degrees off it. The block holds the left fist 0.35 m toward the
+  head; the walk, draw and kick do not hold the haft in the left (median off > 5 cm).
+- **The fist is a fixed grip in his moves**: every finger 55/70/50 degrees at its three joints, the thumb 15/25/30, about each
+  bone's local X, the same on every frame. The paladin's 72/95/65 he was packed with was clenched past shut.
+- **What does it now**: `tools/strong_pack.py` aims each of his finger and thumb segments at the site's posed directions in the
+  hand's own frame (L wrist to the middle root knuckle, K the knuckle line square to it, P = L x K — the same landmarks both rigs
+  have) and seats the maul by the site's mount in that frame (`M2M`, scaled by his wrist-to-knuckle length, `SK_GRIP` 0.3).
+  `tools/m2m_haft.py` writes `haft` per clip into `assets/strong-moves.json` ([head way, left along, off, faces way]), turned about
+  Y onto the file's own `grip` line (0.0 degrees error). `stkGrip` turns his right fist fully onto it (the haft AND the faces —
+  his A-posed bind leaves the retargeted fist a steady 46-48 degrees off the site's, `tools/probes.js stkHaft`), and puts his left
+  fist's grip (`STK_M2M_L`) exactly on the haft: turn, then reach the WRIST to where that turned fist's grip lands, then lay the
+  turn on again (0.00 m off on every probed frame but the slam's overhead 0.25, where the arm cannot reach).
+- **The sweep is dipped to your eye at its contact** (`stkSweepAim`): the site's flat sweep crosses at the mannequin's chest, 2.5 m up
+  on him — over your head, and `mutLimbNear` would have counted it a miss where the old wrong line landed. The head now crosses at
+  your eye 1.8 m ahead at 0.383; the slam (1.63 m up, 2.2 ahead) and the kick are as they were.
+- Stills: `tmp-preview/strong-knight/m2m-vs-game.jpg` (the site's frame 14 beside his), `grip-blows.jpg`. Probes: `stkHaft`,
+  `stkHold&mid=1[&near=1]`, `stkBlows` (now logs the head AT the set hit).
+
+## The strong knight's arms out of his chest, his flow, his plate's ring, and a poser (2026-11-30)
+
+The owner: "fix the strong knights arms they are in his chest make him more fluid too more impact on the metal armor hits", then
+"look at his model from sketchfab how his arms are", then "show me a 3d model diagram i can drag the knights joints to where i want them".
+
+- **Measured, not looked at** (`tools/probes.js stkChest`): every arm vertex (weighted > 0.6 to an upper arm, forearm, hand or finger)
+  against his torso's own skinned surface — its radius about the pelvis-to-neck line, 20 slices by 18 bearings. Before: 1,120
+  arm vertices inside him in the sweep's wind, 0.46 m deep; 483 at its contact. After: 93 and 55, nearly all of them the top of
+  the upper arm where it meets the shoulder (the block, which is near his own pose, scores 6-12 there). The kick and the stand
+  still put a forearm a little in.
+- **The fix** (`stkArmsClear`): the same torso table built once at the grip's first run (`stkTorso`), his forearms (4 points each)
+  and fists tried against it each frame, and the whole grip carried out — the right arm reached to its wrist moved on (the fist's
+  turn kept), the left put back on the haft — along the depth-weighted way out of every point that is in (the deepest point alone
+  swapped forearms between frames), and that push eased in his own frame over a tenth of a second (`G.pushM`).
+- **His Sketchfab file's own idle** (`idle1`, in the gltf — the game never used it) hangs the upper arms 21-22 degrees out from his
+  sides, elbows bent 25-33; the retargeted takes hold them at ~7 and across him to -19. `stkElbowOut` swings the right elbow
+  about the shoulder-wrist line toward out/down/back, half way, the wrist and the fist's turn kept (so the maul and the hits are
+  where they were), faded out under 30 degrees of bend (a straight arm's swing flips). The left's IK pole is out/down too.
+- **Fluid** (`tools/probes.js stkFlow`: a 40 s fight, the maul head, fists, elbows, head and hips in his own frame, every frame whose
+  acceleration is 12x the fight's median, with the mix and the bones that turned most). Found and fixed: the left fist's turn
+  onto the haft from the take's own fist each frame flipped 179 degrees when it passed the far side (now carried on from last
+  frame's, drawn to the take's only while not the far way round — and the right fist the same, `G.qL`/`G.qR`); the grip's
+  blow/hold weights eased at 14/10 per second swung his left arm 40-49 degrees in a frame (now 7/6); the blow's haft and the
+  hold's were summed and two near-opposite ways passed through nothing (now turned one into the other); when the blow's clip
+  faded out the haft fell back to straight up while his fists were still on it (`G.lineM`, the last line held); his crossfades
+  0.14 s -> `fade: 0.26`. Worst jerk 6,350 -> ~1,500 m/s2, the maul's median 100 -> 40. The head "pop" of ~24 cm that is left
+  is the hit flinch (`mutFlinch`, thrown on the frame a blow lands, on purpose) — it goes with `nolife=1`.
+- **The plate's impact** (`stkArmorTake`, not a break): sparks 40+40P in three fans, a white blink (`deflectLamp`), the clang in
+  layers (metalHeavy 0.74, metalHit on top) and `stkPlateRing` — a low thud and four inharmonic sine partials (1, 2.32, 4.25, 6.8
+  x ~120-150 Hz) dying over about a second; hitstop 0.075+0.05P, trauma 0.11+0.08P, fovKick, and your arm thrown back
+  (`vmImpulse`, not for a round). Damage and timing untouched.
+- **The poser**: `tools/stk_pose.html` (served by serve.py; `.claude/launch.json` "stk-pose" on 4230). Drag a fist or foot
+  (two-bone IK), an elbow or knee (swung about the limb's line), the head / chest / shoulder (the bone above turns); click and
+  A/D W/S Q/E to turn; mirror either side; "Copy pose" or `window.stkPose()` gives every bone's local turn and each joint's
+  place off his pelvis in his frame at 3.45 m (right, up, ahead).
+
+## The owner's slam in the game (2026-11-30)
+
+The owner: "keep this for now add it in game for this move", "at whatever speed you think". His slam from `tools/stk_pose.html`
+is now the game's `gSlam`.
+
+- **Export.** In the poser, `window.__stkExport(60)` takes the move exactly as the poser plays it (`animPose(t)`: the bake plus the
+  playback's foot plant, left fist and untwist): every bone's local quaternion and the pelvis's position at 61 moments over the
+  clip. POSTed to `tools/poses/stk_slam_baked.json`, copied to `assets/strong-slam.json` (72 KB; since folded into `assets/strong-anims.json`, below; in the manifest beside
+  `strong-moves.json`). Re-export after he reshapes it: open the poser on Slam, run
+  `fetch('poses/stk_slam_baked.json', {method:'POST', body: JSON.stringify(__stkExport(60))})`, then copy that file over the asset.
+- **Laid in place of the take's** (`stkSlamSwap`, in `authorStkClips`'s `finish` after `stkIdle`, before the aliases, so `stkSlam`
+  resolves to the new action). The new clip keeps the take's track list and its 1.633 s length; tracks the export has replace the
+  take's, the rest are cloned. It is NOT turned by `stkTurnTake` (the frames the poser started from were exported from the game
+  already turned) and `_seat = 0` stops `seatPackClips` re-seating it (they were seated too). The timing is unchanged:
+  `MUT_ATTACKS.stkSlam` (contact 0.467, cock 0.80, hold 0.50, rate 0.90) is the same.
+- **The grip.** The baked arms already hold the maul. `stkGripD.gSlam` is deleted so the take's haft never enters the grip's line,
+  and `stkGrip` (now a wrapper round `stkGripRun`) turns the seven grip bones (weapon, both arms and hands) to the baked clip's own
+  quaternions at its time, read with each track's `createInterpolant()`, by the slam's effective weight.
+  - Blending to the MIX's arms instead (what the mixer wrote) gave a 37° left forearm pop as the slam came in: at 10% slam weight
+    the mix's arms are the block's raw take, off the haft.
+  - So did leaving the take's haft in the grip.
+  Both were measured with `stkFlow &only=stkSlam`.
+- **Measured (headless).**
+  - Contact: at 0.467 the head is 0.57 right, 1.96 up, 2.35 ahead (`stkBlows`). The slam still lands.
+  - Hands: the in-game gap between his hands is 0.36–0.42 m, up from the take's 0.25–0.29. The poser's own ratio is the same
+    (0.216 against 0.164, both ×1.32), so this is his shaping, not drift.
+  - Flow, slam only, 40 s: 296 jerks, against the take's 294.
+    - The one large spike (f127, the whole body at the first slam's end, pelvis 2.76) is in the take's run too, larger.
+    - f4–f11 is the court starting.
+  - Fight (`stkFight` ×2): over at 97.5 and 93.6 s, he landed 34 and 32. Earlier runs were 92.9–96.4 s and 31–33.
+- **Probe options added.**
+  - `stkFlow &only=<blow>`: every blow he starts becomes that one. Replacing `u.atk` instead broke his AI; he only blocked.
+  - `stkFlow &oldslam=1`: sets `window.__stkSlamOff` before he loads, so he swings the take's own slam.
+
+## The owner's hold is his default (2026-11-30)
+
+The owner: "i screenshotted him holding it different", then "make the screenshot his default hold in game and on the animator".
+
+- **The screenshot was not what the game showed.** `STK_HOLD`'s IK reach (its fist place, haft direction and elbow poles) was taken
+  from his pose. Stacked with the take's idle under it, the arm clearing and the elbow push, it stood the haft steeper, with the
+  head up by his helm and the right fist at his chest. His pose has the fist low by the belt, the haft at about 40°, and the head out
+  past his left shoulder. Front stills of both: `tools/probes.js stkHold &front=1`.
+- **The pose itself is now used**, not a reach fitted to it.
+  - Where it is kept: `stkPoseOwner1` in the poser's localStorage, now also at `tools/poses/stk_hold_owner.json`, and copied to
+    `assets/strong-hold.json` (in the manifest).
+  - His stand: `stkIdle` builds `gIdle` from it, every bone. The take's breath is laid on top for Spine_01/03, Neck and the
+    clavicles (`STK_HEAVE`): each frame's turn off the take's first frame. `seatPackClips` seats it as before.
+  - Everything he carries it through (walk, steps, flinches, kick: `STK_HOLD_SET`): `stkGrip` turns the clavicles, arms, fists and
+    weapon bone to his pose after the grip runs, by `G.c / max(1, G.k + G.c)`. Then the baked slam's own arms go over that by the
+    slam's weight.
+  - `window.__stkHoldOff` before he loads gives the old reach.
+- **Measured.** The exported in-game Hold equals his bones to 4 places (`stkExportAnim`). Contacts are unchanged:
+  - sweep 0.38/1.64/2.01
+  - slam 0.57/1.91/2.34
+  - kick -0.16/1.56/1.63
+
+  Fight: 90.3 s, he landed 29.
+- **The poser.**
+  - His hold is the start pose when there is no last pose. Reset (now "Your hold") puts him in it, and it is first in the menu.
+  - "His hold" (the animation) and the two "His hold" presets were re-exported from the game.
+  - Only those were replaced in `stk_game_anims.json` / `stk_game_poses.json`. The slam's entry must stay the game's own: it is the
+    BASE his shaping is applied over, and re-exporting it now would apply his shaping twice.
+
+## Every move in the poser, saved to the game from there (2026-11-30)
+
+The owner: "put me back in the animator and show me all his animations let me bend them have a save button where i can save what i want
+i changed to each one".
+
+- **All 18 of his clips are in the poser's menu.** The aliases are left out. `tools/probes.js stkExportAll` exports them with
+  `__stkAnimsOff` (the game's own moves, which the poser shapes over) and the hold on. Only new entries were added to
+  `tools/poses/stk_game_anims.json`; Slam, Sweep, Kick and Hold were kept as they were. Names come from `STK_MOVE_NAMES`.
+  - The poser's moves and their clips: Slam gSlam, Sweep gSwing, Kick gKick, Hold gIdle, Thrust gThrust, Walk gWalk, Block gBlock,
+    Draw gDraw.
+  - The sword pack's: Stand sIdle, Flinch sHitB, Big flinch sHitC, Death sDie, Death (backward) sDieB, Step right sStr1, Step left
+    sStr2, Back off sWalkB.
+  - The knight pack's: Knocked down knockOut, Get up getUp.
+- **Each move has its own locks.** Both live in `localStorage` `stkLocksBy`, keyed by move; the old global `stkLocks` was taken
+  for Slam.
+  - The left fist stays on the haft except in Draw, the deaths and the fall.
+  - The right foot is planted only in Slam. A planted foot on the walk would be wrong.
+- **Save to the game / Use the game's own** (`gamePut`): writes the move as it plays (`__stkExport`, about 36 frames a second) into
+  `assets/strong-anims.json` `{ clips: { <clip>: … } }`. `serve.py` lets localhost POST that one file (16 MB cap) beside
+  `tools/poses/*.json`. The menu marks saved moves "✓ saved in the game". The game picks a save up on its next load.
+  - The pose server must be restarted after a `serve.py` change; the old process kept refusing the new path.
+- **The game** (`stkAnimsSwap`, after `stkIdle`): every saved clip replaces that clip's action, its haft is dropped from
+  `stkGripD`, and `u.stkBakedA` lists them.
+  - `stkGrip`, after the grip and the owner's hold: each baked clip's own arms (the clavicles, arms, fists and weapon bone) are slerped
+    in by its weight, as a running weighted mean (`acc` starts at 1 − Σ baked weights).
+  - `strong-slam.json` is folded in as `clips.gSlam` and the file removed.
+  - `window.__stkAnimsUrl` / `stkFlow &anims=<file>` load another set.
+- **Measured.**
+  - Contacts are unchanged.
+  - A test set (the slam plus the walk and stand saved unchanged from the base frames) flowed like the plain run: 403 jerks against
+    378 over 40 s, with the same spikes. The walk's hip spikes at its footfalls are there either way.
+
+## His sweep, shaped by what the slam taught (2026-11-30)
+
+The owner: "use what you learned from me changing the other hits and fix his sweep", then "hes swinging kind of low angle it up a little
+more and make sure his left arm isnt clipping inside his chest", "his left hand is flipping around fix this", "keep how it is for now".
+The default is `ANIM.adj.Sweep` in `tools/stk_pose.html`, kept as he left it (also in `tools/poses/stk_anim_adj.json`). His own left-elbow
+pole for the Sweep (`stk_anim_poles.json`) was set while this was worked. Saved to the game as `clips.gSwing` in `assets/strong-anims.json`.
+
+**What was measured** (the poser's maul head from the `maul` mesh's farthest vertex in `b_MF_Weapon_R`'s frame; arm bend from the
+shoulder, elbow and wrist; `torsoIn` with pad 0 for in-the-chest):
+- The take's sweep has both arms dead straight from the wind-up to the end, 2° of bend.
+- Through contact the head passes at pelvis height. That is your eye in the game: the base frames carry `stkSweepAim`'s dip.
+- In the guard it ends in (0.65 to 1.0), the left forearm is 5–8 cm inside his chest, in the take itself.
+
+**New poser steps** (`ANIM.adj` entries, any move):
+- `reach` (`armsIn`): brings the grip toward whichever shoulder holds it at full stretch until both arms reach no more than `reach` of
+  their length. This is the slam's left-arm lesson for both arms.
+- `clearArms` now swings bent elbows out first while `armsIn` wants them bent. Pushing the grip forward undid every bend: 85° back to 2.
+- `hold` (`holdIn`): carries the right fist and the maul to the owner's hold, measured in his chest's frame, by the fist's shortest
+  turn. Turning each arm bone toward the hold instead looped the head down through the floor.
+  - The left fist slides up the haft to the hold's place 3× sooner, and turns toward the hold's left fist (in `leftOnHaft`).
+- The bake works the last 48 moments first (`bakeStep`, warm). Otherwise the left fist's carried-on turn started fresh at the loop's
+  first moment: 23° in a frame at the join.
+- The Slam's `elbowDown` was tried on the follow-through. It turned the right forearm into his belly, and the clearing then
+  straightened that arm, so the follow-through rises instead.
+
+**The sweep now:**
+- **Wind-up:** wound 18 cm further back, arms bent 60–100°.
+- **Contact:** arms 10° up through the contact.
+- **Follow-through:** carried round and up, with the arms bent.
+- **Ends:** in the owner's hold, and starts in it too: the second `hold` entry at t 0 covers the take's own seam.
+- **Clipping:** 1–2 cm of left elbow remains in the follow-through (0.47–0.62) as he kept it.
+
+## A teleport to Castle XIII and the strong knight (2026-11-30)
+
+The owner: "make a teleport to castle section 3 so i can fight this guy and test".
+
+- **The button:** "Teleport to Castle XIII — the strong knight (dev)" in the menu, under the temple's (`#m-c13`,
+  `devTeleportC13`).
+- **What it does first:** leaves any room (`devLeaveRooms`), marks the walk's once-only events passed as the lighthouse teleport
+  does, and moves the first castle and XIII to the front of the fetch queue.
+- **While XIII loads:** holds the black on the sand at the castle merchant (`devC13Wait`, minded at the top of `updateFort`;
+  40 s at most) until `c13Ready`.
+- **Then:** builds XIII's walls whole and puts you in by `placeInC13`.
+- **Once he stands at his post:** sets you 16 m out in front of him on a bearing whose straight line in to him crosses nothing.
+  Straight in front, the fountain hid him. You face him. If he isn't at his post within 15 s, you stay at XIII's door.
+- **No save is written.** The standoff plays when you walk in (`STK_CUT_R` 9.5 m).
+- **Tested:** `tools/probes.js c13Teleport` presses the button from a fresh game. In 2 s he is 16.0 m off with no cut, and a
+  still is written.
+- **His sweep's aim, on the baked sweep (`stkSweepAimBaked`, run at the end of `stkGrip`).** The saved sweep crossed at 2.04 m,
+  over your head, and landed 3 of 12 in `stkFight`. The runtime aim the take had (`stkSweepAim`) never reached a baked clip's arms.
+  - What it does now: dips the haft about his right fist to your eye through the strike, over the same window as the take's aim.
+    His left fist is put back on the haft at the same place along it (`stkLeftOnHaft`).
+  - Contact is back to 0.53 right, 1.73 up, 1.98 ahead, "in your band".
+  - Fights: 11 thrown / 8 landed, then 4 / 4. The second fight ended at 35.8 s, which is probe spread.
+- **The two beside him are out for now** (`KN_SIDES = false`, the owner: "take out the two other npcs in front of the throne room
+  for now"). Only knStrong is placed. Myles's "down after the knights" check is `knUnits.length >= 1` (was `>= 2`).
+  - `stkCourt` in probes waits for `K.length >= 1`.
+  - Myles's music test passed with him alone.
+
+## Under his plate, his head, XIII cold and misty, heavier hits (2026-11-30)
+
+The owner:
+- "whats under his armor should look better its corny right now just make it seamless black cloth ... i still see it its just red now"
+- "make this his head and face when his helmet is knocked off" (with Fred Drabble's "Joe realistic male face", CC-BY 4.0)
+- "give this section of the castle a more misty beachwalk feel. more cold blue spooky tint like the beach"
+- "make the metal hits more impactful too. this scene should feel like bloodborne"
+- "perfectly blend this face in"
+- "use as much neck and chest you need"
+- "make the mist more artistic in a boss battle way"
+
+**Cloth.**
+- `stkClothTex` replaces the red quilted flesh: near-black (#0d0d10), a 2-px weave, long soft folds wrapped across the edge so the
+  128 px canvas tiles.
+- The material is roughness 0.95 with emissive #07070a. His blood still runs from bare places (`stkBleedTick`).
+
+**Head** (`stkFaceWant` / `stkFaceFit`, `assets/strong-face.glb`, 174 KB).
+- **The packer** (`tools/face/strong_face_pack.py`, run by Blender headless; args: src, out, preview, head png, eye png, cut z):
+  - The model arrives as TWO halves split at glTF's 65,535-vertex limit, each full of holes on its own. Rendered one alone, it
+    looked like black tattoo stripes. They are joined and welded (`remove_doubles` keeps per-loop UVs, so it is safe).
+  - Cut at z 14 (under the collarbones), decimated to 4,500 triangles; the eyes to 120 each.
+  - The normal map's creases are multiplied into the colour at 1024 then shrunk to 512 (PIL, `cavity = 1 - (1 - nz) * 1.6`).
+    The normal and roughness maps are dropped.
+- **Fitted on the Head bone**, in the bone's bind frame (the helm's vertices, as the standoff's slit point is found):
+  - eyes at the slit's height (`STK_SLIT_H`);
+  - crown 3.5 cm under the helm's top, nose 3.5 cm behind the helm's front at that height;
+  - scale from eyes-to-crown.
+  - Basis: x = up × forward, y = up, z = forward. The glTF faces +Z with +Y up.
+- **Material:** MeshStandard, flat-shaded, colour #8c8690 (pale, cold), emissive from its own map at 0.045. That is the plate's
+  faint night lift; #a49ea6 read too pink and bright in the court.
+- **Shown** while `gone[0]`. The cloth's own helm-shaped hood is thrown out then (`stkNoHelm` in the under-body's shader). Without
+  that it sat 3 cm inside the helm, over his face.
+- Stills: `tools/probes.js stkFaceShot &break=0,4,1`. Wait about 2.5 s after `stkBreakS` before shooting: the broken plate is still
+  flying in front of his head for the first frames.
+
+**XIII's air.**
+- The warm amber `FOG_TINT` in `inC13` (2026-10) is now cold: T × (0.56, 0.66, 0.86).
+- `scene.fog.density` × `C13_AIR_MIST` 1.3 (was 0.9).
+- The low mist is 200 points (was 130), colour [0.40, 0.47, 0.60] (was a warm grey [0.56, 0.50, 0.50]), alpha 0.26–0.44, up to
+  1.65 m.
+- Tuning: the first try (× 0.78/0.88/1.06 and 1.7) was a pale wall that hid him at 16 m; × 0.50/0.60/0.80 at 1.1 lost the haze.
+- Name clash: `C13_MIST` was taken (the mist point count), so the fog factor is `C13_AIR_MIST`.
+
+**The boss's mist** (`updateC13Air`).
+- When he is up (awake, his standoff begun, or `window.__c13BossMist`) and you are within 40 m, 85% of new puffs are born in a ring
+  4–18 m round him. They turn slowly about him, one way, fainter near him: an arena of fog with the fight clear in its eye.
+- `c13MistBurst(x, y, z, n, sp)` blows a ring out along the floor:
+  - his slam on the stone: 30 at 5.5 m/s;
+  - a piece of plate torn off: 16 at 3.2 m/s.
+- Stills: `stkMistView` (from the teleport's spot, him at his post).
+- `stkMistShot` (him awake) is useless for stills: he fights and walks, and the camera ends up in walls.
+
+**Hits.**
+- On plate:
+  - sparks 60+60P (were 40+40P);
+  - the blink 38+24P for 0.14 s;
+  - `metalHeavy` gain 1.05+0.4P at rate 0.70;
+  - hitstop 0.10+0.06P, trauma 0.16+0.10P, fovKick 2+2P;
+  - `stkPlateRing` adds a falling 70→34 Hz boom.
+- A break: hitstop 0.18, trauma 0.38, fov 3.2, and the ring at P 1.6.
+
+**Teleport.** It now sets you 12 m out (was 16), so the haze doesn't hide him.
+
+## Gaps filled, head blended, hits aimed, walk feet (2026-11-30)
+
+The owner (with a still of him falling, seen from above, the court through his middle):
+- "make is head and neck blend better also make his current hits line up more the sweep swings too high"
+- "fill in any invisible gaps you can see through with black fabric"
+- "his right leg faces weird when walking"
+
+**Cloth under all of him.** The under-body is drawn under EVERY piece now (only the helm's hood still goes once his head is out:
+`stkNoHelm`), DoubleSide. Any hole or seam in the plate shows black cloth. One draw, as before. `stkGapShot` (stills from above):
+no gaps.
+
+**Neck into the collar.** Vertex colours on the head: from under the jaw (1.15 × eye-to-crown below the eyes) down to the cut,
+`0.04 + 0.96·k²`. The skin goes to black at the collar, with no edge on the cloth.
+
+**Hits aimed** (`stkAimBaked`, after the baked arms).
+- **Sweep:** dipped from 0.26 of the clip before its contact to 0.34 after, to 0.35 under your eye. Contact 2.04 → 1.73 → 1.61 m.
+- **Slam:** dipped from 0.14 before to 0.16 after, to 0.12 under your eye. Contact 1.93 → 1.62 m.
+- Fights: 88.8 s, he landed 27; 86.6 s, he landed 24. Before any of this: 89–91 s, 27–30.
+
+**The walk's feet** (`stkFootTwistFix`, on the clip, after `stkAnimsSwap`).
+- In gWalk and sWalkB each foot's local quaternion carries a turn about the shin the stance doesn't: y −0.51 right, −0.33 left,
+  against ±0.02 standing. The right boot turned out in its swing.
+- The fix: each frame against `gIdle`'s first-frame foot, split into swing and twist about the shin (the foot's position in the calf
+  frame, carried into the stance foot's frame); only the swing is kept. `stkWalkShots` before/after: the boots point ahead.
+- **Dead ends:**
+  - Swing-twist against the walk's OWN first frame did nothing: that frame is already twisted.
+  - Turning the whole leg about the hip put the feet ahead and the knees 51–65° in.
+  - Turning each foot by its projected "length-way" in the world overcorrected. The foot bone's axes tilt 40° up, and the
+    foot→toe line (−50/+60 standing) is not the boot's way either, so neither angle is a reliable measure.
+
+## The raid's men drawn at once, gargoyles thrown, the sweep's arms, the walk's legs (2026-11-30)
+
+The owner:
+- "make the gargoyles react to hits more they should fly and bang into each other this fight should be more engaging"
+- "the ambush of farmers does not load in after this as well check it"
+- "fix the arms of the strong knight when he does his sweep they twist and bend weird"
+- "make the strong knights walk better his legs and feet dont look straight"
+
+**The raid** (`gargRaidStart`, the four through the east door after the second gargoyle).
+- Measured, it came every way:
+  - a live fight (`tools/raidlive.js`);
+  - a reload (`raidowed.js`);
+  - after the XIII teleport (`raidtp.js`).
+- But its men are made with the town's model, five motion packs and the weapons file at the back of the download and parse
+  queues. After a checkpoint or the teleport, with nothing of the town's men asked for yet, that's ninety files deep, so they could
+  be on you invisible for seconds.
+- The fix:
+  - `gargRaidWarm` (at `gargWake`, and when an owed raid is due) asks for all of it at the front: `bwFetchSoon` the GLB, the
+    packs, `farm-weapons.glb`, `farmWeaponsLoad`.
+  - The raid kinds are `urgentBody` (the near parse chain).
+  - After a cold teleport, all four are drawn the frame the raid starts.
+- Harness trap: `b.frame(1)` in a tight loop advances no game time. Fake `performance.now` as `c13look.js` does (16.7 ms a
+  frame), or every timer stalls. The gargoyles sat in 'wake'/'drop' (immune) for 12 s that way and looked like a bug.
+
+**Gargoyles thrown** (`gargStep`'s struck block, `gargReelStep`, `gargImpact`, `gargChip`).
+- A blow throws one at 5.5 + 3.2·pow m/s (was 3.2), pow from the damage (`gp.lastHit`, written in `hurtMutant`'s gargoyle
+  branch) and P. It rolls out of control (`rollAmp` on `model.rotation.z`, dying away).
+- Its own flight while thrown: drag, a little gravity, the floor.
+  - **Stone:** a crash, a bounce (an axis slide or a reverse) and `gargChip` (hp down, never under 1, with a crack).
+  - **Another gargoyle within 1.7 m with closing speed ≥ 1.2:** that one is thrown on along the line between them at 0.85 of it,
+    this one bounces back, both crack. Once a pair per 0.5 s.
+  - **Effects:** the crack, the smack, `smash`, dust, and a jolt and short hitstop by distance.
+  - No sparks: one close to the eye drew as a white square. (A pale block in a still was its wing membrane in the fog.)
+- `tools/gargfly.js` (12 blows, each from behind one toward its nearest): thrown 1.4–4.1 m; crashes: stone 3–4, each other 9–12.
+
+**The sweep's arms.** The baked sweep's aim (`stkAimBaked`) tipped the haft about the right fist and re-reached the left arm: the
+left went dead straight (5°) through and after the strike. It now leans his waist toward you (Spine_01, about the axis across the
+line to the maul's head, `atan2(dy, horizontal)` ≤ 0.45 rad, by the window).
+- Left arm 89–101° in the wind-up, 15 at contact, 18–29 after (the poser's 16 / 43–55).
+- Sweep contact 1.38 m at a drop of 0.35, eased to 0.22; slam 1.58.
+- Wrist twist measured against the forearm (`stkSwingShots`): the hold's right is 2°, but every shaped blow, the owner's approved
+  slam included, carries 80–170°. Left as shaped.
+
+**The walk's legs** (`stkLegsIn`, before the grip, gWalk/sWalkB by weight). Each foot's sideways reach off the pelvis goes to
+`STK_LEG_IN` 0.62 of the take's (at least 0.12 × his height), height and step kept, the leg IK'd (`samIK2`) with the knee ahead,
+the foot's world turn kept. `stkWalkShots &fs=…` (front, 3/4, side): the wide bowed straddle is gone.
+
+## The poser's Bones switch (2026-11-30)
+The owner: "make a turn off bones view where its just the model shown i can turn off or on in the top right to get a beterr view".
+`#bonesBtn` sits fixed in the top right of `tools/stk_pose.html` (and so of the samurai's `sam_pose.html`, which is made from it); B
+does the same. While off, the dots and bone lines are hidden and `nearest()` returns nothing, so nothing is grabbed by accident;
+the view still turns, slides and zooms. Remembered per page (`stkBonesOff` / `samBonesOff`).
+
+## The knight's poser shows his moves as the game plays them (2026-11-30)
+
+The owner: "fix how hes holding the weapon in the ones i didnt chnage his rig is so off … his arms might be rigged opposite … show
+the updated moves too in the poser".
+
+- `tools/poses/stk_game_anims.json` was mostly an old `stkExportAll`, from before the game's grip fixes; only the Hold had been
+  re-exported. Worse, the poser laid its own fix-ups for the raw takes on top. Those were the left fist on the haft (`LOCK.leftHaft`
+  on by default), `untwist`, `armsIn` and `clearArms`. Measured (`tools/stkposecheck.js`, PB_PAGE=stk_pose.html, `?run=` added to
+  the page): his arms were 30-50 degrees off the game's frames on average, 166 at worst. The draw, the deaths and the fall were
+  close (3-8), because they are the moves without the haft lock.
+- **Re-recorded:** `stkExportAll` takes `&saved=1`, which keeps the owner's saved slam and sweep in (`__stkAnimsOff` off). Seventeen
+  moves were replaced from it. "Stand (between steps)" was kept as it was, because the owner holds two of its parts. The old file is
+  in the session scratchpad.
+- **`STK_BASE_SAVED`** (in `tools/stk_pose.html`): with the moves now the game's, these no longer run:
+  - the slam's and the sweep's default adjustments, and the overhead put at the slam's cock (all are in the saved frames already);
+  - `armsIn`, `clearArms`, `untwist` (bake and `animPose`), and the default haft and foot locks.
+  - The stored locks and adjustments were set aside once: `stkLocksBeforeGameBase`, `stkAdjBeforeGameBase`.
+- **Now:** arms within 0.4-1.5 degrees mean of the game on every move. The worst readings are at the loop joins of the one-shot
+  moves (draw 60, deaths 44-47).
+- **The stand (between steps) squared to the front** ("his right leg isnt right no its turned his foot should be flat on the ground and
+  aromor facing straight at player … both feet more flat on ground facing forward").
+  - Measured (`tools/stkleg.js`): in the game's own sIdle his hips faced ~59 degrees off his front and his chest 35-41. His right knee
+    pointed 100 degrees out and the foot 118 (left 34/37). The hold is square: knees -7/8, feet -20/25.
+  - Rebuilt by `tools/stkstand.js`, each moment:
+    - the hold's hips and legs at the same point of its loop;
+    - the body above the waist where the stand had it, then turned about the vertical until the chest's forward axis matches the
+      hold's;
+    - each foot turned 85% of its splay toward ahead, rolled flat, then tipped until its toe rests as low as the hold's. Two signs
+      were measured wrong first and flipped.
+  - Result: knees -7/8, feet -13/14, toes 4.1/2.6 cm (the hold's 4.1/2.5), chest -4 to 0. It is in the poser's moves
+    (`tools/poses/stk_stand_fixed.json` merged) and saved to the game as `sIdle` in `assets/strong-anims.json`
+    (`tools/stksavestand.js`; backup in the session scratchpad).
+  - `stkStandCheck` (probes.js): the game plays it, 3.80 s, and its arms are in `stkBakedA`.
+  - The owner's two holds on the stand in his poser (left forearm 25 moments, Spine_01 8) are left as they were. They are not in
+    the saved game version.
+- **W/S about the part's own X or Y** ("give me the option to twist his wrist x and y with w and s keys"). In `tools/stk_pose.html`,
+  so it reaches the samurai's and the crawler's posers by their makers. A "W/S" button cycles through tilt as you look (as before),
+  the part's own X, and its own Y (`WS_MODE`, localStorage `stkWsMode` / `samWsMode` / `crlWsMode`). `turnOwn` turns the picked
+  part's bone about that local axis, 6 degrees a press (2 with Shift), and it is kept as a change (`animEdit`).
+  - `tools/wskeys.js` (sam_pose, real clicks and key presses): three W presses turned his wrist 18.2 degrees about its own X, and
+    three S presses 22.9 degrees about its own -Y. Both were kept as a change.
+  - TRAP: the button setup first sat above `WS_TXT`'s declaration. That was a dead-zone crash that stopped the whole page from
+    loading, caught headless before his tab reloaded.
+- **The samurai's poser is built from the knight's page**, and `make_sam_pose.py` now undoes the knight-only `STK_BASE_SAVED`
+  edits before its own replacements: the samurai's moves are his file's own and keep their fix-ups. A new knight-only edit there
+  needs an undo line in the maker, or the maker's anchors break, as they did with `LOCK_DEF`.
+- **Changes for just their moment, smooth, by default** (2026-11-30). The owner: "make sure all my moves when i move then pause it
+  save it for that instant and make it smooth". Asked, he chose "just that instant" over the whole move or until the next change.
+  It is in `tools/stk_pose.html`, so all three posers have it.
+  - A change made with "Changes: just this moment" (now the default; the button still goes to "whole move") is marked on its key
+    (`k.mb[bone]`).
+  - `animTracks` keeps those apart (`animTracks.M`): each is the turn from what the move and the part's carried changes
+    (`carriedD`, the old Catmull curve as a function) have at that moment onto what he left it at.
+  - `animPoseRaw` lays each on with a half-cosine over `momentSpan` (0.35 s of the move, 5-20% of it) either side. Two of a part's
+    changes nearer than twice that run from one to the other (smoothstep).
+  - Old keys without the mark stay carried, as before. In the samurai's maker a finger is pinned for the whole move only in
+    whole-move mode.
+  - `tools/momentcheck.js` (real click and W presses, sam_pose): exact at its moment (24 degrees, 1.2 off what was left, the
+    unsmoothed owner bone); 12.5 at half the reach; 1.0 past it; the biggest step round the loop 2.1 degrees per 1/240.
+- **"IT KEEPS REVERTING ANYTHING I DO IN THAT EXACT MOMENT … ADJUST EACH FRAME IN REAL TIME"** (2026-11-30). In the knight's poser
+  five things took a change back, found on his own sweep (`tools/stklastwins.js`, with his state copied in from the tab;
+  `tools/stkonepress.js` press by press):
+  1. **The sweep's old adjustments came back.** On screen they were cleared to [], but storage kept all 5 and they returned on
+     the next load. Their 'hold' entry at 0 (w 0.12) pulled his arms into the hold right where he worked. Now they are cleared
+     and saved, always.
+  2. **`keyHere` took any change within 0.02 of the moment as the same change.** Working frame by frame, a change at 0.13 went
+     into his key at 0.111 and was stored at 0.111 with 0.13's pose: 56 degrees off at 0.13. Now it is the same frame only
+     (0.5 / BAKE_N), and a paused edit is snapped onto the bake's own frame (a 480th of the move at most).
+  3. **The bake smoothed his parts.** Each change was measured against the smoothed display and blurred again, losing 2-3
+     degrees and more with each press. `stkOwnHas` now leaves the parts he has touched unsmoothed, since the knight's moves are
+     the game's, already smooth. In `make_sam_pose.py` it is undone, because the samurai has `samOwnSet`. The "kept as the turn
+     you gave it, laid on the raw move" path (`eSeen`) runs only in a poser with neither.
+  4. **A part held as it played overrode later changes.** Now its held moments within the change's reach are dropped.
+  5. **An elbow placement re-swung the arm.** Now turning that arm's clavicle, upper arm or forearm lets that side's placement go.
+  - **Result:** four W presses of 6 degrees end 1.7 degrees off (raw, bake and screen agree), and a forearm drag 2.3 degrees.
+    It was 9-56 degrees. The samurai's `momentcheck.js` is unchanged at 1.2.
+- **The sweep saved smooth, to your eye, and his right elbow unwrung** (2026-11-30: "SAVE THIS BUT MAKE EVERYTHING LAG AND GLITCH
+  AROUND LESS SMOOTH IT OUT. MAKE THE SWING REACH PLAYER EYESIGHT TOO"; "MAKE HIS RIGHT ELBOW NOT AS SKINNY AND TWISTED TOO BUT
+  KEEP ANIMATION EXACTLY THE SAME").
+  - **Smooth:** his 31 frame-by-frame changes left the left hand jumping 44.5 degrees in a 240th, with a jerk of 40. The parts he
+    touched are now smoothed lightly in the knight's poser (`stkSmoothTrack`, sigma `STK_OWN_SIG` 5 moments, defined on the
+    `stkOwnHas` line so the samurai maker's regex takes it out with it). Steps are 4.6 degrees at most and jerk 0.5. His changes
+    stay within 3.7 degrees median and 12.8 at the 90th percentile; the jagged left-hand ones at 0.33-0.38 are rounded off by up
+    to 43. Saved to the game (gSwing 17:58). Backup in the scratchpad.
+  - **To your eye:** `stkAimBaked` takes `raise` and lifts as well as lowers (up to 20 degrees back at the waist). The sweep's drop
+    went 0.22 → 0. `stkBlows`: the head at the hit went 1.46 → 1.70 m, your eye being 1.70 over his feet.
+  - **Elbow:** `stkElbowUntwist(u)` runs after `stkGrip`. It takes 80% of the right forearm's roll about its own length (off the
+    bind, read from the skeleton's `boneInverses`) out of it and turns the hand back to its world turn.
+    - `stkElbowCheck`: wrung 149 → 30 on the sweep, 39 → 8 on the slam, 30 → 6 on the thrust. His fist moved 0.00 cm and turned
+      0.6 degrees at most.
+    - The poser does the same on display (`stkElbowPose`, `restQ`), so a save carries it and the game takes the remainder.
+  - `stkFight`: over at 87.9 s, 28 of his blows landing, 68 health lost (84.8 s, 24 and 56 the last run): his swings at your eye
+    land a little more.
+- **His slam saved again** ("SAVE THIS SO FAR", 2026-11-30 18:09): his 22 changes, through the poser's Save. Backup in the scratchpad.
+  `stkBlows`: the head at the hit is now -0.05 right, 1.58 up, 2.46 ahead (it was 0.56 right), square on you. The sweep is
+  still at 1.70, your eye.
+- **Back to the slam just saved; all his edits in the game** ("REVERT BACK TO THE ONE I JUST SAVED. PUT ALL HIS NEW MOVES AND EDITS
+  TODAY IN GAME", 2026-11-30).
+  - The saved gSlam (18:09) is now the poser's Slam base (`stk_game_anims.json`). His Slam changes were cleared, so they are not laid on
+    twice; a backup is in his browser as `stkBackup.beforeSlamRevert`. The poser's slam is within 0.8 degrees mean of the saved one.
+  - His one Walk change was saved too (gWalk, 1.4 s). `stkStandCheck`: the game swaps in gSlam, gSwing, sIdle and gWalk. The game-side
+    work of the day (elbow untwist, the sweep's aim to the eye) is in main.js.
+- **A heel, and A/D twisting a leg at the knee** (2026-11-30: "I NEED A HEEL JOINT"; "MAKE IT SO I CAN TWISTE WHOLE LEG AT THE KNEE
+  JOINT WITH A AND D"). In `tools/stk_pose.html`, so all three posers have them.
+  - **Heel dots** (`heel:R` / `heel:L`, `heelAt`: a third of the ankle-to-ball run behind the ankle, at the sole). Dragging up or down
+    rocks the foot about it, and across turns it on it. The ankle is placed by turning it about the heel, and the leg is solved to it
+    (`plantFoot`, also in the frame loop while dragging). On letting go, Thigh, Calf, Foot, Ball and Toe are kept as changes.
+  - `tools/heelcheck.js`: the foot rocked 23 degrees and was kept within 0.1 (samurai) or 1.9 (knight). The heel point moved 5-6 cm,
+    partly because `heelAt` is re-measured on the turned foot.
+  - **A/D** with a leg's dot picked (knee, leg, shin; `legSideOf`) turn the thigh about the hip-ankle line (`twistLeg`), 6 degrees a
+    press. Three presses swung the knee 4.5-4.9 cm with the ankle fixed (0.00-0.68 cm).
+- **His kick's right foot steadied, then saved** (2026-11-30, "Make his right leg foot not wiggle like that then save this"). The kick
+  had 21 changes on the right leg.
+  - Measured with `tools/kickfoot.js`, his state copied in: the foot's path stopped and started 3 times, as in the game's kick, and it
+    barely turned back and forth (2/1/0 against 3/0/0). The toe tip bobbed 3 times against 1.
+  - Tried and dropped:
+    - Catmull through runs of moment changes (kept: it is smoother in general) changed nothing here.
+    - Smoothing his leg parts at 12 made the foot swing sideways 4 times.
+    - Smoothing only his changes off the game's move (`stkSmoothDelta`, in the page but unused) swung it 9 times.
+  - Kept: Ball and Toe at 12, the rest at 5. The foot's path goes back and forth as the game's kick does, and his changes hold to 2.5
+    degrees median.
+  - Saved as gKick 18:30 (backup in the scratchpad).
+- **His thrust saved, and further out by a lunge** (2026-11-30, "save this for now make him thrust it further out it should look more
+  like a thrust keep animation the same"). His 17 changes were saved first (gThrust 18:36).
+  - At the hit (0.29) the maul points straight ahead, his left arm is straight (99% of its length) and his right is bent 90 degrees.
+    Turning arms, shoulders or spine about any axis mostly moved the head up or down (`tools/thrustreach.js`). The reach has to come
+    from the body.
+  - `stkLunge` (an adjustment with `lunge` and `drop`) drives the hips that far along his front and down, eased about its moment like
+    `applyAdj`, with both feet re-planted (`plantFoot`).
+  - Tried: 0.30 with a 0.08 dip slid the feet 10 cm; 0.25 with a 0.20 dip slid them 1.4 cm and pushed the head 0.25 further out, with
+    nothing changing away from the hit. That one is set as `ANIM.adj.Thrust` and saved (gThrust 18:38; the pelvis track carries it
+    into the game).
+  - `stkBlows`: the thrust's head at its hit is 0.24, 1.88, 2.62 (right, up, ahead). It was 0.22, 2.18, 2.19 on the game's own take:
+    0.43 m further out and 0.30 lower, nearer your eye.
+- **All his changed moves in the game** ("put the thrust and other moves in game for now", 2026-11-30 18:4x): every move with a
+  change, hold, pin, elbow or adjustment was exported at once: Sweep, Kick, Thrust, Walk and the Stand; the Slam stays as saved.
+  The Stand now carries the owner's two old holds (left forearm, Spine_01), and the Spine_01 hold turns his chest up to 19 degrees
+  off front in places (it was 0-4).
+- **His voice deeper** (2026-11-30, "pitch the strong knights voice down more"). His voice is the farmers' recordings (`farmVox`),
+  played at `clamp((pitch/124)^0.25, 0.93, 1.07)`; his `pitch` 84 already sat on the 0.93 floor. `voice.rate` now overrides that,
+  his at 0.80 (four semitones down), and his synthesised growls' `f` went 0.55 → 0.48. `stkVoiceCheck`: hit, his growls play at
+  0.31-0.39. Music test 23/23.
+- **His walk straight** (2026-11-30, "make his toes point forward and make is feet glitch around less they should stay straight on
+  the walk then save this to game"). On his walk (26 changes, the right thigh, calf, ball and toe held) the toes swung -27 to +27, the
+  right knee was out 15-58, and the foot jitter was 0.6.
+  - `tools/stkwalkfix.js` rebuilt it from his state, each of 240 moments:
+    - each leg twisted about the hip-ankle line to a knee of -8/+8, by how bent it is;
+    - each foot turned on its ankle to -4/+4;
+    - the legs smoothed (sigma 3).
+  - That is the walk's base in the poser now; his walk changes were cleared, with a backup in his browser (`stkBackup.beforeWalkFix`).
+  - Saved as gWalk. TRAP: `stkFootTwistFix` rewrote the saved walk's foot twist to the hold's at load and turned the toes 26-96 out
+    in the game. It now skips `_stkBaked` clips.
+  - `stkWalkFeetGame`: toes -4/+4, knees -8 and 4-10 in the game (`tools/stkwalkfeet.js` the same in the poser, jitter 0.18).
+
+## The strong knight's court and scene, rebuilt (2026-12-01)
+
+The owner asked for: no fountain; his court bluer, darker and more sinister than the first; him in mist that clears as you come; a scene
+where he draws, takes the owner's hold, zooms to his eyes, then charges and kicks you through a green-and-white stall; on your back, a
+blurred, muffled sky with the lighthouse beam over you, clearing as you turn to him; Myles (if he came in with you) charging and slammed
+flat; no marionette; armour that clanks as he moves and dents until plates pop; and his voice far deeper.
+
+- **The court**
+  - **No fountain:** `c13BuildMarket` keeps its spot as `c13Thrive.mid`, which `placeSwordKnights` uses for his facing. Its warm lamp is
+    gone too.
+  - **The west court's own light:** `c13WestK()` eases 0 → 1 over the ten metres past the arch. Through it the tint goes x0.66/0.80/1.04,
+    the fog x1.45, the moon x0.62, ambient x0.55, the hemisphere cold (0x141c30), the stone's emissive from warm to `_c13Cold` and
+    x0.6, and the lamps x0.55.
+  - **The shroud:** until `stkSeen`, 90% of the mist puffs are born round him (radius 0-3.2 m, height 0.2-3.4). Their alpha is x
+    smoothstep(distance, 10, 24), so they are gone by 10 m and the cut starts at 9.5.
+- **The cut**
+  - `STK_T` is longer for the draw (`out` at 9.05). `gDraw` plays from `look + 0.1`, then `gIdle` (the owner's hold).
+  - TRAP: his mixer never ran in the cut, because `frozen()` stops `updateMutantUnit`. `stkCutTick` now steps `u.mixer`, `stkGrip`
+    and `stkElbowUntwist` itself, with slow motion through `C.slow`.
+  - After `out`, `stkCutAct` runs these phases:
+    - **charge:** `gWalk` x2.5 at 6.8 m/s with plate steps; at 4.2 m `gKick` x1.25, timed to land at 1.45 m.
+    - **fly:** 0.78 s back into the stall, the view wheeling up.
+    - **lie:** 3.9 s. Blur and lowpass come from `stkSenses` (the canvas CSS filter and the deep's `uwLP`). `stkSkyBeam` is a clone of
+      the lighthouse beam 260 m out and 85 m up, timed to pass over you 2 s in. He walks up to 4.6 m from you.
+    - **turn:** 2.2 s, clearing.
+    - **myles:** only if `MINO.stage === 'with'`. Myles is set 3.2 m behind you and `oRun`s in at 8 m/s, with `MINO.cutHeld` holding
+      his own update off. `gSlam` is timed so its hit (0.467) meets him. Then: `stkLayMylesFlat`, slow motion 0.9 s, a mist burst, blood,
+      and a 0.62 s arc 3.8 m back, angled 0.9 rad off you.
+    - **stand:** up to your eye at the wreck. `stkCutEnd` puts you there (`C.endAt`), clears the filter and the lowpass, brings the
+      marionette back (hidden through the cut, `marJoin`), and charges Myles only if the cut did not.
+  - TRAP: `cullUnitModels` culls by YOUR camera's frustum, which hid Myles in the cut's shot. It does not cull during `stkCut`.
+- **The stall** (`stkStallPlace`, lazily from `stkTick`): `c13Stall` with `c13AwningTex('green','chalk')`, about 14.5 m from his post
+  toward the arch and off to one side. It is built after the castle's lanterns are instanced, so its lantern is never drawn; its point
+  light (which lit him white) is set to 0. `stkStallBreak` throws every piece (`stkDebris`) and drops its solid. On a reload with
+  `stkSeen` it is laid in pieces at once.
+- **Armour**
+  - **Dents** (`stkDent`, `stkDentsTick`): ten per body, each in the frame of the piece's bone, set on the body's `stkDentP` /
+    `stkDentD` every frame. The vertex shader presses the skin in along its normal after skinning (smoothstep over the radius) and
+    `vStkDent` darkens the hollow. Each blow deepens a dent within 12 cm of it.
+  - **Steps:** each foot coming down (its height over its running minimum, lifted 0.11·s then down to 0.035·s) plays a clink, a thud and,
+    every other step, a rattle. Turning faster than 1.6 rad/s plays a scrape.
+- **Voice:** rate 0.66, f 0.40.
+- **Checked:**
+  - `stkKickCut` (and `&solo=1`, read from the probe page's own `location`) runs the whole cut: Myles at the knight, slammed and thrown;
+    the screen filter cleared after.
+  - `stkFight`: 95 s, 44 and 29 blows (one 41 s run was chance).
+  - Music test 23/23.
+- **"the sweep move doesnt look like the one i edited"** (2026-12-01). Two things:
+  1. His poser had lost his sweep: 0 changes, the old base. His edited sweep was only in the game (gSwing 2026-11-30 18:39). "Go back to
+     this save" put it back as the poser's sweep (`stkBase`, 0.36 degrees from the game's).
+  2. In the game, the aim at your eye (`stkAimBaked` with `raise`) chased the maul's head frame by frame and rocked his waist 11 degrees
+     forward then 8 back within a tenth of the sweep (`stkSweepAim`). Raising now takes the lean the hit needs at the hit (`c._aimHitTh`,
+     cached on the clip) and eases it in and out with `k`. It runs 0, -1.9, -6.5, -7.5 (hit), -7.5, -6.0, -1.7; the head at the hit is
+     still 1.70 m.
+- **Feet flat on the ground** (2026-12-01, "look how his right leg looks during the kick his toes and foot should be straight flat on the
+  ground … make me able to shape his feet more"). On the kick his planted right foot was rolled onto its edge (roll 42-48 degrees; flat
+  reads about 13).
+  - New in the knight's poser (STKONLY): **Flatten this foot** (the picked leg's foot, ball and toes set flat and 4 degrees out, kept as a
+    change at this moment) and **Feet flat on the ground** (per move, `lockOf().flatFeet`; `stkFeetFlat` in the bake, eased off as a foot
+    rises from 3% to 8% of his height). A flat foot is the hold's first moment with its heading taken off (`stkFlatRef`).
+  - The poser's kick had lost his changes, like the sweep (0 changes; the cause is not found, his own storage). His last save was taken
+    back, flat feet turned on, and it was saved as gKick 22:40. Right foot on the ground: roll 14-17, toes 5-9 out.
+- **His walk's right foot flat again** (2026-12-01, "fix his right leg again on his walk"). Knees and toes were still straight, but the
+  right foot rolled onto its edge on the ground: 27-32 in the game, where flat is about 13 (`stkWalkFeetGame` now reports roll, and roll
+  on the ground). "Feet flat on the ground" was turned on for the walk and it was saved (gWalk 22:44). In the game the right foot on the
+  ground is now 13-14, the left -14 to -8, the toes 4-5 / -9 to -3, the knees unchanged.
+
+### Undo last edit in the knight's poser (2026-12-01)
+
+The owner: "make an undo last edit in the poser". Undo was there (Cmd+Z, the Undo button) but seemed to do nothing, measured
+(`tools/stkundocheck.js`): a CLICK on a dot that moved nothing went through `endDrag` and kept the part as it already was at that
+moment, a real change (`{t, bones:{Forearm_L:…}, mb}`) and an undo step each time, so after a few clicks Undo took off clicks, not his
+last edit, and the part was quietly pinned there. Now a press-and-release under 2.5 px (`downAt`, `drag.moved`; Q/E/W/A/S/D while held
+count as moving) changes nothing, unless a hold was recorded while it played (`drag.wrote`). A step is kept only when the move differs
+from the last one (`animSame`, `snapEq`), and a move's step (`animState`) now holds the eased turns (`ANIM.adj`), the locks (feet flat,
+left fist, right foot — `LOCKS`, the toggles mark first) and a "Go back" to a save (`STKBASE[c]` and the move's `frames`, by reference:
+both are replaced, never changed in place). "Your hold" and the poses menu mark first too. The button reads "Undo last edit"; the
+message says how many steps are left. Saving to the game is not undone (the save history's "Go back" is for that).
+`__stkDbg().undoStacks()` shows the stacks. The samurai's and the crawler's posers get the same (built from this one).
+
+### The draw's feet flat (2026-12-01)
+
+The owner: "make his feet flat on the ground toes pointed towards the player on the draw animation". "Feet flat on the ground" turned on
+for the Draw and saved. At first it only partly applied: the flattening was full only up to 3% of his height above his origin, and
+in the draw his planted feet sit 4-4.3% up (poser `H` ~2: lows 0.04-0.086), so the left was left 9 degrees and the right 11 off flat.
+Now it is full to 5% and gone by 10% (`stkFeetFlat`). The game (`PB_Q='&clip=gDraw&series=1' sh tools/probe.sh stkWalkFeetGame`,
+the probe now takes any clip): roll -14..-13 / 13..14 every frame (that is flat for this rig: the walk's planted feet read the
+same), toes 4 degrees out each way, i.e. pointing at you. The walk and kick were saved under the old band; they change only if
+saved again.
+
+### The strong knight's plate: worn by the piece you aim at, glancing, and his shoulder-hit fall (2026-12-01)
+
+The owner, with `~/Downloads/Shoulder Hit And Fall.fbx`: "add this shoulder grab fall when breaking off his chest piece put it in poser
+so i can adjust. make each piece wear down as they are hit ... depending on which you swing at it should do damage to that peice. make
+weapons sort of deflect off the armor so you can tell its there but you can tell you are breaking it. once it breaks that part should
+have no deflection in that area." Probe: `tools/probes.js stkPlate` (the katana swung for real at each piece, then at the cuirass
+until it comes off, the fall watched; Myles out of it, he is kept from swinging back and alive).
+
+- **THE FALL** (`shFall`): a Mixamo take, so into the KNIGHT pack, built alone: `NTAR_ONLY=shFall blender -b -P tools/ntar_moves.py
+  -- knight` (the other 30 clips byte-identical after). 3.17 s, 3.06 m of travel straight back, ends flat (`az.endH` 1.0). Loaded with
+  his knockOut/getUp (`authorStkClips` `knock`). `mutKnockdown(u, { clip, K, yaw })` now takes a reel of its own for one knockdown
+  (`u.st.knockClip`/`u.st.knockK`, read by `knockClipOf`/`knockOf`, let go when he is up). `stkBreak` on the cuirass: `fall`
+  `dur/1.05`, `lie` 0.5, his own `rise`, `land` 0.56; any other piece is the stagger as before.
+  - TRAP — HE FELL ON THE SPOT: the reel's travel is walked from `hitFrom` and the room's clamp folded back into it; in the throne-room
+    door (his post) `keepWallPush` undid every step (a trace in `c13ClampUnit`: the wall push equal to the step, every frame). The court
+    mask and `c13Overlaps` both said open. `stkFallYaw` picks the heading: straight back from you first, else the least turn (to a
+    full half-turn: in the door only the way toward you is open) whose 3 m pass the court, the mask, the props AND the clamp's own
+    `pushOutOfKeep`/`keepWallPush`. Measured: 2.7 m travelled (was 0.0-0.2).
+  - In the poser: "Shoulder hit fall" (`STK_MOVE_NAMES`, merged alone into `tools/poses/stk_game_anims.json` from a `stkExportAll`
+    run). A save from the poser swaps in: `stkAnimsSwap` runs in `finish`, after the knockdown clips are in.
+- **WHICH PIECE**: the edge's first touch was the piece hit, and a horizontal arc meets his left side first: a cut aimed at his helm
+  or chest took his LEFT PAULDRON (`stkPlate`). Now a blow of yours is judged by the crosshair's line on his skin (`stkAimPiece`:
+  `cutTrisNear` + `cutRayHit`, the bone that triangle hangs from → `stkPieceOfBone`); off him, the edge's contact as before; Myles's
+  blows (`from`) as before. Measured: helm → helm, left pauldron → pauldronL, thigh → cuisseL, shin → greaveR; at the right pauldron
+  from the front the cuirass is in the way; a chest cut takes his left forearm when it is across his chest.
+- **THE GLANCE**: `swallStart(surface, P, pose, k)` — `k` scales the throw-back (`swallTrack`'s kick, the arm's impulse, the guard
+  shock, the trauma); 1 off a wall. On plate `k = 0.3 + 0.8 x` how whole the piece was: 1.10 fresh, 0.42 at 92 % worn. The blow that
+  breaks a piece returns before it (cuts through); the cloth where a piece was never glances. The plate's own arm-throw halved and
+  scaled the same way (it and `SWALL` together).
+- **THE WEAR**: scratches scored through the paint (`STK_SCR_DECL` `stkScr`: lines on the plate's REST surface, `vStkRest = position
+  * stkScrK`, so they stay put as he moves; more and longer with wear, a second deeper set past 55 %); 16 dents (`STK_DENT_N`, was
+  10 shared by eleven pieces); a worn piece lifts off him on its straps (`stkLoose`, along its normals, up to 2.2 cm from 45 % worn:
+  a gap opens at its seams) and rattles half a second after a blow (`A.jig`); its ring drops and dulls (`metalHit` rate 0.92 → 0.68,
+  `stkPlateRing` softer) and past 45 % the straps grind (`metalScrape`) and a bit chinks off after. The first scratch pass (bright
+  0.5 grey, dense) read as white lace over the cuirass; at 0.3 it vanished in the court's dark; 0.40 x 0.8, emissive 0.036.
+- `stkFight` after it (the probe swings by piece mid, never chases): the cuirass off at 24 blows (13 before: chest-aimed blows meet
+  his forearm now, and the probe stands still through his 2.7 m stagger and get-up); 120 s cap reached, him at 46 hp. Music test 23/23.
+
+### His falls on the floor, not through it (2026-12-01)
+
+The owner, the poser on "Shoulder hit fall" at 1.8 s: "make sure hes not falling through the ground". Probe `stkFallFloor` (the lowest
+point of his SKIN against his floor: the clip alone, then a real knockdown off his cuirass, every frame).
+- The take drops his hips 1.8 m: the clip alone put him **1.75 m** under the paving. The game's `downFloorKeep` reads JOINTS (+0.05)
+  and only from half way down the fall; on him the soles are 0.2 m+ under the ankles and the plate far outside the spine.
+- `stkSeatClip(u, name)` (in `authorStkClips` `finish`, after `stkAnimsSwap`, so a poser save is seated too): every frame of the clip
+  played on him, ~1800 skinned vertices, the hips lifted (or lowered) to put the lowest on the floor + 2 cm, eased over five frames
+  but never below what that frame needs. shFall, knockOut and getUp (they sank 1.75, 0.37 and 0.22 m).
+- `u.dfSeated` → `downFloorKeep` keeps his SKIN (`dfSkinLow`, ~600 vertices) on the floor, lift only — it had pulled him 0.3 m
+  down as he stood (the joints' rule with `settle`). TRAP: measure after `u.g.updateMatrixWorld(true)`, not the model's: the group's
+  own move this frame was missed and the lift fed on itself (0.43 m floating).
+- TRAP: `updateSwordKnights` eases a knight's y to the court floor every frame and ate the lift (the fall blending into the rise dipped
+  him 0.1 m): down, it eases to floor + `dfLift`; and the keep runs once more after `stkGrip`/`stkElbowUntwist` (they bend him after).
+- After: lowest point 0.01-0.12 m through fall, lie and rise; deepest -0.019 (a coat hem, one frame).
+- The poser: `tools/poses/stk_game_anims.json` shFall re-exported, knockOut/getUp's hips from the seated clip. The poser's own
+  smoothing runs ROUND THE LOOP after the bake (a fall's lying end blended into its standing start: -0.11 at both ends, -0.05 in the
+  drop), so `stkFloorKeep` (each bake moment) and `stkFloorKeepBaked` (each finished frame, after the smoothing) lift his hips by
+  whatever skin is under the ground. All his moves 0.013 and over; a bake ~45 ms. Knight-only (STKONLY); the other posers rebuilt.
+
+### The plate that comes off is the plate that was on him (2026-12-01)
+
+The owner: "save the shoulder hit fall. make the models of armor that get broken off 1:1 replicas of his real armor pieces." The fall
+saved from the poser (his 27 changes; `stkFallFloor`: `_stkBaked` true). Probe `stkDropLook` (his material and the drop's; two
+pieces worn off by blows aimed at them, filmed on the paving worn and with the wear zeroed).
+- His body (`Object_9`, 6760 verts) is a `MeshPhysicalMaterial` "knight": map, NORMAL MAP, emissive map 0.3, smooth, front side, with
+  `reexpose`'s gamma 0.82 and rim from his kind. The drop was a plain `MeshStandardMaterial`: no normal map, `flatShading` and
+  `computeVertexNormals` (faceted), no lift, no wear, no dents.
+- `stkDropMat`: his material CLONED (`onBeforeCompile` is not copied by `clone` — `reexpose` set again from his kind, `u.knKind`
+  not the rage copy), double-sided with the inside at 0.35, and the wear in attributes (`stkW`, `stkPc` the piece for its own
+  scratch pattern, `stkRest` = bind position x `A.scrK` as on him, `stkDentV`). `stkDrop`: SKINNED normals (`stkSkinNormal`,
+  `applyBoneTransform`'s way for a direction), every uv set, its dents pressed in along those normals in the body's frame (as
+  `stkDentsTick` lays them) and darkened as on him.
+- Its wear is what it showed the moment BEFORE the breaking blow (`A.wearShown`): the blow sets 1.0, and fully worn the scratches
+  (every cell, long segments) made a piece a white WIRE CAGE on the floor. The heaviest scratching is sparser on him too now
+  (`w x 0.55`, segments `0.25 + 0.2w`, the deep set x0.3).
+- Floor, again: `stkSeatClip` each frame exactly (the five-frame ease, kept never below each frame's need, held the fall's end 9 cm
+  up), and while he is down his skin is kept ON the floor both ways (the fall blending into the rise floated him 0.25 m). After:
+  lying 0.01-0.04 m, deepest -0.05 for a frame as he finishes standing.
+
+### The gargoyles after the teleport; the teleport at his court's arch; his get-up eased; the marks of the blows (2026-12-02)
+
+- "gargoyeles should not attack when i teleport to strong knight": they wake on DISTANCE alone (`GARG_NEAR_DOOR` 5.5 m of the locked
+  arch's middle) and the teleport sets you on the knight's side of that arch. `devC13Quiet` (set by `devTeleportC13`, dropped on
+  leaving XIII): no wake by distance or by the door (`gargTryDoor`), no raid owed (`gargRaidOwedTick`); a fight already on is put
+  back on the walls. `c13Teleport`: 20 s at 1.8 m from the arch, all four still `perch`, no raid.
+- "make the teleport before the cutscene ... then i can walk into the start of it": `devC13Tick` puts you 3.6 m into the street past
+  the arch, facing him (41 m off), the mist and the cold ahead. TRAP: `c13Arch`'s passage runs ALONG `u` (`ux, uz`, `L` its length
+  through the wall), not across it — set along the across-direction you stood against a wall. Walked in, his scene starts at 9.5 m.
+- "he lagged bad standing up from the shoulder hit he was floating laying for a sec": frame cost while down = standing (4 ms); the
+  stutter was the skin floor-keep's height jumping up to 0.12 m a frame as the lowest point passed from one part of him to another.
+  Eased (`u.dfT`): up at 24/s, down at 15/s. After: 0.04 m a frame at most, lying 0.01-0.07 m. A ~50 ms frame once, the first time
+  the cuirass comes off (with or without his fall: the piece landing — first use), not at the get-up.
+- "THE MARKs and dents on his armor look horrible", with ArtStation damaged-plate studies (gouges with torn bright lips, dents).
+  The all-over scratch lines (`stkScr`) and the vertex dents (lumps on a low-poly plate) are gone from his plate. `stkMark`: each
+  blow's own mark where it fell, in the plate's REST space through the bone of its piece (`body.matrixWorld x bindMatrixInverse x
+  bone.matrixWorld x boneInverse x bindMatrix`, inverted, x `scrK`; measured 1-5 cm off the rest surface): an edge a GOUGE along
+  `BLOW.d` (0.17-0.30 m, 2-3 cm wide, tapered, its edge rippled by sines — a HASH of floor() made square blocks, a pixel checker
+  under his helm), a dark crease and bright lips; a mace, a round, Myles or a heavy blunt blow a DENT (a bowl dark toward the light,
+  lit on the far lip). Uniforms `stkMkA/B[24]` (`STK_MARK_DECL`), a mark near one already there deepens both; a gone piece's marks
+  leave him and go with its drop (`stkDropMat(u, B0, marks)`: a material per drop, the program shared). The per-piece wear tint
+  kept, lighter (x0.35). TRAP for stills: `__c13Step` puts the camera back at your eye height — set it and `renderer.render` by hand
+  (`stkMarkCheck`).

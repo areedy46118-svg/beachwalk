@@ -703,3 +703,332 @@ the stone, timber and trunks (`__jleafOld` for the old). The probe now treats le
 0 whole bodies through. What remains is a hand or foot 1-2 frames a few cm into a pillar or trunk at impact — contact give, never past.
 Also, every body part's spin is capped so its far end moves less than its thickness a step (`JRAG_SPIN`, `cs.mMaxAngularVelocity`;
 `LinearCast` sweeps only the middle in a line) — a small help (`__jspinOff`).
+
+## The samurai's poser (2026-11-30)
+
+The owner: "in poser show me the samurais run animation and let me form it better", then "make his weapon in his hand and dont
+stretch his neck like this".
+
+- **The page.** `tools/sam_pose.html` (open it on the stk-pose server, port 4230) is MADE by `tools/make_sam_pose.py` from
+  the strong knight's `tools/stk_pose.html`. Re-run the maker after changing the knight's poser. The maker:
+  - storage: `'stk…'` localStorage keys → `'sam…'`, `poses/stk_*` → `poses/sam_*`;
+  - his model: `assets/samurai.glb` is GZIPPED, inflated in the page with `DecompressionStream` before `GLTFLoader.parse`;
+  - his Rigify DEF bones mapped onto the poser's joints (`SAM_MAP`; three drops the dots: 'DEF-upper_arm.L' is
+    'DEF-upper_armL'), the fingers too;
+  - his moves sampled out of his own file at 30/s (`samAnimsP`: bone turns, his hips' place as `pelvisPos`, any bone the clip
+    also moves as `pos`). That is what the game's mixer plays before `samArmLife`/`samTwoHand`/the aim;
+  - the knight's maul, left-fist lock, foot plant and hold all off (`LOCK_DEF` false/false).
+- **His loose bones.** The DEF export hangs his shoulders, upper arms, breasts, thighs and both swords straight off the rig
+  (`SAM_FOREST` in main.js names whom each belongs to). His clips carry them frame by frame. Turning his chest in the poser left
+  his collar where it was, and the neck drew out.
+  - `samSnap`/`samCarry`: each is moved by exactly what its bone moved by, shoulders before arms. This runs after the raw pose's
+    changes, after the bake's own steps, and live under a drag.
+  - Their places are baked (`SAMPOS`), played back (`samPosApply`) and exported as `p`. Measured: neck to shoulder steady at
+    0.122 m through the run, with a chest change held.
+- **The katana.** A root bone moved by the clip. `samPinKatana` hangs it in his right fist every frame by his idle's grip at
+  0.3 s, as the game's `pinSamuraiSword` does.
+- **Save to the game.** It writes `assets/samurai-anims.json` (`serve.py` allows it). In main.js, `samAnimsWant` (fetched at
+  the front, reach −1) and `samAnimsSwap` run on his first `samArmLife`. Each saved clip replaces the action, every alias
+  repointed (`run2` → the new `run`), the loose bones' position tracks from `p`, everything else cloned.
+  - `tools/samswap.js` (via `__bw.samAnimsSetS`): run swapped, `run2` the same action.
+  - Trap: `window.__samAnimsUrl` set from a probe is too late, because the game has already asked for the real file.
+- **His sword and fingers** (the owner: "make it so i can move the sword and his fingers too", "make it so i can adjust the
+  handle too").
+  - **The sword's grip joint.** `SamKatGrip`, a Bone added to DEF-handR where his idle's grip (0.3 s) has the katana. The katana is
+    pinned to it each frame (`samPinKatana`). It is a bone of the move like any other: in the sampled frames at its rest turn, kept,
+    baked, exported as `q.SamKatGrip`.
+  - **The tip dot** turns the grip (Q/E twist). Measured: a 0.6 rad change moved the tip 0.48 m with the hand still, the katana on
+    the grip.
+  - **The handle dot** (`off: 'handle'`) slides the grip's place in his hand's frame (within 30 cm of the clip's). It is kept per
+    move in `SAMGP` (localStorage `samGripPos`, `tools/poses/sam_grip_pos.json`) and exported as `gp`. Positions are not a key
+    track, so it is one place for the whole move. Measured: 6 cm along the hand moved the katana 0.139 → 0.286 hand-local, and the
+    export carried it.
+  - **Fingers:** two dots each (the knuckle, the middle joint), all ten. They export as their DEF-f_* turns.
+  - **In the game,** `samAnimsSwap` keeps `c._samGrip` (an interpolant of the grip's turn) and `c._samGripP`. `pinSamuraiSword`
+    holds the sword by them (the clip's grip position or `gp`, its turn or the offset's) while that shaped move is over half the
+    mix; otherwise the clip's grip as before. `tools/samswap.js`: the run carries the grip, the katana 0.059 m off the hand.
+- **The sword turned any way** (the owner: "make it so i can rotate the sword anyway i want"). The tip dot always uses the "spin it
+  any way" drag (trackball: about the view's up for sideways, across it for up and down), whatever the Drag toggle says. Q/E
+  twist it about the blade. The handle dot is never a spin.
+- **His left hand on the handle** (`samLeftOnHandle`, the owner: "make the left hand stay on the handle too"). It works as the
+  game's `samGripL` does: the left wrist `SAM_GRIP_GAP` down the handle from the right, `reachArm` plus an elbow swing (down the
+  blade's back, out to his left). It runs in the raw pose, the bake and the drawn frame, after the sword is pinned. Measured on
+  the run: within 0–3.5 cm of the handle. The arm goes straight at 0.12–0.38, where the run carries the sword out at his side.
+  The owner then said "no go back to how i had it", so it is OFF by default (`LOCK_DEF` false); the "Left hand on handle" button
+  turns it on for a move. His run/walk shaping was untouched throughout.
+- **Smoother, not changed** (the owner: "smooth this animation out a little dont change it").
+  - `SAMSMOOTH` (the "smooth" slider beside speed, per move, localStorage `samSmooth`; the run at 1.6) multiplies the bake's
+    Gaussian over time. The loose bones' places are now smoothed too (`samPosSmooth`; they were raw).
+  - The sword's grip, his fists and forearms keep their own smoothing: at 1.6 they rounded off the blade's quick turns, its tip
+    15 cm off the move.
+  - Measured on the run, worst frame-to-frame jolt at 1 → 1.6: hands 2.3/2.7 → 0.9/1.1 mm, feet 1.4/1.3 → 0.9/0.8, head 1.9 → 0.9,
+    sword tip 3.3 → 2.3. Furthest any joint moved off the old: 1.3 cm (sword tip), 1.1 hands, 0.5 feet.
+- **His left wrist turned to grip the handle** (`samLeftWrist`, the owner: "using only his wrist make it grip the blade better from
+  where we have it keep this still … left arm wrist").
+  - Only Hand_L turns. First the fist (the mean of the four fingers' three joints) is aimed at the nearest point of the handle's line
+    about the wrist; then it is rolled about that line until the knuckle line (index1 → pinky1) lies along the handle, whichever way
+    along is nearer.
+  - It runs after `samPinKatana`: in the raw pose, the bake, every drawn frame, and the playback, AFTER its untwist (which turns
+    the hand). Its switch "Left wrist to the handle" is on for all but his death (`LOCK.leftWrist`).
+  - Measured on the run: the fist's middle 0.2–5 cm off the handle line (was 3–26). The knuckles lie 12–32° off the handle, except
+    60–73° at 0.25–0.38, where his wrist is almost on the handle. Toggled on/off: the wrist, both arms, the sword, the head and the
+    feet move 0 cm; only the left fingers move (8.9 cm at a tip).
+  - Trap in measuring: the sword is hung by `samPinKatana`, so a script that calls `animPose(t)` and reads the katana before any pin
+    reads LAST frame's sword. The playback now pins it itself.
+- **His left hand held at a spot on the handle** (`samLeftHold`, the owner: "it keeps sliding around keep it like this on the
+  handle"). The wrist-only turn aimed the fist from wherever the arm put the wrist, so it slid up and down the handle.
+  - Now his left hand's place and turn in the KATANA's own frame are kept per move (`SAMLH`, localStorage `samLeftHold`,
+    `tools/poses/sam_left_hold.json`). The run's was taken from the frame on his screen (0.25 s, t 0.413) by reading the scene
+    as drawn, not re-posing it.
+  - Every moment: `reachArm('L', spot)` and the hand set to that turn. It is checked first in `samLeftWrist` and replaces it
+    while held.
+  - Buttons: "Hold left hand here" (takes the moment on screen), "Let go".
+  - Measured on the run: 0 cm / 0° off the spot at every moment, 5.5 cm down the handle from the sword's root, elbow bent 55–89°.
+- **His head steadier** (`samSteadyHead`, the owner: "make his head jerk less jarring").
+  - Its own motion was smooth frame to frame, but it was thrown about by his body: 25° against the chest, 11° off its average
+    facing, 316°/s at its quickest.
+  - After the bake's smoothing, each moment the head's world turn is slerped `SAMHEAD` of the way toward its loop-average facing
+    (the "steady head" slider, per move, localStorage `samHead`; the run at 0.5). Half the correction goes into the neck
+    (DEF-spine005), the rest into the head (006), written back into their baked tracks, so it is exported.
+  - Measured on the run: swing 11 → 5.5°, peak turn 316 → 158°/s, worst jerk 0.134 → 0.10. Hands, feet, chest and sword tip
+    moved 0 cm.
+- **Saved to the game** (2026-11-30, "Yes, save it"). `assets/samurai-anims.json` `clips.run`: 31 frames over the clip's own 0.6 s,
+  77 bones (the sword's grip included), the handle's place (`gp`) and the 11 loose bones' places.
+  - `tools/samswapreal.js` (the real file, as the game loads it): the run swapped, `run2` the same action, the sword held by the
+    grip.
+  - Its speed is the game's own (the owner: "keep it the same speed as it was in game"). The clip keeps its length, the action its
+    `timeScale`, and his stride's speed (`u.clipSpeed`, keyed by NAME and measured off his hips) is unchanged; the hips' place
+    is the clip's own.
+- **No rising cut** (the owner: "take out rsing cut … from the game"). No attack of his named the rising cut: `sRise` was already
+  out of his set (only its clip is used, for the arm rest). The one that swings UP is `sDown`. `tools/samcuts.js` measures each of
+  his cuts' katana tip off his hips around the hit: `sDown` goes 0.89 → 1.42 → 1.79 m, while every other cut comes down or across.
+  - `sDown` is out of `use`; `gSlide`'s chain into it goes to `gCutC` (gSlide isn't in his set either).
+  - Music `samurai`/`samuraiBack` PASS.
+  - `tools/samfight.js` (him woken after the sword is taken, 40 s) never got him swinging in the harness (awake, 1.9 m, `atk`
+    −1 throughout). The removal is checked in the code, not live.
+- **His walk saved to the game** ("save this walk to game make the speed same as it is in game already"): 5 changes, smooth 3,
+  steady head 0.4, 0.6 s like his own walk, so the game's pace by his ground speed is unchanged. `samswapreal.js`: walk swapped;
+  `walk2` and `back` (his walk played backwards) are the same action.
+- **His idle saved to the game** ("save this to game too idle"): 6 changes, smooth 1.7, the full 3 s.
+  - Before it: `pinSamuraiSword` takes the grip every unshaped move hangs the sword by off `u.clips.idle` at 0.3 s. A shaped idle
+    would have moved that grip (its hands) for all of them, so the swap keeps the clip's own (`c._samOrig`) and the grip is read off
+    it. The katana's own bones keep the clip's tracks (`SAM_KEEP_TRACK`).
+  - `samswapreal.js`: idle swapped, `idle2` the same action, its own kept.
+  - **Note:** in a fight `samTwoHand` eases his chudan guard over the ARMS whenever he isn't running or swinging (standing and
+    walking included). So the owner's idle and walk show in his legs, body and head; his arms show only as the guard lets go.
+- **His idle in the enemy log** (the owner: "use this idle for his enemy log animation").
+  - The log already stands each kind in `elogIdleClip(u)` (`u.clips.idle`) on a copy of the model. `elogSnap` now lays the saved
+    moves on the samurai first if they aren't yet.
+  - The log's copy isn't hung by `pinSamuraiSword`, so a shaped idle would leave the sword where the clip had it. The poser's export
+    now carries the katana's place (`p.Katana`), and the swap lays the katana's own tracks too (`SAM_KEEP_TRACK` emptied — safe,
+    because the grip every unshaped move uses is read off `c._samOrig`).
+  - The idle was re-saved with it. `samswapreal.js`, the idle alone on its own mixer: the sword 0.085 m off his right hand at every
+    moment (the owner's handle place; his own idle's is 0.059).
+- **His guard in the poser** (`samGuard`, the owner: "what is his sword guard … show me his guard … in poser"). It is the guard half
+  of main.js's `samTwoHand`, ported to the poser's arm tools, as a PREVIEW only (never baked or exported). The button "His guard
+  (in a fight)" is off by default. What it does:
+  - right fist a forearm in front of his belly (`SAM_GUARD_OUT` 0.46 × his size, between navel and chest, square to the hips → neck
+    line, no nearer his core than 0.30);
+  - the elbow down and out;
+  - the blade turned at your chest 3 m in front of him, within his front's cone (±0.96 rad across, ±0.61 up/down);
+  - left wrist `SAM_GRIP_GAP` down the handle.
+  - Shown on his idle: the hands 13 cm apart, the sword in the fist.
+  - Trap: from the front the blade points at the camera, foreshortened; the side view shows it.
+- **His guard shaped** (the owner: "let me adjust the guard").
+  - **The game.** `samTwoHand` and `samGripL` read `samGuardSet()`: `.guard` in `assets/samurai-anims.json` if the poser saved one,
+    else the old numbers (`samGuardDef()`). The fields:
+    - `out`/`up`/`side`: the fist off his spine, along navel → chest, to his left;
+    - `aimUp`: the blade's target height off your eye, −0.45 as it was;
+    - `aimSide`: rad added after the cone;
+    - `gap`: the left hand down the handle;
+    - `elbowR`/`elbowL`: the poles' sideways share.
+  - **Trap, met:** the defaults were first a top-level `const` built from `SAM_GUARD_OUT`/`SAM_GRIP_GAP`, which are declared ~350
+    lines LOWER. The syntax check passes, but it is a dead-zone crash at load. That version sat in main.js about a minute; it is
+    now made on first use.
+  - **The poser.** Eight sliders under "His guard (in a fight)" (`SAMGD`, localStorage `samGuardSet`), "Save guard to the game"
+    (`.guard`), "Guard as it was". The moves' "Save to the game" keeps the `.guard` it finds in the file. Measured: `out` +0.2 moved
+    the fist 16.3 cm (×0.81 for his poser size). The game's guard still runs headless (`samguard.js`).
+
+## His guard as a move in the poser (2026-11-30)
+
+The guard sliders are gone: the owner wanted to drag it like any move. The
+poser's menu has "His guard" (clip `_guard`, two identical frames: idle
+frame 0 with the original chudan guard laid on), shaped with the dots and
+saved with "Save to the game". `samGuardExport()` writes `clips._guard` as
+`rel` (DEF-shoulderL/R and DEF-upper_armL/R relative to DEF-spine003, so it
+rides whatever his body does), `local` (arm and finger quats) and `grip`
+(the katana's offset in his right hand). In the game `samOwnerGuard()` reads
+it and `samApplyOwnerGuard()` lays it on by the guard weight in place of the
+built guard; `samGripL` is skipped while it is on (the owner placed the left
+hand himself) and `pinSamuraiSword` uses its grip (`u.samOG`). With no
+`_guard` saved the old built guard runs. Tested headless with a saved test
+guard (`tools/samguard.js` with `&og=1`): owner's guard at weight 1.00,
+hands 0.165 m apart, sword 0.059 m off his hand, no errors.
+
+## The left wrist flipping on the handle (2026-11-30)
+
+The owner: "why is his left wrist flipping like that". The poser's `samLeftWrist` rolled the fist until its knuckles lay along the
+handle "whichever way along is nearer". Measured (`tools/samwrist.js`, headless: `PB_PAGE=sam_pose.html PB_Q='&run=/tools/samwrist.js'
+sh tools/probe.sh x`): on his guard a 16 degree turn of his forearm spun the hand 171 degrees. Stagger, Side cut and Rising cut also
+flipped mid-move (11, 1 and 21 of 60 moments index-to-pommel). Now the index finger always lies toward the blade, which is where every
+move already held it, so Run, Walk and Idle are unchanged. The roll also eases off (scaled by how far the handle stands off the fist's
+aim, under 0.6) where his fist points down the handle and the roll has no clear answer; that spot snapped 31 degrees in a 2 degree
+step. Now the worst is 21 degrees and nothing jumps over 30. The poser has `window.__samIn()` and `?run=<script>` for probes like this.
+
+## "Back to what's in the game" in the poser (2026-11-30)
+
+The owner: "his arm is moving weird on his idle go back to what i saved". He had made changes in the poser after saving his idle to
+the game at 15:15, all kept in his browser and in tools/poses: 7 changes, a forearm held across 147 moments, and a left leg. The button
+(`samFromGame`) makes the saved clip the move's frames (`samBaseFrames`, kept in localStorage `samBase` so a reload starts there too).
+It clears the move's changes, held parts and elbows, sets the steady head to 0 and smoothing to near nothing (both are already in the
+save), puts the saved grip (`gp`) back, and turns "Left wrist to the handle" off for the move: solving the wrist again on top of the
+saved grip put the left hand 6.6 degrees off. Measured headless (`tools/samfromgame.js`): mean 0.12 degrees off the save, worst 0.6,
+hips 0.00 cm. The game itself never changed: it plays the saved clip.
+
+## Nothing the owner moves drifts back, in the poser (2026-11-30)
+
+The owner said "make his fingers stop where they are when i adjust", then "make nothing drift back … no joint i move … make the left
+hand not drift back either i should be able to move anything freely".
+
+Measured with `tools/samdrift.js` (headless: `PB_PAGE=sam_pose.html PB_Q='&run=/tools/samdrift.js[&hold=1]'`), on Idle, Run and Walk:
+- A joint turned and then let go stayed exactly where it was put. The exception was his left hand: the wrist grip turned it 14-22
+  degrees back onto the handle, and the left-hand hold pulled the whole arm back by IK, even while it was being dragged.
+- A joint held while the move played was 3-10 degrees off at the held moments, because the bake's smoothing blurred them. After the
+  held moments it went back to the move's own motion.
+
+Now:
+- Fingers (DEF-f_*, DEF-thumb*) are pinned at the turn they were left (`samPinFinger`, `tools/samfinger.js`).
+- Dragging any part of the left arm suspends the wrist grip and the hold while the drag lasts. Once a part of the left arm has been
+  moved in a move, `samLeftFree` lets go of that move's hold, and of the wrist grip too if it was the hand that moved.
+- Held moments are laid on exactly after the smoothing.
+- A hold that is let go carries on as a whole-move change (`samHoldToShift`): the turn at the last held moment, laid on all through
+  the move.
+
+Result: a joint let go is 0.0-0.1 degrees off, held moments are within 0.4, and the change carries on through the move within 0.4.
+The one remainder is the run's neck, up to 2.5 degrees, which comes from the owner's steady-head slider; set to 0, the neck is fully
+his. With a left-hand hold in place, moving the left arm lets the hold go, so after that the arm follows the move rather than the
+hold's IK.
+
+## Held on the loop means held all round it (2026-11-30)
+
+The owner: "his joints need to stay where i hold them on a loop and save exactly like that they should not be moving back how many
+time do i have to say it". The last fix still let a part held for only some of the loop ease back to the move's own motion outside
+the held moments: it carried the change on as a shift, so the move's motion still showed through. Now `samRecAt` gives a held part its
+held turns all round the loop. Between holds it runs from one held turn to the next, and a single hold covers the whole loop. This is
+applied in the bake, after the smoothing, and after the steady head. It is never the move's own motion again.
+
+Measured with `tools/samdrift.js`, on Idle, Run and Walk with and without a left hold: held parts are within 0.4 degrees of where they
+were held, everywhere round the loop. That includes the run's neck, which was 4.6 degrees off under the steady head.
+
+He then saved His guard to the game at 15:46. The backup of the file from before that save is in the session scratchpad. The saved
+`_guard` matches his holds at the moment exported to within 0.27 degrees. The game lays it on: `samOG` is set, weight 1.00, his
+hands 0.165 m apart, the sword 0.096 m off his hand.
+- **His block saved to the game** (2026-11-30, "keep that block make it same speed as the game is right now"): 4 changes and 9
+  fingers pinned, 30 frames over the clip's own 0.667 s. It was exported from his open poser while he was on the Taunt (`ANIM.cur`
+  switched for the one synchronous export, then put back). `samswapreal.js`: block swapped, its length 0.667 s (his own 0.667),
+  timeScale 1 as the action had, the sword grip carried. Backup in the session scratchpad.
+- The poser's guard "Save to the game" now takes the moment on screen (`animPose(ANIM.t)`), not 0.25 s. The owner: "save that
+  gaurd right there", at 0.44 s, where a finger was 24.5 degrees off the 0.25 pose. Saved that way: 46 bones within 0.33 degrees,
+  the grip exact.
+- **The Taunt's left arm** (2026-11-30, "fix his left arm real fast … keep rest"). The holds recorded while the move played had
+  snaps in them: his hand 38-58 degrees and his forearm 31 degrees between neighbouring moments, where he dragged fast. His wrist
+  was also folded 88-90 degrees back against the forearm around the loop's start, swinging 33 → 90 → 20 degrees in under half a
+  second; through the rest of the move it was 10-65.
+  - Fixed in his recorded holds only (`ANIM.rec.Taunt`: DEF-forearmL, DEF-handL). The forearm and hand were smoothed over held
+    moments (sigma 4, then 5 for the hand), and the hand's bend was capped at 65 degrees with its twist kept.
+  - Now the wrist bends 65 degrees at most, and the worst step is 14 degrees in 1/96 of the loop (it was 61 in 1/48). Nothing else
+    was touched.
+  - Backups: `samAnimRec.bak` in his browser, and the rec file in the session scratchpad.
+- **The Taunt's left arm back to the original** ("put his left arm back to the oringianal taunt stance keep everything else"). Taken
+  out of the Taunt: his left-arm changes (upper arm 0.31, forearm 0.56, hand 0.75), the forearm and hand holds, and the left elbow
+  pole. The wrist grip is off for the Taunt too: it turned the hand 98 degrees off the original, which never held the handle.
+  - Kept: his right hand and grip change, his sword, spine and neck holds, and the 16 pinned fingers.
+  - Now off the GLB's Taunt: hand 0.2, forearm 0.4, shoulder and upper arm 6.3 degrees at 0.71. That last is the poser's
+    keep-out-of-his-chest (`clearArms`), which every move gets.
+  - Backup in his browser: `samTauntBefore`.
+- **The Taunt's head, steady and looking at you** ("keep this but make his head jitter around less have him look straight at the
+  player"). The neck and head he had recorded while the move played overrode the steady head (0.9), and turned the head up to 14.7
+  degrees per 1/96 of the loop (125 degrees round it).
+  - Now each of the 240 moments has a neck and head laid on as holds (`ANIM.rec.Taunt` DEF-spine005/006). The head faces the
+    player's eyes: 3/2.3 of his head's height in front of his hips along the model's forward, at 1.7/2.3 of it above his feet. The
+    head's local Z is its face (0.86 forward when measured). Half the turn goes in the neck and the rest in the head, as the steady
+    head does it.
+  - Measured: head turn at most 0.48 degrees per 1/96 (6.2 degrees round the loop), the face within 0.36 degrees of the line to
+    the eyes, the neck bent 28 degrees at most.
+  - Backup in his browser: `samTauntHeadBefore`. The Taunt is not saved to the game.
+- **His taunt saved to the game** ("Save it"): 67 frames over the clip's own 1.867 s, with the steady head looking at the player
+  and the left arm original. The game's `armRest` blend (0.70 toward idle on the taunt's arms, laid on the GLB at load) is replaced
+  by these tracks, since `samAnimsSwap` lays all 77 bones. `samswapreal.js`: taunt swapped, 1.867 s (his own 1.867), timeScale 1,
+  and `roar` is the same action.
+- **The block saved again** ("save the new block too"), at the same 0.667 s. It came out within 0.6 degrees of the block saved
+  before it (4 changes, 9 pins, as before). Backups for both saves are in the session scratchpad.
+- **Stagger and Swing reverted; untouched fingers curled like the run** ("make his fingers curled like the ru animation for the ones
+  i didnt touch and revert the stagger and swing first … run").
+  - Stagger and Swing lost their changes, holds, pins, elbows, smoothing, grip and locks; the locks went back to the defaults, wrist
+    grip on.
+  - Then, in every move but Run and Die, each finger he had not pinned, held or changed is pinned to the Run's. The run's fingers do
+    not move through it (0.0 degrees), so the pin is their average. In all: Walk 25, Idle 30, Guard 25, Block 21, Taunt 12, Stagger
+    30, Cut down 30, Rising cut 30, Side cut 30, Spin kick 30, Stab 30, Swing 30.
+  - Measured after the reload: fingers within 0.35 degrees of their pins through each move, the ones laid within 0.3 of the run's,
+    and his own (9 on the Block) untouched.
+  - Backup of all the poser's state from before: localStorage `samBackup.beforeFingers`. Nothing was saved to the game.
+
+## What the owner touches is his: no fix-up pushes it back (2026-11-30)
+
+The owner: "it keeps reverting what im doing fix this forever i should be able to move things easier without push back".
+
+`tools/samdrift2.js` turns every joint about each of its three axes, by 30 and 70 degrees, at two moments, on Swing, Block, Taunt,
+Stagger, Guard, Idle and Run: 1260 changes. 50 of them were pushed back more than a degree:
+- a forearm's twist, 34-51 degrees on every move (`untwist`, in the bake and again in `animPose`);
+- the guard's upper arm, 27 (`clearArms`);
+- the run's forearm, 94 (elbows down, clear arms);
+- the run's neck, 3.6 (the steady head).
+
+Now `samOwnSet()` names every part he has changed, pinned or held in the move, and each arm whose elbow he placed (as `applyPole`
+left it). The sword's grip is not in it.
+
+In the bake, those parts are kept just as he made them. They are snapshotted after the changes, put back after all the fix-ups,
+before and after the wrist grip, and the sword is hung again. They are not smoothed, and they are put back after the steady head.
+`animPose` lays them on again after its untwist.
+
+Now 0 of 1260 are off by more than a degree (worst 0.7, between bake moments), and holds while playing stay within 0.5. Loaded into
+his poser by a reload. A move he had already shaped can look a little different where a fix-up used to change his parts.
+- **The swing smoothed, the left hand on the handle** ("can you fix this aniamtion please smooth it out and make his left are grab
+  the handle too").
+  - Smoothing: parts the owner has touched are now smoothed with the move's smoothing (`samOwnSmooth`, sigma `BAKE_SIGMA * SK`).
+    Then, at each moment he changed a part, the correction turns it back onto what he set, eased with smoothstep from one of his
+    moments to the next round the loop. The copy is kept apart from the steady head (`OWNSM`).
+  - Left hand: the move's "Left hand on handle" is on, and so is the wrist grip. In the bake his left arm is the grip's: `ownPut`
+    skips it, and the holds give way to it. `animPose` places the hand too, so a save has it on the handle. His elbow placement is
+    used if he placed one.
+  - The reach is soft: past 0.86 of his arm's length it eases toward 0.985 and never gets there. Before, his arm locked straight
+    while the handle was out of reach and snapped 2 → 22 degrees in 1/240, the elbow jolting 5-9 cm.
+  - Measured on his swing: the right hand's jerk went 77.5 → 1.5 and every arm part is under 3 per 1/120. The fist is 2.6 cm off
+    the handle on average and 7.9 at most (it was 12 and 33). The arm reaches 0.973 at most, and the elbow jolts 0.27 cm at most.
+  - `samdrift2.js`: still 0 of 1260 pushed back.
+- **His swing saved to the game** ("save this for now"): clip `sSwing`, 46 frames over its own 1.267 s. It has the left hand on the
+  handle (soft reach) and his smoothed changes. `samswapreal.js`: sSwing swapped, 1.267 s (his own 1.267), timeScale 1, the sword
+  grip carried, so the blow's timing is unchanged. Backup in the session scratchpad.
+- **A dot on top of his head that slides it over** ("make a joint at the very top of his head i can slide his whole head over").
+  "Head top" sits at [0, 1.12, 0.02] off the head, in H/10s. Dragged, it tilts the base of his neck (DEF-spine004, now `B.Neck4` in
+  `SAM_MAP`) to put the top of the head where it is dragged, and turns the head (DEF-spine006) back to its world turn as grabbed:
+  a slide, not a nod.
+  - Let go: a change on each. Held as it plays: both held. Its own branch at the top of `endDrag`.
+  - Tested with real pointer events (`tools/samheadslide.js`, `__samDrag` gives the camera and dots): his head slid 7.0 cm on the
+    Idle and 7.8 on the Swing, mostly sideways, with its facing unchanged (0.00 degrees). Loaded into his poser.
+- **His stagger saved to the game** ("keep his stagger like this"): 30 frames over its own 0.667 s, with 4 changes and 30 fingers
+  pinned. Exported while he was on Cut down. `samswapreal.js`: stagger swapped, 0.667 s (his own), timeScale 1, the sword grip
+  carried; `hit` and `hitBig` are the same action, so his flinches play it too. The game's `armRest` on the stagger's arms is
+  replaced by these tracks. Backup in the session scratchpad.
+
+## The owner's saved moves keep their arms in the fight (2026-11-30)
+
+The owner: "samurais left arm on the stagger isnt how i put it in poser fix this".
+
+- The saved clip matched his poser (0.6 degrees), and the game's mixer laid it exactly. In a fight, though, he is in his guard
+  when he is hit. `samTwoHand` eased the guard out at 11 a second, so for the first 0.2 s of a 0.67 s stagger his arms were the
+  guard's and `samGripL` pulled the left hand onto the handle. `samArmLife` swayed both arms on top of whatever played.
+- Now `samOwnClip(u)` (the current clip is `_samBaked`) means one of his moves. Out of the guard into one of them, the guard goes
+  at 40 a second (three frames), `samGripL` leaves his left arm alone, and `samArmLife` returns.
+- In the harness the dojo samurai is not visible (`u.g.visible` false) and his mixer barely advances under `b.frame`. So the guard
+  path cannot be replayed there; checked by reading the code and by the clip measurement (`tools/samstag.js`).

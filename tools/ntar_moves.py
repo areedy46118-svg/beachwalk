@@ -60,8 +60,8 @@ from mathutils import Vector, Quaternion, Matrix
 # skeletons, and neither of them cares which — the quantity this writes is
 # the rotation a bone has UNDERGONE, which knows nothing about either rig.
 #   blender -b -P tools/ntar_moves.py -- knight
-SET = next((a for a in ('knight', 'wong', 'drunk', 'orc', 'crawler', 'umbra', 'mutant', 'demon', 'sword', 'skrim', 'dance', 'king', 'scourge') if a in sys.argv), 'ntar')
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', SET + '-moves.json')
+SET = next((a for a in ('knight', 'wong', 'drunk', 'orc', 'crawler', 'umbra', 'mutant', 'demon', 'sword', 'skrim', 'dance', 'king', 'scourge', 'strong') if a in sys.argv), 'ntar')
+OUT = os.environ.get('NTAR_OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', SET + '-moves.json')
 SRC = os.path.expanduser(os.environ.get('NTAR_SRC', '~/Downloads'))   # (NTAR_SRC: another folder of the owner's, e.g. '~/Desktop/BEACHWALK ASSETS')
 ONLY = set(filter(None, os.environ.get('NTAR_ONLY', '').split(',')))   # (NTAR_ONLY=a,b: build just these clips; the rest kept as they are)
 # (the owner keeps the packs on the Desktop now; a set may say so)
@@ -258,6 +258,9 @@ CLIPS = [
     ('Knocked Out',             'knockOut','enough heavies to the head and he goes over'),
     ('Getting Up',              'getUp',   'and back onto his feet'),
     ('Hit On Side Of Head',     'hitHead', 'rare: caught on the side of the head'),
+    # (2026-12-01, the owner's "Shoulder Hit And Fall.fbx": the strong knight's fall when his cuirass is torn off — "add this shoulder
+    # grab fall when breaking off his chest piece"; built alone: NTAR_ONLY=shFall blender -b -P tools/ntar_moves.py -- knight)
+    ('Shoulder Hit And Fall',   'shFall',  'struck on the shoulder, he grabs it and goes down'),
 ]
 # ---- AND TWO MEN DANCING IN THE TAVERN (2026-11-17, the owner: "have two farmers each using these dance moves in the
 # tavern near the front of the storage room. make these animations exact"). Two Mixamo dances loose in ~/Downloads, each
@@ -414,7 +417,7 @@ FORCE_FLAT_YAW = {'knock'} if SET == 'ntar' else {'kPunch', 'kSwipe', 'kJump', '
 # root turn exactly as the animator drew it, and the game puts him on the
 # heading it wants ONCE, at the blow — which costs nothing, because a
 # creature on the ground is not being turned toward the player anyway.
-KEEP_YAW = {'knockOut', 'getUp', 'mStandA', 'mStandB', 'mStandC', 'mStandD'}   # (a get-up turns the body over: its own yaw kept)
+KEEP_YAW = {'knockOut', 'getUp', 'shFall', 'mStandA', 'mStandB', 'mStandC', 'mStandD'}   # (a get-up turns the body over: its own yaw kept)
 # the two tavern sets are all gaits and stands: the game turns them, so every
 # clip is de-yawed, and nothing in either leaves the vertical
 # ---- AND EVERY SWING HE HAS IS MEASURED. The other sets take their contact
@@ -771,6 +774,30 @@ if SET == 'scourge':
     for _c in ('sAtk', 'sDash', 'sCutB', 'sCutC', 'sCombo'):
         CONTACT[_c] = PEAKS
     HIP_ZERO_END = {'getUp', 'sRise'}               # (up off the floor: his stance is at the END of it)
+
+# ---- THE STRONG KNIGHT'S MOVES (2026-11-29, the owner, with `~/Downloads/STRONG KNIGHT/exported-model.glb` and `-2.glb`: "use the
+# moves provided"). Mesh2Motion on its UNREAL mannequin, skinned; `glb_split.py --ue` names the joints Mixamo's and drops the mesh:
+#   python3 tools/glb_split.py --ue "…/exported-model.glb" <src>; python3 tools/glb_split.py --ue "…/exported-model-2.glb" <src>
+#   NTAR_SRC=<src> blender -b -P tools/ntar_moves.py -- strong      -> assets/strong-moves.json
+# (Walk_Texting is in the file too: a man walking along looking at his phone — not packed.)
+STRONG_CLIPS = [
+    ('Two_Handed_Horizontal_Swing', 'gSwing',  'the maul swept flat across, both hands', ''),
+    ('Two_Handed_Overhead_Slam',    'gSlam',   'the maul up over his head and down', ''),
+    ('Kick_Breach',                 'gKick',   'a door-breaking kick', ''),
+    ('Spear_Thrust',                'gThrust', 'the haft driven out in front of him', ''),
+    ('Walk_Large',                  'gWalk',   'his heavy walk', ''),
+    ('Weapon_Block',                'gBlock',  'the haft up across him', ''),
+    ('Weapon_Draw',                 'gDraw',   'a hand over his shoulder and the weapon out', ''),
+]
+if SET == 'strong':
+    CLIPS = STRONG_CLIPS
+    KEEP_YAW = {c[1] for c in STRONG_CLIPS}
+    FORCE_FLAT_YAW = set()
+    WINDOW = {}
+    CONTACT = {}
+    PEAKS = ('LeftHand', 'RightHand', 'LeftToeBase', 'RightToeBase')
+    for _c in ('gSwing', 'gSlam', 'gKick', 'gThrust'):
+        CONTACT[_c] = PEAKS
 
 if 'HIP_FROM_TAKE' not in globals(): HIP_FROM_TAKE = set()
 if 'TAKE_FROM_ACTION' not in globals(): TAKE_FROM_ACTION = False
@@ -1144,6 +1171,21 @@ def main():
             hipY.append(r4((CONV @ hips[i]).y - hy0))
             travel.append([r4(hp.x), r4(hp.z)])
 
+        # ---- THE GRIP LINE (the strong knight's set, 2026-11-29): from the right fist to the left, per frame, in the same frame
+        # as the deltas (+Z ahead), with the gap between them — the two-handed haft the take's hands hold. The game turns his maul
+        # along it from his right fist and brings his left hand onto it (`stkGrip`): retargeted, a wide-shouldered body's two
+        # fists come apart where the mannequin's met, and the weapon held by one fist alone swung beside and behind him.
+        grip = None
+        if SET == 'strong':
+            grip = []
+            for i in range(end + 1):
+                sc.frame_set(f0 + w0 + i)
+                undo = Quaternion((0, 1, 0), -(hipyaw(i) - y0)) if flat else Quaternion()
+                Rh = undo @ (CONV @ (MW @ arm.pose.bones[pref + 'RightHand'].matrix).to_translation())
+                Lh = undo @ (CONV @ (MW @ arm.pose.bones[pref + 'LeftHand'].matrix).to_translation())
+                v = Lh - Rh; g = v.length; v = v.normalized() if g > 1e-6 else Vector((0, 1, 0))
+                grip.append([r4(v.x), r4(v.y), r4(v.z), r4(g)])
+
         # ---- AND A CLIP THAT STARTS ON THE FLOOR IS MEASURED FROM ITS END.
         #
         # `hipY` is an OFFSET from the creature's own stance, taken from the
@@ -1221,12 +1263,16 @@ def main():
             'src': fname, 'what': what, 'dur': r4(dur), 'n': end + 1,
             'rest': ({b: REF['rest'][b] for b in bones if b in REF['rest']} if glbS is not None else
                      {b: [r4(rest[b].x), r4(rest[b].y), r4(rest[b].z), r4(rest[b].w)] for b in bones}),
-            'restPos': {b: [r4(restPos[b].x), r4(restPos[b].y), r4(restPos[b].z)] for b in bones},
+            # (the strong knight's, 2026-11-29: the bind's POSITIONS too — D is measured from the bind, and the game lines a body up on
+            # these; the stance's put his arms and legs off by the stance, "his rig is off look at his arms")
+            'restPos': ({b: REF['restPos'][b] for b in bones if b in REF['restPos']} if glbS is not None and SET == 'strong' and not os.environ.get('STRONG_OLDREST') else
+                        {b: [r4(restPos[b].x), r4(restPos[b].y), r4(restPos[b].z)] for b in bones}),
             'd': tracks, 'hipY': hipY, 'travel': travel,
             'yaw': {'flat': flat, 'drift': r4(drift), 'swing': r4(swing)},
             'az': {'start': az0, 'startH': azh0, 'end': az1, 'endH': azh1},
             'land': land,
         }
+        if grip is not None: out['clips'][name]['grip'] = grip
         if contact is not None:
             out['clips'][name]['hit'] = contact
             out['clips'][name]['by'] = cb

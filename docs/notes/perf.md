@@ -2275,3 +2275,42 @@ module built 3.3–3.8 → 3.6–4.3 s.
   512 → 256. (The first try kept the old accessor list beside the remapped primitives: "Invalid typed array length" and an empty
   crate — reassign `g['accessors']`.)
 - After: playable 9.5/10.4/10.2 s, the module built 3.0–3.3 s — the last commit's again.
+## 2026-11-29 — "I LOST FRAMES ON THIS MACHINE OPTIMIZE BETTER FOR WINDOWS" (the Windows PC: Ryzen + RX 7800 XT, 1080p at 119 Hz)
+Measured in the Claude app's browser pane on that PC (Chromium 156, ANGLE D3D11, the GPU read as the RX 7800 XT), real frames, 4 s a spot,
+CPU = our own time a frame (`drsRecS`), GPU = the timer query (`drsGpuS`):
+- At the pane's 967x837 and EMULATED 2560x1440 (canvas 1587x892 at 0.62): 120 fps everywhere measured — beach -60/-300/-600/-900, the first
+  castle, the tavern; CPU 2.4-3.3 ms, GPU 1.3-3.3 ms. A run -40 -> -760 at 9 m/s: 9,494 frames, median 8.3 ms, 26 over 20 ms (a cluster
+  of 33 ms frames at z -487…-490, the pavilion's walk-in; one of 83 ms at -638; two of 50 at -751), 2 over 50.
+- The first measurement after a fresh start read the castle at CPU 11.4 ms and the beach with 4-6 ms updates — the far rest still loading
+  behind you; a minute later the same spots were 3 ms. A/B against the pre-merge `main.js` (f9f448d, served over the same files by a
+  throwaway server) showed no difference standing on the beach once both had settled.
+- One draw call through ANGLE costs ~7 µs of CPU here (castle: 556 draws, 4.1 ms of `renderer.render`).
+- **The likely cause is not the game: the PC has TWO GPUs** — the RX 7800 XT and the Ryzen's own "AMD Radeon(TM) Graphics" — and
+  Windows has no GPU preference saved for Chrome (HKCU `Software/Microsoft/DirectX/UserGpuPreferences`), so Chrome may draw on the
+  integrated one. The pane (which reported the RX 7800 XT) cannot show that. `?fps` names the GPU the page is on; `chrome://gpu` too.
+- PROBE TRAPS: `location.reload()` without `beachwalk.skipIntro` plays the intro, and `introDone` stays false through it; replacing
+  `requestAnimationFrame` to hold the loop KILLS the game's own rAF chain (restoring the function does not restart it) — take every
+  real-loop reading first, then hold the loop for the update/render split.
+## 2026-11-29 — Windows: the first jar, the tavern's rebuilds, the castle street's gargoyles, which GPU Chrome got
+The owner played on Windows (Chrome, a Ryzen 7 7800X3D, 32 GB, "Multiple GPUs installed") and lost frames in the castle and on the first
+jar out of the first mound. On Windows WebGL goes through ANGLE to Direct3D: a draw costs the CPU several times a Mac's and every new
+program is an HLSL translation — a compile you see.
+- **Which GPU** (`gpuNoteTick`, `GPU_IGPU`, `GPU_SOFT`): with a CPU's own Radeon and a card in one box, Windows can give Chrome the small
+  one whatever `powerPreference` says. Once a browser (`localStorage['bw.gpuNoted']` holds the name), when the WebGL renderer reads as a
+  CPU's built-in graphics on Windows ("AMD Radeon(TM) Graphics", Intel UHD/HD/Iris — not RX/Arc/GeForce/RTX) or as software drawing
+  (SwiftShader, Basic Render), a line on screen says where to change it. `[gpu]` in the console names it.
+- **The first jar** was the first draw of the corner's own scene (`hudScene`, three lights of its own): its glass and blood compiled on that
+  frame. Warmed with the load's icons now (`warmStep('icon hud jar')`). `tools/firstjar.js`: 0 programs on the jar's frame, frames 2-4 ms.
+- **The tavern's 35 ms frames** (today's furniture on Jolt): each table or chair that broke rebuilt the hall's whole walls index
+  (`tavWallsDirty` → `buildKeepWalls`), found with `tools/jperf.js&scene=tav&profslow=1` (new: the 11 s profiled, the samples inside the
+  frames over 25 ms told apart; `progNames` in the worst frames). `buildKeepWalls` keeps any piece's faces by `userData.wallPiece` (on
+  it or a parent; every tagged piece known, even one with no faces) and `wallsStrike(S, name)` takes them out; the tables and chairs are
+  tagged where they are made. The fight: 3 frames of 34-67 ms → none over 16.7, worst 12.
+- **The castle street's draws** (`tools/castledraws.js`: calls by top-level group and by unit; `cpropProxy` counts there are free —
+  their material is `visible: false`, three never draws them): 475 a frame at worst, ~200 of them Castle XIII, its gargoyles and the
+  island seen from inside. `tools/fortunseen.js` (48 views, each hidden in turn, pixels changed): XIII up to 5 % of the screen, the island
+  3 % — both seen; the gargoyles 0. Off the camera's layers in the street more than 15 m from the back door (`GARG_FORT_LAYER`; by layer:
+  `visible` is set back by the units' own passes): 477 → 454. The castles' models are not baked: the first castle is 238 meshes over
+  120 materials, XIII 124 over 100 — a merge would save little and break `CASTLE_UNSEEN`'s per-mesh keys. Left.
+- `tools/musictest.js`'s tavern waits for `tavState().built` now: the hall is built a step a frame, and under a loaded machine the
+  listening began before it was done (the merged suite's one music failure).

@@ -4343,3 +4343,14 @@ them is just a jagged mountain of water bouncing up then down … tone down the 
   box to 12 cm over her gunwale), so spray flying into her is not drawn either. `__bw.wfxRejS()` counts.
 - FAR WAVES CALMER AGAIN ("tone down the waves a little bit more when they are further out"): × mix(1, 0.34, smoothstep(−26,
   −130, x)) (was 0.52 by −150), GLSL and JS together.
+## Smaller waves; the crabs' wake (2026-11-30)
+
+- **Waves**, from the owner: "make waves less big on the beach". `WAVE_K` 0.75 scales the swell (`oceanWave` GLSL and
+  `waveHeightJS`), and `BRK_K` 0.6 scales the breakers' height (`bwFront`, `bwFrontHJS`, and the lip spray's x). They sit beside
+  `OCEAN_Y` because the GLSL template reads them at load.
+- **The crabs' water**, from the owner: "when the crabs come in the water shoots up insanely high". `packWake` ran every frame
+  for each crab: a 1.0-1.5 `addRipple` at the crab, two behind it, and a splash half the time, sixty a second into the live water
+  (`WSIM`) at the same moving spot. Now it runs every 0.13-0.18 s, at 0.55-0.75 at the crab and 0.35-0.55 behind, with a splash
+  30% of the time at 0.45. The surfacing burst went from 30 at 1.4 to 14 at 0.8.
+  - `tools/crabwater.js` reads the WSIM render target, decoding the half floats, through the swim-in. Its highest point peaked at
+    0.62. With the old wake's pushes added back (`&old=1`) it climbed to 39.9.

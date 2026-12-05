@@ -1,0 +1,2025 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Samurai Poser</title>
+<!-- 2026-11-30, the owner: "show me a 3d model diagram i can drag the knights joints to where i want them myself", and then, after the
+     first one (two-bone IK, a maul moved freely, fists stuck to it, eased moves): "make moving this more intuitive for me it keeps
+     glitching forget what i said and just redo the way i can shape him".
+     ONE RULE, LIKE A JOINTED DOLL: every handle is a joint, and dragging it turns the ONE bone it hangs from about that bone's own
+     pivot — drag an elbow and the upper arm swings from the shoulder, drag a wrist and the forearm swings from the elbow, drag a
+     knuckle and the hand turns at the wrist, drag the maul's head and it turns in his fist. No solver, nothing chasing anything, so
+     nothing can flip; each drag is measured from where the bone was when it was grabbed, so nothing drifts. Q / E (or the buttons)
+     twist the chosen bone about itself. Poses: "Copy pose" (also kept in this browser), window.stkPose() for the game — every bone's
+     local turn and each joint's place off his pelvis, in his frame (right, up, ahead) at the game's 3.45 m. -->
+<style>
+  :root { --bg: #202328; --panel: #14161acc; --ink: #ebe9e4; --dim: #9c9c97; --hot: #ffb347; --sel: #ff5a3c; --line: #3a3e45; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, sans-serif; overflow: hidden; }
+  canvas { display: block; touch-action: none; }
+  #ui { position: fixed; left: 10px; top: 10px; width: 232px; max-height: calc(100vh - 20px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  #ui h1 { font-size: 14px; margin: 0; display: flex; justify-content: space-between; align-items: center; }
+  #ui.min .body { display: none; }
+  #ui p { margin: 6px 0 0; color: var(--dim); }
+  #ui b { color: var(--ink); }
+  .row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  button, select { background: #2a2e34; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; cursor: pointer; font: inherit; }
+  button:hover, select:hover { border-color: var(--hot); }
+  select { width: 100%; }
+  #sel { color: var(--hot); font-weight: 600; }
+  #msg { color: var(--hot); min-height: 1.2em; margin-top: 7px; }
+  textarea { width: 100%; box-sizing: border-box; height: 64px; margin-top: 6px; background: #0e0f12; color: var(--dim); border: 1px solid var(--line); border-radius: 5px; font: 11px monospace; display: none; }
+  #bonesBtn { position: fixed; top: 10px; right: 12px; z-index: 5; background: #1c1f26e6; color: var(--ink); border: 1px solid #ffffff2a; border-radius: 6px; padding: 6px 11px; font: 12px/1.2 system-ui, sans-serif; cursor: pointer; }
+  #bonesBtn:hover { background: #262a33f0; }
+  #tip { position: fixed; pointer-events: none; background: #000c; color: var(--ink); padding: 2px 7px; border-radius: 4px; font-size: 12px; display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "../vendor/three/three.module.js",
+    "three/addons/loaders/GLTFLoader.js": "../vendor/three/GLTFLoader.js",
+    "three/addons/utils/BufferGeometryUtils.js": "../vendor/three/BufferGeometryUtils.js"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <h1>Samurai Poser <button id="fold" title="Fold the panel">–</button></h1>
+  <div class="body">
+    <p><b>Drag an elbow</b> (big teal dots) anywhere — the shoulder and the hand stay put. <b>Drag a dot</b> to move that part. Yellow dots on the arms roll the upper arm or the forearm (drag sideways). <b>Elbows and knees</b> (big dots): drag up to bend, down to straighten. The dot half way down an arm or leg swings it from the shoulder or hip; a wrist or ankle dot swings the forearm or shin; the knuckles and toes bend the wrist and ankle.</p>
+    <p><b>The maul</b> (blue) rides in his right fist: drag its head (or W/A/S/D, Q/E) to turn it there. <b>Maul: loose</b> lets it go — then drag its grip to move it anywhere; <b>in his fist</b> takes it back where it is.</p>
+    <p><b>Space</b> plays and pauses the move. <b>W / A / S / D</b> turn what you picked, <b>Q / E</b> twist it (Shift: fine). <b>A / D</b> with a leg's dot picked twist the whole leg at the knee; the <b>heel</b> dots rock and turn a foot on its heel. <b>Drag empty space</b> to turn the view, <b>right-drag</b> to slide it, <b>wheel</b> to zoom.</p>
+    <p>Picked: <span id="sel">nothing</span></p>
+    <div class="row"><button id="spin" title="How a drag turns a joint">Drag: point it</button><button id="twL" title="Twist left (Q)">⟲ Twist</button><button id="twR" title="Twist right (E)">Twist ⟳</button></div>
+    <div class="row"><button id="wsMode" title="What W and S do to the part you picked">W/S: tilt it (as you look)</button></div>
+    <div class="row"><button id="lockL">Left fist on haft: on</button><button id="lockF">Right foot planted: on</button></div>
+    <div class="row"><button id="lockW">Left wrist to the handle: on</button></div>
+    <div class="row"><button id="lhHold" title="Keep his left hand where it is on the handle now, all through this move">Hold left hand here</button><button id="lhFree">Let go</button></div>
+    <div class="row"><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button><button data-view="top">Above</button></div>
+    <p><b>Play his move</b> (loops, slowly):</p>
+    <select id="anim"><option value="">— off: just a pose —</option></select>
+    <div id="animUI" style="display:none">
+      <div class="row"><button id="play">Pause</button><label style="flex:1;color:var(--dim)">steady head <input id="steadyHead" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" title="Hold his head steadier through this move: 0 as the move has it"></label><label style="flex:1;color:var(--dim)">smooth <input id="smooth" type="range" min="1" max="3" step="0.1" value="1" style="width:100%" title="How smooth this move plays: more evens out its jitter, its shape kept"></label><label style="flex:1;color:var(--dim)">movement <input id="moveAmt" type="range" min="0" max="1" step="0.05" value="1" style="width:100%" title="How much he moves in this move: 0 holds him still in its first moment so you can shape him; 1 is all of it"></label><label style="flex:1;color:var(--dim)">speed <input id="speed" type="range" min="0.02" max="1" step="0.01" value="0.12" style="width:100%"></label></div>
+      <div id="marks" style="position:relative;height:8px;margin-top:6px"></div>
+      <input id="time" type="range" min="0" max="1" step="0.001" value="0" style="width:100%">
+      <p id="tlab" style="margin-top:2px"></p>
+      <p><b>Hold a dot while it plays</b>: that part freezes where you hold it and every moment it passes is recorded and saved as it loops. <b>Paused</b>, a drag shapes the part through the whole move: your change <b>sticks</b> — carried on through the move until your next change to that part, blended between them (saved as you go).</p>
+      <div class="row"><button id="whole">Changes: just this moment</button></div><button id="unpin" style="display:none"></button>
+      <div class="row"><button id="delKey">Remove change here</button><button id="clrKeys">Clear all changes</button></div>
+      <p id="saved" style="font-size:11px"></p>
+      <p style="margin-top:8px"><b>Save to the game</b> puts this move in the game just as it plays here (reload the game to see it). <b>Use the game's own</b> takes yours back out; your shaping stays here either way.</p>
+      <div class="row"><button id="saveGame">Save to the game</button><button id="unsaveGame">Use the game's own</button></div>
+      <div class="row"><button id="fromGame">Back to what's in the game</button></div>
+      <p id="gameSt" style="font-size:11px"></p>
+    </div>
+    <p><b>Start from</b>:</p>
+    <select id="moves"><option value="">— a pose —</option></select>
+    <div class="row"><button id="undo" title="Undo your last edit (Cmd+Z)">Undo last edit</button><button id="redo" title="Redo (Shift+Cmd+Z)">Redo</button><button id="reset">Your hold</button></div>
+    <div class="row"><button id="mirLR">Left → right</button><button id="mirRL">Right → left</button></div>
+    <div class="row"><button id="follow">Maul: in his fist</button><button id="fist">Back to his grip</button><button id="maul">Hide maul</button></div>
+    <div class="row"><button id="copy">Copy pose</button></div>
+    <div id="msg"></div>
+    <textarea id="out" readonly></textarea>
+  </div>
+</div>
+<div id="tip"></div>
+<button id="bonesBtn" title="Show or hide the joints and bones (B)">Bones: on</button>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = (id) => document.getElementById(id), msg = (t) => { $('msg').textContent = t; };
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x202328);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 100);
+scene.add(new THREE.HemisphereLight(0xe2e8ff, 0x3a3328, 1.7));
+const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(2, 4, 3); scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fb4ff, 1.1); rim.position.set(-3, 2, -3); scene.add(rim);
+const fine = new THREE.GridHelper(6, 120, 0x2c3035, 0x2c3035); fine.material.transparent = true; fine.material.opacity = 0.6; scene.add(fine);
+const grid = new THREE.GridHelper(6, 24, 0x6a7079, 0x454a52); grid.position.y = 0.001; scene.add(grid);
+
+// ---- the view
+const view = { tgt: new THREE.Vector3(0, 1, 0), r: 4.5, th: 0, ph: 1.4 };
+function placeCam() {
+  view.ph = THREE.MathUtils.clamp(view.ph, 0.05, Math.PI - 0.05); view.r = THREE.MathUtils.clamp(view.r, 0.4, 14);
+  camera.position.set(view.tgt.x + view.r * Math.sin(view.ph) * Math.sin(view.th), view.tgt.y + view.r * Math.cos(view.ph), view.tgt.z + view.r * Math.sin(view.ph) * Math.cos(view.th));
+  camera.lookAt(view.tgt);
+}
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { const v = b.dataset.view; view.ph = v === 'top' ? 0.12 : 1.45; view.th = v === 'side' ? Math.PI / 2 : v === 'back' ? Math.PI : 0; placeCam(); };
+placeCam();
+
+// ---- the knight and his dots: [its name, the bone it sits at, the bone a drag turns (about that bone's own pivot), a point off it]
+const B = {};
+let model = null, maul = null, pelvis = null, restQ = new Map(), restPel = null, H = 2;
+const DOTS = [
+  ['Head', 'Head', 'Neck', [0, 0.55, 0.05]],        // a point up in the helm: turns the neck
+  ['Head (nod)', 'Head', 'Head', [0, 0.95, 0.35]],  // the top of the helm, out front: turns the head
+  ['Head top — drag to slide his whole head over', 'Head', 'Neck4', [0, 1.12, 0.02]],  // the very top: slides the head (`slide`)
+  ['Chest', 'Neck', 'Spine_03'], ['Waist', 'Spine_03', 'Spine_01'],
+  ['Right shoulder — shrug', 'UpperArm_R', 'Clavicle_R'], ['Left shoulder — shrug', 'UpperArm_L', 'Clavicle_L'],
+  ['Right arm — swing it at the shoulder', 'UpperArm_R', 'UpperArm_R', 'mid:Forearm_R'], ['Left arm — swing it at the shoulder', 'UpperArm_L', 'UpperArm_L', 'mid:Forearm_L'],
+  ['Right ELBOW — drag it where you want it; the shoulder and hand stay', 'Forearm_R', 'Forearm_R', 'pole:R'], ['Left ELBOW — drag it where you want it; the shoulder and hand stay', 'Forearm_L', 'Forearm_L', 'pole:L'],
+  ['Right forearm — swing it at the elbow', 'Hand_R', 'Forearm_R'], ['Left forearm — swing it at the elbow', 'Hand_L', 'Forearm_L'],
+  ['Right hand — bend the wrist', 'R_middle1', 'Hand_R'], ['Left hand — bend the wrist', 'L_middle1', 'Hand_L'],
+  ['Right leg — swing it at the hip', 'Thigh_R', 'Thigh_R', 'mid:Calf_R'], ['Left leg — swing it at the hip', 'Thigh_L', 'Thigh_L', 'mid:Calf_L'],
+  ['Right KNEE — drag up to bend, down to straighten', 'Calf_R', 'Calf_R', 'bend:Thigh_R:Foot_R'], ['Left KNEE — drag up to bend, down to straighten', 'Calf_L', 'Calf_L', 'bend:Thigh_L:Foot_L'],
+  ['Right shin — swing it at the knee', 'Foot_R', 'Calf_R'], ['Left shin — swing it at the knee', 'Foot_L', 'Calf_L'],
+  ['Right foot — bend the ankle', 'Ball_R', 'Foot_R'], ['Left foot — bend the ankle', 'Ball_L', 'Foot_L'],
+  // (a heel, 2026-11-30 — the owner: "I NEED A HEEL JOINT": up and down rocks the foot on its heel, across turns it on it; the heel stays where it is, the leg follows)
+  ['Right heel — drag up/down to rock the foot on it, across to turn it', 'Foot_R', 'Foot_R', 'heel:R'], ['Left heel — drag up/down to rock the foot on it, across to turn it', 'Foot_L', 'Foot_L', 'heel:L'],
+  // (more joints, the owner: "keep this and add a few more joints")
+  ['Hips — turn and lean his whole body', 'Spine_01', 'Pelvis'],
+  ['Right toes — bend them', 'Toe_R', 'Ball_R'], ['Left toes — bend them', 'Toe_L', 'Ball_L'],
+  // (more on the arms, the owner: "morre arm joints i mean")
+  ['Right upper arm — drag sideways to roll it in the shoulder', 'UpperArm_R', 'UpperArm_R', 'twist:Forearm_R:0.75'], ['Left upper arm — drag sideways to roll it in the shoulder', 'UpperArm_L', 'UpperArm_L', 'twist:Forearm_L:0.75'],
+  ['Right forearm — drag sideways to turn the hand over', 'Forearm_R', 'Forearm_R', 'twist:Hand_R:0.5'], ['Left forearm — drag sideways to turn the hand over', 'Forearm_L', 'Forearm_L', 'twist:Hand_L:0.5'],
+  ['Maul grip', 'Weapon_R', 'Weapon_R', 'grip'],
+  ['Maul head', 'Weapon_R', 'Weapon_R', 'maul'],
+  ['Sword — drag to turn it any way in his hand (Q/E twist the blade)', 'SwordTip', 'SwordGrip'],
+  ['Sword handle — drag to slide the sword in his hand', 'SwordGrip', 'SwordGrip', 'handle'],
+];
+for (const [s, side] of [['R', 'Right'], ['L', 'Left']]) for (const [f, fn] of [['point', 'index'], ['middle', 'middle'], ['ring', 'ring'], ['pink', 'little'], ['thumb', 'thumb']]) {
+  DOTS.push([side + ' ' + fn + ' finger — curl it at the knuckle', s + '_' + f + '2', s + '_' + f + '1'], [side + ' ' + fn + ' finger — curl its tip', s + '_' + f + '3', s + '_' + f + '2']);
+}
+const dots = [], dotGeo = new THREE.SphereGeometry(1, 14, 10);
+function dotColour(name, off) { return off === 'grip' || off === 'maul' || /^Sword/.test(name) ? 0x4aa8f0 : /finger/.test(name) ? 0xff8fb3 : /ELBOW|KNEE/.test(name) ? 0x58e0c8 : /finger|thumb/.test(name) ? 0xff8fb3 : /roll it|turn the hand over/.test(name) ? 0xfff07a : /Hips/.test(name) ? 0xd59cff : /toes/.test(name) ? 0x9be36a : /arm|forearm|hand|shoulder/i.test(name) ? 0xffb347 : /leg|shin|foot/i.test(name) ? 0x9be36a : 0xd59cff; }
+const DOT_A = 0.4, DOT_HOT = 0.9;
+let maulLen = 1;
+/* (HIS FILE IS GZIPPED, as the game ships it: inflated here, then parsed; his Rigify DEF bones — named as three names them, the dots
+ * gone: 'DEF-upper_arm.L' is 'DEF-upper_armL' — mapped onto the poser's joints; the twist halves (…001) ride with them) */
+const SAM_MAP = { 'DEF-spine': 'Pelvis', 'DEF-spine001': 'Spine_01', 'DEF-spine003': 'Spine_03', 'DEF-spine004': 'Neck4', 'DEF-spine005': 'Neck', 'DEF-spine006': 'Head',
+  'DEF-shoulderL': 'Clavicle_L', 'DEF-upper_armL': 'UpperArm_L', 'DEF-forearmL': 'Forearm_L', 'DEF-handL': 'Hand_L',
+  'DEF-shoulderR': 'Clavicle_R', 'DEF-upper_armR': 'UpperArm_R', 'DEF-forearmR': 'Forearm_R', 'DEF-handR': 'Hand_R',
+  'DEF-thighL': 'Thigh_L', 'DEF-shinL': 'Calf_L', 'DEF-footL': 'Foot_L', 'DEF-toeL': 'Ball_L',
+  'DEF-thighR': 'Thigh_R', 'DEF-shinR': 'Calf_R', 'DEF-footR': 'Foot_R', 'DEF-toeR': 'Ball_R' };
+let samGltf = null;
+/* HIS HEAD STEADIER (2026-11-30, the owner: "make his head jerk less jarring"). Measured on the run: his head's own motion is smooth
+ * frame to frame, but it is thrown about — 25 degrees against his chest each stride, and most of its turning is his body's. A runner
+ * holds his head steady: after the bake's smoothing, each moment his head is turned part of the way (`SAMHEAD`, the "steady head"
+ * slider; his run at 0.5) back toward its average facing over the move — half the turn taken in his neck, the rest in his head — and
+ * nothing else of him moves. */
+let SAMMOVE = {}; try { SAMMOVE = JSON.parse(localStorage.getItem('samMove') || '{}') || {}; } catch (e) { SAMMOVE = {}; }
+function samMoveK() { return (typeof ANIM !== 'undefined' && ANIM.cur && SAMMOVE[ANIM.cur] !== undefined) ? SAMMOVE[ANIM.cur] : 1; }
+let SAMHEAD = { Run: 0.5 }; try { Object.assign(SAMHEAD, JSON.parse(localStorage.getItem('samHead') || '{}')); } catch (e) { /* */ }
+function samHeadK() { return (typeof ANIM !== 'undefined' && ANIM.cur && SAMHEAD[ANIM.cur]) || 0; }
+function samSteadyHead(tracks) {
+  const k = samHeadK(); if (k <= 0 || !B.Neck || !B.Head) return;
+  const T = new Map(tracks), chain = []; { let o = B.Head; while (o && o.isBone) { chain.unshift(o); o = o.parent; } }
+  const N = BAKE_N, QN = T.get(B.Neck), QH = T.get(B.Head); if (!QN || !QH) return;
+  const setAt = (s) => { for (const o of chain) { const Q = T.get(o); if (Q) o.quaternion.set(Q[s * 4], Q[s * 4 + 1], Q[s * 4 + 2], Q[s * 4 + 3]); } model.updateMatrixWorld(true); };
+  const qs = []; for (let s = 0; s < N; s++) { setAt(s); qs.push(B.Head.getWorldQuaternion(new THREE.Quaternion())); }
+  const r0 = qs[0]; let mx = 0, my = 0, mz = 0, mw = 0;
+  for (const x of qs) { const sg = x.x * r0.x + x.y * r0.y + x.z * r0.z + x.w * r0.w < 0 ? -1 : 1; mx += x.x * sg; my += x.y * sg; mz += x.z * sg; mw += x.w * sg; }
+  const avg = new THREE.Quaternion(mx, my, mz, mw).normalize(), id = new THREE.Quaternion();
+  for (let s = 0; s < N; s++) {
+    setAt(s);
+    const want = qs[s].clone().slerp(avg, k), c = want.clone().multiply(qs[s].clone().invert());
+    setWorldQ(B.Neck, id.clone().slerp(c, 0.5).multiply(B.Neck.getWorldQuaternion(new THREE.Quaternion()))); model.updateMatrixWorld(true);
+    setWorldQ(B.Head, want); model.updateMatrixWorld(true);
+    QN.set([B.Neck.quaternion.x, B.Neck.quaternion.y, B.Neck.quaternion.z, B.Neck.quaternion.w], s * 4);
+    QH.set([B.Head.quaternion.x, B.Head.quaternion.y, B.Head.quaternion.z, B.Head.quaternion.w], s * 4);
+  }
+}
+let SAMSMOOTH = { Run: 1.6 }; try { Object.assign(SAMSMOOTH, JSON.parse(localStorage.getItem('samSmooth') || '{}')); } catch (e) { /* */ }
+function samSmoothK() { return (typeof ANIM !== 'undefined' && ANIM.cur && SAMSMOOTH[ANIM.cur]) || 1; }
+function samPosSmooth(kk) {   // (the loose bones' places through the move, the same Gaussian round the loop)
+  if (!SAMPOS.arr) return;
+  const n = SAMPOS.arr[0] ? SAMPOS.arr[0].length / 3 : 0; if (!n) return;
+  SAMPOS.arr = SAMPOS.arr.map((R) => { const S = new Float32Array(R.length); for (let s = 0; s < n; s++) for (let c = 0; c < 3; c++) { let v = 0; for (let d = -kk.K; d <= kk.K; d++) v += R[(((s + d) % n + n) % n) * 3 + c] * kk.w[d + kk.K]; S[s * 3 + c] = v / kk.s; } return S; });
+}
+const SAM_FOREST = { 'DEF-thighL': 'DEF-spine', 'DEF-thighR': 'DEF-spine', 'DEF-pelvisL': 'DEF-spine', 'DEF-pelvisR': 'DEF-spine', 'Wakizashi': 'DEF-spine',
+  'DEF-breastL': 'DEF-spine003', 'DEF-breastR': 'DEF-spine003', 'DEF-shoulderL': 'DEF-spine003', 'DEF-shoulderR': 'DEF-spine003',
+  'DEF-upper_armL': 'DEF-shoulderL', 'DEF-upper_armR': 'DEF-shoulderR' };
+const FOREST = [];   // [root, the bone it belongs to], shoulders before arms
+let samKat = null, samKatOff = null, samRestGP = null;
+let SAMGP = {}; try { SAMGP = JSON.parse(localStorage.getItem('samGripPos') || '{}') || {}; } catch (e) { SAMGP = {}; }
+const _gpv = new THREE.Vector3();
+function samForestInit() {
+  if (FOREST.length || !model) return;
+  const nb = {}; model.traverse((o) => { if (o.isBone || o.name === 'Katana') nb[o.name] = o; });
+  for (const r in SAM_FOREST) if (nb[r] && nb[SAM_FOREST[r]]) FOREST.push([nb[r], nb[SAM_FOREST[r]]]);
+  FOREST.sort((a, b) => (/upper_arm/.test(a[0].name) ? 1 : 0) - (/upper_arm/.test(b[0].name) ? 1 : 0));
+  samKat = nb.Katana || null;
+}
+const _sfM = new THREE.Matrix4(), _sfN = new THREE.Matrix4();
+function samSnap() { samForestInit(); model.updateMatrixWorld(true); return FOREST.map(([o, vp]) => vp.matrixWorld.clone()); }
+function samCarry(snap) {
+  if (!snap) return;
+  FOREST.forEach(([o, vp], i) => {
+    vp.updateWorldMatrix(true, false);
+    _sfM.copy(snap[i]).invert().premultiply(vp.matrixWorld);   // (what the bone it belongs to has moved by)
+    o.updateWorldMatrix(true, false);
+    _sfN.copy(o.matrixWorld).premultiply(_sfM).premultiply(_sfM.copy(o.parent.matrixWorld).invert());
+    const sc = o.scale.clone(); _sfN.decompose(o.position, o.quaternion, o.scale); o.scale.copy(sc);
+    o.updateMatrixWorld(true);
+  });
+}
+// their places through the move, as the bake left them (`samPosRec`), for its playback and its export
+const SAMPOS = { key: '', arr: null };
+function samPosRec(s, n) {
+  const key = ANIM.cur + '|' + keysVer;
+  if (SAMPOS.key !== key) { SAMPOS.key = key; SAMPOS.arr = FOREST.map(() => new Float32Array(n * 3)); }
+  FOREST.forEach(([o], i) => SAMPOS.arr[i].set([o.position.x, o.position.y, o.position.z], s * 3));
+}
+function samPosApply(t, n) {
+  if (!SAMPOS.arr || SAMPOS.key !== ANIM.cur + '|' + keysVer) return;
+  const x = (((t % 1) + 1) % 1) * n, i = Math.floor(x) % n, j = (i + 1) % n, f = x - Math.floor(x);
+  FOREST.forEach(([o], k) => { const P = SAMPOS.arr[k]; o.position.set(P[i * 3] + (P[j * 3] - P[i * 3]) * f, P[i * 3 + 1] + (P[j * 3 + 1] - P[i * 3 + 1]) * f, P[i * 3 + 2] + (P[j * 3 + 2] - P[i * 3 + 2]) * f); });
+  model.updateMatrixWorld(true);
+}
+const SAM_GRIP_GAP = 0.165, SAM_H = 2.45;
+function samLeftOnHandle() {
+  if (!LOCK.leftHaft || !samKat || !B.SwordTip || !B.Hand_L || !B.Hand_R) return;
+  model.updateMatrixWorld(true);
+  const kat = samKat.getWorldPosition(new THREE.Vector3()), tp = B.SwordTip.getWorldPosition(new THREE.Vector3());
+  const back = kat.clone().sub(tp).normalize();   // (down the handle, toward the pommel)
+  const tgt = B.Hand_R.getWorldPosition(new THREE.Vector3()).addScaledVector(back, SAM_GRIP_GAP * H / SAM_H);
+  { const sh = B.UpperArm_L.getWorldPosition(new THREE.Vector3()), el = B.Forearm_L.getWorldPosition(new THREE.Vector3()), wr = B.Hand_L.getWorldPosition(new THREE.Vector3());
+    const L = sh.distanceTo(el) + el.distanceTo(wr), d = sh.distanceTo(tgt), k0 = 0.86 * L;
+    if (d > k0) { const ds = k0 + (0.985 * L - k0) * (1 - Math.exp(-(d - k0) / (0.985 * L - k0))); tgt.sub(sh).setLength(ds).add(sh); } }
+  reachArm('L', tgt);
+  if ((ANIM.cur && (ANIM.poles[ANIM.cur] || {}).L)) { applyPole('L'); reachArm('L', tgt); model.updateMatrixWorld(true); return; }   // (your elbow, where you put it)
+  // the elbow down along the blade's back and a little out to his left
+  model.updateMatrixWorld(true);
+  const left = new THREE.Vector3(1, 0, 0).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
+  const pole = back.clone().negate().multiplyScalar(0.6); pole.y -= 0.6; pole.addScaledVector(left, 0.5); pole.normalize();
+  const el = B.Forearm_L.getWorldPosition(new THREE.Vector3());
+  swingElbow('L', el.addScaledVector(pole, 0.25 * H / SAM_H), 1);
+  model.updateMatrixWorld(true);
+}
+/* HIS LEFT WRIST TURNED TO GRIP THE HANDLE (2026-11-30, the owner: "using only his wrist make it grip the blade better from where we
+ * have it keep this still … left arm wrist"). Measured on the run: his left wrist 2-18 cm off the handle's line, the middle of his fist
+ * 3-26 cm off it, his knuckles 31-48 degrees across it. Only the wrist turns — the hand where it is, the arm, the sword and all the rest
+ * still: first the fist (the middle of its curled fingers) aimed at the nearest point of the handle, then rolled about that line until
+ * its knuckles lie along the handle. After the sword is hung (`samPinKatana`), in the raw pose, the bake, the playback and every frame;
+ * "Left wrist to the handle" turns it off for a move. */
+const _lwA = new THREE.Vector3(), _lwB = new THREE.Vector3(), _lwC = new THREE.Vector3(), _lwD = new THREE.Vector3(), _lwQ = new THREE.Quaternion(), _lwR = new THREE.Quaternion();
+/* HIS LEFT HAND HELD WHERE THE OWNER PUT IT ON THE HANDLE (2026-11-30, the owner, with a still of it: "it keeps sliding around keep it
+ * like this on the handle"). Turned only at the wrist, the fist slid up and down the handle with wherever his arm took his wrist.
+ * Now his left hand's place and turn IN THE SWORD'S OWN FRAME are kept per move (`SAMLH`, taken from the frame he chose — the run's
+ * at 0.25 s), and every moment his left arm reaches to that spot on the handle and the hand takes that turn: the same grip all
+ * through, wherever the sword goes. "Hold left hand here" takes it again from the moment on screen; "Let go" frees it. */
+let SAMLH = {}; try { SAMLH = JSON.parse(localStorage.getItem('samLeftHold') || '{}') || {}; } catch (e) { SAMLH = {}; }
+const _lhP = new THREE.Vector3(), _lhQ = new THREE.Quaternion();
+function samLeftHold() {
+  const H = (typeof ANIM !== 'undefined' && ANIM.cur) ? SAMLH[ANIM.cur] : null;
+  if (!H || !samKat || !B.Hand_L) return false;
+  model.updateMatrixWorld(true);
+  _lhP.fromArray(H.p).applyMatrix4(samKat.matrixWorld);
+  _lhQ.fromArray(H.q); const kq = samKat.getWorldQuaternion(new THREE.Quaternion()), want = kq.multiply(_lhQ);
+  reachArm('L', _lhP.clone());
+  setWorldQ(B.Hand_L, want); model.updateMatrixWorld(true);
+  return true;
+}
+function samLeftHoldTake() {
+  if (!ANIM.cur || !samKat || !B.Hand_L) return;
+  model.updateMatrixWorld(true);
+  const rel = samKat.matrixWorld.clone().invert().multiply(B.Hand_L.matrixWorld), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); rel.decompose(p, q, s);
+  SAMLH[ANIM.cur] = { p: p.toArray().map((x) => +x.toFixed(6)), q: q.toArray().map((x) => +x.toFixed(6)), t: +ANIM.t.toFixed(3) };
+  samLeftHoldSave();
+}
+function samLeftHoldSave() {
+  try { localStorage.setItem('samLeftHold', JSON.stringify(SAMLH)); } catch (e) { /* */ }
+  fetch('poses/sam_left_hold.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(SAMLH) }).catch(() => {});
+  keysVer++;
+}
+const samIsLeftArm = (o) => !!(o && /^DEF-(shoulder|upper_arm|forearm|hand)L/.test(o.name));
+function samLeftWrist() {
+  if (typeof drag !== 'undefined' && drag && samIsLeftArm(drag.turns)) return;   // (his left arm yours while you move it)
+  if (samLeftHold()) return;   // (held where the owner put it: `samLeftHold`)
+  if (!LOCK.leftWrist || !samKat || !B.SwordTip || !B.Hand_L || !B.L_point1 || !B.L_pink1) return;
+  model.updateMatrixWorld(true);
+  const kat = samKat.getWorldPosition(_lwA), ax = B.SwordTip.getWorldPosition(_lwB).sub(kat).normalize();
+  const W = B.Hand_L.getWorldPosition(new THREE.Vector3());
+  const hole = () => { const h = new THREE.Vector3(); for (const f of ['point', 'middle', 'ring', 'pink']) for (const k of [1, 2, 3]) h.add(B['L_' + f + k].getWorldPosition(_lwD)); return h.divideScalar(12); };
+  // the nearest point of the handle's line to the fist as it is
+  const H0 = hole(), P = kat.clone().addScaledVector(ax, H0.clone().sub(kat).dot(ax));
+  // 1: the fist aimed at it, about the wrist
+  const from = H0.sub(W).normalize(), to = P.clone().sub(W).normalize();
+  const hq = B.Hand_L.getWorldQuaternion(new THREE.Quaternion());
+  _lwQ.setFromUnitVectors(from, to); setWorldQ(B.Hand_L, _lwQ.clone().multiply(hq)); model.updateMatrixWorld(true);
+  // 2: rolled about that line until the knuckles lie along the handle, the index finger toward the blade
+  const kn = B.L_pink1.getWorldPosition(_lwC).sub(B.L_point1.getWorldPosition(_lwD)).normalize();
+  const k2 = kn.clone().addScaledVector(to, -kn.dot(to)), a2 = ax.clone().addScaledVector(to, -ax.dot(to));
+  if (k2.lengthSq() > 1e-6 && a2.lengthSq() > 1e-6) {
+    const a2l = a2.length(); k2.normalize(); a2.normalize(); a2.negate();   // (index finger toward the blade, always: "whichever way is nearer" spun the fist 171 degrees when his forearm moved 16 — the owner: "why is his left wrist flipping like that")
+    let ang = Math.acos(THREE.MathUtils.clamp(k2.dot(a2), -1, 1)); if (new THREE.Vector3().crossVectors(k2, a2).dot(to) < 0) ang = -ang;
+    ang *= Math.min(1, a2l / 0.6);   // (eased off where his fist points down the handle and the roll has no clear answer: it snapped 31 degrees there)
+    _lwR.setFromAxisAngle(to, ang); setWorldQ(B.Hand_L, _lwR.multiply(B.Hand_L.getWorldQuaternion(new THREE.Quaternion())));
+  }
+  model.updateMatrixWorld(true);
+}
+/* HIS GUARD, AS THE GAME PUTS IT ON HIM IN A FIGHT (2026-11-30, the owner: "show me his guard … in poser") — a preview, not part of
+ * the move: what main.js's `samTwoHand` does between his cuts (standing, walking, circling; never at a run or mid-cut). His sword fist
+ * a forearm in front of his belly, square to his torso (`SAM_GUARD_OUT` 0.46 of his 2.45 m, between his navel and chest), the elbow
+ * down along him and a little out; the blade turned at you — your chest, 3 m in front of him, within a cone of his front; his left wrist
+ * a hand's width down the handle, its elbow down and out. Shown with "His guard (in a fight)"; never baked or saved. */
+/* HIS GUARD SHAPED (2026-11-30, the owner: "let me adjust the guard"): the guard's own numbers on sliders — the fist out from him, up
+ * his body, to his side; the blade's aim up/down and across; his left hand down the handle; each elbow in or out — live on the preview,
+ * kept here (`samGuardSet`), and "Save guard to the game" writes them beside his moves (`.guard` in assets/samurai-anims.json), which
+ * the game's `samTwoHand` reads. "Guard as it was" puts the game's own numbers back. */
+const SAMGD_DEF = { out: 0.46, up: 0.35, side: 0, aimUp: -0.45, aimSide: 0, gap: 0.165, elbowR: -0.5, elbowL: 0.5 };
+let SAMGD = Object.assign({}, SAMGD_DEF); let samGdLocal = true;   // (the game's own guard: the starting point for the guard move)
+const SAMGD_UI = [['out', 'fist out from him', 0.15, 0.9, 0.01], ['up', 'fist up his body', -0.6, 1.6, 0.01], ['side', 'fist to his left / right', -0.45, 0.45, 0.01],
+  ['aimUp', 'blade aimed up / down', -1.6, 0.9, 0.01], ['aimSide', 'blade aimed left / right', -1.0, 1.0, 0.01], ['gap', 'left hand down the handle', 0.05, 0.35, 0.005],
+  ['elbowR', 'right elbow in / out', -1.6, 1.6, 0.05], ['elbowL', 'left elbow in / out', -1.6, 1.6, 0.05]];
+function samGdSave() { try { localStorage.setItem('samGuardSet', JSON.stringify(SAMGD)); } catch (e) { /* */ } }
+function samGdSync() { for (const [k] of SAMGD_UI) { const el = document.getElementById('gd_' + k); if (el) el.value = String(SAMGD[k]); } }
+// the guard for the game: the arms against his chest (roots) or their parents (the rest), the fingers, the sword in his fist
+const SAM_GUARD_ROOTS = ['DEF-shoulderL', 'DEF-shoulderR', 'DEF-upper_armL', 'DEF-upper_armR'];
+window.__samAnimEdit = (b, q) => animEdit(b, q); window.__samDrag = { cam: () => camera, dots: () => dots, get drag() { return drag; } }; window.__samHoldToShift = (o, s) => samHoldToShift(o, s); window.__samLeftFree = (b) => samLeftFree(b); window.__samLeftHoldTake = () => samLeftHoldTake(); window.__samRecordHold = (b, q, d) => recordHold(b, q, d); window.__samBump = () => { keysVer++; };   // (probes')
+window.__samIn = () => ({ B, LOCK, ANIM, model, kat: () => samKat, animPose, samLeftWrist, setWorldQ, THREE });
+if (/[?&]run=/.test(location.search)) setTimeout(() => import(new URLSearchParams(location.search).get('run')), 500);
+window.__samGuardExport = () => samGuardExport();   // (a probe's)
+function samGuardExport() {
+  animPose(ANIM.t); samPinKatana(); model.updateMatrixWorld(true);
+  const chest = B.Spine_03, ci = chest.matrixWorld.clone().invert(), rel = {}, local = {};
+  for (const n of SAM_GUARD_ROOTS) { let o = null; model.traverse((x) => { if (!o && x.name === n) o = x; }); if (!o) continue;
+    const m = ci.clone().multiply(o.matrixWorld), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s);
+    rel[n] = { p: p.toArray().map((x) => +x.toFixed(6)), q: q.toArray().map((x) => +x.toFixed(6)) }; }
+  model.traverse((o) => { if (o.isBone && /^DEF-(upper_arm[LR]001|forearm[LR](001)?|hand[LR]|f_|thumb|palm)/.test(o.name)) local[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(6)); });
+  const g = B.SwordGrip;
+  return { what: 'his guard as the owner shaped it in tools/sam_pose.html', clip: '_guard', kind: 'guard', rel, local,
+    grip: { p: g.position.toArray().map((x) => +x.toFixed(6)), q: g.quaternion.toArray().map((x) => +x.toFixed(6)) } };
+}
+let SAM_GUARD_SHOW = false;
+const SAM_GUARD_OUT = 0.46;
+function samGuard() {
+  if (!SAM_GUARD_SHOW || !samKat || !B.SwordTip || !B.Hand_R || !B.Hand_L) return;
+  model.updateMatrixWorld(true);
+  const k = H / SAM_H, V3 = () => new THREE.Vector3();
+  const mq = model.getWorldQuaternion(new THREE.Quaternion()), F = V3().set(0, 0, 1).applyQuaternion(mq), L = V3().set(1, 0, 0).applyQuaternion(mq);
+  const by = (n) => { let o = null; model.traverse((x) => { if (!o && x.name === n) o = x; }); return o; };
+  const hip = B.Pelvis, neck = by('DEF-spine004'), navel = by('DEF-spine002'), chest = B.Spine_03; if (!neck || !navel) return;
+  const A = hip.getWorldPosition(V3()), N = neck.getWorldPosition(V3()).sub(A).normalize();
+  const U = F.clone().addScaledVector(N, -F.dot(N)).normalize();
+  const G = navel.getWorldPosition(V3()).lerp(chest.getWorldPosition(V3()), SAMGD.up).addScaledVector(U, SAMGD.out * k).addScaledVector(L, SAMGD.side * k);
+  // (no nearer his core than 0.30 of him: pushed out of his front)
+  { const off = G.clone().sub(A), along = off.dot(N), rad = off.clone().addScaledVector(N, -along); const min = 0.30 * k; if (rad.length() < min) G.addScaledVector(U, min - rad.length()); }
+  reachArm('R', G);
+  { const pole = N.clone().multiplyScalar(-0.6); pole.y -= 0.6; pole.addScaledVector(L, SAMGD.elbowR); pole.normalize(); const el = B.Forearm_R.getWorldPosition(V3()); swingElbow('R', el.addScaledVector(pole, 0.25 * k), 1); }
+  model.updateMatrixWorld(true); samPinKatana();
+  // the blade at you: from his sword fist to your chest, held within his front (55 degrees across, 35 up or down)
+  const kat = samKat.getWorldPosition(V3()), cur = B.SwordTip.getWorldPosition(V3()).sub(kat).normalize();
+  const hr = B.Hand_R.getWorldPosition(V3()), feet = Math.min(B.Foot_L.getWorldPosition(V3()).y, B.Foot_R.getWorldPosition(V3()).y);
+  const you = A.clone().addScaledVector(F, 3.0 * k); you.y = feet + (1.7 + SAMGD.aimUp) * k;
+  let v = you.sub(hr); if (v.lengthSq() < 1e-6) v = F.clone();
+  { const hz = Math.hypot(v.x, v.z) || 1e-4, yaw = Math.atan2(v.x, v.z), fy = Math.atan2(F.x, F.z); let dy = Math.atan2(Math.sin(yaw - fy), Math.cos(yaw - fy)); dy = THREE.MathUtils.clamp(dy, -0.96, 0.96);
+    const pt = THREE.MathUtils.clamp(Math.atan2(v.y, hz), -0.61, 0.61), y2 = fy + dy + SAMGD.aimSide; v = V3().set(Math.sin(y2) * Math.cos(pt), Math.sin(pt), Math.cos(y2) * Math.cos(pt)); }
+  const turn = new THREE.Quaternion().setFromUnitVectors(cur, v.normalize());
+  setWorldQ(B.Hand_R, turn.multiply(B.Hand_R.getWorldQuaternion(new THREE.Quaternion()))); model.updateMatrixWorld(true); samPinKatana();
+  // his left wrist a hand's width down the handle
+  const k2 = samKat.getWorldPosition(V3()), tp = B.SwordTip.getWorldPosition(V3()), blade = tp.clone().sub(k2).normalize();
+  const tgt = B.Hand_R.getWorldPosition(V3()).addScaledVector(blade, -SAMGD.gap * k);
+  reachArm('L', tgt);
+  { const pole = blade.clone().multiplyScalar(-0.6); pole.y -= 0.6; pole.addScaledVector(L, SAMGD.elbowL); pole.normalize(); const el = B.Forearm_L.getWorldPosition(V3()); swingElbow('L', el.addScaledVector(pole, 0.25 * k), 1); }
+  model.updateMatrixWorld(true);
+}
+function samPinKatana() {
+  if (!samKat || !B.SwordGrip) return;
+  if (samRestGP) { const gp = SAMGP[(typeof ANIM !== 'undefined' && ANIM.cur) || '_pose']; B.SwordGrip.position.copy(gp ? _gpv.fromArray(gp) : samRestGP); }
+  B.SwordGrip.updateWorldMatrix(true, false);
+  _sfN.copy(B.SwordGrip.matrixWorld).premultiply(_sfM.copy(samKat.parent.matrixWorld).invert());
+  _sfN.decompose(samKat.position, samKat.quaternion, samKat.scale); samKat.updateMatrixWorld(true);
+}
+function samLoad(url, done, fail) {
+  fetch(url).then((r) => r.arrayBuffer()).then((buf) => { const u = new Uint8Array(buf); return u[0] === 0x1f && u[1] === 0x8b ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : buf; })
+    .then((buf) => new GLTFLoader().parse(buf, '../assets/', (g) => { samGltf = g; done(g); }, fail)).catch(fail);
+}
+samLoad('../assets/samurai.glb', (g) => {
+  model = g.scene; scene.add(model);
+  model.traverse((o) => {
+    if (o.isBone) {
+      if (SAM_MAP[o.name]) B[SAM_MAP[o.name]] = o;
+      const m = /^DEF-(f_middle|thumb|f_index|f_ring|f_pinky)0(\d)([LR])$/.exec(o.name); if (m) B[m[3] + '_' + ({ f_middle: 'middle', thumb: 'thumb', f_index: 'point', f_ring: 'ring', f_pinky: 'pink' })[m[1]] + m[2]] = o;
+      restQ.set(o, o.quaternion.clone());
+    }
+    if (o.isMesh) { o.frustumCulled = false; for (const m of [].concat(o.material)) { if (m.metalness !== undefined) m.metalness = 0; } }
+    if (o.isMesh && /maul/i.test(o.name)) maul = o;
+  });
+  pelvis = B.Pelvis; restPel = pelvis.position.clone(); if (B.Weapon_R) restWP = B.Weapon_R.position.clone();
+  /* (his sword's grip joint, in his right fist where his idle's grip has the katana at 0.3 s — the game takes the same: `pinSamuraiSword`) */
+  { let kat = null, tip = null; model.traverse((o) => { if (o.name === 'Katana') kat = o; if (o.name === 'DEF-katana_tip') tip = o; });
+    const idle = g.animations.find((c) => c.name === 'idle');
+    if (kat && idle && B.Hand_R) {
+      const mx = new THREE.AnimationMixer(model), a = mx.clipAction(idle); a.play(); a.time = 0.3; mx.update(0); model.updateMatrixWorld(true);
+      const off = B.Hand_R.matrixWorld.clone().invert().multiply(kat.matrixWorld);
+      a.stop(); mx.stopAllAction(); mx.uncacheRoot(model);
+      for (const [o, q] of restQ) o.quaternion.copy(q); model.updateMatrixWorld(true);
+      const gb = new THREE.Bone(); gb.name = 'SamKatGrip'; off.decompose(gb.position, gb.quaternion, gb.scale); B.Hand_R.add(gb); gb.updateMatrixWorld(true);
+      restQ.set(gb, gb.quaternion.clone()); B.SwordGrip = gb; samRestGP = gb.position.clone(); if (tip) B.SwordTip = tip;
+    }
+  }
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model); H = box.max.y - box.min.y;
+  view.tgt.set(0, box.min.y + H * 0.55, 0); view.r = H * 2.0; placeCam();
+  // the maul's reach along its haft (its vertices as they lie now), for its head's dot
+  if (maul && B.Weapon_R) {
+    const wp = B.Weapon_R.getWorldPosition(new THREE.Vector3()), ax = new THREE.Vector3(0, 1, 0).applyQuaternion(B.Weapon_R.getWorldQuaternion(new THREE.Quaternion()));
+    const pa = maul.geometry.attributes.position, v = new THREE.Vector3(); let far = 0;
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); maul.applyBoneTransform(i, v); v.applyMatrix4(maul.matrixWorld); far = Math.max(far, v.sub(wp).dot(ax)); }
+    maulLen = far * 0.9;
+  }
+  const r = H * 0.011;
+  for (const [name, at, turns, off] of DOTS) {
+    if (!B[at] || !B[turns]) continue;
+    const weapon = off === 'maul';
+    const col = dotColour(name, off);
+    const d = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: DOT_A }));
+    d.renderOrder = 10; d.userData = { name, at, turns, off, col, big: /ELBOW|KNEE|maul/i.test(name) };
+    scene.add(d); dots.push(d);
+  }
+  // his main bones as lines
+  const pairs = [], mapped = new Set(Object.keys(SAM_MAP).map((k) => B[SAM_MAP[k]]).filter(Boolean));
+  for (const o of mapped) { let p = o.parent; while (p && p.isBone && !mapped.has(p)) p = p.parent; if (p && p.isBone) pairs.push([p, o]); }
+  bones.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(pairs.length * 6), 3)); bones.userData.pairs = pairs;
+  /* (HIS DEFAULT IS YOUR HOLD, 2026-11-30, the owner: "make the screenshot his default hold in game and on the animator": the pose he
+   * made from his screenshot, `poses/stk_hold_owner.json` — the game's `assets/strong-hold.json` — is where he starts when there is no
+   * last pose, where Reset puts him, and the first in the menu) */
+  fetch('poses/sam_hold_owner.json?' + Date.now()).then((r) => r.json()).catch(() => null).then((h) => {
+    ownerHold = h && h.bones ? h : null;
+    try { const s = localStorage.getItem('samPoseLast'); if (s && putPose(JSON.parse(s), false)) msg('Your last pose is back on him.'); else if (ownerHold && putPose(ownerHold, false)) msg('Your hold — drag a dot.'); else msg('Ready — drag a dot.'); } catch (e) { msg('Ready — drag a dot.'); }
+    loadMenu();
+  });
+}, undefined, (e) => msg('Could not load the knight: ' + e.message));
+const bones = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x7fd0ff, depthTest: false, transparent: true, opacity: 0.45 }));
+bones.frustumCulled = false; bones.renderOrder = 9; scene.add(bones);
+// the bone being turned, drawn bright while it is
+const live = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xff5a3c, depthTest: false }));
+live.renderOrder = 11; live.frustumCulled = false; live.visible = false; scene.add(live);
+
+// where a dot is: its bone's place, or a point off it (in his model's frame, in tenths of his height), or the maul's head
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
+function dotPos(d, out) {
+  const { at, off } = d.userData, b = B[at];
+  b.getWorldPosition(out);
+  if (off === 'maul') return out.add(_v.set(0, 1, 0).applyQuaternion(b.getWorldQuaternion(_q)).multiplyScalar(maulLen));
+  if (off === 'grip') return out;
+  if (typeof off === 'string' && off.startsWith('mid:')) return out.lerp(B[off.slice(4)].getWorldPosition(_v), 0.5);
+  if (typeof off === 'string' && off.startsWith('twist:')) { const [, c, f] = off.split(':'); return out.lerp(B[c].getWorldPosition(_v), +f); }
+  if (typeof off === 'string' && off.startsWith('heel:')) return heelAt(off.slice(5), out);
+  if (typeof off === 'string' && (off.startsWith('bend:') || off.startsWith('curl:') || off.startsWith('pole:'))) return out;
+  if (off && typeof off !== 'string') return out.add(_v.set(off[0], off[1], off[2]).multiplyScalar(H * 0.1).applyQuaternion(b.getWorldQuaternion(_q)));
+  return out;
+}
+// THE MAUL LOOSE (the owner: "i cant get the weapon how i want its attachted to the hands"): once a blue dot is grabbed it is held where
+// it is put — a world place and turn of its own (`M.W`), its bone set from his fist each frame so it stays there whatever his arm does
+const M = { free: false, W: new THREE.Matrix4(), follow: true };   // (the owner, again: "make his weapon follow again" — in his fist unless cut loose)
+const _m = new THREE.Matrix4();
+function maulLoose() { if (!M.free && B.Weapon_R) { model.updateMatrixWorld(true); M.W.copy(B.Weapon_R.matrixWorld); M.free = true; } }
+function maulHold() {
+  if (!M.free || !B.Weapon_R) return;
+  B.Hand_R.updateWorldMatrix(true, false);
+  _m.copy(B.Hand_R.matrixWorld).invert().multiply(M.W).decompose(B.Weapon_R.position, B.Weapon_R.quaternion, B.Weapon_R.scale);
+  B.Weapon_R.updateMatrixWorld(true);
+}
+function maulFollow() { if (M.free) { maulHold(); M.free = false; } }
+function maulToFist() { M.free = false; if (B.Weapon_R) { B.Weapon_R.position.copy(restWP); B.Weapon_R.quaternion.copy(restQ.get(B.Weapon_R)); B.Weapon_R.scale.setScalar(1); model.updateMatrixWorld(true); } }
+let restWP = new THREE.Vector3();
+function setWorldQ(b, q) { b.parent.getWorldQuaternion(_q).invert(); b.quaternion.copy(_q.multiply(q)); b.updateMatrixWorld(true); }
+
+// ---- dragging: the bone turned so the dot points from its pivot at the pointer — measured from the grab, so it never drifts
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(), tip = $('tip');
+let drag = null, orbit = null, picked = null, hover = null;
+/* (THE MODEL ALONE — 2026-11-30, the owner: "make a turn off bones view where its just the model shown i can turn off or on in the top
+ * right to get a beterr view": the button in the top right, or B, hides every dot and bone line — and while they are hidden nothing can
+ * be grabbed by accident; the view still turns, slides and zooms) */
+let BONES_ON = true; try { BONES_ON = localStorage.getItem('samBonesOff') !== '1'; } catch (e) { /* */ }
+function bonesShow(on) { BONES_ON = on; try { localStorage.setItem('samBonesOff', on ? '0' : '1'); } catch (e) { /* */ } $('bonesBtn').textContent = 'Bones: ' + (on ? 'on' : 'off'); }
+$('bonesBtn').onclick = () => { bonesShow(!BONES_ON); $('bonesBtn').blur(); };
+bonesShow(BONES_ON);
+function nearest(e) {
+  if (!BONES_ON) return null;
+  let best = null, bd = 18;
+  for (const d of dots) {
+    if ((ANIM.cur || M.follow) && d.userData.off === 'grip') continue;   // (in his fist the maul's head turns it there; its grip is his fist)
+    if (ANIM.cur && d.userData.off === 'maul') continue;   // (playing a move the maul stays in his grip as he holds it — "make his weapon follow his right hand how it wass")
+    const s = dotPos(d, new THREE.Vector3()).project(camera); if (s.z > 1) continue;
+    const px = Math.hypot((s.x + 1) * 0.5 * innerWidth - e.clientX, (1 - s.y) * 0.5 * innerHeight - e.clientY);
+    if (px < bd) { bd = px; best = d; }
+  }
+  return best;
+}
+function pointerOn(e, out) {
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  return ray.ray.intersectPlane(plane, out);
+}
+function pick(d) { picked = d; $('sel').textContent = d ? d.userData.name : 'nothing'; }
+function showTip(e, t) { tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 10) + 'px'; tip.textContent = t; }
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  renderer.domElement.setPointerCapture(e.pointerId);
+  const d = e.button === 0 ? nearest(e) : null;
+  if (d && d.userData.off === 'handle' && B.SwordGrip) {   // (the sword's handle, slid in his fist: `samPinKatana`)
+    pick(d); const p = dotPos(d, new THREE.Vector3());
+    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), p);
+    const t0 = new THREE.Vector3(); if (!pointerOn(e, t0)) t0.copy(p);
+    drag = { d, handle: true, t0, w0: B.SwordGrip.getWorldPosition(new THREE.Vector3()) };
+    return;
+  }
+  if (d && (SPIN || /^Sword — drag to turn/.test(d.userData.name)) && !(d.userData.off === 'grip' || d.userData.off === 'handle' || (d.userData.off === 'maul' && !ANIM.cur && !M.follow))) {
+    pick(d); remember();
+    const o = d.userData.off, s = typeof o === 'string' ? o : '';
+    const bone = s.startsWith('pole:') ? B['UpperArm_' + s.slice(5)] : B[d.userData.turns];
+    drag = { d, turns: bone, spin: true, x0: e.clientX, y0: e.clientY, q0: bone.getWorldQuaternion(new THREE.Quaternion()) };
+    return;
+  }
+  /* (the move never stops for a grab — the owner: "make it not freeze only freez the joint im moving": only the part in your hand is
+   * held, where you hold it, while the rest of him plays on) */
+  if (d && !ANIM.cur && !M.follow && (d.userData.off === 'grip' || d.userData.off === 'maul')) {
+    pick(d); remember(); maulLoose();
+    const p = dotPos(d, new THREE.Vector3());
+    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), p);
+    const t0 = new THREE.Vector3(); if (!pointerOn(e, t0)) t0.copy(p);
+    const g = new THREE.Vector3().setFromMatrixPosition(M.W);
+    drag = { d, maul: true, W0: M.W.clone(), t0, grip: g, from: p.clone().sub(g).normalize(), off: p.clone().sub(t0) };
+  } else if (d && typeof d.userData.off === 'string' && d.userData.off.startsWith('pole:')) {
+    pick(d); remember();
+    const p = dotPos(d, new THREE.Vector3());
+    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), p);
+    drag = { d, pole: d.userData.off.slice(5), target: p.clone() };
+  } else if (d && typeof d.userData.off === 'string' && d.userData.off.startsWith('twist:')) {
+    pick(d); remember();
+    const b = B[d.userData.turns], c = B[d.userData.off.split(':')[1]];
+    const ax = c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize();
+    drag = { d, turns: b, roll: true, x0: e.clientX, ax, q0: b.getWorldQuaternion(new THREE.Quaternion()) };
+  } else if (d && typeof d.userData.off === 'string' && d.userData.off.startsWith('heel:')) {
+    pick(d); remember(); model.updateMatrixWorld(true);
+    const s = d.userData.off.slice(5), F = B['Foot_' + s];
+    drag = { d, heel: s, x0: e.clientX, y0: e.clientY, H: heelAt(s, new THREE.Vector3()), p0: F.getWorldPosition(new THREE.Vector3()), q0: F.getWorldQuaternion(new THREE.Quaternion()),
+      ball: B['Ball_' + s] ? B['Ball_' + s].quaternion.clone() : null, toe: B['Toe_' + s] ? B['Toe_' + s].quaternion.clone() : null };
+  } else if (d && typeof d.userData.off === 'string' && d.userData.off.startsWith('curl:')) {
+    pick(d); remember();
+    const [, side, only] = d.userData.off.split(':');
+    drag = { d, curl: fingersOf(side, only), y0: e.clientY, turns: null };
+  } else if (d && typeof d.userData.off === 'string' && d.userData.off.startsWith('bend:')) {
+    pick(d); remember();
+    const [, up, end] = d.userData.off.split(':'), b = B[d.userData.turns];
+    const a = B[up].getWorldPosition(new THREE.Vector3()), m = b.getWorldPosition(new THREE.Vector3()), c = B[end].getWorldPosition(new THREE.Vector3());
+    let ax = new THREE.Vector3().crossVectors(m.clone().sub(a), c.clone().sub(m));
+    if (ax.lengthSq() < 1e-10) ax = new THREE.Vector3(1, 0, 0).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
+    drag = { d, turns: b, bend: true, y0: e.clientY, ax: ax.normalize(), q0: b.getWorldQuaternion(new THREE.Quaternion()) };
+  } else if (d && /^Head top/.test(d.userData.name) && B.Neck4 && B.Head) {
+    pick(d); remember();
+    const turns = B.Neck4, pivot = turns.getWorldPosition(new THREE.Vector3()), p = dotPos(d, new THREE.Vector3());
+    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), p);
+    const t0 = new THREE.Vector3(); if (!pointerOn(e, t0)) t0.copy(p);
+    drag = { d, turns, slide: true, pivot, from: p.clone().sub(pivot).normalize(), q0: turns.getWorldQuaternion(new THREE.Quaternion()), off: p.clone().sub(t0),
+      hw0: B.Head.getWorldQuaternion(new THREE.Quaternion()), headBefore: B.Head.quaternion.clone(), headLocal: B.Head.quaternion.clone(), headRec: { lastS: -1 } };
+  } else if (d) {
+    pick(d); remember();
+    const turns = B[d.userData.turns], pivot = turns.getWorldPosition(new THREE.Vector3()), p = dotPos(d, new THREE.Vector3());
+    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), p);
+    const t0 = new THREE.Vector3(); if (!pointerOn(e, t0)) t0.copy(p);
+    drag = { d, turns, pivot, from: p.clone().sub(pivot).normalize(), q0: turns.getWorldQuaternion(new THREE.Quaternion()), off: p.clone().sub(t0) };
+  } else orbit = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+});
+// (every drag notes the turned bone's turn as it was, for `animEdit`)
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (drag && drag.turns && !drag.before) drag.before = drag.turns.quaternion.clone();
+  if (drag && drag.turns && ANIM.cur) { drag.local = drag.turns.quaternion.clone(); drag.rec = ANIM.playing; drag.lastS = -1; }   // (held where it is, the moment it is grabbed)
+  if (drag && drag.turns && ANIM.cur && ANIM.playing && !drag.spin) {
+    const s = footSideOf(drag.d);
+    if (s && B['Foot_' + s]) { model.updateMatrixWorld(true); drag.foot = { s, p: B['Foot_' + s].getWorldPosition(new THREE.Vector3()), p0: B['Foot_' + s].getWorldPosition(new THREE.Vector3()), q: B['Foot_' + s].getWorldQuaternion(new THREE.Quaternion()),
+      ball: B['Ball_' + s] ? B['Ball_' + s].quaternion.clone() : null, toe: B['Toe_' + s] ? B['Toe_' + s].quaternion.clone() : null }; drag.local = null; }
+  }
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (drag && drag.handle) {
+    const t = new THREE.Vector3(); if (!pointerOn(e, t)) return;
+    const loc = B.Hand_R.worldToLocal(drag.w0.clone().add(t.sub(drag.t0))), max = 0.3 / (B.Hand_R.getWorldScale(new THREE.Vector3()).x || 1);
+    if (loc.distanceTo(samRestGP) > max) loc.sub(samRestGP).setLength(max).add(samRestGP);
+    SAMGP[ANIM.cur || '_pose'] = loc.toArray().map((x) => +x.toFixed(5));
+    B.SwordGrip.position.copy(loc); B.SwordGrip.updateMatrixWorld(true); samPinKatana(); showTip(e, drag.d.userData.name);
+    return;
+  }
+  if (drag && drag.maul) {
+    const t = new THREE.Vector3(); if (!pointerOn(e, t)) return;
+    const W0 = drag.W0, p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3(); W0.decompose(p0, q0, s0);
+    if (drag.d.userData.off === 'grip') M.W.compose(p0.add(t.sub(drag.t0)), q0, s0);
+    else { const to = t.add(drag.off).sub(drag.grip); if (to.lengthSq() > 1e-8) M.W.compose(p0, new THREE.Quaternion().setFromUnitVectors(drag.from, to.normalize()).multiply(q0), s0); }
+    maulHold(); showTip(e, drag.d.userData.name);
+  } else if (drag && drag.spin) {
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    const upA = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize(), rtA = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    const q = new THREE.Quaternion().setFromAxisAngle(upA, THREE.MathUtils.degToRad(dx * 0.45)).multiply(new THREE.Quaternion().setFromAxisAngle(rtA, THREE.MathUtils.degToRad(dy * 0.45)));
+    setWorldQ(drag.turns, q.multiply(drag.q0));
+    drag.local = drag.turns.quaternion.clone();
+    showTip(e, drag.d.userData.name.split(' —')[0]);
+  } else if (drag && drag.pole) {
+    const t2 = new THREE.Vector3(); if (pointerOn(e, t2)) drag.target.copy(t2);
+    if (!ANIM.cur) swingElbow(drag.pole, drag.target, 1);
+    showTip(e, (drag.pole === 'R' ? 'Right' : 'Left') + ' elbow');
+  } else if (drag && drag.foot) {
+    const t2 = new THREE.Vector3(); if (pointerOn(e, t2)) { const t0 = drag.footT0 || (drag.footT0 = t2.clone()); drag.foot.p.copy(drag.foot.p0).add(t2.sub(t0)); }
+    showTip(e, (drag.foot.s === 'R' ? 'Right' : 'Left') + ' foot held');
+  } else if (drag && drag.roll) {
+    const deg = (e.clientX - drag.x0) * 0.5;
+    setWorldQ(drag.turns, new THREE.Quaternion().setFromAxisAngle(drag.ax, THREE.MathUtils.degToRad(deg)).multiply(drag.q0));
+    drag.local = drag.turns.quaternion.clone();
+    showTip(e, drag.d.userData.name.split(' —')[0] + ' rolled ' + Math.round(deg) + '°');
+  } else if (drag && drag.heel) {
+    const s = drag.heel, pitch = THREE.MathUtils.degToRad((drag.y0 - e.clientY) * 0.4), yaw = THREE.MathUtils.degToRad((e.clientX - drag.x0) * 0.4);
+    const fw = B['Ball_' + s].getWorldPosition(new THREE.Vector3()).sub(drag.p0); fw.y = 0; fw.normalize();
+    const side = new THREE.Vector3(0, 1, 0).cross(fw).normalize();
+    const R = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw).multiply(new THREE.Quaternion().setFromAxisAngle(side, -pitch));
+    if (ANIM.cur) animPose(ANIM.t);
+    drag.heelP = { p: drag.H.clone().add(drag.p0.clone().sub(drag.H).applyQuaternion(R)), q: R.clone().multiply(drag.q0), ball: drag.ball, toe: drag.toe }; plantFoot(drag.heelP, s);
+    showTip(e, (s === 'R' ? 'Right' : 'Left') + ' heel: rocked ' + Math.round((drag.y0 - e.clientY) * 0.4) + '°, turned ' + Math.round((e.clientX - drag.x0) * 0.4) + '°');
+  } else if (drag && drag.curl) {
+    curl(drag.curl, THREE.MathUtils.degToRad((drag.y0 - e.clientY) * 0.4));
+    showTip(e, drag.d.userData.name.split(' —')[0] + ' ' + Math.round((drag.y0 - e.clientY) * 0.4) + '°');
+  } else if (drag && drag.bend) {
+    // up the screen bends it further (the way it already bends), down straightens it
+    const ang = THREE.MathUtils.degToRad((drag.y0 - e.clientY) * 0.5);
+    setWorldQ(drag.turns, new THREE.Quaternion().setFromAxisAngle(drag.ax, ang).multiply(drag.q0));
+    drag.local = drag.turns.quaternion.clone();
+    showTip(e, drag.d.userData.name.split(' —')[0] + ' ' + Math.round((drag.y0 - e.clientY) * 0.5) + '°');
+  } else if (drag && drag.slide) {
+    const t = new THREE.Vector3(); if (!pointerOn(e, t)) return;
+    t.add(drag.off);
+    const to = t.sub(drag.turns.getWorldPosition(new THREE.Vector3())); if (to.lengthSq() < 1e-8) return;
+    setWorldQ(drag.turns, new THREE.Quaternion().setFromUnitVectors(drag.from, to.normalize()).multiply(drag.q0));
+    model.updateMatrixWorld(true); setWorldQ(B.Head, drag.hw0);   // (the head keeps the way it faces: it slides)
+    drag.local = drag.turns.quaternion.clone(); drag.headLocal = B.Head.quaternion.clone();
+    showTip(e, 'Head slid over');
+  } else if (drag) {
+    const t = new THREE.Vector3(); if (!pointerOn(e, t)) return;
+    t.add(drag.off);   // (where on the dot it was held: no jump on the first move)
+    const to = t.sub(drag.turns.getWorldPosition(new THREE.Vector3())); if (to.lengthSq() < 1e-8) return;   // (its pivot as it is now: the move plays on under it)
+    setWorldQ(drag.turns, new THREE.Quaternion().setFromUnitVectors(drag.from, to.normalize()).multiply(drag.q0));
+    drag.local = drag.turns.quaternion.clone();
+    showTip(e, drag.d.userData.name);
+  } else if (orbit) {
+    const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y; orbit.x = e.clientX; orbit.y = e.clientY;
+    if (orbit.pan) { const k = view.r * 0.0015; view.tgt.addScaledVector(_v.setFromMatrixColumn(camera.matrixWorld, 0), -dx * k).addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), dy * k); }
+    else { view.th -= dx * 0.008; view.ph -= dy * 0.008; }
+    placeCam();
+  } else {
+    hover = nearest(e); renderer.domElement.style.cursor = hover ? 'grab' : 'default';
+    if (hover) showTip(e, hover.userData.name); else tip.style.display = 'none';
+  }
+});
+const endDrag = () => {
+  if (drag && drag.slide && ANIM.cur) {   // (the head slid: the neck's base and the head, both yours)
+    if (drag.wrote) { animSave(); msg('His head held there as it played — saved.'); }
+    else if (drag.local) { animPose(ANIM.t); const n1 = drag.turns.quaternion.clone(), n2 = B.Head.quaternion.clone(); drag.turns.quaternion.copy(drag.local); B.Head.quaternion.copy(drag.headLocal); model.updateMatrixWorld(true); animEdit(drag.turns, n1); animEdit(B.Head, n2); msg('His head slid over — kept all through the move.'); }
+    save(); drag = null; orbit = null; tip.style.display = 'none'; return;
+  }
+  if (drag && drag.handle) {
+    try { localStorage.setItem('samGripPos', JSON.stringify(SAMGP)); } catch (e) { /* */ }
+    fetch('poses/sam_grip_pos.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(SAMGP) }).catch(() => {});
+    msg(ANIM.cur ? 'The sword sits there in his hand all through his ' + ANIM.cur.toLowerCase() + '.' : 'The sword sits there in his hand.');
+    drag = null; orbit = null; tip.style.display = 'none'; return;
+  }
+  if (drag && !drag.moved && !drag.wrote) { drag = null; orbit = null; tip.style.display = 'none'; return; }   /* (a click on a dot that moved nothing changes nothing: it used to keep the part as it was at that moment, a change and an Undo step each time) */
+  if (drag && drag.heel) {
+    const s = drag.heel, bones = LEG.map((n) => B[n + '_' + s]).filter(Boolean);
+    if (ANIM.cur) { const after = bones.map((o) => o.quaternion.clone()); animPose(ANIM.t); const before = bones.map((o) => o.quaternion.clone());
+      bones.forEach((o, i) => o.quaternion.copy(after[i])); model.updateMatrixWorld(true); bones.forEach((o, i) => animEdit(o, before[i])); msg((s === 'R' ? 'Right' : 'Left') + ' foot rocked on its heel — kept.'); }
+    save(); drag = null; orbit = null; tip.style.display = 'none'; return;
+  }
+  if (drag && drag.pole) {
+    if (ANIM.cur) { const v = elbowPole(drag.pole); animMark(); (ANIM.poles[ANIM.cur] || (ANIM.poles[ANIM.cur] = {}))[drag.pole] = [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]; animSave(); msg((drag.pole === 'R' ? 'Right' : 'Left') + ' elbow kept there through the move.'); }
+    save(); drag = null; orbit = null; tip.style.display = 'none'; return;
+  }
+  if (drag && drag.curl && ANIM.cur) { for (const s of drag.curl.segs) animEdit(s.o, s.q0); }
+  // let go: what the move has for that part at this moment, against where you left it — that difference is your change
+  if (drag && drag.turns && ANIM.cur) {
+    if (drag.wrote && samIsFinger(drag.turns)) { animSave(); msg('That finger stays there all through the move — saved.'); }
+    else if (drag.wrote) { samLeftFree(drag.turns); animSave(); msg('Held through ' + Math.round(Object.keys((ANIM.rec[ANIM.cur] || {})[drag.turns.name] || {}).length / BAKE_N * 100) + '% of the move — saved.'); }
+    else if (drag.local) { animPose(ANIM.t); const now = drag.turns.quaternion.clone(); drag.turns.quaternion.copy(drag.local); animEdit(drag.turns, now); }
+    save(); drag = null; orbit = null; tip.style.display = 'none'; return;
+  }
+  if (drag) { save(); if (ANIM.cur && (drag.turns || drag.curl)) { if (drag.turns) animEdit(drag.turns, drag.before); ANIM.playing = ANIM.wasPlaying; $('play').textContent = ANIM.playing ? 'Pause' : 'Play'; } }
+  drag = null; orbit = null; tip.style.display = 'none';
+};
+let downAt = null;
+{ const cvs = renderer.domElement; cvs.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; }); cvs.addEventListener('pointermove', (e) => { if (drag && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 2.5) drag.moved = true; }); }
+addEventListener('keydown', (e) => { if (drag && 'qewasd'.includes((e.key || '').toLowerCase())) drag.moved = true; });
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
+renderer.domElement.addEventListener('wheel', (e) => { e.preventDefault(); view.r *= Math.exp(e.deltaY * 0.0012); placeCam(); }, { passive: false });
+
+// ---- THE FINGERS CURLED TOGETHER: each of the four fingers' three joints turned about the knuckle line (little finger to index), each
+// by its share, from where they were when grabbed; the way round that brings the fingertips in to the palm is found on the grab
+function fingersOf(s, only) {
+  const all = []; model.traverse((o) => { const m = new RegExp('^' + s + '_(point|middle|ring|pink)(\\d)').exec(o.name); if (m) all.push({ o, f: m[1], j: +m[2], q0: o.quaternion.clone() }); });
+  const segs = only ? all.filter((x) => x.f === only) : all;
+  segs.sort((a, b) => a.j - b.j);
+  const k1 = all.find((x) => x.f === 'point' && x.j === 1), p1 = all.find((x) => x.f === 'pink' && x.j === 1), mid = segs.find((x) => x.j === 3) || segs[segs.length - 1];
+  const hand = B['Hand_' + s], hp = hand.getWorldPosition(new THREE.Vector3());
+  const K = k1.o.getWorldPosition(new THREE.Vector3()).sub(p1.o.getWorldPosition(new THREE.Vector3())).normalize();
+  const C = { segs, K, sign: 1, hand, mid };
+  // which way in: try a little each way, keep the way the middle fingertip comes nearer the wrist
+  const tipD = () => mid.o.getWorldPosition(new THREE.Vector3()).distanceTo(hp);
+  curl(C, 0.3); const dp = tipD(); curl(C, -0.3); const dn = tipD(); curl(C, 0);
+  C.sign = dp < dn ? 1 : -1;
+  return C;
+}
+function curl(C, ang) {
+  const share = [1.0, 1.25, 0.9];
+  for (const s of C.segs) s.o.quaternion.copy(s.q0);
+  model.updateMatrixWorld(true);
+  for (const s of C.segs) {   // (knuckles first: each turned in the world about the knuckle line, the ones after it carried with it)
+    const q = new THREE.Quaternion().setFromAxisAngle(C.K, ang * C.sign * share[s.j - 1]);
+    setWorldQ(s.o, q.multiply(s.o.getWorldQuaternion(new THREE.Quaternion())));
+  }
+}
+
+// ---- twisting the picked bone about itself (the line from its pivot to its dot)
+function twist(s, fine) {
+  if (!picked) { msg('Pick a dot first.'); return; }
+  if (!ANIM.cur && !M.follow && (picked.userData.off === 'grip' || picked.userData.off === 'maul')) {
+    maulLoose();
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); M.W.decompose(p, q, sc);
+    const ax = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    M.W.compose(p, new THREE.Quaternion().setFromAxisAngle(ax, THREE.MathUtils.degToRad(fine ? 3 : 12) * s).multiply(q), sc); maulHold(); return;
+  }
+  if (typeof picked.userData.off === 'string' && picked.userData.off.startsWith('curl:')) { msg('Drag the fingers up or down to curl them.'); return; }
+  const b = B[picked.userData.turns], p = b.getWorldPosition(new THREE.Vector3()), o = picked.userData.off;
+  const ax = typeof o === 'string' && o.startsWith('bend:') ? B[o.split(':')[2]].getWorldPosition(new THREE.Vector3()).sub(p)
+    : typeof o === 'string' && o.startsWith('twist:') ? B[o.split(':')[1]].getWorldPosition(new THREE.Vector3()).sub(p) : dotPos(picked, new THREE.Vector3()).sub(p);
+  if (ax.lengthSq() < 1e-8) return; ax.normalize();
+  const before = b.quaternion.clone();
+  setWorldQ(b, new THREE.Quaternion().setFromAxisAngle(ax, THREE.MathUtils.degToRad(fine ? 3 : 12) * s).multiply(b.getWorldQuaternion(new THREE.Quaternion())));
+  if (ANIM.cur) animEdit(b, before);
+}
+$('twL').onclick = () => { remember(); twist(1, false); save(); };
+$('twR').onclick = () => { remember(); twist(-1, false); save(); };
+/* W AND S ABOUT THE PART'S OWN X OR Y (2026-11-30, the owner: "give me the option to twist his wrist x and y with w and s keys"): the
+ * "W/S" button goes round tilt-as-you-look (as before) → its own X → its own Y; W turns it one way about that axis, S the other (Shift:
+ * fine), about its own pivot — pick the hand's dot and it is his wrist. Kept as a change like any turn. */
+let WS_MODE = 0; try { WS_MODE = +(localStorage.getItem('samWsMode') || 0) % 3; } catch (e) { /* */ }
+const WS_TXT = ['W/S: tilt it (as you look)', 'W/S: twist it on its own X', 'W/S: twist it on its own Y'];
+function wsText() { if ($('wsMode')) $('wsMode').textContent = WS_TXT[WS_MODE]; }
+function turnOwn(axis, s, fine) {
+  if (!picked) { msg('Pick a dot first.'); return; }
+  if (typeof picked.userData.off === 'string' && picked.userData.off.startsWith('curl:')) { msg('Drag the fingers up or down to curl them.'); return; }
+  const b = B[picked.userData.turns]; if (!b) return;
+  const before = b.quaternion.clone();
+  b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(fine ? 2 : 6) * s));
+  b.updateMatrixWorld(true);
+  if (ANIM.cur) animEdit(b, before);
+  msg(picked.userData.name.split(' —')[0] + ': turned on its own ' + (axis ? 'Y' : 'X') + '.');
+}
+$('wsMode').onclick = () => { WS_MODE = (WS_MODE + 1) % 3; try { localStorage.setItem('samWsMode', String(WS_MODE)); } catch (e) { /* */ } wsText(); $('wsMode').blur(); msg(WS_TXT[WS_MODE] + (WS_MODE ? ' — pick his hand\'s dot to turn his wrist.' : '.')); };
+wsText();
+/* A AND D TWIST THE WHOLE LEG AT THE KNEE (2026-11-30, the owner: "MAKE IT SO I CAN TWISTE WHOLE LEG AT THE KNEE JOINT WITH A AND D"):
+ * with a leg's dot picked (its knee, the leg, the shin), the leg turns about the line from his hip to his ankle — the knee swung in
+ * or out, the foot with it, the hip and the ankle where they are — 6 degrees a press (2 with Shift), kept as a change. */
+function legSideOf(d) { const m = d && /^(Right|Left) (KNEE|leg|shin)/.exec(d.userData.name); return m ? (m[1] === 'Right' ? 'R' : 'L') : null; }
+function twistLeg(s, sg, fine) {
+  const th = B['Thigh_' + s], ft = B['Foot_' + s]; if (!th || !ft) return;
+  model.updateMatrixWorld(true);
+  const hip = th.getWorldPosition(new THREE.Vector3()), ax = ft.getWorldPosition(new THREE.Vector3()).sub(hip).normalize(), before = th.quaternion.clone();
+  setWorldQ(th, new THREE.Quaternion().setFromAxisAngle(ax, THREE.MathUtils.degToRad(fine ? 2 : 6) * sg).multiply(th.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  if (ANIM.cur) animEdit(th, before);
+  msg((s === 'R' ? 'Right' : 'Left') + ' leg twisted at the knee (A / D).');
+}
+// W/A/S/D turn the picked part as you look at it — A/D round your view's up, W/S tilt toward and away from you — about its own pivot
+function turnView(axCam, s, fine) {
+  if (!picked) { msg('Pick a dot first.'); return; }
+  const ax = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, axCam).normalize(), q = new THREE.Quaternion().setFromAxisAngle(ax, THREE.MathUtils.degToRad(fine ? 2 : 6) * s);
+  if (!ANIM.cur && !M.follow && (picked.userData.off === 'grip' || picked.userData.off === 'maul')) {
+    maulLoose(); const p = new THREE.Vector3(), r = new THREE.Quaternion(), sc = new THREE.Vector3(); M.W.decompose(p, r, sc);
+    M.W.compose(p, q.multiply(r), sc); maulHold(); return;
+  }
+  if (typeof picked.userData.off === 'string' && picked.userData.off.startsWith('curl:')) { msg('Drag the fingers up or down to curl them.'); return; }
+  const b = B[picked.userData.turns], before = b.quaternion.clone();
+  setWorldQ(b, q.multiply(b.getWorldQuaternion(new THREE.Quaternion())));
+  if (ANIM.cur) animEdit(b, before);
+}
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !(e.key === ' ' && e.target.type === 'range')) return;
+  if (e.target && e.target.tagName === 'BUTTON' && e.key === ' ') { e.preventDefault(); e.target.blur(); }
+  if (k === ' ' && ANIM.cur) { e.preventDefault(); if (!e.repeat) $('play').click(); return; }
+  if (k === 'b' && !e.repeat && !e.metaKey && !e.ctrlKey) { bonesShow(!BONES_ON); return; }   // (space: play / pause, the owner's ask)
+  if (k === 'q' || k === 'e') { if (!e.repeat) remember(); twist(k === 'q' ? 1 : -1, e.shiftKey); }
+  else if (k === 'a' || k === 'd') { if (!e.repeat) remember(); const ls = legSideOf(picked); if (ls) twistLeg(ls, k === 'a' ? 1 : -1, e.shiftKey); else turnView(1, k === 'a' ? 1 : -1, e.shiftKey); }
+  else if (k === 'w' || k === 's') { if (!e.repeat) remember(); if (WS_MODE) turnOwn(WS_MODE === 1 ? 0 : 1, k === 'w' ? 1 : -1, e.shiftKey); else turnView(0, k === 'w' ? -1 : 1, e.shiftKey); }
+  else if (k === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+});
+addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if ('qewasd'.includes(k)) save(); });
+
+// ---- undo / redo / rest, and the pose kept in this browser after every change
+const past = [], ahead = [];
+function snap() { const s = { q: [], pel: pelvis.position.clone(), free: M.free, W: M.W.clone() }; model.traverse((o) => { if (o.isBone) s.q.push([o, o.quaternion.clone()]); }); return s; }
+function put(s) { for (const [o, q] of s.q) o.quaternion.copy(q); pelvis.position.copy(s.pel); M.W.copy(s.W); if (s.free) M.free = true; else maulToFist(); model.updateMatrixWorld(true); maulHold(); }
+/* UNDO LAST EDIT (2026-12-01, the owner: "make an undo last edit in the poser"): a step is kept only when something changed since the
+ * last one (a click on a dot that moved nothing used to keep a step too, so Undo seemed to do nothing), and in a move a step holds all of
+ * it: the changes, pins, recordings, elbows, the eased turns, the locks (feet flat, left fist, right foot) and a "Go back" to a save. */
+function snapEq(a, b) { if (!a || !b || a.q.length !== b.q.length || !!a.free !== !!b.free || a.pel.distanceToSquared(b.pel) > 1e-12) return false; for (let i = 0; i < a.q.length; i++) if (a.q[i][0] !== b.q[i][0] || Math.abs(a.q[i][1].dot(b.q[i][1])) < 1 - 1e-9) return false; return true; }
+function remember() { if (!model) return; animMark(); const s = snap(); if (!snapEq(s, past[past.length - 1])) past.push(s); if (past.length > 100) past.shift(); ahead.length = 0; }
+function undoLeft(n) { return n ? ' (' + n + ' more back)' : ' (that was the first)'; }
+function undo() {
+  if (ANIM.cur) { const cur = animState(); while (animPast.length && animSame(animPast[animPast.length - 1], cur)) animPast.pop(); if (!animPast.length) { msg('Nothing to undo.'); return; } animAhead.push(cur); animPut(animPast.pop()); msg('Undone' + undoLeft(animPast.length) + '.'); return; }
+  const cur = snap(); while (past.length && snapEq(past[past.length - 1], cur)) past.pop(); if (!past.length) { msg('Nothing to undo.'); return; } ahead.push(cur); put(past.pop()); save(); msg('Undone' + undoLeft(past.length) + '.'); }
+function redo() {
+  if (ANIM.cur) { if (!animAhead.length) { msg('Nothing to redo.'); return; } animPast.push(animState()); animPut(animAhead.pop()); msg('Redone.'); return; }
+  if (!ahead.length) { msg('Nothing to redo.'); return; } past.push(snap()); put(ahead.pop()); save(); msg('Redone.'); }
+$('undo').onclick = undo; $('redo').onclick = redo;
+let ownerHold = null;
+$('reset').onclick = () => { if (ownerHold) { remember(); putPose(ownerHold); save(); msg('Back to your hold.'); return; } remember(); for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); maulToFist(); model.updateMatrixWorld(true); save(); msg('Back to his rest pose.'); };
+$('fist').onclick = () => { remember(); maulToFist(); save(); msg('The maul is back in his grip as he holds it.'); };
+$('follow').onclick = () => {
+  M.follow = !M.follow; $('follow').textContent = 'Maul: ' + (M.follow ? 'in his fist' : 'loose');
+  if (M.follow) { maulFollow(); save(); msg('The maul follows his fist again, held as it is now.'); } else msg('The maul is loose: drag its grip to move it anywhere.');
+};
+function save() { try { localStorage.setItem('samPoseLast', JSON.stringify(pose())); } catch (e) { /* */ } }
+
+// ---- a side copied onto the other: each bone's turn away from its rest, mirrored across his middle
+const restW = new Map();
+function restWorld(o) {
+  if (!restW.size) {
+    const s = snap(); for (const [b, q] of restQ) b.quaternion.copy(q); model.updateMatrixWorld(true);
+    const mqi = model.getWorldQuaternion(new THREE.Quaternion()).invert();
+    model.traverse((b) => { if (b.isBone) restW.set(b, b.getWorldQuaternion(new THREE.Quaternion()).premultiply(mqi)); });
+    put(s);
+  }
+  return restW.get(o);
+}
+function mirror(from, to) {
+  remember(); model.updateMatrixWorld(true);
+  const mq = model.getWorldQuaternion(new THREE.Quaternion()), mqi = mq.clone().invert(), by = {};
+  model.traverse((o) => { if (o.isBone) by[o.name] = o; });
+  const list = []; model.traverse((o) => { if (o.isBone && (o.name.endsWith('_' + from) || o.name.startsWith(from + '_'))) list.push(o); });
+  for (const src of list) {
+    const n = src.name.endsWith('_' + from) ? src.name.slice(0, -1) + to : to + src.name.slice(1), dst = by[n]; if (!dst) continue;
+    const dS = src.getWorldQuaternion(new THREE.Quaternion()).premultiply(mqi).multiply(restWorld(src).clone().invert());
+    const dM = new THREE.Quaternion(dS.x, -dS.y, -dS.z, dS.w);
+    setWorldQ(dst, dM.multiply(restWorld(dst)).premultiply(mq));
+  }
+  save(); msg('The ' + (from === 'L' ? 'left' : 'right') + ' side copied onto the other.');
+}
+$('mirLR').onclick = () => mirror('L', 'R');
+$('mirRL').onclick = () => mirror('R', 'L');
+$('maul').onclick = () => { if (!maul) return; maul.visible = !maul.visible; $('maul').textContent = maul.visible ? 'Hide maul' : 'Show maul'; };
+$('fold').onclick = () => { const m = $('ui').classList.toggle('min'); $('fold').textContent = m ? '+' : '–'; };
+
+// ---- poses: put one on him, and read his
+function putPose(P, keepUndo = true) {
+  if (!P || !P.bones || !model) return false;
+  if (keepUndo) remember();
+  model.traverse((o) => { if (o.isBone && P.bones[o.name]) o.quaternion.fromArray(P.bones[o.name]); });
+  pelvis.position.copy(P.pelvisPos ? new THREE.Vector3().fromArray(P.pelvisPos) : restPel);
+  maulToFist();
+  if (P.maulW) { M.W.fromArray(P.maulW); M.free = true; }
+  model.updateMatrixWorld(true); maulHold();
+  if (M.follow) maulFollow();
+  return true;
+}
+function pose() {
+  model.updateMatrixWorld(true);
+  const mqi = model.getWorldQuaternion(new THREE.Quaternion()).invert(), p0 = pelvis.getWorldPosition(new THREE.Vector3()), k = 3.45 / H;
+  const bones = {}, joints = {};
+  model.traverse((o) => { if (o.isBone && !/^[LR]_(point|middle|ring|pink|thumb)/.test(o.name)) bones[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(5)); });
+  for (const n in B) { const v = B[n].getWorldPosition(new THREE.Vector3()).sub(p0).applyQuaternion(mqi).multiplyScalar(k); joints[n] = [+(-v.x).toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)]; }
+  let haft = null; if (B.Weapon_R) { const h = new THREE.Vector3(0, 1, 0).applyQuaternion(B.Weapon_R.getWorldQuaternion(new THREE.Quaternion()).premultiply(mqi)); haft = [+(-h.x).toFixed(3), +h.y.toFixed(3), +h.z.toFixed(3)]; }
+  const maulW = M.free ? M.W.toArray().map((x) => +x.toFixed(6)) : null;
+  return { maulW, what: 'strong knight pose — joints are metres off his pelvis at the game size (his right, up, ahead); haft is the way the maul\'s head lies; bones are local quaternions [x,y,z,w]', joints, haft, pelvisPos: pelvis.position.toArray().map((x) => +x.toFixed(4)), bones };
+}
+window.stkPose = pose;
+window.stkApplyPose = (P) => { const ok = putPose(P); save(); return ok; };
+$('copy').onclick = async () => {
+  const s = JSON.stringify(pose()); $('out').style.display = 'block'; $('out').value = s; save();
+  try { await navigator.clipboard.writeText(s); msg('Copied — paste it to Claude, or just say "done".'); } catch (e) { $('out').select(); msg('Select the box and copy it (Cmd+C), or just tell Claude "done".'); }
+};
+let menu = [];
+function loadMenu() {
+  fetch('poses/sam_game_poses.json?' + Date.now()).then((r) => r.json()).catch(() => ({ poses: [] })).then((d) => {
+    menu = (d.poses || []).map((q) => Object.assign({}, q, { name: 'His ' + q.name.charAt(0).toLowerCase() + q.name.slice(1) }));
+    try { const s = ownerHold ? JSON.stringify(ownerHold) : localStorage.getItem('samPoseOwner1'); if (s) menu.unshift(Object.assign(JSON.parse(s), { name: 'Your hold (your screenshot) — his default' })); } catch (e) { /* */ }
+    for (const [i, q] of menu.entries()) { const o = document.createElement('option'); o.value = String(i); o.textContent = q.name; $('moves').appendChild(o); }
+  });
+}
+$('moves').onchange = () => { const q = menu[+$('moves').value]; if (q) remember(); if (q && putPose(q)) { save(); msg(q.name + ' — now shape him.'); } $('moves').blur(); };
+
+// ---- THE MOVE PLAYED SLOWLY, AND SHAPED AS IT PLAYS (2026-11-30, the owner: "show me the animation in the preview slowly with this pose
+// in mind and ill tweak it", "save it as i slowly tweak it as it loops play the animations very slow"). His blows as the game plays them
+// (`poses/stk_game_anims.json`, every frame), looped at a fraction of their speed. Grabbing a dot stops it; what you shape is kept as a
+// CHANGE at that moment of the move — the bones you turned, as you left them — and the move passes through it: full at that moment,
+// eased in and out over `SPAN` of the move either side. Kept in this browser after every change; window.stkAnim() gives them all.
+const ANIM = { data: {}, cur: null, t: 0, playing: true, speed: 0.12, keys: {}, pins: {}, rec: {}, adj: {}, poles: {}, wasPlaying: false };
+const SPAN = 0.12;
+try { ANIM.keys = JSON.parse(localStorage.getItem('samAnimKeys') || '{}'); } catch (e) { ANIM.keys = {}; }
+try { ANIM.pins = JSON.parse(localStorage.getItem('samAnimPins') || '{}'); } catch (e) { ANIM.pins = {}; }
+try { ANIM.rec = JSON.parse(localStorage.getItem('samAnimRec') || '{}'); } catch (e) { ANIM.rec = {}; }
+try { ANIM.adj = JSON.parse(localStorage.getItem('samAnimAdj') || 'null') || {}; } catch (e) { ANIM.adj = {}; }
+try { ANIM.poles = JSON.parse(localStorage.getItem('samAnimPoles') || '{}'); } catch (e) { ANIM.poles = {}; }
+/* (THE WIND-UP FURTHER BACK — the owner: "make him swing the hammer a little further back": his hands are furthest back at 0.26-0.30 of
+ * the slam, just over his head; there his upper arms are swung 16 degrees further back at the shoulder and his chest leans 5 more,
+ * eased in from 0.15 and out by 0.41 — the strike from 0.35 and the contact at 0.467 untouched. A turn in his own frame, about his
+ * right-to-left line: [peak, half width, { bone: [axis x, y, z (his model's frame), degrees] }].) */
+if (!ANIM.adj.Slam) ANIM.adj.Slam = [{ t: 0.28, w: 0.13, bones: { b_MF_UpperArm_R: [1, 0, 0, -16], b_MF_UpperArm_L: [1, 0, 0, -16], b_MF_Spine_03: [1, 0, 0, -5] } }];
+/* (AND DOWN THROUGH IT, LIKE A REAL SWING — the owner, with a photo of a man driving a sledgehammer into a tyre: "make him swing down a
+ * little lower and have his arm elbow bend down a little more like a real swing". After the contact (0.467, untouched): at 0.60 his upper
+ * arms 18 degrees further down and forward, his chest 7 and his waist 4 bent over after it, and his elbows turned down to the ground
+ * (`elbowDown`, the fists where they are) — eased in from 0.45 and out by 0.76.) */
+// (bent over further: his arms are at full stretch in front and his belly is in the way of them going lower — his chest 14 and waist 11 carry his shoulders and fists down, as the man in the photo bends)
+if (!ANIM.adj.Slam.some((a) => a.t === 0.6)) ANIM.adj.Slam.push({ t: 0.6, w: 0.16, bones: { b_MF_UpperArm_R: [1, 0, 0, 14], b_MF_UpperArm_L: [1, 0, 0, 14], b_MF_Spine_03: [1, 0, 0, 14], b_MF_Spine_01: [1, 0, 0, 11] }, elbowDown: 1 });
+/* THE SWEEP, BY WHAT HE TAUGHT ON THE SLAM (2026-11-30, the owner: "use what you learned from me changing the other hits and fix his sweep",
+ * then "hes swinging kind of low angle it up a little more and make sure his left arm isnt clipping inside his chest"):
+ *  - wound further back: at 0.20 his waist 6, chest 8 and upper arms 8 degrees further round to his right, both arms bent (`reach`, the
+ *    slam's left arm "too straight") — the head 18 cm further behind him;
+ *  - angled up: through the contact (0.383, the moment untouched) his arms 10 degrees up, and after it the follow-through carried round
+ *    and UP — waist 5, chest 7 round, arms 18 up, bent — not down as the slam's: rising to finish high over his left shoulder;
+ *  - the right foot planted flat (`LOCK_DEF`), his left fist on the haft;
+ *  - and back into the owner's hold from 0.68 (`hold`): the take's guard there held both fists together across him, his left arm straight
+ *    through his chest 5-10 cm — in the hold his left fist is up the haft and nothing is in him (0 cm, 80 moments, `armsIn`/`clearArms`). */
+if (!ANIM.adj.Sweep) ANIM.adj.Sweep = [
+  { t: 0.2, w: 0.14, reach: 0.84, bones: { b_MF_Spine_01: [0, 1, 0, -6], b_MF_Spine_03: [0, 1, 0, -8], b_MF_UpperArm_R: [0, 1, 0, -8], b_MF_UpperArm_L: [0, 1, 0, -8] } },
+  { t: 0.37, w: 0.22, bones: { b_MF_UpperArm_R: [1, 0, 0, -10], b_MF_UpperArm_L: [1, 0, 0, -10] } },
+  { t: 0.58, w: 0.16, reach: 0.86, bones: { b_MF_Spine_01: [0, 1, 0, 5], b_MF_Spine_03: [0, 1, 0, 7], b_MF_UpperArm_R: [1, 0, 0, -18], b_MF_UpperArm_L: [1, 0, 0, -18] } },
+  { t: 0.9, w: 0.22, hold: 1 }, { t: 0, w: 0.12, hold: 1 }];   // (held fully in the hold across the loop's join: the take ends turned another way than it starts — "his left hand is flipping around")
+// kept in this browser at once, and written into the project (tools/poses/stk_anim_keys.json, serve.py's POST) a moment after the last change
+let diskT = 0;
+function animSave() {
+  keysVer++;
+  try { localStorage.setItem('samAnimKeys', JSON.stringify(ANIM.keys)); localStorage.setItem('samAnimPins', JSON.stringify(ANIM.pins)); localStorage.setItem('samAnimRec', JSON.stringify(ANIM.rec)); localStorage.setItem('samAnimAdj', JSON.stringify(ANIM.adj)); localStorage.setItem('samAnimPoles', JSON.stringify(ANIM.poles)); } catch (e) { /* */ }
+  marks(); clearTimeout(diskT);
+  diskT = setTimeout(() => {
+    const post = (f, o) => fetch('poses/' + f, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+    Promise.all([post('sam_anim_keys.json', ANIM.keys), post('sam_anim_pins.json', ANIM.pins), post('sam_anim_rec.json', ANIM.rec), post('sam_anim_adj.json', ANIM.adj), post('sam_anim_poles.json', ANIM.poles)]).then((r) => { if (r.every((x) => x.ok)) $('saved').textContent = 'Saved to the project ' + new Date().toLocaleTimeString(); }).catch(() => { /* */ });
+  }, 600);
+}
+/* HIS MOVES, OUT OF HIS OWN FILE: every clip in samurai.glb played on him and sampled 30 times a second — each bone's turn, his hips'
+ * place (DEF-spine), and any bone the clip moves as well as turns (`pos`) — what the game's mixer plays before its own touches
+ * (`samArmLife`, `samTwoHand`), which it lays on whatever plays, yours included. */
+const SAM_HIDE = new Set([]);   // ("take out rsing cut", the owner, 2026-11-30: off his list — the game does not use it either)
+const SAM_NAME = { run: 'Run', walk: 'Walk', idle: 'Idle', block: 'Block', die: 'Die', taunt: 'Taunt', stagger: 'Stagger', sDown: 'Cut down', sRise: 'Rising cut', sSide: 'Side cut', sSpin: 'Spin kick', sStab: 'Stab', sSwing: 'Swing' };
+const samAnimsP = new Promise((res) => { const go = () => { if (!samGltf || !model) return setTimeout(go, 100);
+  const mixer = new THREE.AnimationMixer(model), anims = [], bonesAll = []; model.traverse((o) => { if (o.isBone) bonesAll.push(o); });
+  const order = ['run', 'walk', 'idle', 'block', 'taunt', 'stagger', 'sDown', 'sRise', 'sSide', 'sSpin', 'sStab', 'sSwing', 'die'];
+  const clips = samGltf.animations.filter((c) => !SAM_HIDE.has(c.name)).sort((a, b) => (order.indexOf(a.name) + 99 * (order.indexOf(a.name) < 0)) - (order.indexOf(b.name) + 99 * (order.indexOf(b.name) < 0)));
+  for (const c of clips) {
+    const moved = new Set(c.tracks.filter((x) => x.name.endsWith('.position')).map((x) => x.name.slice(0, -9)));
+    const a = mixer.clipAction(c); mixer.stopAllAction(); a.reset().play();
+    const N = Math.max(8, Math.round(c.duration * 30)), frames = [];
+    for (let i = 0; i <= N; i++) {
+      a.time = c.duration * i / N; mixer.update(0); model.updateMatrixWorld(true);
+      const bones = {}, pos = {}; for (const o of bonesAll) { bones[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(5)); if (moved.has(o.name) && o !== pelvis) pos[o.name] = o.position.toArray().map((x) => +x.toFixed(5)); }
+      frames.push({ f: +(i / N).toFixed(4), bones, pos, pelvisPos: pelvis.position.toArray().map((x) => +x.toFixed(5)) });
+    }
+    a.stop(); anims.push({ name: SAM_NAME[c.name] || c.name, clip: c.name, dur: +c.duration.toFixed(3), hit: null, frames });
+  }
+  { const idle = clips.find((c) => c.name === 'idle'); samForestInit();
+    if (idle && samKat && B.Hand_R) { const a = mixer.clipAction(idle); mixer.stopAllAction(); a.reset().play(); a.time = 0.3; mixer.update(0); model.updateMatrixWorld(true); samKatOff = B.Hand_R.matrixWorld.clone().invert().multiply(samKat.matrixWorld); a.stop(); } }
+  mixer.stopAllAction(); mixer.uncacheRoot(model);
+  { const idle = anims.find((a) => a.clip === 'idle');
+    if (idle && B.SwordGrip) {
+      const F0 = idle.frames[0];
+      for (const o of bonesAll) { if (F0.bones[o.name]) o.quaternion.fromArray(F0.bones[o.name]); if (F0.pos && F0.pos[o.name]) o.position.fromArray(F0.pos[o.name]); }
+      pelvis.position.fromArray(F0.pelvisPos); model.updateMatrixWorld(true);
+      samPinKatana(); SAM_GUARD_SHOW = true; samGuard(); SAM_GUARD_SHOW = false; samPinKatana(); model.updateMatrixWorld(true);
+      const bones = {}, pos = {}; for (const o of bonesAll) { bones[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(5)); if (F0.pos && F0.pos[o.name]) pos[o.name] = o.position.toArray().map((x) => +x.toFixed(5)); }
+      for (const [o] of FOREST) pos[o.name] = o.position.toArray().map((x) => +x.toFixed(5));
+      const G = { f: 0, bones, pos, pelvisPos: pelvis.position.toArray().map((x) => +x.toFixed(5)) };
+      anims.splice(anims.indexOf(idle) + 1, 0, { name: 'Guard', clip: '_guard', dur: 1.6, hit: null, frames: [G, Object.assign({}, G, { f: 1 })] });
+    }
+  }
+  for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); model.updateMatrixWorld(true);
+  res({ anims });
+}; go(); });
+samAnimsP.then((d) => {
+  for (const a of d.anims || []) { ANIM.data[a.name] = a; const o = document.createElement('option'); o.value = a.name; o.textContent = 'His ' + a.name.toLowerCase(); $('anim').appendChild(o); }
+  for (const n in SAMBASE) samBaseApply(n);   // (a move put back to what's in the game)
+  gameLoad();
+  try { const c = localStorage.getItem('samAnimCur'), sp = localStorage.getItem('samAnimSpeed'); if (sp) { ANIM.speed = +sp; $('speed').value = sp; } if (c && ANIM.data[c]) { $('anim').value = c; setTimeout(() => $('anim').onchange(), 0); } } catch (e) { /* */ }
+  // the overhead the owner posed (his screenshot of the slam), a change at the slam's cock if he has none there yet
+  try {
+    const P = JSON.parse(localStorage.getItem('samPoseOwner2') || 'null');
+    if (P && !(ANIM.keys.Slam && ANIM.keys.Slam.length)) {
+      const keep = ['Clavicle_L', 'UpperArm_L', 'Forearm_L', 'Hand_L', 'Clavicle_R', 'UpperArm_R', 'Forearm_R', 'Hand_R', 'Thigh_R', 'Calf_R', 'Foot_R', 'Thigh_L', 'Calf_L', 'Foot_L', 'Weapon_R'];
+      const bones = {}; for (const k of keep) if (P.bones['b_MF_' + k]) bones['b_MF_' + k] = P.bones['b_MF_' + k];
+      ANIM.keys.Slam = [{ t: 0.33, bones }]; animSave();
+    }
+  } catch (e) { /* */ }
+}).catch(() => { /* none */ });
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), byName = {};
+/* THE MOVE BAKED AND SMOOTHED (the owner: "make his foot not jitter like that and keep his left hand less laggy keep this move the
+ * same"). Measured (`__stkSample`): the game's slam alone jumps where its frames were taken (his hands' path ~30 mm out of line at
+ * 0.14-0.19, the feet at the loop's seam) and your changes close together on his foot and left arm set them wobbling between them
+ * (the right foot's frame-to-frame acceleration 6x the game's, the left hand's 2.6x). So the whole loop — the game's move with your
+ * changes on it — is worked out at `BAKE_N` moments whenever a change changes, and each part's turn is smoothed over time (a
+ * Gaussian `BAKE_SIGMA` moments wide, round the loop): the jitter goes, the shape of the move stays. Played from that. */
+const BAKE_N = 240, BAKE_SIGMA = 2.5;
+// (his left arm a little more: its fist is carried on the haft in the game and its path is the roughest — "keep his left hand less laggy")
+// (and his legs: a held foot turned the toes 33 mm in a frame at the hold's edge — "his foot is glitching again smooth this animation out")
+// (every limb steadier, the owner: "make the limbs not stutter and glitch": both arms as the left was, the legs more)
+const BAKE_SIGMA_OF = (name) => /_(Clavicle|UpperArm|Forearm|Hand)_[LR]$/.test(name) ? 4.5 : /_(Thigh|Calf|Foot|Ball|Toe)_[LR]$/.test(name) ? 5 : BAKE_SIGMA;
+// a held stretch's edges eased: a moment off it takes the nearest held turn by this much, falling off over `REC_FEATHER` moments
+const REC_FEATHER = 7;
+function samRecAt(H, s, out) {   // (a held part's turn at moment s: what you held there, or from the last held turn to the next)
+  if (H[s]) { out.fromArray(H[s]); return true; }
+  let p = -1, q = -1;
+  for (let d = 1; d < BAKE_N; d++) { const k = (s - d + BAKE_N) % BAKE_N; if (H[k]) { p = k; break; } }
+  if (p < 0) return false;
+  for (let d = 1; d < BAKE_N; d++) { const k = (s + d) % BAKE_N; if (H[k]) { q = k; break; } }
+  if (q === p) { out.fromArray(H[p]); return true; }
+  const gap = (q - p + BAKE_N) % BAKE_N, u = ((s - p + BAKE_N) % BAKE_N) / gap;
+  out.slerpQuaternions(new THREE.Quaternion().fromArray(H[p]), new THREE.Quaternion().fromArray(H[q]), u); return true;
+}
+let baked = null;
+function animPose(t) {
+  const A = ANIM.data[ANIM.cur]; if (!A || !model) return;
+  if (!baked || baked.cur !== ANIM.cur || baked.ver !== keysVer) bake();
+  const x = (((t % 1) + 1) % 1) * BAKE_N, i = Math.floor(x) % BAKE_N, j = (i + 1) % BAKE_N, f = x - Math.floor(x);
+  for (const [o, Q] of baked.tracks) { const a = i * 4, b = j * 4; _qa.set(Q[a], Q[a + 1], Q[a + 2], Q[a + 3]); _qb.set(Q[b], Q[b + 1], Q[b + 2], Q[b + 3]); o.quaternion.slerpQuaternions(_qa, _qb, f); }
+  { const P = baked.pel, a = i * 3, b = j * 3; pelvis.position.set(P[a] + (P[b] - P[a]) * f, P[a + 1] + (P[b + 1] - P[a + 1]) * f, P[a + 2] + (P[b + 2] - P[a + 2]) * f); }
+  model.updateMatrixWorld(true);
+  if (baked.plant) plantFoot(baked.plant);   // (planted again after the smoothing: the smoothing must not slide it)
+  if (typeof stkElbowPose === 'function') stkElbowPose();   // (his right elbow not wrung, as the game has it: `stkElbowUntwist`)
+  samPosApply(t, BAKE_N);
+  if (LOCK.leftHaft) leftOnHaft(null, { fistOnly: true });
+  untwist('R'); untwist('L');
+  if (baked.own && baked.own.size) { for (const [o, Q] of baked.tracks) if (baked.own.has(o.name)) { const a = i * 4, b = j * 4; _qa.set(Q[a], Q[a + 1], Q[a + 2], Q[a + 3]); _qb.set(Q[b], Q[b + 1], Q[b + 2], Q[b + 3]); o.quaternion.slerpQuaternions(_qa, _qb, f); } model.updateMatrixWorld(true); }   // (yours: not untwisted)
+  samPinKatana(); samLeftOnHandle(); samLeftWrist();   // (after the untwist; and his left hand on the handle if it holds it, so a save has it there too), which turns the hand)
+  // (each elbow where you put it is worked out with the move — before the arms are cleared of his body; turned again here it put them back in)
+  // (out of his chest is worked out with the move, before its smoothing — applied again here it switched on and off between frames)
+}
+function samOwnSet() {   // (every part you have touched in this move)
+  const S = new Set(), c = ANIM.cur;
+  for (const k of ANIM.keys[c] || []) for (const n in k.bones) S.add(n);
+  for (const n in ANIM.pins[c] || {}) S.add(n);
+  for (const n in ANIM.rec[c] || {}) S.add(n);
+  for (const s of ['L', 'R']) if ((ANIM.poles[c] || {})[s]) for (const b of [B['UpperArm_' + s], B['Forearm_' + s]]) if (b) S.add(b.name);
+  S.delete('SamKatGrip');   // (the sword's own: `samPinKatana` hangs it)
+  return S;
+}
+function samOwnSmooth(o, R, kk) {
+  const K = kk.K, wts = kk.w, S = new Float32Array(BAKE_N * 4), N = BAKE_N;
+  for (let s = 0; s < N; s++) {
+    let x = 0, y = 0, z = 0, w = 0; const rx = R[s * 4], ry = R[s * 4 + 1], rz = R[s * 4 + 2], rw = R[s * 4 + 3];
+    for (let d = -K; d <= K; d++) { const m = ((s + d) % N + N) % N, g = wts[d + K]; let qx = R[m * 4], qy = R[m * 4 + 1], qz = R[m * 4 + 2], qw = R[m * 4 + 3];
+      if (qx * rx + qy * ry + qz * rz + qw * rw < 0) { qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
+      x += qx * g; y += qy * g; z += qz * g; w += qw * g; }
+    const l = Math.hypot(x, y, z, w) || 1; S.set([x / l, y / l, z / l, w / l], s * 4);
+  }
+  // exact again at each moment you changed it: the turn from the smoothed onto yours there, eased from one of your moments to the next
+  const KS = [...new Set((ANIM.keys[ANIM.cur] || []).filter((k) => k.bones[o.name]).map((k) => Math.round(k.t * N) % N))].sort((a, b) => a - b);
+  if (!KS.length) return S;
+  const q = (A, s) => new THREE.Quaternion(A[s * 4], A[s * 4 + 1], A[s * 4 + 2], A[s * 4 + 3]);
+  const C = KS.map((s) => q(R, s).multiply(q(S, s).invert()));
+  const out = new Float32Array(S.length), c = new THREE.Quaternion();
+  for (let s = 0; s < N; s++) {
+    let i = KS.length - 1; for (let k = 0; k < KS.length; k++) if (KS[k] <= s) i = k;
+    const a = KS[i], b = KS[(i + 1) % KS.length], gap = ((b - a + N) % N) || N, u = ((s - a + N) % N) / gap;
+    const e = u * u * (3 - 2 * u);   // (eased out of one of your moments and into the next)
+    c.slerpQuaternions(C[i], C[(i + 1) % KS.length], KS.length === 1 ? 0 : e);
+    const r = c.clone().multiply(q(S, s)); out.set([r.x, r.y, r.z, r.w], s * 4);
+  }
+  return out;
+}
+function bake() {
+  const OWNSET = samOwnSet();
+  const parts = new Set(); const A = ANIM.data[ANIM.cur];
+  if (!byName.ready) { model.traverse((o) => { if (o.isBone) byName[o.name] = o; }); byName.ready = true; }
+  for (const n in A.frames[0].bones) if (byName[n]) parts.add(byName[n]);
+  for (const k of ANIM.keys[ANIM.cur] || []) for (const n in k.bones) if (byName[n]) parts.add(byName[n]);
+  const RC = ANIM.rec[ANIM.cur] || {};
+  for (const n in RC) if (byName[n]) parts.add(byName[n]);
+  const list = [...parts], raw = list.map(() => new Float32Array(BAKE_N * 4)), pel = new Float32Array(BAKE_N * 3);
+  const plant = LOCK.plantR ? plantRef() : null;
+  let lastLQ = null, lastLA = null, lastAlong = undefined;
+  /* (THE LEFT FIST CARRIED ROUND THE SEAM — the owner: "his left hand is flipping around fix this": its turn on the haft is carried on from
+   * the moment before, and the loop's first moment had none before it, so it started fresh and came round to the end turned another way,
+   * 23 degrees in a frame where the loop joins. The last 48 moments are worked first, only to carry the fist's turn into the first.) */
+  for (let s = BAKE_N - 48; s < BAKE_N + BAKE_N; s++) {
+    const warm = s < BAKE_N;
+    bakeStep(warm ? s : s - BAKE_N, warm);
+  }
+  function bakeStep(s, warm) {
+    animPoseRaw(s / BAKE_N);
+    const samS2 = samSnap();
+    for (const n in RC) {   // (what you held there as it played: your turns all round the loop, `samRecAt`)
+      const o = byName[n]; if (!o) continue; const H = RC[n];
+      if (samRecAt(H, s, o.quaternion)) continue;
+      let best = -1, bd = 1e9; for (const key in H) { const k = +key, dd = Math.min((k - s + BAKE_N) % BAKE_N, (s - k + BAKE_N) % BAKE_N); if (dd < bd) { bd = dd; best = k; } }
+      if (best < 0 || bd > REC_FEATHER * 3) continue;
+      const w = Math.exp(-(bd * bd) / (2 * REC_FEATHER * REC_FEATHER)); o.quaternion.slerp(_qa.fromArray(H[best]), w);
+    }
+    const OWN = []; for (const n of OWNSET) { const o = byName[n]; if (o) OWN.push([o, o.quaternion.clone()]); }   // (yours, as you made it)
+    applyAdj(s / BAKE_N);
+    if (typeof stkLunge === 'function') stkLunge(s / BAKE_N);
+    if (typeof stkFeetFlat === 'function') stkFeetFlat(s / BAKE_N);
+    holdIn(s / BAKE_N);
+    if (plant) plantFoot(plant);
+    /* (his left arm moving naturally — the owner: "his left arm is moving too weird fix it make it more natural": the fist sliding up and
+     * down the haft from moment to moment to dodge his chest went; it stays one fist under the right, and the grip is taken forward out of
+     * him instead, `clearArms`) */
+    armsIn(s / BAKE_N);
+    if (LOCK.leftHaft) { const st = { prevA: lastLA }; lastLQ = leftOnHaft(lastLQ, st); lastLA = st.a ?? lastLA; clearArms.along = undefined; gripInReach(); { const st2 = { prevA: lastLA }; lastLQ = leftOnHaft(lastLQ, st2); lastLA = st2.a ?? lastLA; } }
+    untwist('R'); untwist('L');
+    applyPole('R'); applyPole('L');
+    for (const sd of ['L', 'R']) if ((ANIM.poles[ANIM.cur] || {})[sd]) for (const b of [B['UpperArm_' + sd], B['Forearm_' + sd]]) { const e = OWN.find((x) => x[0] === b); if (e) e[1].copy(b.quaternion); }   // (an elbow you placed: the arm as it put it)
+    if (window.__bakeDbg) window.__bakeDbg(s, 'pre');
+    elbowsDown(s / BAKE_N);
+    clearArms();
+    untwist('L'); untwist('R');
+    if (typeof stkFloorKeep === 'function') stkFloorKeep();
+    samCarry(samS2);
+    const ownPut = (gripL) => { for (const [o, q] of OWN) { if (gripL && samIsLeftArm(o)) continue; o.quaternion.copy(q); } model.updateMatrixWorld(true); };   // (his left arm the grip's, when his left hand holds the handle)
+    ownPut(); samPinKatana(); samLeftOnHandle(); samLeftWrist(); ownPut(LOCK.leftHaft); samPinKatana(); samLeftOnHandle(); samLeftWrist();
+    if (window.__bakeDbg) window.__bakeDbg(s, 'post');
+    holdIn.along = undefined; holdIn.k = 0;
+    list.forEach((o, k) => { const q = o.quaternion, R = raw[k]; let x = q.x, y = q.y, z = q.z, w = q.w;
+      if (s > 0 && x * R[s * 4 - 4] + y * R[s * 4 - 3] + z * R[s * 4 - 2] + w * R[s * 4 - 1] < 0) { x = -x; y = -y; z = -z; w = -w; }   // (the same side as the moment before)
+      R.set([x, y, z, w], s * 4); });
+    if (warm) return;
+    samPosRec(s, BAKE_N);
+    pel.set([pelvis.position.x, pelvis.position.y, pelvis.position.z], s * 3);
+  }
+  // the Gaussian, round the loop
+  const kernel = (sg) => { const K = Math.ceil(sg * 3), w = []; let s = 0; for (let d = -K; d <= K; d++) { const g = Math.exp(-(d * d) / (2 * sg * sg)); w.push(g); s += g; } return { K, w, s }; };
+  const SK = samSmoothK();
+  const k0 = kernel(BAKE_SIGMA * SK), K = k0.K, wts = k0.w, ws = k0.s;
+  const OWNSM = new Map();
+  const tracks = list.map((o, k) => {
+    if (OWNSET.has(o.name)) { const S = samOwnSmooth(o, raw[k], kernel(BAKE_SIGMA * SK)); OWNSM.set(o, S.slice()); return [o, S]; }   // (yours: smoothed, exact where you set it)
+    const kk = kernel(BAKE_SIGMA_OF(o.name) * (/SamKatGrip|DEF-hand[LR]$|DEF-forearm[LR]/.test(o.name) ? 1 : SK)), K = kk.K, wts = kk.w;   // (the sword, its fist and forearm at their own smoothing: smoothed more, the blade's quick turns were rounded off, its tip 15 cm off the move)
+    const R = raw[k], S = new Float32Array(BAKE_N * 4);
+    for (let s = 0; s < BAKE_N; s++) {
+      let x = 0, y = 0, z = 0, w = 0; const rx = R[s * 4], ry = R[s * 4 + 1], rz = R[s * 4 + 2], rw = R[s * 4 + 3];
+      for (let d = -K; d <= K; d++) { const m = ((s + d) % BAKE_N + BAKE_N) % BAKE_N, g = wts[d + K]; let qx = R[m * 4], qy = R[m * 4 + 1], qz = R[m * 4 + 2], qw = R[m * 4 + 3];
+        if (qx * rx + qy * ry + qz * rz + qw * rw < 0) { qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
+        x += qx * g; y += qy * g; z += qz * g; w += qw * g; }
+      const l = Math.hypot(x, y, z, w) || 1; S.set([x / l, y / l, z / l, w / l], s * 4);
+    }
+    return [o, S];
+  });
+  const P = new Float32Array(BAKE_N * 3);
+  for (let s = 0; s < BAKE_N; s++) for (let c = 0; c < 3; c++) { let v = 0; for (let d = -K; d <= K; d++) v += pel[(((s + d) % BAKE_N + BAKE_N) % BAKE_N) * 3 + c] * wts[d + K]; P[s * 3 + c] = v / ws; }
+  if (typeof stkFloorKeepBaked === 'function') stkFloorKeepBaked(tracks, P);
+  { const RC2 = ANIM.rec[ANIM.cur] || {};   // (the moments you held a part: exactly as you held them, after the smoothing)
+    const qq = new THREE.Quaternion();
+    for (const [o, S] of tracks) { const H = RC2[o.name]; if (!H || !Object.keys(H).length || (LOCK.leftHaft && samIsLeftArm(o))) continue; for (let s = 0; s < BAKE_N; s++) if (samRecAt(H, s, qq)) S.set([qq.x, qq.y, qq.z, qq.w], s * 4); } }
+  samSteadyHead(tracks);
+  { const TM = new Map(tracks); for (const [o, S] of OWNSM) if (TM.get(o)) TM.get(o).set(S); }   // (yours: not steadied)
+  { const RC3 = ANIM.rec[ANIM.cur] || {}, q3 = new THREE.Quaternion();
+    for (const [o, S] of tracks) { const H = RC3[o.name]; if (!H || !Object.keys(H).length || (LOCK.leftHaft && samIsLeftArm(o))) continue; for (let s = 0; s < BAKE_N; s++) if (samRecAt(H, s, q3)) S.set([q3.x, q3.y, q3.z, q3.w], s * 4); } }
+  samPosSmooth(kernel(5 * SK));
+  baked = { cur: ANIM.cur, ver: keysVer, tracks, pel: P, plant, own: OWNSET };
+}
+/* HIS RIGHT FOOT FLAT ON THE GROUND THE WHOLE TIME (the owner: "just make the right foot flat on the ground the whole time"): where it
+ * stands and how it lies at the start of the move, as he stands before it — and every moment of the move his right leg is reached
+ * there (hip and knee, the bend kept the way it bends), the foot laid flat as it was, the toes as they were */
+function plantRef() {
+  const A = ANIM.data[ANIM.cur]; if (!A || !B.Foot_R || !B.Thigh_R || !B.Calf_R) return null;
+  /* (FLAT, POINTING AHEAD — "just fix the foot": the first frame's foot is turned and tipped, and planted that way it stayed so. The
+   * foot is laid as it lies in his rest pose — flat on its sole, straight ahead — at the rest pose's ankle height over the ground,
+   * where the first frame has it under him) */
+  const keep = []; model.traverse((o) => { if (o.isBone) keep.push([o, o.quaternion.clone()]); }); const pel0 = pelvis.position.clone();
+  for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); model.updateMatrixWorld(true);
+  const restP = B.Foot_R.getWorldPosition(new THREE.Vector3()), restQw = B.Foot_R.getWorldQuaternion(new THREE.Quaternion());
+  const ball = B.Ball_R ? B.Ball_R.quaternion.clone() : null, toe = B.Toe_R ? B.Toe_R.quaternion.clone() : null;
+  const F = A.frames[0];
+  for (const n in F.bones) if (byName[n]) byName[n].quaternion.fromArray(F.bones[n]);
+  if (F.pelvisPos) pelvis.position.fromArray(F.pelvisPos);
+  model.updateMatrixWorld(true);
+  const p = B.Foot_R.getWorldPosition(new THREE.Vector3()); p.y = restP.y;
+  for (const [o, q] of keep) o.quaternion.copy(q); pelvis.position.copy(pel0); model.updateMatrixWorld(true);
+  return { p, q: restQw, ball, toe };
+}
+const _ik1 = new THREE.Vector3(), _ik2 = new THREE.Vector3(), _ik3 = new THREE.Vector3(), _ik4 = new THREE.Vector3(), _ik5 = new THREE.Vector3();
+function plantFoot(P, s = 'R') {
+  model.updateMatrixWorld(true);
+  const up = B['Thigh_' + s], lo = B['Calf_' + s], end = B['Foot_' + s];
+  up.getWorldPosition(_ik1); lo.getWorldPosition(_ik2); end.getWorldPosition(_ik3);
+  const la = _ik1.distanceTo(_ik2), lb = _ik2.distanceTo(_ik3), lt = THREE.MathUtils.clamp(_ik1.distanceTo(P.p), Math.abs(la - lb) + 1e-4, la + lb - 1e-4);
+  const u = _ik4.subVectors(_ik1, _ik2).normalize(), v = _ik5.subVectors(_ik3, _ik2).normalize();
+  const cur = Math.acos(THREE.MathUtils.clamp(u.dot(v), -1, 1)), des = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - lt * lt) / (2 * la * lb), -1, 1));
+  const n = new THREE.Vector3().crossVectors(u, v); if (n.lengthSq() < 1e-10) n.set(1, 0, 0); n.normalize();
+  setWorldQ(lo, new THREE.Quaternion().setFromAxisAngle(n, des - cur).multiply(lo.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  end.getWorldPosition(_ik3); up.getWorldPosition(_ik1);
+  setWorldQ(up, new THREE.Quaternion().setFromUnitVectors(_ik4.subVectors(_ik3, _ik1).normalize(), _ik5.subVectors(P.p, _ik1).normalize()).multiply(up.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  setWorldQ(end, P.q.clone());
+  if (P.ball && B['Ball_' + s]) B['Ball_' + s].quaternion.copy(P.ball);
+  if (P.toe && B['Toe_' + s]) B['Toe_' + s].quaternion.copy(P.toe);
+  model.updateMatrixWorld(true);
+}
+/* A FOOT HELD IN PLACE AS IT PLAYS (the owner: "let me hold the foot in place right now with the animation playing"): grab any dot of a
+ * foot (the foot, the shin, the toes) while the move plays and that whole foot stays where it was on the ground — the leg reached to
+ * it — or goes where you drag it; every moment it passes is recorded (the thigh, the shin, the foot, the toes) and saved as it loops */
+const LEG = ['Thigh', 'Calf', 'Foot', 'Ball', 'Toe'];
+// THE HEEL: behind his ankle along the line of his foot, a third of the ankle-to-ball run, down at the ball's height (the sole)
+function heelAt(s, out) {
+  const a = B['Foot_' + s].getWorldPosition(new THREE.Vector3()), b = B['Ball_' + s].getWorldPosition(new THREE.Vector3());
+  const f = b.clone().sub(a); f.y = 0; const L = f.length(); if (L > 1e-6) f.divideScalar(L);
+  return out.copy(a).addScaledVector(f, -0.35 * L).setY(Math.min(a.y, b.y));
+}
+function footSideOf(d) { const m = /^(Right|Left) (foot|shin|toes)/.exec(d.userData.name); return m ? (m[1] === 'Right' ? 'R' : 'L') : null; }
+/* A LUNGE (2026-11-30, the owner on the knight's thrust: "make him thrust it further out it should look more like a thrust keep animation
+ * the same"): an adjustment with `lunge` drives his hips that far ahead along his front (and `drop` that far down), eased in and out
+ * about its moment like the others, both feet kept planted where they were (`plantFoot`): his whole body and the maul go out with him,
+ * the arms as they are — at the thrust's hit his left arm is already straight (99%), so the reach has to come from the body. */
+function stkLunge(t) {
+  const L = ANIM.adj[ANIM.cur]; if (!L || !L.some((a) => a.lunge)) return;
+  let w = 0, a0 = null; for (const a of L) { if (!a.lunge) continue; const d = Math.min(Math.abs(t - a.t), 1 - Math.abs(t - a.t)) / a.w; if (d >= 1) continue; const k = 1 - d * d * (3 - 2 * d); if (k > w) { w = k; a0 = a; } }
+  if (!a0 || w < 1e-3) return;
+  model.updateMatrixWorld(true);
+  const feet = ['L', 'R'].map((s) => ({ s, p: B['Foot_' + s].getWorldPosition(new THREE.Vector3()), q: B['Foot_' + s].getWorldQuaternion(new THREE.Quaternion()), ball: B['Ball_' + s] ? B['Ball_' + s].quaternion.clone() : null, toe: B['Toe_' + s] ? B['Toe_' + s].quaternion.clone() : null }));
+  const mq = model.getWorldQuaternion(new THREE.Quaternion()), F = new THREE.Vector3(0, 0, 1).applyQuaternion(mq); F.y = 0; F.normalize();
+  const ws = model.getWorldScale(new THREE.Vector3()).y || 1;
+  const tgt = pelvis.getWorldPosition(new THREE.Vector3()).addScaledVector(F, a0.lunge * w * ws); tgt.y -= (a0.drop || 0) * w * ws;
+  pelvis.position.copy(pelvis.parent.worldToLocal(tgt)); model.updateMatrixWorld(true);
+  for (const f of feet) plantFoot(f, f.s);
+}
+// the eased turns laid on at their moments (`ANIM.adj`): each bone turned in the world about an axis of his model's frame, parents first
+function applyAdj(t) {
+  const L = ANIM.adj[ANIM.cur]; if (!L || !L.length) return;
+  const mq = model.getWorldQuaternion(new THREE.Quaternion());
+  model.updateMatrixWorld(true);
+  for (const a of L) {
+    const d = Math.min(Math.abs(t - a.t), 1 - Math.abs(t - a.t)) / a.w; if (d >= 1) continue;
+    const w = 1 - d * d * (3 - 2 * d);
+    for (const n in a.bones) {
+      const o = byName[n]; if (!o) continue; const [x, y, z, deg] = a.bones[n];
+      const ax = new THREE.Vector3(x, y, z).applyQuaternion(mq).normalize();
+      setWorldQ(o, new THREE.Quaternion().setFromAxisAngle(ax, THREE.MathUtils.degToRad(deg) * w).multiply(o.getWorldQuaternion(new THREE.Quaternion())));
+    }
+  }
+}
+/* HIS LEFT FIST ON THE HAFT, LINED UP AS HIS RIGHT (the owner: "make his left hand stay on the weapon lined up perfect like the right"):
+ * the game's own grip — Mesh2Motion's mount in the left hand (in the hand's frame: L to the middle knuckle, K the knuckle line, P = L x K;
+ * the haft through the fist along `LM.haft`, the grip at `LM.grip`, at a 0.1091 m hand) put on the haft one fist below the right (0.13 m
+ * at the mannequin's hand, scaled to his), the haft through it the way it runs through his right fist (both thumbs to the head); his
+ * left arm reached there, the elbow out and down; the fist's turn carried on from the moment before, so it never flips */
+const LM = { haft: [0.2125, 0.9772, -0.0046], grip: [0.0884, -0.0191, 0.0339], len: 0.1091, below: 0.13 };
+let LMloc = null;
+function leftMount() {
+  if (LMloc) return LMloc;
+  const h = B.Hand_L, md = B.L_middle1, ix = B.L_point1, pk = B.L_pink1; if (!h || !md || !ix || !pk) return null;
+  model.updateMatrixWorld(true);
+  const inv = h.matrixWorld.clone().invert(), loc = (o) => o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+  const mk = loc(md), L = mk.clone().normalize(), K = loc(ix).sub(loc(pk)); K.addScaledVector(L, -K.dot(L)).normalize();
+  const P = new THREE.Vector3().crossVectors(L, K), inF = (c) => L.clone().multiplyScalar(c[0]).addScaledVector(K, c[1]).addScaledVector(P, c[2]);
+  const k = mk.length() / LM.len;
+  const ws = h.getWorldScale(new THREE.Vector3()).x;
+  LMloc = { axis: inF(LM.haft).normalize(), grip: inF(LM.grip).multiplyScalar(k), handWorld: mk.length() * ws };
+  return LMloc;
+}
+const _lh1 = new THREE.Vector3(), _lh2 = new THREE.Vector3(), _lh3 = new THREE.Vector3(), _lh4 = new THREE.Vector3();
+function leftOnHaft(prevQ, o = {}) {
+  const M = leftMount(), W = B.Weapon_R; if (!M || !W) return prevQ;
+  model.updateMatrixWorld(true);
+  const g = W.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3(0, 1, 0).applyQuaternion(W.getWorldQuaternion(new THREE.Quaternion())).normalize();
+  const along = o.along !== undefined ? o.along : holdIn.along !== undefined ? holdIn.along : -LM.below * (M.handWorld / LM.len);
+  const target = g.clone().addScaledVector(dir, along);
+  // the fist's turn: from the one before (or the move's own), laid so its haft-way runs along the haft
+  const h = B.Hand_L, base = prevQ ? prevQ.clone() : h.getWorldQuaternion(new THREE.Quaternion());
+  const ax = M.axis.clone().applyQuaternion(base).normalize();
+  const qd = new THREE.Quaternion().setFromUnitVectors(ax, dir).multiply(base);
+  /* (toward the hold, its left fist as the hold turns it, laid on the haft: carried from the moment before alone, it rolled 35 degrees in
+   * a twentieth of a second as he came into the hold — "his left hand is flipping around") */
+  if (holdIn.k > 0 && holdIn.qL && !o.fistOnly) { const qh = holdIn.qL.clone(), axh = M.axis.clone().applyQuaternion(qh).normalize(); qh.premultiply(new THREE.Quaternion().setFromUnitVectors(axh, dir)); qd.slerp(qh, holdIn.k); }
+  const ws = h.getWorldScale(new THREE.Vector3());
+  const wrist = target.clone().sub(M.grip.clone().multiply(ws).applyQuaternion(qd));
+  if (o.fistOnly) { setWorldQ(h, qd); return qd; }   // (on playback: the smoothed arm kept as it is, only the fist turned onto the haft)
+  // the arm reached to the wrist (two bones, the elbow out to his left and down)
+  const up = B.UpperArm_L, lo = B.Forearm_L;
+  up.getWorldPosition(_lh1); lo.getWorldPosition(_lh2); h.getWorldPosition(_lh3);
+  const la = _lh1.distanceTo(_lh2), lb = _lh2.distanceTo(_lh3), lt = THREE.MathUtils.clamp(_lh1.distanceTo(wrist), Math.abs(la - lb) + 1e-4, la + lb - 1e-4);
+  const u = new THREE.Vector3().subVectors(_lh1, _lh2).normalize(), v = new THREE.Vector3().subVectors(_lh3, _lh2).normalize();
+  const cur = Math.acos(THREE.MathUtils.clamp(u.dot(v), -1, 1)), des = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - lt * lt) / (2 * la * lb), -1, 1));
+  const n = new THREE.Vector3().crossVectors(u, v); if (n.lengthSq() < 1e-10) n.set(1, 0, 0); n.normalize();
+  setWorldQ(lo, new THREE.Quaternion().setFromAxisAngle(n, des - cur).multiply(lo.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  h.getWorldPosition(_lh3); up.getWorldPosition(_lh1);
+  setWorldQ(up, new THREE.Quaternion().setFromUnitVectors(_lh4.subVectors(_lh3, _lh1).normalize(), _lh2.subVectors(wrist, _lh1).normalize()).multiply(up.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  // the elbow swung about the shoulder-wrist line toward out and down (the wrist stays) — the swing carried on from the moment before:
+  // overhead the way "out and down" lies about that line turns over between two moments, and the elbow popped 29 mm (`__stkSample`)
+  if (!o.noPole) { const mq = model.getWorldQuaternion(new THREE.Quaternion()); up.getWorldPosition(_lh1); lo.getWorldPosition(_lh2); h.getWorldPosition(_lh3);
+    const axl = _lh4.subVectors(_lh3, _lh1).normalize(), e = _lh2.clone().sub(_lh1); e.addScaledVector(axl, -e.dot(axl));
+    const KP = (ANIM.poles[ANIM.cur] || {}).L;
+    const pole = (KP ? new THREE.Vector3(KP[0], KP[1], KP[2]) : new THREE.Vector3(1, -0.8, -0.3)).applyQuaternion(mq); pole.addScaledVector(axl, -pole.dot(axl));
+    if (e.lengthSq() > 1e-8 && pole.lengthSq() > 1e-8) {
+      e.normalize(); pole.normalize(); let a = Math.atan2(new THREE.Vector3().crossVectors(e, pole).dot(axl), e.dot(pole)) * (KP ? 1 : 0.6);
+      if (o.prevA !== undefined && o.prevA !== null) { let d = a - o.prevA; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; a = o.prevA + THREE.MathUtils.clamp(d, -0.12, 0.12); }
+      o.a = a;
+      // (the elbow placed at that angle round the ring, each bone aimed, none rolled — `swingElbow`)
+      const tgt = _lh1.clone().add(e.clone().applyAxisAngle(axl, a).multiplyScalar(0.5));
+      swingElbow('L', tgt, 1);
+    } }
+  model.updateMatrixWorld(true);
+  setWorldQ(h, qd);
+  return qd;
+}
+// a forearm's turn about its own length (elbow to wrist), against its upper arm, away from how it lies at his rest — degrees
+function armTwist(s) {
+  const up = B['UpperArm_' + s], fo = B['Forearm_' + s], h = B['Hand_' + s]; if (!up || !fo || !h) return 0;
+  const rel = fo.quaternion.clone(), rest = restQ.get(fo);
+  const d = rest.clone().invert().multiply(rel);              // (in the forearm's rest frame)
+  const axis = h.position.clone().normalize();                // (the forearm's length, in its own frame)
+  const p = new THREE.Vector3(d.x, d.y, d.z), proj = axis.clone().multiplyScalar(p.dot(axis));
+  const tw = new THREE.Quaternion(proj.x, proj.y, proj.z, d.w).normalize();
+  let a = 2 * Math.atan2(proj.length() * Math.sign(p.dot(axis) || 1), tw.w === 0 ? 0 : d.w); a = THREE.MathUtils.radToDeg(a); if (a > 180) a -= 360; if (a < -180) a += 360;
+  return a;
+}
+/* AN ELBOW NOT WRUNG (the owner: "make his right elbow as thick as the left it looks twisted making it smaller"): his right forearm was
+ * turned ~145 degrees about its own length at the elbow (the game turns his right fist onto the haft), the left 7-55 — and the skin at an
+ * elbow wrings thin where the turn is. Past 60 degrees, half the turn is taken off the forearm and given to the wrist (a forearm turns
+ * along its length, not at the elbow), the fist's turn kept exactly, so the maul is where it was. */
+function untwist(s) {
+  const fo = B['Forearm_' + s], h = B['Hand_' + s]; if (!fo || !h) return;
+  const a = armTwist(s); if (Math.abs(a) <= 60) return;
+  const off = a * 0.5;
+  const keep = h.getWorldQuaternion(new THREE.Quaternion());
+  fo.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(h.position.clone().normalize(), -THREE.MathUtils.degToRad(off)));
+  model.updateMatrixWorld(true);
+  setWorldQ(h, keep);
+}
+/* AN ELBOW PUT WHERE YOU WANT IT, THE REST KEPT (the owner: "let me pull this elbow closer to me but keep other joints in tacked"): the
+ * arm swung about the line from its shoulder to its wrist until the elbow points at `target` — the shoulder, the wrist and the fist's
+ * turn stay as they are — `k` of the way. Where you leave it is kept for the whole move as the way that elbow points (`ANIM.poles`,
+ * in his model's frame, off that line); the left arm's grip on the haft follows it. */
+/* (AS AN ELBOW MOVES, NOT A WRUNG ARM — the owner: "it just twists it i want to full put out like a elbow would move". Turned about the
+ * shoulder-wrist line the whole arm rolled with it. Now the elbow is put where it is pulled — on the ring an elbow can reach with the
+ * shoulder and the wrist where they are — and each bone is only AIMED: the upper arm from the shoulder at the new elbow, the forearm
+ * from it at the wrist, by the shortest turn, so neither rolls; the fist's own turn kept.) */
+function swingElbow(s, target, k = 1) {
+  const up = B['UpperArm_' + s], lo = B['Forearm_' + s], h = B['Hand_' + s]; if (!up || !lo || !h) return;
+  model.updateMatrixWorld(true);
+  const a = up.getWorldPosition(new THREE.Vector3()), e = lo.getWorldPosition(new THREE.Vector3()), w = h.getWorldPosition(new THREE.Vector3());
+  const ax = w.clone().sub(a).normalize();
+  const c = a.clone().addScaledVector(ax, e.clone().sub(a).dot(ax));           // (the ring's centre on the line, its radius the elbow's distance off it)
+  const ev = e.clone().sub(c), r = ev.length(), tv = target.clone().sub(c); tv.addScaledVector(ax, -tv.dot(ax));
+  if (r < 1e-6 || tv.lengthSq() < 1e-10) return;
+  let ne = c.clone().addScaledVector(tv.normalize(), r);
+  if (k < 1) ne = e.clone().lerp(ne, k).sub(c).normalize().multiplyScalar(r).add(c);
+  const keep = h.getWorldQuaternion(new THREE.Quaternion());
+  setWorldQ(up, new THREE.Quaternion().setFromUnitVectors(e.clone().sub(a).normalize(), ne.clone().sub(a).normalize()).multiply(up.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  const e2 = lo.getWorldPosition(new THREE.Vector3()), w2 = h.getWorldPosition(new THREE.Vector3());
+  setWorldQ(lo, new THREE.Quaternion().setFromUnitVectors(w2.sub(e2).normalize(), w.clone().sub(e2).normalize()).multiply(lo.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  setWorldQ(h, keep);
+}
+// the way an elbow points now, off its shoulder-wrist line, in his model's frame
+function elbowPole(s) {
+  model.updateMatrixWorld(true);
+  const a = B['UpperArm_' + s].getWorldPosition(new THREE.Vector3()), e = B['Forearm_' + s].getWorldPosition(new THREE.Vector3()), w = B['Hand_' + s].getWorldPosition(new THREE.Vector3());
+  const ax = w.sub(a).normalize(), ev = e.sub(a); ev.addScaledVector(ax, -ev.dot(ax));
+  return ev.normalize().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert());
+}
+// an elbow turned to the way kept for it (if one is)
+function applyPole(s) {
+  const P = (ANIM.poles[ANIM.cur] || {})[s]; if (!P) return;
+  model.updateMatrixWorld(true);
+  const a = B['UpperArm_' + s].getWorldPosition(new THREE.Vector3());
+  swingElbow(s, a.add(new THREE.Vector3(P[0], P[1], P[2]).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(H)), 1);
+}
+/* HIS ELBOWS OUT OF HIS CHEST (the owner, at 0.17 s of the slam: "just pull this joint closer during these frames when his elbow clips
+ * through his chest"). His torso as a solid — its radius about the line from his pelvis to his neck, 20 slices by 18 bearings round it,
+ * off his skinned torso as he stands at rest (the game's `stkTorso`) — and at every moment each arm's elbow, and the middles of its upper
+ * arm and forearm, tried against it with the arm's thickness; where one is in, the elbow is pulled out (`swingElbow`: the shoulder and
+ * the fist where they are) as far as the deepest is in, and tried again. Only the moments it clips are touched. */
+const TS = 20, TB = 18;
+let TORSO = null;
+function torsoBuild() {
+  if (TORSO !== null) return TORSO;
+  TORSO = false;
+  let body = null; model.traverse((o) => { if (o.isSkinnedMesh && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o; });
+  if (!body || !B.Pelvis || !B.Neck || !B.Spine_03) return TORSO;
+  const keep = []; model.traverse((o) => { if (o.isBone) keep.push([o, o.quaternion.clone()]); }); const pel0 = pelvis.position.clone();
+  for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); model.updateMatrixWorld(true); body.updateMatrixWorld(true);
+  const T = { fwL: new THREE.Vector3(0, 0, 1).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(B.Spine_03.getWorldQuaternion(new THREE.Quaternion()).invert()),
+    rad: new Float32Array(TS * TB), p0: new THREE.Vector3(), up: new THREE.Vector3(), fw: new THREE.Vector3(), rt: new THREE.Vector3(), H: 1 };
+  torsoFrame(T);
+  const g = body.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, sk = body.skeleton, v = new THREE.Vector3();
+  for (let k = 0; k < pos.count; k++) {
+    let best = -1, bw = 0; for (let j = 0; j < 4; j++) { const wj = sw.getComponent(k, j); if (wj > bw) { bw = wj; best = si.getComponent(k, j); } }
+    const bn = sk.bones[best]; if (bw <= 0.6 || !bn || !/Spine|Neck|Pelvis/.test(bn.name)) continue;
+    v.fromBufferAttribute(pos, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld);
+    const c = torsoCell(T, v); if (c && c.r > T.rad[c.i]) T.rad[c.i] = c.r;
+  }
+  for (let s = 0; s < TS; s++) for (let a = 0; a < TB; a++) { const i = s * TB + a; if (!T.rad[i]) T.rad[i] = Math.max(T.rad[s * TB + (a + 1) % TB], T.rad[s * TB + (a + TB - 1) % TB]); }
+  for (const [o, q] of keep) o.quaternion.copy(q); pelvis.position.copy(pel0); model.updateMatrixWorld(true);
+  return (TORSO = T);
+}
+function torsoFrame(T) {
+  B.Pelvis.getWorldPosition(T.p0); B.Neck.getWorldPosition(T.up).sub(T.p0); T.H = T.up.length() || 1; T.up.divideScalar(T.H);
+  T.fw.copy(T.fwL).applyQuaternion(B.Spine_03.getWorldQuaternion(new THREE.Quaternion())); T.fw.addScaledVector(T.up, -T.fw.dot(T.up)).normalize();
+  T.rt.crossVectors(T.up, T.fw);
+}
+const _tc = { i: 0, r: 0, x: 0, z: 0 };
+function torsoCell(T, p) {
+  const dx = p.x - T.p0.x, dy = p.y - T.p0.y, dz = p.z - T.p0.z;
+  const h = (dx * T.up.x + dy * T.up.y + dz * T.up.z) / T.H; if (h < 0 || h >= 1) return null;
+  const x = dx * T.rt.x + dy * T.rt.y + dz * T.rt.z, z = dx * T.fw.x + dy * T.fw.y + dz * T.fw.z;
+  const a = ((Math.floor((Math.atan2(x, z) + Math.PI) / (2 * Math.PI) * TB) % TB) + TB) % TB;
+  _tc.i = Math.floor(h * TS) * TB + a; _tc.r = Math.hypot(x, z); _tc.x = x; _tc.z = z; return _tc;
+}
+// (`minH`: only the torso from that height up — his chest, not the belt and the skirt his fists swing down past)
+const CHEST_MIN_H = 0.45;
+function torsoIn(T, p, pad, out, minH = CHEST_MIN_H) {
+  const c = torsoCell(T, p); if (!c || c.r < 1e-5) return 0;
+  if (Math.floor(c.i / TB) / TS < minH) return 0;
+  const d = T.rad[c.i] + pad - c.r; if (d <= 0) return 0;
+  out.copy(T.rt).multiplyScalar(c.x / c.r).addScaledVector(T.fw, c.z / c.r); return d;
+}
+/* (NOT AT ALL — the owner: "now his left arm twists weird make it not clip into his body at all". His left fist is held on the haft close
+ * in to his chest, so no elbow could take his forearm out of it, and turning the elbow round its ring wrung the arm. Instead, as the game
+ * does (`stkArmsClear`): wherever an elbow, a forearm or a wrist of either arm is in his body, the whole grip is carried out — his right
+ * arm reached to its wrist moved on (the fist's turn kept, so the maul goes with it), his left fist put back on the haft there — the
+ * way out of every point that is in, by the deepest, toward his front, and tried again. The move's smoothing takes it in and out.) */
+function reachArm(s, target) {
+  const up = B['UpperArm_' + s], lo = B['Forearm_' + s], h = B['Hand_' + s]; if (!up || !lo || !h) return;
+  const keep = h.getWorldQuaternion(new THREE.Quaternion());
+  model.updateMatrixWorld(true);
+  const a = up.getWorldPosition(new THREE.Vector3()), e = lo.getWorldPosition(new THREE.Vector3()), w = h.getWorldPosition(new THREE.Vector3());
+  const la = a.distanceTo(e), lb = e.distanceTo(w), lt = THREE.MathUtils.clamp(a.distanceTo(target), Math.abs(la - lb) + 1e-4, la + lb - 1e-4);
+  const u = a.clone().sub(e).normalize(), v = w.clone().sub(e).normalize();
+  const cur = Math.acos(THREE.MathUtils.clamp(u.dot(v), -1, 1)), des = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - lt * lt) / (2 * la * lb), -1, 1));
+  const n = new THREE.Vector3().crossVectors(u, v); if (n.lengthSq() < 1e-10) return; n.normalize();
+  setWorldQ(lo, new THREE.Quaternion().setFromAxisAngle(n, des - cur).multiply(lo.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  const w2 = h.getWorldPosition(new THREE.Vector3());
+  setWorldQ(up, new THREE.Quaternion().setFromUnitVectors(w2.sub(a).normalize(), target.clone().sub(a).normalize()).multiply(up.getWorldQuaternion(new THREE.Quaternion())));
+  model.updateMatrixWorld(true);
+  setWorldQ(h, keep);
+}
+/* (HIS LEFT FIST SLIDES ON THE HAFT TO STAY OUT OF HIM — measured: the slam's own left arm is clear of his body; put one fist under the
+ * right on the haft it went 14 cm into his chest at 0.1, and carrying the grip out only halved it. So at each moment the fist takes the
+ * place on the haft nearest one fist below the right — or the place it had the moment before — where the left arm is clear of him:
+ * still round the haft, still lined up as the right.) */
+function leftArmIn(T, pad) {
+  model.updateMatrixWorld(true); torsoFrame(T);
+  const e = B.Forearm_L.getWorldPosition(new THREE.Vector3()), w = B.Hand_L.getWorldPosition(new THREE.Vector3()), o = new THREE.Vector3();
+  let worst = 0; for (const p of [e, e.clone().lerp(w, 0.35), e.clone().lerp(w, 0.7), w]) worst = Math.max(worst, torsoIn(T, p, pad, o));
+  return worst;
+}
+function leftSlide(prevQ, st) {
+  const T = torsoBuild(), M = leftMount(); if (!T || !M) return leftOnHaft(prevQ, st);
+  const pad = 0.06 * H / 2.07, base = -LM.below * (M.handWorld / LM.len), unit = M.handWorld;   // (a fist's breadth)
+  const save = []; for (const n of ['UpperArm_L', 'Forearm_L', 'Hand_L']) save.push([B[n], B[n].quaternion.clone()]);
+  const cands = [st.prevAlong ?? base, base]; for (let k = 1; k <= 6; k++) { cands.push(base - k * unit * 0.5, base + k * unit * 0.5); }
+  let best = null;
+  for (const al of cands) {
+    for (const [o, q] of save) o.quaternion.copy(q);
+    const s2 = { prevA: st.prevA, along: al }; const q = leftOnHaft(prevQ, s2);
+    const d = leftArmIn(T, pad), cost = d * 10 + Math.abs(al - (st.prevAlong ?? base)) * 0.6 + Math.abs(al - base) * 0.3;
+    if (!best || cost < best.cost) best = { al, cost, q, a: s2.a };
+    if (d < 0.003 && al === cands[0]) break;
+  }
+  for (const [o, q] of save) o.quaternion.copy(q);
+  const s3 = { prevA: st.prevA, along: best.al }; const q = leftOnHaft(prevQ, s3);
+  st.a = s3.a; st.prevAlong = best.al;
+  return q;
+}
+/* (HIS LEFT ARM BENT, NOT STRAINING STRAIGHT ACROSS HIM — the owner: "all i need is this left arm to not do this it clips into him and is too
+ * straight". Measured: at 0.06-0.12 the haft is held 1.14-1.26 of his left arm's length from his left shoulder — out of its reach, so the
+ * arm went dead straight (bent 2-4 degrees) and through his chest. Wherever the left fist's place on the haft is further than `L_REACH`
+ * of his arm from that shoulder, the grip — his right arm reached, the maul with it — is brought in toward the shoulder until it is not,
+ * and the left fist put back on it: the arm then holds it bent.) */
+const L_REACH = 0.8;   // (0.88 left the loop's start and end still 6-8 cm in him)
+function gripInReach() {
+  if (!B.Weapon_R) return;   // (the knight's maul: the samurai's left hand is `samLeftOnHandle`'s)
+  const M = leftMount(); if (!M || !LOCK.leftHaft) return;
+  for (let it = 0; it < 6; it++) {
+    model.updateMatrixWorld(true);
+    const sh = B.UpperArm_L.getWorldPosition(new THREE.Vector3()), el = B.Forearm_L.getWorldPosition(new THREE.Vector3()), wr = B.Hand_L.getWorldPosition(new THREE.Vector3());
+    const len = sh.distanceTo(el) + el.distanceTo(wr);
+    const g = B.Weapon_R.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3(0, 1, 0).applyQuaternion(B.Weapon_R.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    const tgt = g.clone().addScaledVector(dir, -LM.below * (M.handWorld / LM.len));
+    const r = tgt.distanceTo(sh) / len; if (r <= L_REACH) break;
+    const move = tgt.clone().sub(sh).normalize().multiplyScalar(-(r - L_REACH) * len);   // (straight in toward his shoulder)
+    reachArm('R', B.Hand_R.getWorldPosition(new THREE.Vector3()).add(move));
+    leftOnHaft(B.Hand_L.getWorldQuaternion(new THREE.Quaternion()), { noPole: true });
+  }
+}
+/* (INTO THE OWNER'S HOLD — an `ANIM.adj` entry with `hold` turns his shoulders, arms, fists and the maul toward the hold he posed (`ownerHold`,
+ * the game's `assets/strong-hold.json`) over its width, and his left fist slides up the haft toward where the hold has it. Made for the
+ * sweep, which came back to a guard with both fists together across him and his left arm straight through his chest, 5-8 cm in; the game
+ * stands him in that hold before and after every blow, so from it and back into it.) */
+function holdIn(t) {
+  holdIn.along = undefined; holdIn.k = 0;
+  const L = ANIM.adj[ANIM.cur]; if (!L || !ownerHold) return;
+  let k = 0;
+  for (const a of L) { if (!a.hold) continue; const d = Math.min(Math.abs(t - a.t), 1 - Math.abs(t - a.t)) / a.w; if (d >= 1) continue; k = Math.max(k, (1 - d * d * (3 - 2 * d)) * a.hold); }
+  if (k < 0.001) return;
+  const M = leftMount(), W = B.Weapon_R, C = B.Spine_03; if (!M || !W || !C) return;
+  /* (the hold measured once, the whole of it put on him: his right fist's place and turn in his chest's frame, and where his left fist is
+   * along the haft — then taken off) */
+  if (!holdIn.ref) {
+    const keep = []; model.traverse((o) => { if (o.isBone) keep.push([o, o.quaternion.clone()]); });
+    for (const [o] of keep) { const q = ownerHold.bones[o.name]; if (q) o.quaternion.fromArray(q); }
+    model.updateMatrixWorld(true);
+    const ci = C.matrixWorld.clone().invert(), cq = C.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const g = W.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3(0, 1, 0).applyQuaternion(W.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    const grip = B.Hand_L.getWorldPosition(new THREE.Vector3()).add(M.grip.clone().multiply(B.Hand_L.getWorldScale(new THREE.Vector3())).applyQuaternion(B.Hand_L.getWorldQuaternion(new THREE.Quaternion())));
+    holdIn.ref = { p: B.Hand_R.getWorldPosition(new THREE.Vector3()).applyMatrix4(ci), q: cq.clone().multiply(B.Hand_R.getWorldQuaternion(new THREE.Quaternion())), qL: cq.clone().multiply(B.Hand_L.getWorldQuaternion(new THREE.Quaternion())), at: grip.sub(g).dot(dir) };
+    for (const [o, q] of keep) o.quaternion.copy(q);
+    model.updateMatrixWorld(true);
+  }
+  /* (the right fist carried there and turned there — the shortest turn of the fist, so the maul's head takes the short way round; turning
+   * each arm bone toward the hold's instead swung the head in a loop down through the floor) */
+  const R = holdIn.ref, h = B.Hand_R;
+  const P = R.p.clone().applyMatrix4(C.matrixWorld), Q = C.getWorldQuaternion(new THREE.Quaternion()).multiply(R.q);
+  const tgt = h.getWorldPosition(new THREE.Vector3()).lerp(P, k), q = h.getWorldQuaternion(new THREE.Quaternion()).slerp(Q, k);
+  setWorldQ(h, q); model.updateMatrixWorld(true);
+  reachArm('R', tgt); setWorldQ(h, q); model.updateMatrixWorld(true);
+  const def = -LM.below * (M.handWorld / LM.len);
+  holdIn.along = def + (R.at - def) * Math.min(1, k * 3);
+  holdIn.k = k; holdIn.qL = C.getWorldQuaternion(new THREE.Quaternion()).multiply(R.qL);   /* (and his left fist turned as the hold has it: `leftOnHaft`) */   /* (the left fist up the haft sooner than the rest: coming back across him it was still under the right, its arm straight through his chest) */
+}
+/* (BOTH ARMS BENT THROUGH A STRETCH — what the owner taught on the slam's left arm ("it clips into him and is too straight", `gripInReach`)
+ * for both arms and any move: an `ANIM.adj` entry with `reach` brings the grip in toward whichever shoulder holds it at full stretch,
+ * until that arm reaches no more than `reach` of its length — eased in and out over the entry's width, so a blow's contact, where a
+ * real swing is at full stretch, is left as it is. Made for the sweep, whose arms were straight from its wind-up to its follow-through.) */
+function armsIn(t) {
+  armsIn.want = 1;
+  const L = ANIM.adj[ANIM.cur]; if (!L) return;
+  let want = 1;
+  for (const a of L) { if (!a.reach) continue; const d = Math.min(Math.abs(t - a.t), 1 - Math.abs(t - a.t)) / a.w; if (d >= 1) continue; const k = 1 - d * d * (3 - 2 * d); want = Math.min(want, 1 - (1 - a.reach) * k); }
+  armsIn.want = want;
+  if (want >= 0.999) return;
+  for (const s of ['R', 'L']) for (let it = 0; it < 4; it++) {
+    model.updateMatrixWorld(true);
+    const sh = B['UpperArm_' + s].getWorldPosition(new THREE.Vector3()), el = B['Forearm_' + s].getWorldPosition(new THREE.Vector3()), wr = B['Hand_' + s].getWorldPosition(new THREE.Vector3());
+    const len = sh.distanceTo(el) + el.distanceTo(wr), r = sh.distanceTo(wr) / len; if (r <= want + 0.005) break;
+    const move = wr.sub(sh).normalize().multiplyScalar(-(r - want) * len);
+    reachArm('R', B.Hand_R.getWorldPosition(new THREE.Vector3()).add(move));
+    if (LOCK.leftHaft) leftOnHaft(B.Hand_L.getWorldQuaternion(new THREE.Quaternion()), { noPole: true });
+    else if (s === 'L') break;
+  }
+}
+function clearArms() {
+  const T = torsoBuild(); if (!T) return;
+  const pad = 0.06 * H / 2.07, o = new THREE.Vector3();
+  /* (where an arm is to stay bent, `armsIn`, its elbow is swung out of him first, the fist where it is: pushed out by the grip instead, the
+   * maul went forward until both arms were straight again — the sweep's wind-up, 85 degrees of bend back to 2) */
+  const bent = (armsIn.want ?? 1) < 0.999;
+  if (bent) for (let it = 0; it < 10; it++) {
+    model.updateMatrixWorld(true); torsoFrame(T); let any = false;
+    for (const s of ['L', 'R']) {
+      const e = B['Forearm_' + s].getWorldPosition(new THREE.Vector3()), w = B['Hand_' + s].getWorldPosition(new THREE.Vector3());
+      let worst = 0, way = new THREE.Vector3();
+      for (const p of [e, e.clone().lerp(w, 0.35)]) { const d = torsoIn(T, p, pad, o); if (d > worst) { worst = d; way.copy(o); } }
+      if (worst > 0.004) { any = true; swingElbow(s, e.clone().addScaledVector(way.normalize(), Math.min(0.1, worst * 2)), 1); }
+    }
+    if (!any) break;
+  }
+  for (let it = 0; it < 6; it++) {
+    model.updateMatrixWorld(true); torsoFrame(T);
+    let worst = 0; const way = new THREE.Vector3();
+    for (const s of ['L', 'R']) {
+      const e = B['Forearm_' + s].getWorldPosition(new THREE.Vector3()), w = B['Hand_' + s].getWorldPosition(new THREE.Vector3());
+      for (const p of [e, e.clone().lerp(w, 0.35), e.clone().lerp(w, 0.7), w]) { const d = torsoIn(T, p, pad, o); if (d > 0) { way.addScaledVector(o, d); worst = Math.max(worst, d); } }
+    }
+    if (worst < 0.004 || way.lengthSq() < 1e-10) break;
+    // (forward, out in front of him — as a man reaches a sledgehammer down past his body — with only a little of the way out round him)
+    way.normalize().multiplyScalar(0.35).addScaledVector(T.fw, 1); way.y = Math.min(way.y, 0); way.normalize();
+    const wr = B.Hand_R.getWorldPosition(new THREE.Vector3()).addScaledVector(way, worst * 1.3 + 0.01);
+    reachArm('R', wr);
+    if (LOCK.leftHaft) leftOnHaft(B.Hand_L.getWorldQuaternion(new THREE.Quaternion()), { noPole: true, along: clearArms.along });
+    else reachArm('L', B.Hand_L.getWorldPosition(new THREE.Vector3()).addScaledVector(way, worst * 1.3 + 0.01));
+    // an elbow still in: swung out off his body a little at a time (the fist where it is), never a big turn at once
+    model.updateMatrixWorld(true); torsoFrame(T);
+    for (const s of ['L', 'R']) {
+      const e = B['Forearm_' + s].getWorldPosition(new THREE.Vector3()), d = torsoIn(T, e, pad, o);
+      if (d > 0.004) swingElbow(s, e.clone().addScaledVector(o.normalize(), Math.min(0.06, d * 1.5)), 1);
+    }
+  }
+}
+// the elbows turned down toward the ground through an `elbowDown` stretch (each round its shoulder-wrist line, the fist where it is)
+function elbowsDown(t) {
+  const L = ANIM.adj[ANIM.cur]; if (!L) return;
+  for (const a of L) {
+    if (!a.elbowDown) continue;
+    const d = Math.min(Math.abs(t - a.t), 1 - Math.abs(t - a.t)) / a.w; if (d >= 1) continue;
+    const w = (1 - d * d * (3 - 2 * d)) * a.elbowDown;
+    for (const s of ['R', 'L']) {
+      model.updateMatrixWorld(true);
+      const e = B['Forearm_' + s].getWorldPosition(new THREE.Vector3());
+      swingElbow(s, e.add(new THREE.Vector3(0, -1, 0).multiplyScalar(0.25 * H / 2.07)), w);
+    }
+  }
+}
+function animPoseRaw(t) {
+  const A = ANIM.data[ANIM.cur]; if (!A || !model) return;
+  if (!byName.ready) { model.traverse((o) => { if (o.isBone) byName[o.name] = o; }); byName.ready = true; }
+  const N = A.frames.length - 1, x = THREE.MathUtils.clamp(t, 0, 1) * N, i = Math.min(N - 1, Math.floor(x)), f = x - i, F0 = A.frames[i], F1 = A.frames[i + 1];
+  for (const n in F0.bones) { const o = byName[n]; if (!o) continue; _qa.fromArray(F0.bones[n]); _qb.fromArray(F1.bones[n] || F0.bones[n]); o.quaternion.slerpQuaternions(_qa, _qb, f); }
+  if (F0.pelvisPos && F1.pelvisPos) pelvis.position.fromArray(F0.pelvisPos).lerp(_v.fromArray(F1.pelvisPos), f);
+  if (F0.pos) for (const n in F0.pos) { const o = byName[n]; if (o && F1.pos && F1.pos[n]) o.position.fromArray(F0.pos[n]).lerp(_v.fromArray(F1.pos[n]), f); }
+  { const mk = samMoveK(); if (mk < 0.999) {   // (the movement slider: toward the move's first moment)
+      const R0 = A.frames[0];
+      for (const n in R0.bones) { const o = byName[n]; if (o) o.quaternion.slerp(_qb.fromArray(R0.bones[n]), 1 - mk); }
+      if (R0.pelvisPos) pelvis.position.lerp(_v.fromArray(R0.pelvisPos), 1 - mk);
+      if (R0.pos) for (const n in R0.pos) { const o = byName[n]; if (o) o.position.lerp(_v.fromArray(R0.pos[n]), 1 - mk); } } }
+  const samS = samSnap();
+  /* YOUR CHANGES STICK (the owner: "it is reverting my changes"): each is kept as a turn ON TOP of the move at its moment — the move's
+   * own pose there undone, yours put on — and that turn is carried on from your change to your next change of the same bone, eased
+   * from one to the next, round the loop; a bone you changed once keeps that change all through the move. */
+  const T = animTracks();
+  for (const n in T) {
+    const o = byName[n], L = T[n]; if (!o) continue;
+    /* (one smooth curve through all of a part's changes, round the loop — Catmull-Rom through each pair with its neighbours either side;
+     * eased to a stop at every change, a foot with ten of them moved in starts and stops: "his foot is lagging") */
+    const d = carriedD(L, t, _qd);
+    if (!F0.bones[n]) o.quaternion.copy(restQ.get(o));   // (a finger: the move does not carry it)
+    o.quaternion.multiply(d);
+  }
+  /* A CHANGE FOR JUST ITS MOMENT, SMOOTH (2026-11-30, the owner: "make sure all my moves when i move then pause it save it for that
+   * instant and make it smooth" — "just that instant"): exact at the moment it was made, eased in and out over `momentSpan` either
+   * side (a half-cosine), the move as it was beyond; two of a part's changes nearer than that run smoothly from one to the other. */
+  const MT = animTracks.M || {}, S = momentSpan(A);
+  for (const n in MT) {
+    const o = byName[n], L = MT[n]; if (!o) continue;
+    if (!T[n] && !F0.bones[n]) o.quaternion.copy(restQ.get(o));
+    const m = L.length; let ia = m - 1; for (let k = 0; k < m; k++) if (L[k].t <= t) ia = k;
+    const a = L[ia], b = L[(ia + 1) % m], da = ((t - a.t) % 1 + 1) % 1, db = ((b.t - t) % 1 + 1) % 1, gap = m > 1 ? ((((b.t - a.t) % 1) + 1) % 1 || 1) : 1;
+    const bump = (x) => x >= S ? 0 : 0.5 * (1 + Math.cos(Math.PI * x / S));
+    if (m > 1 && gap <= 2 * S) {   // (through a run of changes: one smooth curve, no stop at each — eased to a stop at every one, his kicking foot wiggled: "Make his right leg foot not wiggle like that")
+      const p0 = L[(ia - 1 + m) % m], p3 = L[(ia + 2) % m], g0 = ((a.t - p0.t) % 1 + 1) % 1, g2 = ((p3.t - b.t) % 1 + 1) % 1;
+      catmull(m > 2 && g0 <= 2 * S ? p0.e : a.e, a.e, b.e, m > 2 && g2 <= 2 * S ? p3.e : b.e, da / gap, _qm); }
+    else if (da <= db) _qm.identity().slerp(a.e, bump(da)); else _qm.identity().slerp(b.e, bump(db));
+    o.quaternion.multiply(_qm);
+  }
+  // a pinned part is held where it was put, all through the move
+  const PN = ANIM.pins[ANIM.cur] || {};
+  for (const n in PN) { const o = byName[n]; if (o) o.quaternion.fromArray(PN[n]); }
+  model.updateMatrixWorld(true);
+  samCarry(samS);
+  samPinKatana();
+  samLeftOnHandle();
+  samLeftWrist();
+}
+// your carried changes of a part at t: one smooth curve through them round the loop (one: that turn all through)
+const _qm = new THREE.Quaternion();
+function carriedD(L, t, out) {
+  if (!L || !L.length) return out.identity();
+  if (L.length === 1) return out.copy(L[0].d);
+  const m = L.length; let i = m - 1; for (let k = 0; k < m; k++) if (L[k].t <= t) i = k;
+  const P0 = L[(i - 1 + m) % m], P1 = L[i], P2 = L[(i + 1) % m], P3 = L[(i + 2) % m];
+  const span = ((P2.t - P1.t + 1) % 1) || 1, u = (((t - P1.t) + 1) % 1) / span;
+  return catmull(P0.d, P1.d, P2.d, P3.d, u, out);
+}
+// how far either side of its moment a just-this-moment change reaches: ~0.35 s of the move, between 5% and 20% of it
+function momentSpan(A) { return THREE.MathUtils.clamp(0.35 / Math.max(0.1, (A && A.dur) || 1), 0.05, 0.2); }
+// a Catmull-Rom curve through four turns (each brought to the same side as the one before, so the curve never goes the long way round)
+const _c0 = new THREE.Quaternion(), _c2 = new THREE.Quaternion(), _c3 = new THREE.Quaternion();
+function catmull(q0, q1, q2, q3, u, out) {
+  const near = (q, ref, o) => { o.copy(q); if (o.dot(ref) < 0) o.set(-o.x, -o.y, -o.z, -o.w); return o; };
+  const a = near(q0, q1, _c0), c = near(q2, q1, _c2), d = near(q3, c, _c3), b = q1, u2 = u * u, u3 = u2 * u;
+  const f = (p0, p1, p2, p3) => 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+  return out.set(f(a.x, b.x, c.x, d.x), f(a.y, b.y, c.y, d.y), f(a.z, b.z, c.z, d.z), f(a.w, b.w, c.w, d.w)).normalize();
+}
+// per bone, its changes in time order with the turn each puts on the move (worked out again whenever the changes change)
+const _qd = new THREE.Quaternion();
+let tracksFor = null, tracksVer = -1, keysVer = 0;
+function baseAt(name, t) {
+  const A = ANIM.data[ANIM.cur], N = A.frames.length - 1, x = THREE.MathUtils.clamp(t, 0, 1) * N, i = Math.min(N - 1, Math.floor(x)), f = x - i;
+  const q0 = A.frames[i].bones[name], q1 = A.frames[i + 1].bones[name];
+  if (!q0) return restQ.get(byName[name]).clone();
+  return new THREE.Quaternion().fromArray(q0).slerp(new THREE.Quaternion().fromArray(q1 || q0), f);
+}
+function animTracks() {
+  if (tracksFor === ANIM.cur && tracksVer === keysVer) return animTracks.T;
+  const T = {}, M = {};
+  for (const k of ANIM.keys[ANIM.cur] || []) for (const n in k.bones) {
+    if (!byName[n] || (k.mb && k.mb[n])) continue;
+    const d = baseAt(n, k.t).invert().multiply(new THREE.Quaternion().fromArray(k.bones[n]));
+    (T[n] || (T[n] = [])).push({ t: k.t, d });
+  }
+  for (const n in T) T[n].sort((a, b) => a.t - b.t);
+  // (a change for just its moment: the turn from what the move and your carried changes have there onto what you left it at)
+  for (const k of ANIM.keys[ANIM.cur] || []) for (const n in k.bones) {
+    if (!byName[n] || !(k.mb && k.mb[n])) continue;
+    const c = T[n] ? carriedD(T[n], k.t, new THREE.Quaternion()) : new THREE.Quaternion();
+    const e = baseAt(n, k.t).multiply(c).invert().multiply(new THREE.Quaternion().fromArray(k.bones[n]));
+    (M[n] || (M[n] = [])).push({ t: k.t, e });
+  }
+  for (const n in M) M[n].sort((a, b) => a.t - b.t);
+  tracksFor = ANIM.cur; tracksVer = keysVer; animTracks.T = T; animTracks.M = M;
+  return T;
+}
+function keyHere(make) {
+  const L = ANIM.keys[ANIM.cur] || (ANIM.keys[ANIM.cur] = []);
+  let k = L.find((q) => Math.abs(q.t - ANIM.t) < 0.5 / BAKE_N);   // (the same frame only: within 0.02 a change at the next frames went into the last one, kept at ITS moment — "IT KEEPS REVERTING ANYTHING I DO IN THAT EXACT MOMENT")
+  if (!k && make) { k = { t: +ANIM.t.toFixed(4), bones: {} }; L.push(k); L.sort((a, b) => a.t - b.t); }
+  return k;
+}
+const animPast = [], animAhead = [];
+function animState() { const c = ANIM.cur, A = ANIM.data && ANIM.data[c]; return { s: JSON.stringify({ k: ANIM.keys, p: ANIM.pins, r: ANIM.rec, e: ANIM.poles, a: ANIM.adj, L: LOCKS }), c, fr: A && A.frames, b: typeof STKBASE !== 'undefined' ? STKBASE[c] : undefined }; }
+function animSame(x, y) { return !!x && !!y && x.s === y.s && x.c === y.c && x.fr === y.fr && x.b === y.b; }
+function animPut(S) {
+  const s = JSON.parse(S.s); ANIM.keys = s.k || {}; ANIM.pins = s.p || {}; ANIM.rec = s.r || {}; ANIM.poles = s.e || {}; if (s.a) ANIM.adj = s.a;
+  if (s.L) { for (const n in LOCKS) delete LOCKS[n]; Object.assign(LOCKS, s.L); lockSave(); if (typeof lockText === 'function') lockText(); if (typeof stkFlatText === 'function') stkFlatText(); }
+  const A = ANIM.data && ANIM.data[S.c]; if (A && S.fr) A.frames = S.fr;
+  if (typeof STKBASE !== 'undefined' && S.c) { if (S.b) STKBASE[S.c] = S.b; else delete STKBASE[S.c]; try { localStorage.setItem('samBase', JSON.stringify(STKBASE)); } catch (e) { /* */ } }
+  baked = null; animSave();
+}
+function animMark() { if (!ANIM.cur) return; const s = animState(); if (!animSame(animPast[animPast.length - 1], s)) animPast.push(s); if (animPast.length > 100) animPast.shift(); animAhead.length = 0; }
+/* A CHANGE TO THE WHOLE MOVE (the owner: "some changes just revert back it looks like i didnt change anything" — a small change next to
+ * one of his earlier ones was blended straight back into it a moment later). By default what you do to a part is done to it all
+ * through the move: the turn you gave it (before -> after, in its own frame) is laid onto every change it already has, or, if it has
+ * none, kept as one; so at the moment you are looking at it is exactly as you left it, and its motion either side keeps its shape.
+ * "Just this moment" keeps the old way: a change at this moment only, the move blending to and from it. */
+/* AND A PART HELD WHERE YOU PUT IT (the owner: "make the joint stay where i move it throughout a slow animation which saves as it loops"):
+ * the default — moving a part PINS it, its turn held as you left it all through the move (`ANIM.pins`), while the loop plays on */
+/* (2026-11-30, the owner: "revert to the last one i liked" — the hold is off; a part moved shifts its motion all through, as before) */
+const MODES = ['shift', 'moment'], MODE_TXT = { pin: 'Moving a part: holds it there all through', shift: 'Changes: whole move', moment: 'Changes: just this moment' };
+let mode = 'moment', wholeMove = false;   // (just this moment by default, 2026-11-30: "save it for that instant and make it smooth")
+/* (ANY WAY YOU WANT IT — the owner: "make the joints bend anyway i want it for the animation": `SPIN` drags turn a joint every way, like
+ * rolling a ball under your hand — across the screen about your view's up, up and down it about your view's side; and the two holds the
+ * move keeps for you — his left fist on the haft, his right foot flat — can each be let go so they never undo what you shape) */
+let SPIN = false;
+/* (EACH MOVE ITS OWN, 2026-11-30 — every one of his moves is here now: a right foot planted flat is the slam's, not the walk's, and the
+ * draw is one-handed. By default the left fist holds the haft in all but the draw, the deaths and the fall, and only the slam plants
+ * the right foot; what you set for a move is kept for that move.) */
+const LOCKS = {};
+const LOCK_DEF = (n) => ({ leftHaft: false, plantR: false, leftWrist: n !== 'Die' });   // (the knight's maul and his planted foot: not the samurai's)
+function lockOf() { const n = (typeof ANIM !== 'undefined' && ANIM.cur) || '_pose'; return LOCKS[n] || (LOCKS[n] = LOCK_DEF(n)); }
+const LOCK = { get leftHaft() { return lockOf().leftHaft; }, set leftHaft(v) { lockOf().leftHaft = v; }, get plantR() { return lockOf().plantR; }, set plantR(v) { lockOf().plantR = v; }, get leftWrist() { return lockOf().leftWrist !== false; }, set leftWrist(v) { lockOf().leftWrist = v; } };
+function lockSave() { try { localStorage.setItem('samLocksBy', JSON.stringify(LOCKS)); } catch (e) { /* */ } }
+try {
+  Object.assign(LOCKS, JSON.parse(localStorage.getItem('samLocksBy') || '{}'));
+  const was = JSON.parse(localStorage.getItem('samLocks') || 'null'); if (was && !LOCKS.Slam) LOCKS.Slam = { leftHaft: was.leftHaft !== false, plantR: was.plantR !== false };   // (the slam's, set before each move had its own)
+  SPIN = localStorage.getItem('samSpin') === '1';
+} catch (e) { /* */ }
+/* HOLDING A PART AS IT PLAYS RECORDS IT (the owner: "make the animation keep playing when i grab something but make that part freeze it
+ * should save in real time as it loops"): every moment the loop passes while you hold a part, that part's turn as you hold it is
+ * written for that moment (`ANIM.rec`, one of `BAKE_N` moments round the loop, the ones skipped between frames filled in), and saved
+ * a second at a time as it goes; let go and the move is worked out again with them, smoothed into what is either side */
+let recSaveT = 0;
+function recordHold(bone, q, d) {
+  if (samIsFinger(bone)) { samPinFinger(bone, q); d.wrote = true; const now = performance.now(); if (now - recSaveT > 1000) { recSaveT = now; animSaveNoBake(); } return; }
+  const R = (ANIM.rec[ANIM.cur] || (ANIM.rec[ANIM.cur] = {})), T = R[bone.name] || (R[bone.name] = {});
+  const s = Math.floor(ANIM.t * BAKE_N) % BAKE_N, v = q.toArray().map((x) => +x.toFixed(5));
+  if (d.lastS < 0) T[s] = v;
+  else { let k = d.lastS; let guard = 0; while (k !== s && guard++ < BAKE_N) { k = (k + 1) % BAKE_N; T[k] = v; } }
+  d.lastS = s; d.wrote = true;
+  const now = performance.now(); if (now - recSaveT > 1000) { recSaveT = now; animSaveNoBake(); }
+}
+function animSaveNoBake() { const v = keysVer; animSave(); keysVer = v; }
+const samIsFinger = (o) => !!(o && /^DEF-(f_|thumb)/.test(o.name));
+function samPinFinger(bone, q) {
+  const n = bone.name; (ANIM.pins[ANIM.cur] || (ANIM.pins[ANIM.cur] = {}))[n] = q.toArray().map((x) => +x.toFixed(5));
+  if (ANIM.rec[ANIM.cur]) delete ANIM.rec[ANIM.cur][n];
+  for (const k of ANIM.keys[ANIM.cur] || []) delete k.bones[n];
+  if (ANIM.keys[ANIM.cur]) ANIM.keys[ANIM.cur] = ANIM.keys[ANIM.cur].filter((k) => Object.keys(k.bones).length);
+}
+function samLeftFree(bone) {   // (a part of his left arm you moved: nothing pulls it back)
+  if (!ANIM.cur || !samIsLeftArm(bone)) return;
+  let said = [];
+  if (SAMLH[ANIM.cur]) { delete SAMLH[ANIM.cur]; samLeftHoldSave(); said.push('the hold on the handle'); }
+  if (/^DEF-handL/.test(bone.name) && LOCK.leftWrist) { LOCK.leftWrist = false; lockSave(); lockText(); said.push('the wrist grip'); }
+  if (said.length) setTimeout(() => msg('His left arm is yours in this move — let go of ' + said.join(' and ') + '.'), 50);
+}
+function samHoldToShift(o, s) {   // (a hold let go carries on as a change to the whole move)
+  const R = ANIM.rec[ANIM.cur] && ANIM.rec[ANIM.cur][o.name]; if (!R || !R[s]) return;
+  const t0 = ANIM.t; animPoseRaw(s / BAKE_N);
+  const before = o.quaternion.clone(), after = new THREE.Quaternion().fromArray(R[s]), n = o.name, L = ANIM.keys[ANIM.cur] || (ANIM.keys[ANIM.cur] = []);
+  const e = before.clone().invert().multiply(after); let any = false;
+  for (const k of L) if (k.bones[n]) { k.bones[n] = new THREE.Quaternion().fromArray(k.bones[n]).multiply(e).toArray().map((x) => +x.toFixed(5)); any = true; }
+  if (!any) { const tt = +(s / BAKE_N).toFixed(4); let k = L.find((q) => Math.abs(q.t - tt) < 0.002); if (!k) { k = { t: tt, bones: {} }; L.push(k); L.sort((a, b) => a.t - b.t); } k.bones[n] = after.toArray().map((x) => +x.toFixed(5)); }
+  ANIM.t = t0;
+}
+function animEdit(bone, before) {
+  if (!ANIM.cur || !bone || bone === B.Weapon_R || !before) return;
+  samLeftFree(bone);
+  if (samIsFinger(bone) && mode !== 'moment') { samPinFinger(bone, bone.quaternion); animSave(); return; }   // (pinned all through only when changes are for the whole move)
+  const n = bone.name, after = bone.quaternion.clone(), L = ANIM.keys[ANIM.cur] || (ANIM.keys[ANIM.cur] = []);
+  if (mode === 'pin') { (ANIM.pins[ANIM.cur] || (ANIM.pins[ANIM.cur] = {}))[n] = after.toArray().map((x) => +x.toFixed(5)); animSave(); return; }
+  if (ANIM.pins[ANIM.cur]) delete ANIM.pins[ANIM.cur][n];   // (shaped any other way, a part is no longer held)
+  /* WHAT YOU DO LAST WINS (2026-11-30, the owner: "IT KEEPS REVERTING ANYTHING I DO IN THAT EXACT MOMENT LEAVE IT HOW IT IS WHEN I WANT
+   * TO ADJUST EACH FRAME IN REAL TIME"): a part held as the move played is let go of where you change it now (its held moments either
+   * side of this one, as far as the change reaches); and an arm whose elbow you placed is yours again once you turn the arm itself. */
+  { const R = ANIM.rec[ANIM.cur] && ANIM.rec[ANIM.cur][n];
+    if (R) { const s0 = Math.round(ANIM.t * BAKE_N), w = wholeMove ? BAKE_N : Math.ceil(momentSpan(ANIM.data[ANIM.cur]) * BAKE_N);
+      for (const key in R) { const d = Math.min(((+key - s0) % BAKE_N + BAKE_N) % BAKE_N, ((s0 - +key) % BAKE_N + BAKE_N) % BAKE_N); if (d <= w) delete R[key]; }
+      if (!Object.keys(R).length) delete ANIM.rec[ANIM.cur][n]; }
+    const P = ANIM.poles[ANIM.cur];
+    if (P) for (const sd of ['L', 'R']) if (P[sd] && [B['UpperArm_' + sd], B['Forearm_' + sd], B['Clavicle_' + sd]].includes(bone)) delete P[sd]; }
+  /* (AND WHAT YOU DID IS WHAT IS KEPT: the turn you gave it, from what you saw to where you left it, laid on the move as it is before its
+   * smoothing — kept as "where you left it" outright, the smoothing between the move and what you see took 2-3 degrees off every change,
+   * and every press of W after the first started from the smaller one: four presses of 6 degrees kept 15) */
+  const eSeen = before.clone().invert().multiply(after);
+  if (!ANIM.playing) ANIM.t = Math.round(ANIM.t * BAKE_N) / BAKE_N;   // (on the bake's own frame, so it shows exactly as you left it there — a 480th of the move at most)
+  // (a poser that shows your parts exactly as you left them at your moments — the samurai's, `samOwnSet` — keeps where you left it as it is)
+  let afterRaw = after;
+  if (typeof samOwnSet !== 'function' && typeof stkOwnHas !== 'function') { animPoseRaw(ANIM.t); afterRaw = bone.quaternion.clone().multiply(eSeen); bone.quaternion.copy(after); bone.updateMatrixWorld(true); }
+  if (wholeMove) {
+    const e = before.clone().invert().multiply(after); let any = false;
+    for (const k of L) if (k.bones[n]) { k.bones[n] = new THREE.Quaternion().fromArray(k.bones[n]).multiply(e).toArray().map((x) => +x.toFixed(5)); any = true; }
+    if (!any) { const k = keyHere(true); k.bones[n] = afterRaw.toArray().map((x) => +x.toFixed(5)); if (k.mb) delete k.mb[n]; }
+  } else { const k = keyHere(true); k.bones[n] = afterRaw.toArray().map((x) => +x.toFixed(5)); (k.mb || (k.mb = {}))[n] = 1; }   // (just this moment: `animTracks` M)
+  animSave();
+}
+function animKeep(bone) { if (!ANIM.cur || !bone || bone === B.Weapon_R) return; const k = keyHere(true); k.bones[bone.name] = bone.quaternion.toArray().map((x) => +x.toFixed(5)); animSave(); }
+function marks() {
+  const el = $('marks'); el.innerHTML = '';
+  for (const k of ANIM.keys[ANIM.cur] || []) { const m = document.createElement('div'); m.style.cssText = `position:absolute;left:calc(${k.t * 100}% - 3px);top:0;width:6px;height:8px;border-radius:2px;background:var(--hot)`; m.title = 'your change'; el.appendChild(m); }
+  const A = ANIM.data[ANIM.cur];
+  if (A && A.hit) { const m = document.createElement('div'); m.style.cssText = `position:absolute;left:calc(${A.hit * 100}% - 1px);top:0;width:2px;height:8px;background:#ff5a3c`; m.title = 'the blow lands'; el.appendChild(m); }
+}
+$('anim').onchange = () => {
+  ANIM.cur = $('anim').value || null; try { localStorage.setItem('samAnimCur', ANIM.cur || ''); } catch (e) { /* */ } $('animUI').style.display = ANIM.cur ? 'block' : 'none';
+  if (ANIM.cur) { maulToFist(); ANIM.t = 0; ANIM.playing = true; $('play').textContent = 'Pause'; msg('His ' + ANIM.cur.toLowerCase() + ', slowly. Grab a dot to shape him.'); }
+  marks(); lockText(); gameText(); $('smooth').value = String(samSmoothK()); $('steadyHead').value = String(samHeadK()); if ($('moveAmt')) $('moveAmt').value = String(samMoveK()); $('anim').blur();
+};
+function lockText() { if ($('lockW')) $('lockW').textContent = 'Left wrist to the handle: ' + (LOCK.leftWrist ? 'on' : 'off'); $('lockL').textContent = 'Left hand on handle: ' + (LOCK.leftHaft ? 'on' : 'off'); $('lockF').textContent = 'Right foot planted: ' + (LOCK.plantR ? 'on' : 'off'); $('spin').textContent = SPIN ? 'Drag: spin it any way' : 'Drag: point it'; }
+$('spin').onclick = () => { SPIN = !SPIN; try { localStorage.setItem('samSpin', SPIN ? '1' : '0'); } catch (e) { /* */ } lockText(); msg(SPIN ? 'Drag any dot to turn that joint any way: across, and up and down.' : 'Drag a dot to point that part where you pull it.'); };
+$('lhHold').onclick = () => { if (!ANIM.cur) { msg('Pick a move first.'); return; } samLeftHoldTake(); msg('His left hand stays there on the handle all through his ' + ANIM.cur.toLowerCase() + '.'); };
+$('lhFree').onclick = () => { if (!ANIM.cur) return; delete SAMLH[ANIM.cur]; samLeftHoldSave(); msg('His left hand is free again in his ' + ANIM.cur.toLowerCase() + '.'); };
+$('lockW').onclick = () => { LOCK.leftWrist = !LOCK.leftWrist; lockSave(); keysVer++; lockText(); msg(LOCK.leftWrist ? 'His left wrist turns his fist onto the handle.' : 'His left wrist is yours: shape it any way.'); };
+$('lockL').onclick = () => { animMark(); LOCK.leftHaft = !LOCK.leftHaft; lockSave(); keysVer++; lockText(); msg(LOCK.leftHaft ? 'His left hand holds the handle again.' : 'His left arm is yours: shape it any way.'); };
+$('lockF').onclick = () => { animMark(); LOCK.plantR = !LOCK.plantR; lockSave(); keysVer++; lockText(); msg(LOCK.plantR ? 'His right foot is planted flat again.' : 'His right leg is yours: shape it any way.'); };
+lockText();
+$('whole').onclick = () => {
+  mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length]; wholeMove = mode !== 'moment'; $('whole').textContent = MODE_TXT[mode];
+  msg(mode === 'shift' ? 'What you change now stays changed all through the move.' : 'What you change now is at this moment only; the move blends to and from it.');
+};
+$('unpin').onclick = () => {
+  const P = ANIM.pins[ANIM.cur]; const b = picked && B[picked.userData.turns];
+  if (!P || !b || !P[b.name]) { msg('Pick a part that is held (moved while holding) to let it go.'); return; }
+  animMark(); delete P[b.name]; animSave(); msg(picked.userData.name.split(' —')[0] + ' moves with the animation again.');
+};
+$('play').onclick = () => { ANIM.playing = !ANIM.playing; $('play').textContent = ANIM.playing ? 'Pause' : 'Play'; };
+$('moveAmt').oninput = () => { if (!ANIM.cur) return; SAMMOVE[ANIM.cur] = +$('moveAmt').value; try { localStorage.setItem('samMove', JSON.stringify(SAMMOVE)); } catch (e) { /* */ } keysVer++; msg(SAMMOVE[ANIM.cur] <= 0.001 ? 'He holds still in it now: shape him.' : 'He moves ' + Math.round(SAMMOVE[ANIM.cur] * 100) + '% of this move.'); };
+$('steadyHead').oninput = () => { if (!ANIM.cur) return; SAMHEAD[ANIM.cur] = +$('steadyHead').value; try { localStorage.setItem('samHead', JSON.stringify(SAMHEAD)); } catch (e) { /* */ } keysVer++; msg('His head ' + (SAMHEAD[ANIM.cur] > 0 ? 'held ' + Math.round(SAMHEAD[ANIM.cur] * 100) + '% steadier' : 'as the move has it') + ' in his ' + ANIM.cur.toLowerCase() + '.'); };
+$('smooth').oninput = () => { if (!ANIM.cur) return; SAMSMOOTH[ANIM.cur] = +$('smooth').value; try { localStorage.setItem('samSmooth', JSON.stringify(SAMSMOOTH)); } catch (e) { /* */ } keysVer++; msg('His ' + ANIM.cur.toLowerCase() + ' smoothed x' + SAMSMOOTH[ANIM.cur].toFixed(1) + '.'); };
+$('speed').oninput = () => { ANIM.speed = +$('speed').value; try { localStorage.setItem('samAnimSpeed', String(ANIM.speed)); } catch (e) { /* */ } };
+$('time').oninput = () => { ANIM.t = +$('time').value; ANIM.playing = false; $('play').textContent = 'Play'; };
+$('delKey').onclick = () => { animMark(); const L = ANIM.keys[ANIM.cur]; const k = L && keyHere(false); if (k) { L.splice(L.indexOf(k), 1); animSave(); msg('That change is gone.'); } else msg('No change here — move the timeline onto an orange mark.'); };
+$('clrKeys').onclick = () => { if (!ANIM.cur) return; animMark(); ANIM.keys[ANIM.cur] = []; ANIM.pins[ANIM.cur] = {}; ANIM.rec[ANIM.cur] = {}; ANIM.poles[ANIM.cur] = {}; animSave(); msg('All your changes to his ' + ANIM.cur.toLowerCase() + ' cleared.'); };
+window.stkAnim = () => ({ span: SPAN, keys: ANIM.keys });
+// (for measuring, read only: how deep each elbow and the middles of each arm are in his chest, at `n` moments of the move as it plays)
+/* SAVE TO THE GAME (2026-11-30, the owner: "show me all his animations let me bend them have a save button where i can save what i want i
+ * changed to each one"): the move as it plays here (`__stkExport`) written into `assets/strong-anims.json` under its clip — the game
+ * plays it in place of its own from the next load (`stkAnimsSwap` in main.js; `serve.py` lets this page write that one file). The
+ * menu marks the moves saved. */
+let GAME = null;
+function gameLoad() {
+  return fetch('../assets/samurai-anims.json?' + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
+    if (d && d.guard && !samGdLocal) { Object.assign(SAMGD, d.guard); samGdSync(); }
+    GAME = d && d.clips ? d : { what: "the samurai's moves as the owner shaped them in tools/sam_pose.html", clips: {} };
+    gameText(); return GAME;
+  });
+}
+function gameText() {
+  for (const o of $('anim').options) { const A = ANIM.data[o.value]; if (A) o.textContent = 'His ' + A.name.toLowerCase() + (GAME && GAME.clips[A.clip] ? '  ✓ saved in the game' : ''); }
+  const A = ANIM.data[ANIM.cur], el = $('gameSt'); if (!A || !el) return;
+  const s = GAME && GAME.clips[A.clip];
+  el.textContent = !GAME ? '' : s ? 'In the game: yours' + (s.saved ? ', saved ' + new Date(s.saved).toLocaleString() : '') + '.' : 'In the game: his own (yours is not saved to it yet).';
+}
+async function gamePut(fn, done) {
+  const A = ANIM.data[ANIM.cur]; if (!A || !A.clip) return;
+  await gameLoad(); fn(GAME.clips, A);
+  const r = await fetch('../assets/samurai-anims.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(GAME) }).catch(() => null);
+  if (r && r.ok) msg(done(A)); else msg('Could not save to the game (is the page served by serve.py on this computer?)');
+  gameText();
+}
+$('saveGame').onclick = () => gamePut((C, A) => { const X = A.clip === '_guard' ? samGuardExport() : window.__stkExport(Math.max(30, Math.round(A.dur * 36))); X.saved = Date.now(); C[A.clip] = X; }, (A) => 'Saved — his ' + A.name.toLowerCase() + ' in the game is this one now. Reload the game to see it.');
+
+let SAMBASE = {}; try { SAMBASE = JSON.parse(localStorage.getItem('samBase') || '{}') || {}; } catch (e) { SAMBASE = {}; }
+function samBaseFrames(C) {
+  const frames = [];
+  for (let i = 0; i <= C.n; i++) {
+    const bones = {}, pos = {};
+    for (const nm of C.names) { const Q = C.q[nm]; if (Q) bones[nm] = Q.slice(i * 4, i * 4 + 4); }
+    for (const nm in C.p || {}) { if (nm !== 'Katana') pos[nm] = C.p[nm].slice(i * 3, i * 3 + 3); }
+    frames.push({ f: i / C.n, bones, pos, pelvisPos: C.pel.slice(i * 3, i * 3 + 3) });
+  }
+  return frames;
+}
+function samBaseApply(name) { const A = ANIM.data[name], C = SAMBASE[name]; if (A && C && C.q) { A.frames = samBaseFrames(C); A.fromGame = C.saved || 1; } }
+function samClearMove(name) {
+  animMark();
+  for (const k of ['keys', 'pins', 'rec', 'adj', 'poles']) delete ANIM[k][name];
+  delete SAMHEAD[name]; delete SAMSMOOTH[name]; delete SAMMOVE[name]; delete SAMGP[name];
+  try { localStorage.setItem('samHead', JSON.stringify(SAMHEAD)); localStorage.setItem('samSmooth', JSON.stringify(SAMSMOOTH)); localStorage.setItem('samMove', JSON.stringify(SAMMOVE)); localStorage.setItem('samGripPos', JSON.stringify(SAMGP)); } catch (e) { /* */ }   // (each written by its own name: the crawler's page renames them)
+  if (SAMLH[name]) { delete SAMLH[name]; samLeftHoldSave(); }
+  delete LOCKS[name]; lockSave(); lockText();
+  const wasBase = !!SAMBASE[name]; if (wasBase) { delete SAMBASE[name]; try { localStorage.setItem('samBase', JSON.stringify(SAMBASE)); } catch (e) { /* */ } }
+  baked = null; animSave();
+  $('smooth').value = String(samSmoothK()); $('steadyHead').value = String(samHeadK()); $('moveAmt').value = String(samMoveK());
+  msg('His ' + name.toLowerCase() + ' is what is in the game again — everything you did to it cleared.' + (wasBase ? ' (Reload the page to see it.)' : ''));
+}
+window.__samClearMove = (n) => samClearMove(n || ANIM.cur);
+async function samFromGame() {
+  const name = ANIM.cur, A = ANIM.data[name]; if (!A) return;
+  await gameLoad(); const C = GAME && GAME.clips[A.clip];
+  if (!C || !C.q) { samClearMove(name); return; }
+  SAMBASE[name] = C; try { localStorage.setItem('samBase', JSON.stringify(SAMBASE)); } catch (e) { msg('Could not keep it in this browser (full?)'); }
+  samBaseApply(name);
+  for (const k of ['keys', 'pins', 'rec', 'adj', 'poles']) delete ANIM[k][name];
+  SAMHEAD[name] = 0; SAMSMOOTH[name] = 0.001;
+  try { localStorage.setItem('samHead', JSON.stringify(SAMHEAD)); localStorage.setItem('samSmooth', JSON.stringify(SAMSMOOTH)); } catch (e) { /* */ }
+  if (C.gp) SAMGP[name] = C.gp; else delete SAMGP[name];
+  try { localStorage.setItem('samGripPos', JSON.stringify(SAMGP)); } catch (e) { /* */ }
+  if (SAMLH[name]) { delete SAMLH[name]; samLeftHoldSave(); }
+  LOCK.leftWrist = false; lockSave(); lockText();   // (the saved grip is in the move: turned again on top of it, his left hand came 6.6 degrees off what was saved)
+  baked = null; animSave();
+  if ($('steadyHead')) $('steadyHead').value = '0';
+  if ($('smooth')) $('smooth').value = '1';
+  msg('His ' + name.toLowerCase() + ' is back to what you saved to the game' + (C.saved ? ' (' + new Date(C.saved).toLocaleTimeString() + ')' : '') + '. Shape on from here.');
+}
+$('fromGame').onclick = () => samFromGame();
+window.__samFromGame = () => samFromGame();
+
+$('unsaveGame').onclick = () => gamePut((C, A) => { delete C[A.clip]; }, (A) => 'His ' + A.name.toLowerCase() + ' in the game is his own again. Your shaping is still here.');
+// THE MOVE FOR THE GAME (the owner: "keep this for now add it in game for this move"): the move exactly as it plays here — every bone's
+// local turn and the pelvis's place at `n`+1 moments over the clip's length — for the game to play in place of its own (`stkSlamSwap`)
+window.__stkExport = (n = 60) => {
+  const A = ANIM.data[ANIM.cur]; if (!A) return null;
+  const t0 = ANIM.t, names = [], q = {}, pel = [], P = {};
+  model.traverse((o) => { if (o.isBone && !/^[LR]_(point|middle|ring|pink|thumb)/.test(o.name) && !/(Pole|Goal)/.test(o.name)) names.push(o.name); });
+  for (const nm of names) q[nm] = [];
+  for (let i = 0; i <= n; i++) {
+    animPose(i === n ? 0.99999 : i / n);
+    for (const nm of names) { const o = byName[nm] || model.getObjectByName(nm); q[nm].push(...o.quaternion.toArray().map((x) => +x.toFixed(5))); }
+    pel.push(...pelvis.position.toArray().map((x) => +x.toFixed(4)));
+    for (const [o] of FOREST) (P[o.name] || (P[o.name] = [])).push(...o.position.toArray().map((x) => +x.toFixed(5)));
+    if (samKat) (P.Katana || (P.Katana = [])).push(...samKat.position.toArray().map((x) => +x.toFixed(5)));   // (and where the sword hangs, for a copy of him not hung every frame: the enemy log)
+  }
+  animPose(t0);
+  return { what: 'the samurai\'s ' + ANIM.cur.toLowerCase() + ' as the owner shaped it in tools/sam_pose.html (every bone\'s local turn, the pelvis\'s place, ' + (n + 1) + ' frames over the clip)', clip: A.clip, dur: A.dur, hit: A.hit, n, names, q, pel, p: P, gp: SAMGP[ANIM.cur] || null };
+};
+window.__stkDbg = () => ({ undoStacks: () => ({ animPast, animAhead, past, ahead }), holdIn, armsIn, gripInReach, elbowsDown, ANIM, bump: () => { keysVer++; }, lockOf, lockSave, torsoBuild, torsoFrame, torsoIn, torsoCell, animPose, animPoseRaw, clearArms, leftOnHaft, untwist, applyPole, applyAdj, plantFoot, plantRef, reachArm, B, H, THREE, LOCK });
+window.__stkClip = (n = 120) => {   // (the elbows, the forearms and the wrists)
+  const T = torsoBuild(); if (!T) return null; const out = { L: [], R: [] }, t0 = ANIM.t, pad = 0.06 * H / 2.07, o = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { animPose(i / n); model.updateMatrixWorld(true); torsoFrame(T);
+    for (const s of ['L', 'R']) { const a = B['UpperArm_' + s].getWorldPosition(new THREE.Vector3()), e = B['Forearm_' + s].getWorldPosition(new THREE.Vector3()), w = B['Hand_' + s].getWorldPosition(new THREE.Vector3());
+      let worst = 0; for (const p of [e, e.clone().lerp(w, 0.35), e.clone().lerp(w, 0.7), w]) worst = Math.max(worst, torsoIn(T, p, pad, o)); out[s].push(+(worst * 100).toFixed(1)); } }
+  animPose(t0); return out;
+};
+// (for measuring, read only: each forearm's turn about its own length against its upper arm, away from his rest, at `n` moments)
+window.__stkTwist = (n = 60) => {
+  const out = { R: [], L: [] }, t0 = ANIM.t;
+  for (let i = 0; i < n; i++) { animPose(i / n); for (const s of ['R', 'L']) out[s].push(+armTwist(s).toFixed(1)); }
+  animPose(t0); return out;
+};
+// (for measuring, read only: the move posed at each of `n` moments, each listed part's place off his pelvis — then put back as it was)
+window.__stkSample = (names, n = 240, keysOn = true) => {
+  if (!ANIM.cur) return null;
+  const save = ANIM.keys[ANIM.cur], t0 = ANIM.t, out = {};
+  if (!keysOn) { ANIM.keys[ANIM.cur] = []; keysVer++; }
+  for (const nm of names) out[nm] = [];
+  for (let i = 0; i < n; i++) {
+    animPose(i / n); const p0 = window.__stkWorld ? new THREE.Vector3() : pelvis.getWorldPosition(new THREE.Vector3());
+    for (const nm of names) { const v = B[nm].getWorldPosition(new THREE.Vector3()).sub(p0); out[nm].push([v.x, v.y, v.z]); }
+  }
+  if (!keysOn) { ANIM.keys[ANIM.cur] = save; keysVer++; }
+  animPose(t0);
+  return out;
+};
+
+// ---- draw
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now(), fdt = Math.min(0.05, (now - (frame.t || now)) / 1000); frame.t = now;
+  if (model && ANIM.cur && ANIM.data[ANIM.cur]) {
+    if (ANIM.playing && !(drag && !drag.turns && !drag.pole)) { ANIM.t = (ANIM.t + fdt * ANIM.speed / ANIM.data[ANIM.cur].dur) % 1; }
+    const samS3 = drag ? (animPose(ANIM.t), samSnap()) : null;
+    if (!drag) animPose(ANIM.t);
+    else if (drag.pole) { swingElbow(drag.pole, drag.target, 1); model.updateMatrixWorld(true); }
+    else if (drag.heel) { if (ANIM.cur) animPose(ANIM.t); if (drag.heelP) plantFoot(drag.heelP, drag.heel); }   // (the foot on its heel as you drag it)
+    else if (drag.turns) {
+      if (drag.local) { drag.turns.quaternion.copy(drag.local); if (drag.slide && drag.headLocal) B.Head.quaternion.copy(drag.headLocal); model.updateMatrixWorld(true); }
+      if (drag.slide && drag.rec && drag.local) { recordHold(drag.turns, drag.local, drag); recordHold(B.Head, drag.headLocal, drag.headRec); }
+      if (drag.foot) {
+        plantFoot(drag.foot, drag.foot.s);
+        const st = drag.footRec || (drag.footRec = {}); 
+        for (const L of LEG) { const o = B[L + '_' + drag.foot.s]; if (o) recordHold(o, o.quaternion, st[L] || (st[L] = { lastS: -1 })); }
+        drag.wrote = true;
+      } else if (drag.rec && drag.local && drag.turns !== B.Weapon_R && !drag.slide) recordHold(drag.turns, drag.local, drag);
+    }
+    if (samS3) samCarry(samS3);
+    $('time').value = String(ANIM.t);
+    const A = ANIM.data[ANIM.cur], s = ANIM.t * A.dur;
+    $('tlab').textContent = s.toFixed(2) + ' s of ' + A.dur.toFixed(2) + (A.hit && Math.abs(ANIM.t - A.hit) < 0.02 ? ' — the blow lands' : '') + (keyHere(false) ? ' — your change' : '');
+  }
+  if (model) {
+    samPinKatana(); samLeftOnHandle(); samLeftWrist();
+    maulHold();
+    bones.visible = BONES_ON;
+    for (const d of dots) {
+      d.visible = BONES_ON;
+      dotPos(d, d.position);
+      d.material.opacity = d === picked || d === hover || (drag && drag.d === d) ? DOT_HOT : DOT_A;
+      d.material.color.set(d === picked ? 0xff5a3c : d.userData.col);
+      d.scale.setScalar(d.position.distanceTo(camera.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 / innerHeight * (d.userData.big ? 7 : 5));   // (always 10-14 px across)
+    }
+    const P = bones.userData.pairs;
+    if (P) { const a = bones.geometry.attributes.position; P.forEach(([p, c], i) => { p.getWorldPosition(_a); c.getWorldPosition(_b); a.setXYZ(i * 2, _a.x, _a.y, _a.z); a.setXYZ(i * 2 + 1, _b.x, _b.y, _b.z); }); a.needsUpdate = true; }
+    live.visible = !!(drag && drag.turns && !drag.maul);
+    if (live.visible) { const a = live.geometry.attributes.position; drag.turns.getWorldPosition(_a); dotPos(drag.d, _b); a.setXYZ(0, _a.x, _a.y, _a.z); a.setXYZ(1, _b.x, _b.y, _b.z); a.needsUpdate = true; }
+  }
+  renderer.render(scene, camera);
+}
+frame();
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
+</body>
+</html>

@@ -9,6 +9,15 @@
         "4173"
       ],
       "port": 4173
+    },
+    {
+      "name": "stk-pose",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "serve.py",
+        "4230"
+      ],
+      "port": 4230
     }
   ]
 }

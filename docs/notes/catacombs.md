@@ -896,3 +896,42 @@ and make sense with the walls". Every 12-30 s while he is not on you (not chase/
 graph node 28-52 m of corridor from you and 14 m clear of him. MEASURED: the sound field reaches little — 362 nodes / 19 m from
 the landing, 16-377 nodes / 4-30 m from random spots — so most calls take the fallback: a node 24-40 m straight-line off,
 ×2.2 gain, heard 'stone' (≤ 380 Hz, pan ×0.45, g ~0.1 before the gain). `tools/catcall.js`.
+
+## The catacombs monster in a poser (2026-11-30)
+
+The owner: "pull up the idle stnce of the catacombs monster next in poser".
+
+`crawler.glb` ships no clip; the game builds his moves at load (the crawl retargeted, the rest authored on its first frame, then
+the life layer's posture and claws, and his upper arms at 1.28). So a poser cannot read his idle from his file.
+
+- **Recording it:** `tools/crawlcap.js` (`PB_WAIT=400 sh tools/probe.sh 'evalFile&f=/tools/crawlcap.js' <out>`) makes a crawler
+  120 m from you. That is within 250 m, so he is animated, and asleep, so he idles. It records one unbroken pass of his idle
+  (3.2 s, 382 frames) after the mixer and the life layer, and resamples it evenly by slerp to 97 moments. It posts
+  `tools/poses/crl_game_moves.json`, with the bone scales.
+- **The poser:** `tools/crawl_pose.html` is made by `tools/make_crawl_pose.py` from `tools/sam_pose.html`, which has the same
+  Rigify DEF rig, so `SAM_MAP`, the fingers and the head-top slide all work. It loads `crawler.glb` (his opacity map as a cut-out)
+  and takes his moves from that file when the GLB has none, with his scales applied. It frames the camera on his idle stance, not
+  his bind. All its storage is its own: localStorage `crl*`, `tools/poses/crl_*.json`.
+- **Checked:** `tools/crawlposecheck.js` (PB_PAGE=crawl_pose.html): 175 bones, his idle within 0.08 degrees of the game on average
+  and 1.7 at worst, from the smoothing.
+- **Not yet:** "Save to the game" points at `assets/crawler-anims.json`, which neither the game nor `serve.py` knows; saving his
+  moves back needs a swap in the game like the samurai's `samAnimsSwap`.
+- **All his moves, a movement slider, a revert** (2026-11-30, "let me shape catacombs monsters idle without it moving make a slider
+  for the movement and show each animation for him. revert what i did to his idle make a revert to whats in game button").
+  - `tools/crawlcap.js` now records all 21 of his moves: idle, idleB, standIdle, crawl, run, roar, the five blows, rear, stand and
+    swipe, flinches, eat, sit, peek, grab, search, die.
+  - It steps his own `u.mixer.update` by hand, which is the clip, then `lifeApply`, then postClip and the carry. Through `b.frame`
+    the AI took him off the move hundreds of times a pass.
+  - Each move is its own file, `tools/poses/crl_move_<clip>.json` (serve.py takes 4 MB a file), listed in `crl_game_moves.json`.
+    The poser fetches each.
+  - Off the game: 0.1 degrees mean on most moves. Roar (38) and Die (19) are worst only round the loop seam, where the bake's
+    smoothing joins a non-looping move's end to its start.
+- **Movement slider** (`SAMMOVE`, per move; in `make_sam_pose.py`, so the samurai's poser has it too): it slerps toward the move's
+  first frame in `animPoseRaw`, under his changes. At 0 his idle moves 0.04 degrees, at 1 it moves 22.
+- **Revert to what's in the game**: `samFromGame` with no saved clip calls `samClearMove`, which clears the move's changes, holds,
+  pins, elbows, sliders, grip, left hold and locks. Each setting is written by its own literal name; the crawler page renames
+  `sam*` to `crl*` only where it is written literally, and a key passed in a variable once wrote the samurai's names from the
+  crawler's page (caught headless).
+  - On the crawler's page the save-to-game buttons are hidden and the button reads "Revert to what's in the game".
+  - His idle was reverted in the owner's tab. It had no changes stored, only a free pose in `crlPoseLast`. A backup is in
+    `crlBackup.beforeRevert`.

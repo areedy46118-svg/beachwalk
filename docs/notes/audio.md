@@ -1079,3 +1079,16 @@ The owner's "rope-squeak-sound.mp3" (19.2 s, 48 kHz stereo, RMS −31 dB, peak �
 70 m), level 1.5 through `sfxOut()` (the effects slider, hushed in a restore). Mono AAC 96 kbps (`afconvert -c 1`), 236 KB;
 decoded while you are on the island (`updateLoopSongs`' `inKeep` line) — if it is not decoded yet the ride is silent, not late.
 - (later the same night) "turn the music up a little at the tavern island": `keepDock` level 0.13 → 0.19 (max 0.42), about +3 dB.
+## 2026-11-29 — "the music didnt load work for the cellar or the final boss it has to always work"
+- Reproduced with two new musictest scenarios (checkpoint loads; the old ones only triggered live): `scourgerLoad` (his landing's
+  autosave loaded AS A DEATH, the death card clicked, walked up to him) and `cellarLoad` (the cellar's own checkpoint loaded, walked
+  down to the bench). A death's load WAITS ON THE DEATH CARD's click (`deathWait`): a scenario that does not click it sees the black
+  never lift and every trigger frozen.
+- THE CELLAR's look (`celPupMusic`) cast its line from your eye to ONE point on each puppet against EVERY mesh in the room: a plank,
+  the kitchen door's fittings, a bench was in that line for all of them from where you stand down there. Now only pieces 1.2 m or
+  more across block (walls), and a puppet is seen by its head, chest or hips. Both scenarios PASS; the boss's passed once the card
+  was clicked (his song with the fight in every path tried: live, Enter-skipped, death reload).
+- The owner then: it failed in a "Fresh fight". New scenario `scourgerFull`: into the ring, his whole descent watched (no Enter) —
+  PASS (he lands at 15.9 s, the fight's mode, the song up). The test's frames run on the REAL clock: a loop of frames with short
+  sleeps ran ~5 s of game for 40 "seconds" of frames and he never landed — wait on `performance.now()`. Not reproduced in any path
+  (fresh, skipped, death reload); asked the owner whether his game had been reloaded since the song went in.

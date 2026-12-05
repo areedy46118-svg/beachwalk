@@ -1813,3 +1813,4 @@ in the 0.6 s after START before that message begins. `vm.playing` now: false und
 play only once a message is under way on the speaker (`t >= a` and `IC.src` live); the play triangle otherwise. The redraw key
 carries the state. Probe `phoneVm` draws both through the game's own `iosScreen` (`__bw.iosScreen`). Musictest `call` and
 `restart` pass.
+## 2026-11-29 — the tip "It's not lagging" (the owner's words), added to `LOAD_TIPS` in index.html.

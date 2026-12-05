@@ -1084,6 +1084,14 @@ the altar (`assets/cave.glb`, decimated and packed with its walk by
 `tools/undercroft_pack.py`). One of its three materials carries no texture at
 all — it is the lamps on the posts, not rock.
 
+This work is based on ["Joe realistic male face"](https://sketchfab.com/3d-models/joe-realistic-male-face-f1cb433dcc954222b19e2ae5512b8d9c)
+by [Fred Drabble](https://sketchfab.com/FredDrabble) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the strong knight's
+head under his helm, seen once it is knocked off (`assets/strong-face.glb`:
+its two halves joined, cut under the collarbones, decimated to 4,500 triangles,
+its normal map's creases baked into a 512 px colour map by
+`tools/face/strong_face_pack.py`).
+
 The song that comes up faintly as you climb out of the church by the way
 behind the altar is the owner's own "passing theme"
 (`assets/passing-theme.m4a`), not redistributable.
@@ -1454,6 +1462,12 @@ by [DJMaesen](https://sketchfab.com/bumstrum) licensed under
 [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) (`assets/paladin-knight.glb`, through
 `tools/paladin_pack.py`: his rig renamed onto the old knight's, his hands closed, his bastard sword set in his fist).
 Catholomew's Infinity Blade knight (`assets/dark-knight.glb`, CC-BY-NC-4.0) is no longer loaded.
+
+The strong knight between the two at Castle XIII's throne room door is ["Strong Knight"](https://sketchfab.com/3d-models/strong-knight-9d912e0fedb44b619fbd2a083bbf174f)
+by [DJMaesen](https://sketchfab.com/bumstrum) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) (`assets/strong-knight.glb`, through `tools/strong_pack.py`: the
+paladin's packer — his rig renamed, his fists closed, his maul set low in his right fist). His moves are the owner's Mesh2Motion
+takes (`assets/strong-moves.json`).
 
 The twenty men who come out of the castle's doors are tt-3D's
 ["Low Poly Medieval Europe Starter Pack - 5 Feudal Characters"](https://www.fab.com/listings/dde840ad-2cc5-4081-93e2-38f53dae5545)

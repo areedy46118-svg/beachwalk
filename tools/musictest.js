@@ -10,7 +10,7 @@
  * owner's checkpoint (`beachwalk.save`) itself. */
 (function () {
   const W = window, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', cellar: 'startCellarSong', keepDock: 'startKeepDockSong', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', erasing: 'startEraseSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
+  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', cellar: 'startCellarSong', keepDock: 'startKeepDockSong', cellarLoad: 'startCellarSong', scourgerLoad: 'startScourgerFight', scourgerFull: 'startScourgerFight', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', erasing: 'startEraseSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
   /* (2026-10-24, the owner: the opening song plays on the first load into the game and NOT on a respawn) — 'checkpoint'
    * is a death's respawn and passes SILENT; 'load' is a checkpoint loaded without a death and must play it */
   /* (2026-11-14, the owner: "the very first spawn music in the game should not play when reloading any checkpoint ever only
@@ -155,7 +155,9 @@
         for (let i = 0; i < 300 && !RB.ready(); i++) { b.frame(2); await sleep(50); }
         if (!RB.ready()) return { scenario: sc, pass: false, note: 'the tavern never loaded' };
         b.clearRoomFlags(); RB.place(); await drive(b, 30);
-        note = b.tavState().inTavern ? 'in the tavern' : 'NOT IN THE TAVERN';
+        // (the hall is built a step a frame now, 2026-11-29: under a loaded machine it was not done when the listening began — wait for it)
+        for (let i = 0; i < 200 && !b.tavState().built; i++) { b.frame(2); await sleep(50); }
+        note = (b.tavState().inTavern ? 'in the tavern' : 'NOT IN THE TAVERN') + (b.tavState().built ? '' : ', NOT BUILT');
         W.__mtFloor = 0.0008;
         await drive(b, 60); peak = await listen(want[sc], 12000);
       } else if (sc === 'keepDock') {
@@ -201,6 +203,7 @@
         const before = b.celPupMusicS();
         for (let i = 0; i < 40; i++) { b.lookAt(u.g.position.x, u.g.position.y + 0.9, u.g.position.z); b.frame(2); await sleep(10); }
         note = `facing away: ${before.on ? 'PLAYING' : 'quiet'}; turned to a puppet ${u.g.position.distanceTo(c).toFixed(1)} m off: seen ${b.celPupMusicS().seen}`;
+        note += ' eye off the cellar ' + [c.x - b.CEL_X, c.y - b.CEL_Y, c.z - b.CEL_Z].map((v) => v.toFixed(2)).join(',') + ' puppet ' + [u.g.position.x - b.CEL_X, u.g.position.y - b.CEL_Y, u.g.position.z - b.CEL_Z].map((v) => v.toFixed(2)).join(',');
         W.__mtFloor = 0.0005;
         peak = await listen(want[sc], 12000);
       } else if (sc === 'samurai') {
@@ -288,6 +291,79 @@
         note += ', Enter: mode ' + b.KING.mode;
         peak = await listen(want[sc], 8000);
         if (before > (W.__mtFloor || 0.004)) { note += ' — PLAYED BEFORE THE FIGHT'; peak = 0; }
+      } else if (sc === 'scourgerFull') {
+        // (2026-11-29, the owner: the final boss's music failed in "Fresh fight") — a first visit: walked into the ring, his whole descent
+        // watched to his landing (no Enter), then his song must come with the fight
+        const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+        b.settings.devMode = false; b.devTeleportTemple();
+        for (let i = 0; i < 900 && !(b.tmpS().ready && b.KING.u && b.KING.u.ready); i++) { b.frame(1); await sleep(40); }
+        const C = b.camera, X = b.TMP_X, Y = b.TMP_Y, Z = b.TMP_Z, F = b.tmpFloorAt(0, 0);
+        C.position.set(X - b.KING_TRIGGER * 0.9, Y + F + 1.7, Z); b.camBaseY = C.position.y; b.lookAt(X, Y + F + 2, Z);
+        for (let i = 0; i < 400 && b.KING.mode === 'wait'; i++) { b.frame(1); if (!(i % 10)) await sleep(2); }
+        let fr = 0; const t0 = performance.now(); for (; performance.now() - t0 < 45000 && /^(wait|descend)$/.test(b.KING.mode); fr++) { b.frame(1); await sleep(12); }
+        fr = (performance.now() - t0) / 1000 * 60;
+        note = 'descent watched ' + (fr / 60).toFixed(1) + ' s: mode ' + b.KING.mode + ', him down ' + JSON.stringify(b.kingDownS ? b.kingDownS() : '?') + ', cut ' + !!b.kingCutS;
+        peak = await listen(want[sc], 9000);
+        if (!(peak > 0.004)) { const L = b.loopSongsS ? b.loopSongsS() : null; note += ' | songs ' + JSON.stringify(L); }
+      } else if (sc === 'scourgerLoad') {
+        /* (2026-11-29, the owner: "the music didnt load work for the cellar or the final boss it has to always work") — died in his
+         * fight: the checkpoint his landing writes (`kingLand` → `autosaveNow`) loaded AS A DEATH, and walked back up to him; his song
+         * must come with the fight (`KING.mode` 'ready' → `kingFightOn`) */
+        { const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+          b.settings.devMode = false; b.devTeleportTemple();
+          for (let i = 0; i < 900 && !(b.tmpS().ready && b.KING.u && b.KING.u.ready); i++) { b.frame(1); await sleep(40); }
+          const C = b.camera, X = b.TMP_X, Y = b.TMP_Y, Z = b.TMP_Z, F = b.tmpFloorAt(0, 0);
+          C.position.set(X - b.KING_TRIGGER * 0.9, Y + F + 1.7, Z); b.camBaseY = C.position.y; b.lookAt(X, Y + F + 2, Z);
+          for (let i = 0; i < 400 && b.KING.mode === 'wait'; i++) { b.frame(1); if (!(i % 10)) await sleep(2); }
+          for (let i = 0; i < 40; i++) { b.frame(1); await sleep(5); }
+          w.dispatchEvent(new w.KeyboardEvent('keydown', { code: 'Enter', key: 'Enter' }));
+          for (let i = 0; i < 60; i++) { b.frame(1); await sleep(5); }
+          await sleep(800);
+          const sv = JSON.parse(localStorage.getItem('beachwalk.save') || 'null');
+          note = 'landed (mode ' + b.KING.mode + '), saved with him down ' + !!(sv && sv.flags && sv.flags.kingDown);
+          try { await b.audioCtx.close(); } catch (e) { /* */ } }
+        const { w: w2, b } = await boot(() => { sessionStorage.setItem('beachwalk.load', 'checkpoint'); sessionStorage.setItem('beachwalk.skipIntro', '1'); sessionStorage.setItem('beachwalk.died', '1'); });
+        { const btn = w2.document.querySelector('.dc-restart'); for (let i = 0; i < 1500 && btn && btn.classList.contains('loading'); i++) { b.frame(4); await sleep(20); } if (btn) btn.click(); }   // (the death card, clicked as a player does)
+        for (let i = 0; i < 3000 && !(b.restoreS && b.restoreS().bootHold <= 0); i++) { b.frame(4); await sleep(20); }
+        note += ' (black up: ' + (b.restoreS && b.restoreS().bootHold <= 0) + ' ' + JSON.stringify(b.restoreS ? b.restoreS() : {}).slice(0, 400) + ' left ' + JSON.stringify(b.bootLeft ? b.bootLeft() : {}).slice(0, 300) + ')';
+        try { await b.audioCtx.resume(); } catch (e) { /* */ }
+        for (let i = 0; i < 900 && !(b.KING.u && b.KING.u.ready); i++) { b.frame(1); if (!(i % 5)) await sleep(20); }
+        note += '; loaded as a death: mode ' + b.KING.mode;
+        const C = b.camera;
+        for (let i = 0; i < 900 && /^(ready|wait)$/.test(b.KING.mode) && b.KING.u; i++) {
+          const P = b.KING.u.g.position, d = Math.hypot(P.x - C.position.x, P.z - C.position.z);
+          if (d > 2) { C.position.x += (P.x - C.position.x) / d * 3 / 60; C.position.z += (P.z - C.position.z) / d * 3 / 60; }
+          b.lookAt(P.x, P.y + 2, P.z); b.frame(1); if (!(i % 10)) await sleep(5);
+        }
+        { const P = b.KING.u ? b.KING.u.g.position : null; note += ', walked up to him: mode ' + b.KING.mode + ', ' + (P ? Math.hypot(P.x - C.position.x, P.z - C.position.z).toFixed(1) + ' m' : 'no him') + ', frozen by ' + JSON.stringify(b.frozenWhyS ? b.frozenWhyS() : '?') + ', in temple ' + (b.tmpS && JSON.stringify(b.tmpS()).slice(0, 120)); }
+        peak = await listen(want[sc], 9000);
+      } else if (sc === 'cellarLoad') {
+        // (the same day, the same words) — the cellar's own checkpoint loaded, then turned onto the nearest puppet
+        { const { b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+          b.settings.devMode = true; b.elvLandSet(true); b.camera.position.set(b.HOUSE_X + 7.5, b.HOUSE_Y + 1.9, b.HOUSE_Z); b.camBaseY = b.camera.position.y;
+          for (let i = 0; i < 3000; i++) { b.frame(1); if (i % 4 === 0) await sleep(10); const s = b.celS(), p = b.cpS(); if (s.out && s.ready && p.models === 8 && p.ready === 8 && i > 60) break; }
+          if (!b.celS().ready) return { scenario: sc, pass: false, note: 'the cellar never loaded' };
+          b.startCellar(1);
+          for (let i = 0; i < 400 && (b.celS().celBusy || !b.celS().inCel); i++) { b.frame(1); await sleep(10); }
+          b.settings.devMode = false; await drive(b, 30);
+          b.saveCheckpoint(); await sleep(300);
+          const sv = JSON.parse(localStorage.getItem('beachwalk.save') || 'null'); note = 'saved in the cellar: room ' + (sv && sv.room);
+          try { await b.audioCtx.close(); } catch (e) { /* */ } }
+        const { b } = await boot(() => { sessionStorage.setItem('beachwalk.load', 'checkpoint'); sessionStorage.setItem('beachwalk.skipIntro', '1'); });
+        for (let i = 0; i < 3000 && !(b.restoreS && b.restoreS().bootHold <= 0); i++) { b.frame(4); await sleep(20); }
+        note += ' (black up: ' + (b.restoreS && b.restoreS().bootHold <= 0) + ')';
+        try { await b.audioCtx.resume(); } catch (e) { /* */ }
+        note += '; loaded: in the cellar ' + b.celS().inCel;
+        for (let i = 0; i < 300 && !b.cpUnitsS().some((u) => u.model); i++) { b.frame(2); await sleep(30); }
+        // (walked down: down the stairs to the bench, a step a frame, as a player comes — set once, the load's own spot took it back)
+        { const x = b.CEL_X - 0.4, z = b.CEL_Z + 1.0, c0 = b.camera.position.clone(); for (let k = 0; k <= 40; k++) { const f = k / 40; b.camera.position.set(c0.x + (x - c0.x) * f, c0.y + (b.CEL_Y + 1.7 - c0.y) * f, c0.z + (z - c0.z) * f); b.camBaseY = b.camera.position.y; if (b.setCelLast) b.setCelLast(b.camera.position.x, b.camera.position.z, b.CEL_Y); b.lookAt(b.CEL_X, b.CEL_Y + 1.0, b.CEL_Z + 4); b.frame(1); await sleep(5); } }
+        const c = b.camera.position, us = b.cpUnitsS().filter((u) => u.model && u.g.visible && !u.cpHidden).sort((p, q) => p.g.position.distanceTo(c) - q.g.position.distanceTo(c));
+        if (!us.length) return { scenario: sc, pass: false, note: note + ', no puppet to see' };
+        const u = us[0];
+        for (let i = 0; i < 40; i++) { b.lookAt(u.g.position.x, u.g.position.y + 0.9, u.g.position.z); b.frame(2); await sleep(10); }
+        note += ', turned to a puppet: seen ' + b.celPupMusicS().seen + ' [' + b.celPupMusicDbg() + '] eye off the cellar ' + [c.x - b.CEL_X, c.y - b.CEL_Y, c.z - b.CEL_Z].map((v) => v.toFixed(2)).join(',') + ' puppet ' + [u.g.position.x - b.CEL_X, u.g.position.y - b.CEL_Y, u.g.position.z - b.CEL_Z].map((v) => v.toFixed(2)).join(',');
+        W.__mtFloor = 0.0005;
+        peak = await listen(want[sc], 12000);
       } else if (sc === 'mino') {
         // (2026-10-29, the owner's "minotaur death music": once — now when you ask him "What's wrong?" on his knee, fading in)
         const { w, b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
@@ -339,7 +415,7 @@
       for (const k of ['beachwalk.load', 'beachwalk.skipIntro', 'beachwalk.died']) sessionStorage.removeItem(k);
     }
     const others = W.__sfDests.map((d) => d.who).filter((v, i, a) => a.indexOf(v) === i).join(',');
-    const floor = { skrim: 0.0012, skrimFight: 0.00025, farmers: 0.0008, tavern: 0.0008, cellar: 0.0004, keepDock: 0.0008 }[sc] || 0.004;   // (the tavern's is low by the owner's word, and up a 2.5 s curve)   // (the farmers' comes up an 8 s curve: 0.0008 is it under way)   // (his fight's music is low and comes in over 7 s)   // (his song is played low by the owner's word: 0.55, not 1.9)
+    const floor = { skrim: 0.0012, skrimFight: 0.00025, farmers: 0.0008, tavern: 0.0008, cellar: 0.0004, cellarLoad: 0.0004, keepDock: 0.0008 }[sc] || 0.004;   // (the tavern's is low by the owner's word, and up a 2.5 s curve)   // (the farmers' comes up an 8 s curve: 0.0008 is it under way)   // (his fight's music is low and comes in over 7 s)   // (his song is played low by the owner's word: 0.55, not 1.9)
     return { scenario: sc, pass: silent[sc] ? peak <= 0.004 : peak > floor, peak, who: want[sc], note: note + (silent[sc] ? ' (wants silence)' : ''), heard: others };
   };
 })();

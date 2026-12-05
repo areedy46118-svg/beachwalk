@@ -2168,8 +2168,10 @@ async function mnCourt(w, b, sleep) {
   for (let i = 0; i < 120 && !b.c13State().ready; i++) { await sleep(300); w.__c13Step(2); }
   b.skipTakes(); await w.__c13Go(); b.skipTakes();
   M.stage = 'with'; M.ally = true;
-  for (let i = 0; i < 400 && !(b.knUnitsS().length === 2 && b.knUnitsS().every((k) => k.model && !(k.clipsPending > 0) && k.natDone)); i++) { w.__c13Step(1); await sleep(40); }
-  const K = b.knUnitsS(), P0 = K[0].g.position, yaw = K[0].g.rotation.y, cam = b.camera.position;
+  // (three since 2026-11-29: the strong knight between them — these probes are about the two, his standoff counted as seen)
+  b.stkSeenSet(true);
+  for (let i = 0; i < 400 && !(b.knUnitsS().length === 3 && b.knUnitsS().every((k) => k.model && !(k.clipsPending > 0) && k.natDone)); i++) { w.__c13Step(1); await sleep(40); }
+  const K = b.knUnitsS().filter((k) => k.knKind !== 'knStrong'), P0 = K[0].g.position, yaw = K[0].g.rotation.y, cam = b.camera.position;
   const home = [P0.x + Math.sin(yaw) * 7, P0.z + Math.cos(yaw) * 7];
   cam.set(home[0], P0.y + 1.7, home[1]); b.camBaseY = P0.y + 1.7;
   b.minoJoin(u); w.__c13Step(5);
@@ -12141,4 +12143,1004 @@ export async function rollFix({ w, b, log, sleep }) {
     b.frame(1); worst = Math.max(worst, Math.abs(roll()));
   }
   log('a kick with a hit every 12 frames: the worst roll left on the camera between frames', worst.toFixed(4), '| kick api', !!b.startKick, 'damage api', !!b.damagePlayer);
+}
+
+/* THE STRONG KNIGHT (2026-11-29). `stkCut`: the court as a game (dev off), walked at from 26 m in front of him until the standoff
+ * begins; stills through it (the cut's own camera, the eyes canvas laid over as the page shows it); then who is awake and the
+ * save. `stkFight`: on through the fight — your light blows on his plate piece by piece until each comes off, then on the flesh;
+ * his blows on you counted (healed each frame), the bleed, stills of him opened and of the plate on the floor. */
+const stkGrab = (w, b, name, W = 640) => {
+  const src = b.renderer.domElement, c = document.createElement('canvas'); c.width = W; c.height = Math.round(W * src.height / src.width);
+  const g = c.getContext('2d'); g.filter = src.style.filter || 'none'; g.drawImage(src, 0, 0, c.width, c.height); g.filter = 'none';
+  const E = w.document.getElementById('stk-eyes');
+  if (E && E.style.display === 'block') { const s = Math.max(c.width / E.width, c.height / E.height), ew = E.width * s, eh = E.height * s; g.globalAlpha = +E.style.opacity || 0; g.drawImage(E, (c.width - ew) / 2, (c.height - eh) / 2, ew, eh); g.globalAlpha = 1; }
+  { const FX = w.document.getElementById('stk-fx'); if (FX && FX.style.display === 'block') g.drawImage(FX, 0, 0, c.width, c.height); }
+  { const T = w.document.getElementById('stk-title'); if (T && T.classList.contains('on')) { g.save(); g.translate(0, c.height * 0.54); g.transform(1, -0.07, 0, 1, 0, 0); g.fillStyle = 'rgba(160,10,10,0.92)'; g.fillRect(0, -c.height * 0.042, c.width, c.height * 0.085); g.font = '900 ' + Math.round(c.height * 0.072) + 'px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText('T H E   S T R O N G   K N I G H T', c.width / 2, 0); g.fillStyle = '#f4efe6'; g.fillText('T H E   S T R O N G   K N I G H T', c.width / 2, 0); g.restore(); } }
+  if (w.document.body.classList.contains('stk-cine')) { g.fillStyle = '#000'; const bh = Math.round(c.height * 0.105); g.fillRect(0, 0, c.width, bh); g.fillRect(0, c.height - bh, c.width, bh); }
+  const d = c.toDataURL('image/jpeg', 0.85).split(',')[1], n = Math.ceil(d.length / 8000);
+  for (let i = 0; i < n; i++) console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+};
+async function stkCourt(w, b, log, sleep) {
+  w.eval(await (await fetch('/tools/minotaur.js?' + Date.now())).text());
+  await w.__mnGate(4.5);
+  w.eval(await (await fetch('/tools/c13shot.js?' + Date.now())).text());
+  const M = b.MINO;
+  for (let i = 0; i < 120 && !b.c13State().ready; i++) { await sleep(300); w.__c13Step(2); }
+  b.skipTakes(); await w.__c13Go(); b.skipTakes();
+  M.stage = 'with'; M.ally = true;
+  b.settings.devMode = false;
+  const ready = () => { const K = b.knUnitsS(); return K.length >= 1 && K.every((k) => k.model && !(k.clipsPending > 0) && k.natDone) && b.stkS().arm && b.stkS().u.g.visible; };
+  for (let i = 0; i < 900 && !ready(); i++) { w.__c13Step(1); if (i % 4 === 0) await sleep(30); }
+  const S = b.stkS(), u = S.u;
+  log('ready', ready(), '| three', b.knUnitsS().map((k) => k.knKind + ' h ' + k.kind.h + ' clips ' + Object.keys(k.clips || {}).length).join(', '), '| plate', S.arm && !S.arm.failed ? 'built' : 'FAILED');
+  if (u) log('his clips', Object.keys(u.clips).filter((n) => /^g|^s|knock|getUp/.test(n)).join(' '));
+  return u;
+}
+export async function stkCut({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  const cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y;
+  // 26 m out in front of him, walking in at a walk
+  // from 24 m off, on the first bearing (off his facing) whose straight line in to him crosses nothing (the fountain): as you come round it
+  let x = P.x + Math.sin(yaw) * 24, z = P.z + Math.cos(yaw) * 24;
+  for (const a of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0]) {
+    const sx = P.x + Math.sin(yaw + a) * 24, sz = P.z + Math.cos(yaw + a) * 24;
+    let ok = true;
+    for (let s = 0.08; s <= 1 && ok; s += 0.04) { const qx = P.x + (sx - P.x) * s, qz = P.z + (sz - P.z) * s; if (b.c13CourtAt(qx, qz) === null || b.c13OverlapsS(qx - b.C13_X, qz - b.C13_Z, 0.45)) ok = false; }
+    if (ok) { x = sx; z = sz; log('approach bearing', a, 'rad off his facing'); break; }
+  }
+  cam.set(x, P.y + 1.7, z); b.camBaseY = P.y + 1.7; b.lookAt(P.x, P.y + 1.8, P.z); w.__c13Step(2);
+  { const M = b.MINO; if (M && M.u) { b.minoJoin(M.u); w.__c13Step(5); log('Myles with you:', M.stage, Math.hypot(M.u.g.position.x - cam.x, M.u.g.position.z - cam.z).toFixed(1) + ' m'); } }
+  stkGrab(w, b, 'stk_approach');
+  let f = 0;
+  for (; f < 60 * 20 && !b.stkS().cut; f++) {
+    const d = Math.hypot(P.x - cam.x, P.z - cam.z);
+    // straight at him, or round what is in the way (the fountain) the way a walker would: the first heading off his that is open
+    const ux = (P.x - cam.x) / d, uz = (P.z - cam.z) / d;
+    for (const a of [0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3]) {
+      const ca = Math.cos(a), sa = Math.sin(a), vx = ux * ca - uz * sa, vz = ux * sa + uz * ca;
+      const nx = cam.x + vx * 1.4 / 60, nz = cam.z + vz * 1.4 / 60, ax = cam.x + vx * 0.8, az = cam.z + vz * 0.8;
+      if (b.c13CourtAt(nx, nz) !== null && b.c13CourtAt(ax, az) !== null) { cam.x = nx; cam.z = nz; break; }
+    }
+    b.lookAt(P.x, P.y + 1.8, P.z);
+    w.__c13Step(1);
+    if (f % 120 === 0) log(' walking', (f / 60).toFixed(1) + 's', d.toFixed(1) + ' m, awake', b.knUnitsS().map((k) => k.st.awake ? 1 : 0).join(''));
+  }
+  const C = b.stkS().cut;
+  log('standoff', C ? 'began at ' + Math.hypot(P.x - cam.x, P.z - cam.z).toFixed(1) + ' m, ' + (f / 60).toFixed(1) + ' s in' : 'NEVER BEGAN', '| awake', b.knUnitsS().map((k) => k.st.awake ? 1 : 0).join(''));
+  if (!C) return;
+  const marks = [[0.2, 'stk_c1_snap'], [1.6, 'stk_c2_faceoff'], [2.9, 'stk_c3_crash'], [3.35, 'stk_c4_slit'], [4.4, 'stk_c5_eyes_in'], [5.8, 'stk_c5b_eyes_close'], [7.2, 'stk_c5c_eyes_out'], [7.8, 'stk_c6_back'], [8.05, 'stk_c7_whip'], [9.2, 'stk_c8_draw']];
+  log('stand spot', C.spot ? 'found' : 'NONE', '| face', b.stkS().arm.face ? 'measured' : 'NONE');
+  let mi = 0;
+  while (b.stkS().cut && mi < 4000) {
+    if (mi % 2 === 0) await sleep(16); w.__c13Step(1); mi++;
+    const t = b.stkS().cut ? b.stkS().cut.t : 99;
+    while (marks.length && t >= marks[0][0]) { stkGrab(w, b, marks[0][1]); marks.shift(); }
+    if (mi % 12 === 0 && t > 2.8 && t < 4.8) { const sc = w.__bw.stkS(); const cm = sc.cut ? null : null; const c = b.stkCamS && b.stkCamS(); if (c) { const dir = new (b.camera.position.constructor)(0, 0, -1).applyQuaternion(c.quaternion); const to = u.g.position.clone().setY(u.g.position.y + 2.4).sub(c.position); const hb = u.model.getObjectByName('b_MF_Head'), pb = u.model.getObjectByName('b_MF_Pelvis'); const ph = hb.getWorldPosition(new (b.camera.position.constructor)()).project(c), pp = pb.getWorldPosition(new (b.camera.position.constructor)()).project(c); let bodyVis = ''; u.model.traverse((o) => { if (o.isSkinnedMesh) bodyVis += (o.visible ? 1 : 0); }); log('  scr head', ph.x.toFixed(2), ph.y.toFixed(2), ph.z.toFixed(3), 'hip', pp.x.toFixed(2), pp.y.toFixed(2), '| vis g', u.g.visible, 'model', u.model.visible, 'skinned', bodyVis, '| head off him', hb.getWorldPosition(new (b.camera.position.constructor)()).sub(u.g.position).toArray().map((x) => x.toFixed(2)).join(','));
+      log('  cam t', t.toFixed(2), 'off him', [(c.position.x - u.g.position.x).toFixed(2), (c.position.y - u.g.position.y).toFixed(2), (c.position.z - u.g.position.z).toFixed(2)].join(','), 'aim at him', (dir.dot(to.normalize())).toFixed(2)); } }
+  }
+  log('standoff over after', (mi / 60).toFixed(2), 's | seen', b.stkS().seen, '| awake', b.knUnitsS().map((k) => k.knKind + ' ' + (k.st.awake ? 'awake' : 'asleep')).join(', '), '| frozen', b.frozenWhyS ? JSON.stringify(b.frozenWhyS()) : '');
+  for (let i = 0; i < 70; i++) { w.__c13Step(1); if (i % 10 === 0) await sleep(10); }
+  // MYLES: the charge, the blow, lying through the fight; then the fight over and his last words
+  { const M = b.MINO, mu = M.u;
+    for (let i = 0; i < 60 * 10; i++) {
+      b.heal(); w.__c13Step(1); if (i % 30 === 0) await sleep(5);
+      if (i === 40 || i === 100) { b.lookAt(mu.g.position.x, mu.g.position.y + 1.4, mu.g.position.z); w.__c13Step(1); stkGrab(w, b, 'stk_myles_' + i); }
+      if (i % 60 === 0) log('  after the cut', (i / 60) + 's: Myles', M.stage, 'flat', !!M.flat, 'charging', !!M.charge, 'his foe', mu.st.foe ? (mu.st.foe.knKind || '?') : '-', Math.hypot(mu.g.position.x - u.g.position.x, mu.g.position.z - u.g.position.z).toFixed(1) + ' m from him');
+      if (M.flat && !M._shot && M.t > 3.5) { M._shot = true; b.lookAt(mu.g.position.x, mu.g.position.y + 0.4, mu.g.position.z); w.__c13Step(1); stkGrab(w, b, 'stk_myles_down'); }
+    }
+    log('talk while they live:', 'flat', !!M.flat, 'stage', M.stage);
+    for (const k of b.knUnitsS()) if (k.st.alive) b.hurtMutantTest(k, 999, 1);
+    let opened = -1; for (let i = 0; i < 60 * 8 && opened < 0; i++) { b.heal(); cam.x += (mu.g.position.x - cam.x) * 0.02; cam.z += (mu.g.position.z - cam.z) * 0.02; w.__c13Step(1); if (b.state().dialogOpen || (b.dialogOpenS && b.dialogOpenS())) opened = i; if (i % 30 === 0) await sleep(5); }
+    log('  why:', 'knAlive', b.knAlive(), b.knUnitsS().map((k) => k.knKind + ':' + (k.st.alive ? 'ALIVE hp ' + (+k.st.hp).toFixed(1) : 'dead')).join(' '), '| frozen', JSON.stringify(b.frozenWhyS ? b.frozenWhyS() : '?'), '| laid', M.t && M.t.toFixed(1), 'fallK', M.fallK, '| talked', M.flatTalked, 'flatT', M.flatT && M.flatT.toFixed(2), '| dist', Math.hypot(cam.x - mu.g.position.x, cam.z - mu.g.position.z).toFixed(1));
+    log('the knights dead; his words', opened >= 0 ? 'began ' + (opened / 60).toFixed(1) + ' s after' : 'NEVER began', '| stage', M.stage, '| song', !!(b.minoSongS && b.minoSongS()));
+    w.__c13Step(30); stkGrab(w, b, 'stk_myles_talk');
+  }
+  await sleep(1500);
+  const sv = JSON.parse(localStorage.getItem('beachwalk.save') || 'null');
+  log('save after it:', sv ? 'stkSeen ' + (sv.flags && sv.flags.stkSeen) : 'none');
+  stkGrab(w, b, 'stk_after');
+}
+// how fluid is he? (2026-11-30, the owner: "make him more fluid too"): a real fight a frame at a time, you standing in his reach and
+// striking now and then; his maul's head, fists, elbows, head and hips in his own frame (his walking taken out), and every frame where
+// one of them jerks — its acceleration far over the fight's own — with what was in his mix then and what had just started or stopped.
+export async function stkFlow({ w, b, log, sleep }) {
+  if (location.search.includes('oldslam=1')) w.__stkSlamOff = true;   /* (the takes' own moves, not the owner's: `stkAnimsSwap`) */
+  { const q = new URLSearchParams(location.search).get('anims'); if (q) w.__stkAnimsUrl = q; }   /* (&anims=<file>: another set of his saved moves) */
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y, m = u.model, V = () => new (b.camera.position.constructor)();
+  cam.set(P.x + Math.sin(yaw) * 4, P.y + 1.7, P.z + Math.cos(yaw) * 4); b.camBaseY = P.y + 1.7;
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  u.st.awake = true; u.st.roar = 0.3;
+  if (location.search.includes('nolife=1')) { u.kind = Object.assign({}, u.kind, { noLife: true }); u.life = null; log('life layer off'); }
+  const only = new URLSearchParams(location.search).get('only'); if (only) log('his blows: ' + only + ' only');   /* (&only=stkSlam: whatever blow he starts is that one, 2026-11-30) */
+  const pts = { tip: m.getObjectByName('kn_tip'), handR: m.getObjectByName('b_MF_Hand_R'), handL: m.getObjectByName('b_MF_Hand_L'), elbR: m.getObjectByName('b_MF_Forearm_R'), elbL: m.getObjectByName('b_MF_Forearm_L'), head: m.getObjectByName('b_MF_Head'), hips: m.getObjectByName('b_MF_Pelvis') };
+  const hist = {}; for (const k in pts) hist[k] = [];
+  const bonesAll = []; m.traverse((o) => { if (o.isBone) bonesAll.push(o); });
+  let prevQ = bonesAll.map((o) => o.quaternion.clone()); const bigTurn = [];
+  const prevP = pts_hipsPos();
+  function pts_hipsPos() { const h = m.getObjectByName('b_MF_Pelvis'); return h ? h.position.clone() : new (b.camera.position.constructor)(); }
+  const lifeAt = [];
+  const mixAt = [], gripAt = [], SEC = +(new URLSearchParams(location.search).get('sec') || 40), N = SEC * 60;
+  let cd = 1.5;
+  for (let f = 0; f < N && u.st.alive; f++) {
+    cd -= 1 / 60;
+    const d = Math.hypot(P.x - cam.x, P.z - cam.z);
+    if (d > 3.0) { const nx = cam.x + (P.x - cam.x) / d * 2.5 / 60, nz = cam.z + (P.z - cam.z) / d * 2.5 / 60; if (b.c13CourtAt(nx, nz) !== null) { cam.x = nx; cam.z = nz; } }
+    b.lookAt(P.x, P.y + 1.8, P.z);
+    if (cd <= 0 && d < 3.3 && u.st.atk < 0) { b.hurtMutantTest(u, 0.5, 0.3); cd = 2.5 + Math.random() * 2; }
+    if (only && u.st.atk >= 0 && u.st.atk < 0.03 && u.st.swing !== only) { u.st.swing = only; u.st.atk = 0; u.st.chained = true; }
+    w.__c13Step(1); b.heal();
+    m.updateMatrixWorld(true);
+    const inv = u.g.matrixWorld.clone().invert();
+    for (const k in pts) hist[k].push(pts[k] ? pts[k].getWorldPosition(V()).applyMatrix4(inv) : V());
+    { const tops = bonesAll.map((o, i) => [o.name, o.quaternion.angleTo(prevQ[i]) * 57.3]).filter((x) => !/^[LR]_(point|middle|ring|pink|thumb)/.test(x[0])).sort((x, y) => y[1] - x[1]).slice(0, 3); const spineD = bonesAll.map((o, i) => /b_MF_(Pelvis|Spine_01|Spine_03|Neck)$/.test(o.name) ? o.name.replace('b_MF_', '') + ' ' + (o.quaternion.angleTo(prevQ[i]) * 57.3).toFixed(1) + (o.name === 'b_MF_Pelvis' ? ' pos ' + o.position.distanceTo(prevP) .toFixed(2) : '') : null).filter(Boolean).join(', '); bigTurn.push(tops.map((x) => x[0].replace('b_MF_', '') + ' ' + x[1].toFixed(0)).join(', ') + ' [' + spineD + ']'); prevP.copy(pts.hips.position); prevQ = bonesAll.map((o) => o.quaternion.clone()); }
+    { const L = u.life; lifeAt.push(L ? ['w', L.w, 'look', L.lookW, 'lx', L.look.x, 'ly', L.look.y, 'face', L.faceW || 0, 't', L.t, 'fl', L.flinch ? (L.flinch.t ?? L.flinch.k ?? 0) : 0].map((x) => typeof x === 'number' ? x.toFixed(2) : x).join(' ') : '-'); }
+    mixAt.push(Object.entries(u.clips).filter(([n, a]) => a.isScheduled() && a.getEffectiveWeight() > 0.02).map(([n, a]) => n + ':' + a.getEffectiveWeight().toFixed(2)).join(' '));
+    { const hp = pts.hips, G = u.stkGrip; gripAt.push((G ? 'k' + (G.k || 0).toFixed(2) + ' c' + (G.c || 0).toFixed(2) + ' push ' + (G.pushN || 0).toFixed(2) : '') + ' | model ' + [m.position.x, m.position.y, m.position.z, m.rotation.y].map((x) => x.toFixed(3)).join(',') + ' hipL ' + (hp ? [hp.position.x, hp.position.y, hp.position.z].map((x) => x.toFixed(2)).join(',') : '') + ' g.y ' + u.g.position.y.toFixed(3) + ' yaw ' + u.g.rotation.y.toFixed(3) + ' atk ' + (u.st.atk >= 0 ? u.st.swing + '@' + u.st.atk.toFixed(2) : '-') + ' fl ' + (u.st.flinch || 0).toFixed?.(2)); }
+    if (f % 300 === 0) await sleep(5);
+  }
+  const acc = {}, all = [];
+  for (const k in hist) { const H = hist[k]; acc[k] = H.map((p, i) => (i > 0 && i < H.length - 1) ? H[i + 1].clone().sub(p).sub(p).add(H[i - 1]).length() * 3600 : 0); all.push(...acc[k].filter((x) => x > 0)); }
+  const med = {}; for (const k in acc) { const s = acc[k].filter((x) => x > 0).sort((a, c) => a - c); med[k] = s[s.length >> 1] || 1; }
+  log('median acceleration (m/s2)', JSON.stringify(Object.fromEntries(Object.entries(med).map(([k, v]) => [k, +v.toFixed(1)]))));
+  const spikes = [];
+  for (let i = 2; i < N - 2 && i < hist.tip.length - 1; i++) {
+    for (const k in acc) {
+      const a = acc[k][i]; if (a > Math.max(12 * med[k], 60) && a > acc[k][i - 1] && a >= acc[k][i + 1]) spikes.push({ i, k, a: +a.toFixed(0), x: +(a / med[k]).toFixed(1), mixB: mixAt[i - 2], mix: mixAt[i], g: gripAt[i - 2] + ' > ' + gripAt[i], turn: bigTurn[i] + ' | next ' + bigTurn[i + 1] + ' || life ' + lifeAt[i - 1] + ' > ' + lifeAt[i] + ' > ' + lifeAt[i + 1] });
+    }
+  }
+  log('jerks', spikes.length, 'over', (hist.tip.length / 60).toFixed(0), 's');
+  const brief = location.search.includes('brief=1');
+  for (const s of spikes.slice(0, 80)) brief ? log('  f' + s.i, s.k, s.a + ' (x' + s.x + ') | turned most', s.turn, '| mix', s.mix) : log('  f' + s.i, s.k, s.a + ' m/s2 (x' + s.x + ')', '| grip', s.g, '| mix', s.mix, '| 2f before', s.mixB, '| turned most', s.turn);
+}
+export async function stkFight({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  b.stkSeenSet(true);
+  b.jphLoadS(); for (let i = 0; i < 600 && !b.stkJoltS().c13; i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(30); }
+  log('jolt', JSON.stringify(b.stkJoltS()));
+  const cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y;
+  cam.set(P.x + Math.sin(yaw) * 5, P.y + 1.7, P.z + Math.cos(yaw) * 5); b.camBaseY = P.y + 1.7;
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }   // (him alone: the fight's own numbers)
+  u.st.awake = true; u.st.roar = 0.3;
+  const A = b.stkS().arm, NP = b.STK_PIECES.length;
+  let hp0 = b.state().hp, hurts = 0, landed = 0, seen = 0, mine = 0, cd = 0, t = 0;
+  const order = [1, 0, 4, 3, 2, 1, 7, 8, 6, 5, 9, 10];
+  let target = 0; const broke = {}, thrown = {}, hitBy = {};
+  for (let f = 0; f < 60 * 120 && u.st.alive; f++) {
+    t += 1 / 60; cd -= 1 / 60;
+    const d = Math.hypot(P.x - cam.x, P.z - cam.z);
+    if (d > 2.9) { const nx = cam.x + (P.x - cam.x) / d * 3.0 / 60, nz = cam.z + (P.z - cam.z) / d * 3.0 / 60; if (b.c13CourtAt(nx, nz) !== null) { cam.x = nx; cam.z = nz; } }
+    b.lookAt(P.x, P.y + 1.8, P.z);
+    if (cd <= 0 && d < 3.3 && u.st.atk < 0) {
+      while (target < order.length && A.gone[order[target]]) target++;
+      const i = target < order.length ? order[target] : 1;
+      // the blow on that piece: the contact on record where it is on him now
+      const at = b.stkMidS(i, new (b.camera.position.constructor)());
+      u.blow = u.blow || { off: new (b.camera.position.constructor)(), d: new (b.camera.position.constructor)(1, 0, 0), at: 0 };
+      u.blow.off.copy(at).sub(P); u.blow.at = performance.now(); u.blow.P = 0.3;
+      const hpB = u.st.hp, wasGone = A.gone[i];
+      b.lookAt(at.x, at.y, at.z); b.hurtMutantTest(u, 2, 0.3); mine++; cd = 0.75;
+      if (mine === 9 || mine === 12) { const c0 = cam.clone(), q0 = b.camera.quaternion.clone(); cam.set(P.x + Math.sin(yaw + 0.5) * 3.6, P.y + 2.2, P.z + Math.cos(yaw + 0.5) * 3.6); b.lookAt(P.x, P.y + 2.0, P.z); b.camera.updateMatrixWorld(true); const f0 = b.camera.fov; b.camera.fov = 45; b.camera.updateProjectionMatrix(); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'stk_worn_' + mine, 640); b.camera.fov = f0; b.camera.updateProjectionMatrix(); cam.copy(c0); b.camera.quaternion.copy(q0); }
+      if (!wasGone && A.gone[i]) { broke[b.STK_PIECES[i].n] = mine + ' blows, ' + t.toFixed(1) + 's'; for (let k = 0; k < 3; k++) w.__c13Step(1); { const c0 = cam.clone(); cam.set(P.x + Math.sin(yaw + 0.5) * 3.6, P.y + 2.2, P.z + Math.cos(yaw + 0.5) * 3.6); b.lookAt(P.x, P.y + 2.0, P.z); b.camera.updateMatrixWorld(true); const f0 = b.camera.fov; b.camera.fov = 45; b.camera.updateProjectionMatrix(); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'stk_tear_' + b.STK_PIECES[i].n, 640); b.camera.fov = f0; b.camera.updateProjectionMatrix(); cam.copy(c0); } }
+      if (mine % 15 === 0) log(' ', t.toFixed(0) + 's blows', mine, 'his hp', u.st.hp.toFixed(1), '(this one took', (hpB - u.st.hp).toFixed(2) + ')', 'bleed', A.bleed.toFixed(1), 'gone', A.gone.map((g) => (g ? 1 : 0)).join(''));
+    }
+    const atk0 = u.st.atk;
+    w.__c13Step(1);
+    if (atk0 < 0 && u.st.atk >= 0) { const nm = u.st.swing; thrown[nm] = (thrown[nm] || 0) + 1; }
+    if (u.hitAt && u.hitAt !== seen) { seen = u.hitAt; landed++; const nm = u.st.swing; hitBy[nm] = (hitBy[nm] || 0) + 1; }
+    if (b.state().hp < hp0) hurts += hp0 - b.state().hp; b.heal(); hp0 = b.state().hp;
+    if (f % 600 === 0) await sleep(5);
+  }
+  log('fight over at', t.toFixed(1), 's | alive', u.st.alive, 'hp', u.st.hp && u.st.hp.toFixed(1), '| your blows', mine, '| his landed on you', landed, '| your health lost', hurts);
+  log('pieces broke:', JSON.stringify(broke));
+  log('his swings thrown', JSON.stringify(thrown), '| landed', JSON.stringify(hitBy));
+  log('plate on the floor:', A.drops.length, A.drops.map((pr) => (pr.stkJolt ? 'went on jolt, ' : 'game, ') + (pr.jb ? 'still on jolt ' : 'at rest ') + (pr.mesh.position.y - P.y).toFixed(2) + ' over his floor').join(', '));
+  // him opened, from the side
+  const S2 = b.knUnitsS(); cam.set(P.x + Math.sin(yaw + 0.8) * 4.2, P.y + 2.0, P.z + Math.cos(yaw + 0.8) * 4.2); b.lookAt(P.x, P.y + 1.4, P.z); w.__c13Step(1);
+  stkGrab(w, b, 'stk_open');
+}
+// his pose against where he stands: the hips, the feet, the head off his group's origin, in each of his clips (2026-11-29)
+export async function stkPose({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const V = () => new (b.camera.position.constructor)();
+  const J = u.kind.joints, m = u.model, P = u.g.position, yaw = u.g.rotation.y;
+  const bone = (n) => m.getObjectByName(n);
+  const rel = (o) => { const v = o.getWorldPosition(V()).sub(P); const c = Math.cos(-yaw), s = Math.sin(-yaw); return [(v.x * c + v.z * s).toFixed(2), v.y.toFixed(2), (-v.x * s + v.z * c).toFixed(2)].join(','); };
+  const report = (lab) => { m.updateMatrixWorld(true); log(lab, '| hip', rel(bone(J.hip)), '| footL', rel(bone(J.footL)), '| footR', rel(bone(J.footR)), '| head', rel(bone(J.head)), '| tip', u.bones && u.bones.tip ? rel(u.bones.tip) : '-'); };
+  report('as he stands (asleep)');
+  for (const c of ['gIdle', 'gWalk', 'gSwing', 'gSlam', 'gThrust', 'gKick', 'gBlock', 'gDraw', 'sHitB']) {
+    const a = u.clips[c]; if (!a) { log(c, 'MISSING'); continue; }
+    u.mixer.stopAllAction(); a.reset().play(); const d = a.getClip().duration;
+    for (const f of [0, 0.5]) { a.time = d * f; u.mixer.update(0); report(c + ' @' + f); }
+  }
+  // a still from his side and front
+  const cam = b.camera.position;
+  u.mixer.stopAllAction(); u.clips.gIdle.reset().play(); u.mixer.update(0);
+  b.frame && null;
+  cam.set(P.x + Math.sin(yaw) * 6, P.y + 1.6, P.z + Math.cos(yaw) * 6); b.lookAt(P.x, P.y + 1.6, P.z); w.__c13Step(1); stkGrab(w, b, 'stk_pose_front');
+  cam.set(P.x + Math.sin(yaw + 1.57) * 6, P.y + 1.6, P.z + Math.cos(yaw + 1.57) * 6); b.lookAt(P.x, P.y + 1.6, P.z); w.__c13Step(1); stkGrab(w, b, 'stk_pose_side');
+}
+// where his maul's head goes through each blow, in his own frame (x his right, y up, z ahead): its fastest frame, and its frames
+// in your body's band (0.7-2.0 m up) furthest ahead and nearest his middle line — what `hit` and `stop` are set from (2026-11-29)
+export async function stkBlows({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const V = () => new (b.camera.position.constructor)();
+  const m = u.model, P = u.g.position, yaw = u.g.rotation.y, tip = u.bones.tip, hilt = m.getObjectByName('kn_hilt');
+  const rel = (o) => { const v = o.getWorldPosition(V()).sub(P); const c = Math.cos(-yaw), s = Math.sin(-yaw); return [v.x * c + v.z * s, v.y, -v.x * s + v.z * c]; };
+  log('your eye over his feet', (b.camera.position.y - P.y).toFixed(2), 'm | the aim takes the sweep to', 'your eye less its drop');
+  log('his maul: hilt to head', tip && hilt ? tip.getWorldPosition(V()).distanceTo(hilt.getWorldPosition(V())).toFixed(2) + ' m' : '?');
+  for (const [nm, A] of Object.entries(b.stkAtkS()).filter(([k]) => /^stk/.test(k))) {
+    const a = u.clips[A.clip]; if (!a) { log(nm, 'no clip'); continue; }
+    u.mixer.stopAllAction(); a.reset().play(); const d = a.getClip().duration, N = 60;
+    let prev = null, fast = { v: 0 }, rows = [];
+    for (let i = 0; i <= N; i++) {
+      a.time = d * i / N; u.mixer.update(0); b.stkGripS(u, 1); m.updateMatrixWorld(true);
+      const p = A.limbs && A.limbs[0] >= 2 ? rel(m.getObjectByName('b_MF_Toe_R') || m.getObjectByName('b_MF_Foot_R')) : rel(tip);
+      if (prev && i / N < 0.8) { const sp = Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]) * N / d; if (sp > fast.v) fast = { v: sp, f: i / N, p }; }
+      rows.push({ f: i / N, p }); prev = p;
+    }
+    const band = rows.filter((r) => r.p[1] > 0.7 && r.p[1] < 2.1 && r.f < 0.85);
+    const ahead = band.reduce((best, r) => (!best || r.p[2] > best.p[2] ? r : best), null);
+    const mid = band.filter((r) => r.p[2] > 0.5).reduce((best, r) => (!best || Math.abs(r.p[0]) < Math.abs(best.p[0]) ? r : best), null);
+    const f3 = (p) => p ? p.map((x) => x.toFixed(2)).join(',') : '-';
+    { const hr = m.getObjectByName('b_MF_Hand_R'), hl = m.getObjectByName('b_MF_Hand_L'); const out = [];
+      for (const f of [0, 0.2, 0.35, (fast.f || 0.4), 0.6, 0.8]) { a.time = d * f; u.mixer.update(0); m.updateMatrixWorld(true); const R = rel(hr), L = rel(hl); const dx = L[0] - R[0], dy = L[1] - R[1], dz = L[2] - R[2], dl = Math.hypot(dx, dy, dz); out.push(f.toFixed(2) + ': gap ' + dl.toFixed(2) + ' R->L ' + [dx / dl, dy / dl, dz / dl].map((x) => x.toFixed(2)).join(',') + ' R at ' + R.map((x) => x.toFixed(2)).join(',')); }
+      log(nm, 'hands |', out.join(' | ')); }
+    { const r = rows.reduce((best, x) => (!best || Math.abs(x.f - A.hit) < Math.abs(best.f - A.hit) ? x : best), null); log(nm, 'AT THE SET HIT', A.hit, 'the head at (right, up, ahead)', f3(r && r.p)); }
+    log(nm, 'clip', A.clip, d.toFixed(2) + 's | set hit', A.hit, 'stop', A.stop, '| fastest at', fast.f && fast.f.toFixed(3), f3(fast.p), (fast.v || 0).toFixed(1) + ' m/s | in your band furthest ahead at', ahead && ahead.f.toFixed(3), f3(ahead && ahead.p), '| crossing his middle at', mid && mid.f.toFixed(3), f3(mid && mid.p));
+  }
+}
+// the maul his RETARGETED right fist holds (no grip turn) against the take's own haft (`haft`, Mesh2Motion's mount), turned about his
+// up by 0 and by the take's yaw both ways, and the angle the grip turn makes it (2026-11-30, "use the props on website for example of
+// finger and arm placement")
+export async function stkHaft({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, V = () => new (b.camera.position.constructor)(), Q = b.camera.quaternion.constructor;
+  const tip = m.getObjectByName('kn_tip'), hilt = m.getObjectByName('kn_hilt'), D = u.stkGripD || {};
+  for (const c of ['gSwing', 'gSlam', 'gBlock']) {
+    const a = u.clips[c], g = D[c]; if (!a || !g) { log(c, 'no clip or haft'); continue; }
+    const out = [];
+    for (const f of [0, 0.15, 0.25, 0.383, 0.467, 0.6, 0.8]) {
+      u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0);
+      if (u.stkGrip && u.stkGrip.wb) u.stkGrip.wb.quaternion.copy(u.stkGrip.rest);
+      m.updateMatrixWorld(true);
+      const ax = tip.getWorldPosition(V()).sub(hilt.getWorldPosition(V())).normalize();
+      const r = g[Math.min(g.length - 1, Math.round(f * (g.length - 1)))], mq = m.getWorldQuaternion(new Q());
+      const ang = (yaw) => { const h = V().set(r[0], r[1], r[2]).applyAxisAngle(V().set(0, 1, 0), yaw).applyQuaternion(mq).normalize(); return (Math.acos(Math.max(-1, Math.min(1, h.dot(ax)))) * 57.3).toFixed(0); };
+      for (let i = 0; i < 40; i++) { u.mixer.update(0); b.stkGripS(u, 1 / 30); }
+      m.updateMatrixWorld(true);
+      const ax2 = tip.getWorldPosition(V()).sub(hilt.getWorldPosition(V())).normalize();
+      const turned = (Math.acos(Math.max(-1, Math.min(1, ax.dot(ax2)))) * 57.3).toFixed(0);
+      const G = u.stkGrip, hl = G && G.hl, hole = hl && G.holeL ? G.holeL.clone().applyMatrix4(hl.matrixWorld) : null;
+      let off = '-'; if (hole) { const p = G.wb.getWorldPosition(V()), v = hole.clone().sub(p), al = v.dot(ax2); off = al.toFixed(2) + '/' + Math.sqrt(Math.max(0, v.lengthSq() - al * al)).toFixed(2); }
+      out.push(f.toFixed(2) + ': fist vs haft ' + ang(0) + ' (+39 ' + ang(0.68) + ', -39 ' + ang(-0.68) + ') turned ' + turned + ' L along/off ' + off);
+    }
+    log(c, out.join(' | '));
+  }
+}
+// his arms in his chest (2026-11-30, the owner: "fix the strong knights arms they are in his chest"): every arm vertex (skinned, weighted
+// to an upper arm, forearm or hand) tested against his torso's own skinned surface — its radius about the spine's line in 20-degree bins,
+// in 6 cm slices up him — posed in each pose with the grip on. How many are inside and how deep; `&shots=1` draws each pose front and side.
+export async function stkChest({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, V = (x = 0, y = 0, z = 0) => new (b.camera.position.constructor)(x, y, z), cam = b.camera, P = u.g.position, yaw = u.g.rotation.y;
+  let body = null; m.traverse((o) => { if (o.isSkinnedMesh && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o; });
+  const sk = body.skeleton, g = body.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const isArm = (n) => /(UpperArm|Forearm|Hand)_[LR]$|^[LR]_(point|middle|ring|pink|thumb)/.test(n), isTorso = (n) => /Spine|Neck|Pelvis/.test(n) && !/Clavicle/.test(n);
+  const arm = [], torso = [];
+  for (let k = 0; k < pos.count; k++) {
+    let best = -1, bw = 0; for (let j = 0; j < 4; j++) { const wj = sw.getComponent(k, j); if (wj > bw) { bw = wj; best = si.getComponent(k, j); } }
+    const n = sk.bones[best] ? sk.bones[best].name : '';
+    if (bw > 0.6 && isArm(n)) arm.push([k, n]); else if (bw > 0.6 && isTorso(n)) torso.push(k);
+  }
+  log('arm vertices', arm.length, 'torso vertices', torso.length);
+  const B = (n) => m.getObjectByName('b_MF_' + n);
+  for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+  w.__c13Step(2);
+  const pose = (clip, f) => { const a = u.clips[clip]; u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); u.stkGrip && (u.stkGrip.k = 0, u.stkGrip.c = 0); for (let i = 0; i < 40; i++) { u.mixer.update(0); b.stkGripS(u, 1 / 30); } m.updateMatrixWorld(true); };
+  const shots = location.search.includes('shots=1');
+  const v = V(), res = {};
+  for (const [clip, f, nm] of [['gIdle', 0, 'idle'], ['gWalk', 0.3, 'walk'], ['gWalk', 0.8, 'walk2'], ['gSwing', 0.15, 'swing_wind'], ['gSwing', 0.29, 'swing_mid'], ['gSwing', 0.383, 'swing_hit'], ['gSwing', 0.6, 'swing_after'], ['gSlam', 0.3, 'slam_up'], ['gSlam', 0.467, 'slam_hit'], ['gBlock', 0.4, 'block'], ['gKick', 0.45, 'kick'], ['sHitB', 0.3, 'flinch']]) {
+    if (!u.clips[clip]) continue;
+    pose(clip, f);
+    body.updateMatrixWorld(true);
+    // his spine's line, up from the pelvis through the chest to the neck
+    const p0 = B('Pelvis').getWorldPosition(V()), p1 = B('Neck').getWorldPosition(V()), up = p1.clone().sub(p0), H = up.length(); up.normalize();
+    const fw = V(Math.sin(yaw), 0, Math.cos(yaw)); fw.addScaledVector(up, -fw.dot(up)).normalize(); const rt = V().crossVectors(up, fw);
+    const NS = 20, NB = 18, rad = Array.from({ length: NS }, () => new Array(NB).fill(0));
+    const loc = (wp) => { const d = wp.clone().sub(p0), h = d.dot(up) / H, x = d.dot(rt), z = d.dot(fw); return [h, Math.hypot(x, z), Math.atan2(x, z)]; };
+    const bin = (a) => ((Math.floor((a + Math.PI) / (2 * Math.PI) * NB) % NB) + NB) % NB;
+    for (const k of torso) { v.fromBufferAttribute(pos, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld); const [h, r, a] = loc(v); if (h < 0 || h >= 1) continue; const s = Math.floor(h * NS), bb = bin(a); if (r > rad[s][bb]) rad[s][bb] = r; }
+    let inside = 0, deep = 0, where = {};
+    for (const [k, n] of arm) {
+      v.fromBufferAttribute(pos, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld);
+      const [h, r, a] = loc(v); if (h < 0.05 || h >= 0.98) continue;
+      const s = Math.floor(h * NS), R = rad[s][bin(a)]; if (!(R > 0)) continue;
+      if (r < R * 0.97) { inside++; deep = Math.max(deep, R - r); const key = n.replace(/^b_MF_/, '').replace(/^([LR])_(\w+?)\d.*/, '$1_fingers'); where[key] = (where[key] || 0) + 1; }
+    }
+    res[nm] = { inside, deep: +deep.toFixed(3), where };
+    log(nm, 'arm vertices inside his torso', inside, 'deepest', deep.toFixed(3), 'm |', JSON.stringify(where));
+    if (shots) for (const [ang, side] of [[0, 'front'], [1.2, 'side'], [-1.2, 'rside']]) {
+      const c = p0.clone().addScaledVector(up, H * 0.7);
+      cam.position.set(c.x + Math.sin(yaw + ang) * 3.0, c.y + 0.3, c.z + Math.cos(yaw + ang) * 3.0); b.lookAt(c.x, c.y - 0.1, c.z);
+      u.g.visible = true; u.model.visible = true; for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+      cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 45; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_chest_' + nm + '_' + side, 420); cam.fov = f0; cam.updateProjectionMatrix();
+    }
+  }
+  log('CHEST ' + JSON.stringify(res));
+}
+// his blows as the game plays them, every frame of the clip (the grip on), for the poser's animation player (2026-11-30, the owner:
+// "show me the animation in the preview slowly with this pose in mind and ill tweak it"): [STKANIM] lines, one per clip
+export async function stkExportAnim({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model;
+  for (const [clip, name] of [['gSlam', 'Slam'], ['gSwing', 'Sweep'], ['gKick', 'Kick'], ['gIdle', 'Hold']]) {
+    const a = u.clips[clip]; if (!a) continue;
+    const dur = a.getClip().duration, N = Math.max(8, Math.round(dur * 30)), frames = [];
+    u.mixer.stopAllAction(); a.reset().play();
+    if (u.stkGrip) { u.stkGrip.k = 1; u.stkGrip.c = 0; u.stkGrip.qL = null; u.stkGrip.qR = null; u.stkGrip.pushM = null; }
+    for (let i = 0; i <= N; i++) {
+      a.time = dur * i / N; u.mixer.update(0);
+      for (let k = 0; k < (i === 0 ? 40 : 6); k++) { u.mixer.update(0); b.stkGripS(u, 1 / 30); }
+      m.updateMatrixWorld(true);
+      const bones = {}; let pel = null;
+      m.traverse((o) => { if (o.isBone && !/^[LR]_(point|middle|ring|pink|thumb)/.test(o.name)) { bones[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(4)); if (o.name === 'b_MF_Pelvis') pel = o.position.toArray().map((x) => +x.toFixed(3)); } });
+      frames.push({ f: +(i / N).toFixed(4), bones, pelvisPos: pel });
+      if (i % 10 === 0) await sleep(1);
+    }
+    const A = b.stkAtkS()[{ gSlam: 'stkSlam', gSwing: 'stkSwing', gKick: 'stkKick' }[clip]] || {};
+    console.log('[STKANIM] ' + JSON.stringify({ clip, name, dur: +dur.toFixed(3), hit: A.hit || null, cock: A.hit && A.cockF ? +(A.hit * A.cockF).toFixed(3) : null, frames }));
+  }
+  log('exported');
+}
+// EVERY move of his for the poser (2026-11-30, the owner: "show me all his animations let me bend them"): as `stkExportAnim`, every clip
+// he has (not the aliases), with the owner's saved moves OFF (`__stkAnimsOff`) — the game's own, which the poser shapes over — and his
+// hold on. One [STKANIM] line each; merged into tools/poses/stk_game_anims.json by the caller, the entries already there kept.
+const STK_MOVE_NAMES = { gSlam: 'Slam', gSwing: 'Sweep', gKick: 'Kick', gIdle: 'Hold', gThrust: 'Thrust', gWalk: 'Walk', gBlock: 'Block', gDraw: 'Draw',
+  sIdle: 'Stand (between steps)', sHitB: 'Flinch', sHitC: 'Big flinch', sDie: 'Death', sDieB: 'Death (backward)', sStr1: 'Step right', sStr2: 'Step left',
+  sWalkB: 'Back off', knockOut: 'Knocked down', getUp: 'Get up', shFall: 'Shoulder hit fall' };
+export async function stkExportAll({ w, b, log, sleep }) {
+  w.__stkAnimsOff = !w.location.search.includes('saved=1');   // (&saved=1: his moves as the game plays them now, the owner's saved ones in: "show the updated moves too in the poser")
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, atk = b.stkAtkS(), byClip = {};
+  for (const k in atk) byClip[atk[k].clip] = atk[k];
+  for (const clip of Object.keys(u.clips)) {
+    const a = u.clips[clip]; if (!a || a.getClip().name !== clip) continue;
+    const dur = a.getClip().duration, N = Math.max(8, Math.round(dur * 30)), frames = [];
+    u.mixer.stopAllAction(); a.reset().play();
+    if (u.stkGrip) { u.stkGrip.k = 1; u.stkGrip.c = 0; u.stkGrip.qL = null; u.stkGrip.qR = null; u.stkGrip.pushM = null; }
+    for (let i = 0; i <= N; i++) {
+      a.time = dur * i / N; u.mixer.update(0);
+      for (let k = 0; k < (i === 0 ? 40 : 6); k++) { u.mixer.update(0); b.stkGripS(u, 1 / 30); }
+      m.updateMatrixWorld(true);
+      const bones = {}; let pel = null;
+      m.traverse((o) => { if (o.isBone && !/^[LR]_(point|middle|ring|pink|thumb)/.test(o.name)) { bones[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(4)); if (o.name === 'b_MF_Pelvis') pel = o.position.toArray().map((x) => +x.toFixed(3)); } });
+      frames.push({ f: +(i / N).toFixed(4), bones, pelvisPos: pel });
+      if (i % 10 === 0) await sleep(1);
+    }
+    const A = byClip[clip] || {};
+    console.log('[STKANIM] ' + JSON.stringify({ clip, name: STK_MOVE_NAMES[clip] || clip, dur: +dur.toFixed(3), hit: A.hit || null, cock: A.hit && A.cockF ? +(A.hit * A.cockF).toFixed(3) : null, frames }));
+    await sleep(1);
+  }
+  log('exported');
+}
+// his game poses for the poser (2026-11-30, the owner: "put him in one of your swing animations and ill show how it should look"):
+// each key frame of his blows and his hold posed as the game poses it (the grip on), every bone's local turn and the pelvis's place,
+// one [STKPOSE] line each — `tools/stk_pose.html` loads them from tools/poses/stk_game_poses.json
+export async function stkExport({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model;
+  const pose = (clip, f) => { const a = u.clips[clip]; u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); u.stkGrip && (u.stkGrip.k = 0, u.stkGrip.c = 0, u.stkGrip.qL = null, u.stkGrip.qR = null, u.stkGrip.pushM = null); for (let i = 0; i < 40; i++) { u.mixer.update(0); b.stkGripS(u, 1 / 30); } m.updateMatrixWorld(true); };
+  for (const [clip, f, nm] of [['gIdle', 0, 'Hold (standing)'], ['gWalk', 0.3, 'Hold (walking)'], ['gSwing', 0.0, 'Sweep — start'], ['gSwing', 0.15, 'Sweep — wind-up'], ['gSwing', 0.29, 'Sweep — coming round'], ['gSwing', 0.383, 'Sweep — contact'], ['gSwing', 0.6, 'Sweep — follow-through'], ['gSlam', 0.15, 'Slam — lifting'], ['gSlam', 0.3, 'Slam — overhead'], ['gSlam', 0.467, 'Slam — contact'], ['gSlam', 0.65, 'Slam — after'], ['gBlock', 0.4, 'Block'], ['gKick', 0.45, 'Kick']]) {
+    if (!u.clips[clip]) continue;
+    pose(clip, f);
+    const bones = {}; let pel = null;
+    m.traverse((o) => { if (o.isBone && !/^[LR]_(point|middle|ring|pink|thumb)/.test(o.name)) { bones[o.name] = o.quaternion.toArray().map((x) => +x.toFixed(5)); if (o.name === 'b_MF_Pelvis') pel = o.position.toArray().map((x) => +x.toFixed(4)); } });
+    console.log('[STKPOSE] ' + JSON.stringify({ name: nm, clip, f, bones, pelvisPos: pel }));
+  }
+  log('exported');
+}
+// stills of him holding the maul through his blows (the grip line on), drawn from 6 m off his front-left (2026-11-29)
+export async function stkHold({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, P = u.g.position, yaw = u.g.rotation.y, cam = b.camera;
+  for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+  w.__c13Step(2);
+  const pose = (clip, f) => { const a = u.clips[clip]; u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); for (let i = 0; i < 30; i++) b.stkGripS(u, 1 / 30); m.updateMatrixWorld(true); };
+  const view = (ang, d, h, name) => { u.g.visible = true; u.model.visible = true; u.model.traverse((o) => { if (o.isMesh) o.visible = o.name !== 'stkDropWarm'; }); for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false; cam.position.set(P.x + Math.sin(yaw + ang) * d, P.y + h, P.z + Math.cos(yaw + ang) * d); b.lookAt(P.x, P.y + 1.7, P.z); cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 42; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, name, 480); cam.fov = f0; cam.updateProjectionMatrix(); };
+  if (location.search.includes('front=1')) {   /* (straight on, the whole of him, as the poser shows him: his hold beside the owner's, 2026-11-30) */
+    for (const [clip, f, nm] of [['gIdle', 0, 'idle'], ['gWalk', 0.3, 'walk']]) {
+      pose(clip, f);
+      u.g.visible = true; u.model.visible = true; for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+      cam.position.set(P.x + Math.sin(yaw) * 5.2, P.y + 1.8, P.z + Math.cos(yaw) * 5.2); b.lookAt(P.x, P.y + 1.75, P.z);
+      cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 45; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_front_' + nm, 900); cam.fov = f0; cam.updateProjectionMatrix();
+    }
+    return;
+  }
+  if (location.search.includes('mid=1')) {   /* (waist up, from his front-left as Mesh2Motion's view: beside the site's own, 2026-11-30) */
+    for (const [clip, f, nm] of [['gIdle', 0, 'idle'], ['gSwing', 0.15, 'swing_wind'], ['gSwing', 0.29, 'swing_m2m14'], ['gSwing', 0.383, 'swing_hit'], ['gSlam', 0.3, 'slam_up'], ['gSlam', 0.467, 'slam_hit'], ['gBlock', 0.4, 'block']]) {
+      pose(clip, f);
+      const hr = m.getObjectByName('b_MF_Hand_R').getWorldPosition(new (cam.position.constructor)()), hl = m.getObjectByName('b_MF_Hand_L').getWorldPosition(new (cam.position.constructor)());
+      const c = hr.add(hl).multiplyScalar(0.5), near = location.search.includes('near=1'); if (!near) c.y = Math.max(c.y, P.y + 2.0);
+      const dd = near ? 1.7 : 3.4; cam.position.set(c.x + Math.sin(yaw + 0.45) * dd, c.y + dd * 0.15, c.z + Math.cos(yaw + 0.45) * dd); b.lookAt(c.x, c.y, c.z);
+      u.g.visible = true; u.model.visible = true; for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+      cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 40; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_mid_' + nm, 560); cam.fov = f0; cam.updateProjectionMatrix();
+    }
+    return;
+  }
+  if (location.search.includes('big=1')) {
+    for (const [clip, f, nm] of [['gIdle', 0, 'idle'], ['gWalk', 0.25, 'walk'], ['gSwing', 0.383, 'swing'], ['gSlam', 0.46, 'slam']]) {
+      pose(clip, f);
+      for (const [ang, side] of [[0.0, 'front'], [1.57, 'side']]) { cam.position.set(P.x + Math.sin(yaw + ang) * 6.5, P.y + 1.8, P.z + Math.cos(yaw + ang) * 6.5); b.lookAt(P.x, P.y + 1.6, P.z); u.g.visible = true; u.model.visible = true; for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false; cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 38; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_big_' + nm + '_' + side, 640); cam.fov = f0; cam.updateProjectionMatrix(); }
+    }
+    return;
+  }
+  for (const [clip, f, nm] of [['gIdle', 0, 'idle'], ['gWalk', 0.3, 'walk'], ['gSwing', 0.25, 'swing_wind'], ['gSwing', 0.383, 'swing_hit'], ['gSlam', 0.3, 'slam_up'], ['gSlam', 0.467, 'slam_hit'], ['gKick', 0.3, 'kick_up'], ['gKick', 0.47, 'kick'], ['gBlock', 0.4, 'block'], ['sHitB', 0.3, 'flinch']]) {
+    pose(clip, f); view(0.55, 6.5, 1.7, 'stk_hold_' + nm); log(nm, 'cam to him', Math.hypot(cam.position.x - P.x, cam.position.z - P.z).toFixed(2));
+  }
+}
+// his hands and elbows against his hips in each take's key frames, over his hip height (left, up, forward) — beside the mannequin's
+// own (`scratchpad/sk/refnum.py`); the grip off (`&grip=1` on), 2026-11-29 "i can tell his rig is off look at his arms"
+export async function stkArms({ w, b, log, sleep }) {
+  { const q = new URLSearchParams(location.search); if (q.get('moves')) w.__stkMovesUrl = q.get('moves'); if (q.has('skip')) w.__stkAlignSkip = q.get('skip'); }
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, V = () => new (b.camera.position.constructor)(), grip = location.search.includes('grip=1');
+  const B = (n) => m.getObjectByName('b_MF_' + n), qi = u.g.getWorldQuaternion(new (b.camera.quaternion.constructor)()).invert();
+  const out = {};
+  for (const c of ['gSwing', 'gSlam', 'gWalk', 'gKick']) {
+    const a = u.clips[c]; const rows = {};
+    for (const f of [0, 0.25, 0.38, 0.47, 0.6]) {
+      u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); if (grip) for (let i = 0; i < 30; i++) b.stkGripS(u, 1 / 30); m.updateMatrixWorld(true);
+      const pel = B('Pelvis').getWorldPosition(V()), hip = pel.y - u.g.position.y;
+      const rel = (n) => { const v = B(n).getWorldPosition(V()).sub(pel).applyQuaternion(qi); return [v.x / hip, v.y / hip, v.z / hip].map((x) => +x.toFixed(2)); };
+      const dr = (a, c) => { const v = B(c).getWorldPosition(V()).sub(B(a).getWorldPosition(V())).applyQuaternion(qi).normalize(); return [v.x, v.y, v.z].map((x) => +x.toFixed(2)); };
+      rows[f] = { upR: dr('UpperArm_R', 'Forearm_R'), foR: dr('Forearm_R', 'Hand_R'), upL: dr('UpperArm_L', 'Forearm_L'), foL: dr('Forearm_L', 'Hand_L'), sp: dr('Pelvis', 'Spine_03'), th: dr('Thigh_R', 'Calf_R') };
+    }
+    out[c] = rows;
+  }
+  log('ARMS ' + JSON.stringify(out));
+}
+// his hands on the maul, close: each pose posed (the grip on), drawn 1.6 m off his hands from his front-left and his right (2026-11-29)
+export async function stkHands({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, cam = b.camera, V = () => new (b.camera.position.constructor)();
+  for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+  w.__c13Step(2);
+  const B = (n) => m.getObjectByName('b_MF_' + n);
+  const pose = (clip, f) => { const a = u.clips[clip]; u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); u.stkGrip && (u.stkGrip.k = 0); for (let i = 0; i < 40; i++) { u.mixer.update(0); b.stkGripS(u, 1 / 30); } m.updateMatrixWorld(true); };
+  const yaw = u.g.rotation.y;
+  for (const [clip, f, nm] of [['gIdle', 0, 'stance'], ['gSwing', 0.25, 'sweep_wind'], ['gSwing', 0.383, 'sweep_hit'], ['gSlam', 0.3, 'slam_up'], ['gSlam', 0.467, 'slam_hit'], ['gWalk', 0.3, 'walk']]) {
+    pose(clip, f);
+    const hr = B('Hand_R').getWorldPosition(V()), hl = B('Hand_L').getWorldPosition(V()), mid = hr.clone().add(hl).multiplyScalar(0.5);
+    log(nm, 'hands apart', hr.distanceTo(hl).toFixed(2), 'm');
+    { const G = u.stkGrip || {}; const tp = m.getObjectByName('kn_tip').getWorldPosition(V()), hp = m.getObjectByName('kn_hilt').getWorldPosition(V()); const d = tp.sub(hp).normalize(); const qi = u.g.getWorldQuaternion(new (b.camera.quaternion.constructor)()).invert(); d.applyQuaternion(qi);
+      log('   grip k', (G.k || 0).toFixed(2), 'carry c', (G.c || 0).toFixed(2), '| maul runs (his frame)', [d.x, d.y, d.z].map((x) => x.toFixed(2)).join(','), '| clips in mix', Object.entries(u.clips).filter(([k2, a2]) => a2.isScheduled() && a2.getEffectiveWeight() > 0.01).map(([k2]) => k2).join(' ')); }
+    if (location.search.includes('close=1')) {
+      for (const [hand, hp] of [['R', hr], ['L', hl]]) {
+        cam.position.set(hp.x + Math.sin(yaw + 0.6) * 0.75, hp.y + 0.2, hp.z + Math.cos(yaw + 0.6) * 0.75); b.lookAt(hp.x, hp.y, hp.z);
+        u.g.visible = true; u.model.visible = true; cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 40; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_hand_' + nm + '_' + hand, 360); cam.fov = f0; cam.updateProjectionMatrix();
+      }
+      continue;
+    }
+    for (const [ang, side] of [[0.7, 'a'], [-1.4, 'b']]) {
+      cam.position.set(mid.x + Math.sin(yaw + ang) * 1.6, mid.y + 0.25, mid.z + Math.cos(yaw + ang) * 1.6); b.lookAt(mid.x, mid.y, mid.z);
+      u.g.visible = true; u.model.visible = true; for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+      cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 40; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_hands_' + nm + '_' + side, 480); cam.fov = f0; cam.updateProjectionMatrix();
+    }
+  }
+}
+// are his finger bones where the file's fist put them? each finger's local turn away from its bind, posed (2026-11-29)
+export async function stkFingers({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const m = u.model; let body = null; m.traverse((o) => { if (o.isSkinnedMesh && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o; });
+  const sk = body.skeleton, M4 = b.camera.matrixWorld.constructor, Q = b.camera.quaternion.constructor;
+  const bindW = sk.bones.map((bn, i) => new M4().copy(sk.boneInverses[i]).invert());
+  const bindLocalQ = (i) => { const bn = sk.bones[i], pi = sk.bones.indexOf(bn.parent); const L = pi >= 0 ? new M4().copy(bindW[pi]).invert().multiply(bindW[i]) : bindW[i]; const q = new Q(); L.decompose(new (b.camera.position.constructor)(), q, new (b.camera.position.constructor)()); return q; };
+  const report = (lab) => { const out = []; sk.bones.forEach((bn, i) => { if (!/^[LR]_(point|middle|pink|ring|thumb)[12]/.test(bn.name)) return; const d = bindLocalQ(i).angleTo(bn.quaternion) * 57.3; out.push(bn.name.slice(0, 9) + ' ' + d.toFixed(0)); }); log(lab, out.join(', ')); };
+  report('as loaded');
+  for (const c of ['gIdle', 'gSwing', 'sHitB']) { const a = u.clips[c]; u.mixer.stopAllAction(); a.reset().play(); a.time = 0.3; u.mixer.update(0); report(c); }
+  const tracks = Object.values(u.clips).flatMap((a) => a.getClip().tracks.map((t) => t.name)).filter((n) => /^[LR]_(point|middle|pink|ring|thumb)/.test(n));
+  log('finger tracks in his clips:', [...new Set(tracks)].slice(0, 12).join(' '), '(' + new Set(tracks).size + ')');
+}
+
+// the menu's "Teleport to Castle XIII — the strong knight (dev)" from a fresh game on the beach, as clicked (2026-11-30)
+export async function c13Teleport({ w, b, log, sleep }) {
+  for (let k = 0; k < 3000 && !b.state().introDone; k++) { try { if (!b.state().started) b.beginGame(); } catch (e) { /* */ } b.frame(3); await sleep(20); }
+  b.skipTakes(); b.settings.devMode = false;
+  const t0 = performance.now();
+  w.document.getElementById('m-c13').click();
+  const bl = w.document.getElementById('blackout');
+  let placed = null;
+  for (let i = 0; i < 2400; i++) {
+    b.frame(1); if (i % 4 === 0) await sleep(20);
+    const S = b.stkS(), u = S && S.u;
+    if (b.state().inC13 && u && u.model && +getComputedStyle(bl).opacity < 0.5 && !placed) { placed = (performance.now() - t0) / 1000; break; }
+  }
+  const S = b.stkS(), u = S && S.u, c = b.camera.position;
+  log('after', placed && placed.toFixed(1), 's | blackout', getComputedStyle(bl).opacity, '| knight', !!u, u ? 'at ' + Math.hypot(u.g.position.x - c.x, u.g.position.z - c.z).toFixed(1) + ' m' : '', '| me', c.toArray().map((v) => +v.toFixed(1)).join(','));
+  for (let i = 0; i < 120; i++) { b.frame(1); if (i % 10 === 0) await sleep(10); }
+  log('2 s later: me', b.camera.position.toArray().map((v) => +v.toFixed(1)).join(','), '| cut', !!(b.stkS().cut));
+  b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'c13_teleport', 640);
+  // (2026-12-02, "gargoyeles should not attack when i teleport to strong knight": stood there, then right by the arch they guard, 20 s)
+  const G = b.GARG, modes = () => G.units.map((g) => g.gp ? g.gp.mode : '?').join(',');
+  log('gargoyles after the teleport: phase', G.phase, '| modes', modes());
+  const spot = b.camera.position.clone(), K0 = b.stkS().u, A0 = b.c13Dbg().arch;
+  if (A0) { const mx = b.C13_X + A0.ax + A0.ux * A0.L * 0.5, mz = b.C13_Z + A0.az + A0.uz * A0.L * 0.5; log('set down', Math.hypot(spot.x - mx, spot.z - mz).toFixed(1), 'm from the arch\'s middle,', Math.hypot(spot.x - K0.g.position.x, spot.z - K0.g.position.z).toFixed(1), 'm from him | facing him', (() => { const d = new (spot.constructor)(); b.camera.getWorldDirection(d); const ux = K0.g.position.x - spot.x, uz = K0.g.position.z - spot.z, l = Math.hypot(ux, uz); return ((d.x * ux + d.z * uz) / Math.hypot(d.x, d.z) / l).toFixed(2); })()); }
+  const D = b.c13Dbg().arch; if (D) { const lx = D.ax + D.ux * D.L * 0.5, lz = D.az + D.uz * D.L * 0.5, x = b.C13_X + lx, z = b.C13_Z + lz;
+    const cy = b.camera.position.y; let worst = 0; for (let i = 0; i < 60 * 20; i++) { b.camera.position.set(x + (i % 240 < 120 ? 1.5 : -1.5), cy, z + 1.0); b.frame(1); if (G.phase > 0) worst = Math.max(worst, G.phase); if (i % 20 === 0) await sleep(5); }
+    log('20 s at the arch (', Math.hypot(b.camera.position.x - x, b.camera.position.z - z).toFixed(1), 'm from its middle ): phase reached', worst, '| modes', modes(), '| raid', !!b.gargRaidS?.()); }
+    // and walked in at him from where it set you down: his scene starts
+    { const u = b.stkS().u, Q = u.g.position; b.camera.position.copy(spot); let at = null;
+      for (let i = 0; i < 60 * 30 && !b.stkS().cut; i++) { const c = b.camera.position, d = Math.hypot(Q.x - c.x, Q.z - c.z); c.x += (Q.x - c.x) / d * 3.2 / 60; c.z += (Q.z - c.z) / d * 3.2 / 60; b.lookAt(Q.x, Q.y + 2, Q.z); b.frame(1); if (i % 20 === 0) await sleep(5); }
+      log('walked in: his scene', b.stkS().cut ? 'STARTED at ' + Math.hypot(Q.x - b.camera.position.x, Q.z - b.camera.position.z).toFixed(1) + ' m' : 'did not start', '| at the end', Math.hypot(Q.x - b.camera.position.x, Q.z - b.camera.position.z).toFixed(1), 'm from him | seen', b.stkS().seen, '| devMode', b.settings.devMode, '| his visible', u.g.visible, '| inC13', b.state().inC13); }
+}
+
+// his head out of the helm and the cloth under the plate (2026-11-30): the helm, a pauldron and the cuirass knocked off, stills close up
+export async function stkFaceShot({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, P = u.g.position, yaw = u.g.rotation.y, cam = b.camera;
+  for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+  const q = new URLSearchParams(location.search), which = (q.get('break') || '0,4,1').split(',').map(Number);
+  for (const i of which) b.stkBreakS(i);
+  for (let i = 0; i < 200 && !(u.stkArm && u.stkArm.faceObj); i++) { w.__c13Step(1); await sleep(30); }
+  for (let i = 0; i < 150; i++) { w.__c13Step(1); if (i % 10 === 0) await sleep(20); }   // (the plate knocked off thrown clear and down first)
+  if (u.stkArm) for (const pr of u.stkArm.drops) pr.mesh.visible = false;
+  log('face', !!(u.stkArm && u.stkArm.faceObj), 'shown', !!(u.stkArm && u.stkArm.faceObj && u.stkArm.faceObj.visible));
+  const a = u.clips.gIdle; u.mixer.stopAllAction(); a.reset().play(); a.time = 0; u.mixer.update(0); for (let i = 0; i < 30; i++) b.stkGripS(u, 1 / 30); w.__c13Step(1);
+  const shot = (ang, d, h, tY, fov, name) => {
+    u.g.visible = true; m.visible = true; for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+    const head = m.getObjectByName('b_MF_Head').getWorldPosition(new (cam.position.constructor)());
+    const ty = tY === null ? head.y : P.y + tY;
+    cam.position.set(P.x + Math.sin(yaw + ang) * d, ty + h, P.z + Math.cos(yaw + ang) * d); b.lookAt(head.x, ty, head.z);
+    cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = fov; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, name, 560); cam.fov = f0; cam.updateProjectionMatrix();
+  };
+  shot(0.0, 2.6, 0.0, null, 40, 'stk_face_front');
+  shot(0.6, 2.4, 0.1, null, 40, 'stk_face_34');
+  shot(0.35, 6.5, 0.2, 1.8, 45, 'stk_face_body');
+}
+
+// the boss's mist: him awake, you ten metres off his front-left, once it has gathered; then a slam's ring blown out (2026-11-30)
+export async function stkMistShot({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const cam = b.camera, P = u.g.position.clone(), yaw = u.knPost ? u.knPost.yaw : u.g.rotation.y;
+  const place = () => { const H = u.g.position, fy = u.g.rotation.y; cam.position.set(H.x + Math.sin(fy + 0.3) * 9, P.y + 1.7, H.z + Math.cos(fy + 0.3) * 9); b.camBaseY = P.y + 1.7; b.lookAt(H.x, P.y + 1.9, H.z); };
+  log('post yaw', yaw.toFixed(2), 'me in the court', b.c13CourtAt(P.x + Math.sin(yaw + 0.35) * 10, P.z + Math.cos(yaw + 0.35) * 10));
+  u.st.awake = true; u.st.cool = 99;
+  for (let i = 0; i < 480; i++) { place(); w.__c13Step(1); if (i % 20 === 0) await sleep(10); }
+  const grab = (name) => { place(); cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 70; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, name, 640); cam.fov = f0; cam.updateProjectionMatrix(); };
+  log('mist', JSON.stringify(b.c13MistS()), 'him from me', Math.hypot(u.g.position.x - cam.position.x, u.g.position.z - cam.position.z).toFixed(1));
+  grab('stk_mist_ring');
+  log('him visible', u.g.visible, 'at', u.g.position.toArray().map((v) => +v.toFixed(1)).join(','));
+  { const H = u.g.position, fy = u.g.rotation.y; cam.position.set(H.x + Math.sin(fy + 0.3) * 13, P.y + 6.5, H.z + Math.cos(fy + 0.3) * 13); b.lookAt(H.x, P.y + 0.5, H.z); cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 75; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'stk_mist_high', 640); cam.fov = f0; cam.updateProjectionMatrix(); }
+  b.c13MistBurstS(P.x + Math.sin(yaw) * 2.4, P.y, P.z + Math.cos(yaw) * 2.4, 30, 5.5);
+  for (let i = 0; i < 30; i++) { place(); w.__c13Step(1); }
+  grab('stk_mist_burst');
+}
+
+// the boss's mist as you see it from the teleport's spot in front of him (forced on, him at his post), then a slam's ring (2026-11-30)
+export async function stkMistView({ w, b, log, sleep }) {
+  for (let k = 0; k < 3000 && !b.state().introDone; k++) { try { if (!b.state().started) b.beginGame(); } catch (e) { /* */ } b.frame(3); await sleep(20); }
+  b.skipTakes(); b.settings.devMode = false;
+  w.document.getElementById('m-c13').click();
+  for (let i = 0; i < 2400; i++) { b.frame(1); if (i % 4 === 0) await sleep(20); const S = b.stkS(); if (S && S.u && S.u.model && +getComputedStyle(w.document.getElementById('blackout')).opacity < 0.5 && b.state().inC13) break; }
+  const u = b.stkS().u, cam = b.camera, at = cam.position.clone(), q = cam.quaternion.clone();
+  w.__c13BossMist = !new URLSearchParams(location.search).has('nomist');
+  for (let i = 0; i < 540; i++) { cam.position.copy(at); cam.quaternion.copy(q); b.frame(1); if (i % 20 === 0) await sleep(10); }
+  log('mist', JSON.stringify(b.c13MistS()), 'him', Math.hypot(u.g.position.x - at.x, u.g.position.z - at.z).toFixed(1));
+  const grab = (name) => { cam.position.copy(at); cam.quaternion.copy(q); cam.updateMatrixWorld(true); b.renderer.render(b.scene, cam); stkGrab(w, b, name, 640); };
+  grab('stk_view_mist');
+  const P = u.g.position; b.c13MistBurstS(P.x + Math.sin(u.g.rotation.y) * 2.4, P.y, P.z + Math.cos(u.g.rotation.y) * 2.4, 30, 5.5);
+  for (let i = 0; i < 36; i++) { cam.position.copy(at); cam.quaternion.copy(q); b.frame(1); }
+  grab('stk_view_burst');
+}
+
+// his feet and knees through his moves, against his own forward (2026-11-30, the owner: "his right leg faces weird when walking")
+export async function stkLegs({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const m = u.model, V = () => new (b.camera.position.constructor)(), B = (n) => m.getObjectByName('b_MF_' + n);
+  const clips = (new URLSearchParams(location.search).get('clips') || 'gWalk,gIdle,sStr1,sStr2,sWalkB').split(',');
+  for (const clip of clips) {
+    const a = u.clips[clip]; if (!a) continue;
+    const dur = a.getClip().duration, rows = [];
+    for (const f of [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
+      u.mixer.stopAllAction(); a.reset().play(); a.time = dur * f; u.mixer.update(0); for (let i = 0; i < 20; i++) b.stkGripS(u, 1 / 30); m.updateMatrixWorld(true);
+      const fy = u.g.rotation.y, fw = V().set(Math.sin(fy), 0, Math.cos(fy));
+      const ang = (dir) => { dir.y = 0; dir.normalize(); return Math.round(Math.atan2(fw.x * dir.z - fw.z * dir.x, fw.x * dir.x + fw.z * dir.z) * 57.3); };
+      const side = (s) => { const th = B('Thigh_' + s).getWorldPosition(V()), ca = B('Calf_' + s).getWorldPosition(V()), fo = B('Foot_' + s).getWorldPosition(V()), to = (B('Toe_' + s) || B('Ball_' + s)).getWorldPosition(V());
+        const knee = ca.clone().sub(th.clone().lerp(fo, 0.5)); return [ang(to.clone().sub(fo)), ang(knee)]; };
+      const ax = (s) => { const q = B('Foot_' + s).getWorldQuaternion(new (b.camera.quaternion.constructor)()); return ['x', 'y', 'z'].map((k) => { const d = V().set(k === 'x' ? 1 : 0, k === 'y' ? 1 : 0, k === 'z' ? 1 : 0).applyQuaternion(q); return ang(d.clone()) + '^' + Math.round(Math.asin(Math.max(-1, Math.min(1, d.y))) * 57.3); }).join(','); };
+      rows.push(f + ': R foot ' + side('R').join('/') + ' [' + ax('R') + '] L foot ' + side('L').join('/') + ' [' + ax('L') + ']');
+    }
+    log(clip, '(foot toe-way / knee-way, degrees off his forward, + to his left) |', rows.join(' | '));
+  }
+}
+
+// his legs through the walk, stills from his front and his right (2026-11-30)
+export async function stkWalkShots({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, P = u.g.position, yaw = u.g.rotation.y, cam = b.camera;
+  for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+  const clip = new URLSearchParams(location.search).get('clip') || 'gWalk', a = u.clips[clip];
+  for (const f of (new URLSearchParams(location.search).get('fs') || '0,0.125,0.25,0.375').split(',').map(Number)) {
+    u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); for (let i = 0; i < 20; i++) b.stkGripS(u, 1 / 30); m.updateMatrixWorld(true);
+    for (const [ang, nm] of [[0, 'front'], [-1.5708, 'right'], [0.785, 'q']]) {
+      u.g.visible = true; m.visible = true;
+      cam.position.set(P.x + Math.sin(yaw + ang) * 4.2, P.y + 1.0, P.z + Math.cos(yaw + ang) * 4.2); b.lookAt(P.x, P.y + 0.7, P.z);
+      cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 40; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'walk_' + nm + '_' + f, 480); cam.fov = f0; cam.updateProjectionMatrix();
+    }
+  }
+}
+
+// him knocked down, seen from above and behind as the owner saw him (2026-11-30): any hole in him shows the stone through it
+export async function stkGapShot({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, P = u.g.position, yaw = u.g.rotation.y, cam = b.camera;
+  for (const [clip, f, ang, nm] of [['knockOut', 0.35, 0.6, 'fall'], ['knockOut', 0.95, 2.4, 'down'], ['gSlam', 0.3, 3.4, 'slam_back'], ['gWalk', 0.25, 1.2, 'walk']]) {
+    const a = u.clips[clip]; if (!a) continue;
+    u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0); for (let i = 0; i < 20; i++) b.stkGripS(u, 1 / 30); m.updateMatrixWorld(true);
+    u.g.visible = true; m.visible = true;
+    cam.position.set(P.x + Math.sin(yaw + ang) * 3.6, P.y + 4.2, P.z + Math.cos(yaw + ang) * 3.6); b.lookAt(P.x, P.y + 1.0, P.z);
+    cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 55; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, 'gap_' + nm, 420); cam.fov = f0; cam.updateProjectionMatrix();
+  }
+}
+
+// his sweep as it comes at you (you 2.4 m in front at your eye: its aim on), seen from his front-left and from above (2026-11-30)
+export async function stkSwingShots({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const m = u.model, P = u.g.position, yaw = u.g.rotation.y, cam = b.camera, V = () => new (cam.position.constructor)();
+  for (const k of b.knUnitsS()) if (k !== u) k.g.visible = false;
+  const clip = new URLSearchParams(location.search).get('clip') || 'gSwing', a = u.clips[clip], fs = (new URLSearchParams(location.search).get('fs') || '0.15,0.25,0.32,0.383,0.45,0.55').split(',').map(Number);
+  const me = () => { cam.position.set(P.x + Math.sin(yaw) * 2.4, P.y + 1.7, P.z + Math.cos(yaw) * 2.4); b.camBaseY = P.y + 1.7; };
+  const B = (n) => m.getObjectByName('b_MF_' + n), rows = [];
+  for (const f of fs) {
+    me(); u.mixer.stopAllAction(); a.reset().play(); a.time = a.getClip().duration * f; u.mixer.update(0);
+    for (let i = 0; i < 25; i++) { me(); b.stkGripS(u, 1 / 30); } m.updateMatrixWorld(true);
+    const bend = (s) => { const A = B('UpperArm_' + s).getWorldPosition(V()), E = B('Forearm_' + s).getWorldPosition(V()), W = B('Hand_' + s).getWorldPosition(V()); const la = A.distanceTo(E), lb = E.distanceTo(W), d = A.distanceTo(W); return Math.round(180 - Math.acos(Math.max(-1, Math.min(1, (la * la + lb * lb - d * d) / (2 * la * lb)))) * 57.3); };
+    // the wrist's twist: the hand's turn about the forearm's line against the forearm's own (0 = no twist), degrees
+    const tw = (s) => { const fq = B('Forearm_' + s).getWorldQuaternion(new (cam.quaternion.constructor)()), hq = B('Hand_' + s).getWorldQuaternion(new (cam.quaternion.constructor)()); const rel = fq.clone().invert().multiply(hq); const ax = B('Hand_' + s).position.clone().normalize(); const v = V().set(rel.x, rel.y, rel.z); const pr = ax.multiplyScalar(ax.dot(v)); const T = new (cam.quaternion.constructor)(pr.x, pr.y, pr.z, rel.w).normalize(); return Math.round(2 * Math.acos(Math.min(1, Math.abs(T.w))) * 57.3); };
+    rows.push(f + ': bend R ' + bend('R') + ' L ' + bend('L') + ' | wrist twist R ' + tw('R') + ' L ' + tw('L'));
+    for (const [ang, h, nm] of [[0.7, 0.2, 'side']]) {
+      u.g.visible = true; m.visible = true;
+      const c = B('Spine_03').getWorldPosition(V());
+      cam.position.set(c.x + Math.sin(yaw + ang) * 4.0, c.y + h, c.z + Math.cos(yaw + ang) * 4.0); b.lookAt(c.x, c.y, c.z);
+      cam.updateMatrixWorld(true); const f0 = cam.fov; cam.fov = 50; cam.updateProjectionMatrix(); b.renderer.render(b.scene, cam); stkGrab(w, b, clip + '_' + nm + '_' + f, 360); cam.fov = f0; cam.updateProjectionMatrix();
+    }
+  }
+  log(clip, '|', rows.join(' | '));
+}
+
+// THE STAND SQUARED (2026-11-30, the owner: "his right leg isnt right … foot should be flat on the ground and armor facing straight at
+// player … both feet more flat on ground facing forward"): the game plays the owner's saved stand (`assets/strong-anims.json` sIdle)
+export async function stkStandCheck({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const a = u.clips.sIdle, c = a && a.getClip();
+  log('sIdle is the saved one', !!(c && c._stkBaked), '| its length', c && c.duration.toFixed(2), 's | baked arms list', (u.stkBakedA || []).join(','));
+}
+
+// HIS RIGHT ELBOW NOT WRUNG (2026-11-30): the right forearm's roll about its own length (off the bind) before and after `stkElbowUntwist`,
+// and his right fist's place and turn before and after (it must not move), over his moves
+export async function stkElbowCheck({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const m = u.model, hr = m.getObjectByName('b_MF_Hand_R'), V = () => new (b.camera.position.constructor)(), Q = () => new (b.camera.quaternion.constructor)();
+  for (const clip of ['gIdle', 'gSwing', 'gSlam', 'sIdle', 'gWalk', 'gKick', 'gThrust']) {
+    const a = u.clips[clip]; if (!a) continue; const d = a.getClip().duration; let tw0 = 0, tw1 = 0, moved = 0, turned = 0, n = 0;
+    for (let i = 0; i < 12; i++) {
+      u.mixer.stopAllAction(); a.reset().play(); a.time = d * i / 12; u.mixer.update(0); b.stkGripS(u, 1 / 30); m.updateMatrixWorld(true);
+      const p0 = hr.getWorldPosition(V()), q0 = hr.getWorldQuaternion(Q());
+      const t0 = b.stkElbowS(u) || 0; m.updateMatrixWorld(true);
+      const t1 = (() => { const E = u.stkElbow; const dq = E.rest.clone().invert().multiply(E.fo.quaternion); const sg = dq.w < 0 ? -1 : 1; return 2 * Math.atan2((dq.x * E.ax.x + dq.y * E.ax.y + dq.z * E.ax.z) * sg, dq.w * sg); })();
+      tw0 = Math.max(tw0, Math.abs(t0)); tw1 = Math.max(tw1, Math.abs(t1)); moved = Math.max(moved, hr.getWorldPosition(V()).distanceTo(p0)); turned = Math.max(turned, 2 * Math.acos(Math.min(1, Math.abs(hr.getWorldQuaternion(Q()).dot(q0))))); n++;
+    }
+    log(clip, '| his right forearm wrung (worst over the move)', (tw0 * 57.3).toFixed(0) + '° →', (tw1 * 57.3).toFixed(0) + '° | his right fist moved', (moved * 100).toFixed(2), 'cm, turned', (turned * 57.3).toFixed(2) + '°');
+  }
+}
+
+// HIS VOICE DEEPER (2026-11-30, the owner: "pitch the strong knights voice down more"): hit him, and the rate each voice recording is
+// played at (`farmVox`, his `voice.rate`)
+export async function stkVoiceCheck({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const seen = []; const AC = w.AudioContext || w.webkitAudioContext, orig = AC.prototype.createBufferSource;
+  AC.prototype.createBufferSource = function () { const s = orig.call(this); const st = s.start.bind(s); s.start = (...a) => { if (s.buffer && s.buffer.duration > 0.25) seen.push({ r: s.playbackRate.value, d: s.buffer.duration }); return st(...a); }; return s; };
+  u.st.awake = true;
+  for (let k = 0; k < 8; k++) { try { b.hurtMutantTest(u, 1, 0.3); } catch (e) {} for (let i = 0; i < 30; i++) { b.frame(1); await sleep(5); } }
+  AC.prototype.createBufferSource = orig;
+  const rs = seen.map((x) => x.r).sort((a, b) => a - b);
+  log('voice recordings played when hit:', rs.length, '| their rates', seen.map((x) => x.r.toFixed(3) + '(' + x.d.toFixed(1) + 's)').join(' '), '| his voice rate', u.kind.voice.rate, 'pitch', u.kind.voice.pitch, 'f', u.kind.voice.f);
+}
+
+// HIS FEET STRAIGHT ON THE WALK (2026-11-30, the owner: "make his toes point forward … they should stay straight on the walk"): in the
+// game, his walk with its layers (the grip, the legs in, the foot twist fix): which way each foot's toes and each knee point
+export async function stkWalkFeetGame({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  const CL = (location.search.match(/clip=(\w+)/) || [])[1] || 'gWalk', m = u.model, V = () => new (b.camera.position.constructor)(), a = u.clips[CL]; if (!a) { log('no ' + CL); return; }   /* (&clip=gDraw etc.: any of his moves, the walk by default) */
+  const g = (n) => m.getObjectByName('b_MF_' + n), d = a.getClip().duration, out = { L: { t: [], k: [] }, R: { t: [], k: [] } };
+  log(CL, 'is the owner\'s', !!a.getClip()._stkBaked);
+  u.mixer.stopAllAction(); a.reset().play();
+  for (let i = 0; i < 48; i++) { a.time = d * i / 48; u.mixer.update(0); b.stkGripS(u, 1 / 30); try { b.stkElbowS(u); } catch (e) {} m.updateMatrixWorld(true);
+    const yaw = u.g.rotation.y, F = V().set(Math.sin(yaw), 0, Math.cos(yaw)), R = V().set(-Math.cos(yaw), 0, Math.sin(yaw));
+    const yw = (v) => { v.y = 0; if (v.lengthSq() < 1e-8) return 0; v.normalize(); return Math.atan2(v.dot(R), v.dot(F)) * 57.3; };
+    for (const s of ['L', 'R']) { const t = g('Thigh_' + s).getWorldPosition(V()), c = g('Calf_' + s).getWorldPosition(V()), f = g('Foot_' + s).getWorldPosition(V()), bl = g('Ball_' + s).getWorldPosition(V()), ax = f.clone().sub(t).normalize();
+      out[s].t.push(yw(bl.clone().sub(f))); const off = c.clone().sub(t.clone().addScaledVector(ax, c.clone().sub(t).dot(ax))); if (off.length() > 0.05) out[s].k.push(yw(off));
+      (out[s].r || (out[s].r = [])).push(Math.asin(Math.max(-1, Math.min(1, V().set(1, 0, 0).applyQuaternion(g('Foot_' + s).getWorldQuaternion(new (b.camera.quaternion.constructor)())).y))) * 57.3); (out[s].h || (out[s].h = [])).push(Math.min(f.y, bl.y) - u.g.position.y); } }
+  if (location.search.includes('series=1')) for (const s of ['L', 'R']) log(s, 'roll/height/toes by frame', out[s].r.map((r, i) => r.toFixed(0) + '/' + out[s].h[i].toFixed(2) + '/' + out[s].t[i].toFixed(0)).join(' '));
+  for (const s of ['L', 'R']) { const T = out[s].t, K = out[s].k, Rr = out[s].r, Hh = out[s].h, low = Math.min(...Hh), gr = Rr.filter((_, i) => Hh[i] < low + 0.12); log(s === 'L' ? 'left ' : 'right', '| toes', Math.min(...T).toFixed(0), 'to', Math.max(...T).toFixed(0), '| knee', K.length ? Math.min(...K).toFixed(0) + ' to ' + Math.max(...K).toFixed(0) : '-', '| roll', Math.min(...Rr).toFixed(0), 'to', Math.max(...Rr).toFixed(0), '| roll on the ground', gr.length ? Math.min(...gr).toFixed(0) + ' to ' + Math.max(...gr).toFixed(0) : '-'); }
+}
+
+// THE KICK, THE SKY, THE SLAM (2026-12-01): walked in at him as `stkCut` does (with Myles unless &solo=1), the whole cut stepped through —
+// each phase as it comes, stills at each, and where everyone is at the end; the screen and the sound clear after it
+export async function stkKickCut({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  const solo = location.search.includes('solo=1');
+  const cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y;
+  let x = P.x + Math.sin(yaw) * 20, z = P.z + Math.cos(yaw) * 20;
+  for (const a of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) { const sx = P.x + Math.sin(yaw + a) * 20, sz = P.z + Math.cos(yaw + a) * 20; let ok = true;
+    for (let s = 0.08; s <= 1 && ok; s += 0.04) { const qx = P.x + (sx - P.x) * s, qz = P.z + (sz - P.z) * s; if (b.c13CourtAt(qx, qz) === null || b.c13OverlapsS(qx - b.C13_X, qz - b.C13_Z, 0.45)) ok = false; }
+    if (ok) { x = sx; z = sz; break; } }
+  cam.set(x, P.y + 1.7, z); b.camBaseY = P.y + 1.7; b.lookAt(P.x, P.y + 1.8, P.z); w.__c13Step(2);
+  const M = b.MINO; if (solo) { M.stage = 'gone'; if (M.u) M.u.g.visible = false; } else if (M && M.u) { b.minoJoin(M.u); w.__c13Step(5); }
+  log('Myles', solo ? 'not with you' : (M.u ? 'with you, ' + Math.hypot(M.u.g.position.x - cam.x, M.u.g.position.z - cam.z).toFixed(1) + ' m' : 'none'));
+  stkGrab(w, b, 'kk_0_mist');
+  let f = 0;
+  for (; f < 60 * 20 && !b.stkS().cut; f++) { const d = Math.hypot(P.x - cam.x, P.z - cam.z), ux = (P.x - cam.x) / d, uz = (P.z - cam.z) / d;
+    for (const a of [0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3]) { const ca = Math.cos(a), sa = Math.sin(a), vx = ux * ca - uz * sa, vz = ux * sa + uz * ca; const nx = cam.x + vx * 1.4 / 60, nz = cam.z + vz * 1.4 / 60;
+      if (b.c13CourtAt(nx, nz) !== null && b.c13CourtAt(cam.x + vx * 0.8, cam.z + vz * 0.8) !== null) { cam.x = nx; cam.z = nz; break; } }
+    b.lookAt(P.x, P.y + 1.8, P.z); w.__c13Step(1); if (f === 300) stkGrab(w, b, 'kk_0b_mist_near'); }
+  const C0 = b.stkS().cut; log('cut', C0 ? 'began at ' + Math.hypot(P.x - cam.x, P.z - cam.z).toFixed(1) + ' m' : 'NEVER BEGAN'); if (!C0) return;
+  const shots = { 1.5: 'kk_1_draw', 3.2: 'kk_2_hold', 6.2: 'kk_3_eyes' }; const seen = {}; let mi = 0, lastPh = '', t0 = 0;
+  while (b.stkS().cut && mi < 60 * 40) {
+    if (mi % 3 === 0) await sleep(8); w.__c13Step(1); mi++;
+    const C = b.stkS().cut; if (!C) break;
+    for (const k in shots) if (C.t >= +k && !seen[k]) { seen[k] = 1; stkGrab(w, b, shots[k]); }
+    const ph = C.ph || 'intro'; if (ph !== lastPh) { log('  ' + C.t.toFixed(2) + 's', ph, '| him', P.x.toFixed(1), P.z.toFixed(1), M.u ? '| Myles ' + M.u.g.position.x.toFixed(1) + ',' + M.u.g.position.z.toFixed(1) : ''); lastPh = ph; t0 = C.t; }
+    const into = C.t - t0, key = ph + Math.floor(into / 0.5);
+    if (ph === 'myles' && mi % 15 === 0 && C.my) { const mp = C.my.mu.g.position; log('    myles', (C.t - t0).toFixed(2), 'at', mp.x.toFixed(2), mp.z.toFixed(2), '| same as MINO.u', C.my.mu === M.u, '| slam', !!C.my.slam, 'hit', !!C.my.hit, 'fly', !!C.my.fly, '| slow', (C.slow || 0).toFixed(2), '| visible g', C.my.mu.g.visible, 'model', C.my.mu.model && C.my.mu.model.visible, '| meshes shown', (() => { let n = 0, v = 0; C.my.mu.g.traverse((o) => { if (o.isMesh) { n++; if (o.visible) v++; } }); return v + '/' + n; })(), '| y', C.my.mu.g.position.y.toFixed(2), 'lieY', (C.lieY || 0).toFixed(2), '| scale', C.my.mu.g.scale.x.toFixed(2)); }
+    if (!seen[key] && ((ph === 'charge' && into > 0.5) || (ph === 'fly' && into > 0.3) || (ph === 'lie' && (into > 0.5 && into < 1) || (ph === 'lie' && into > 3 && into < 3.5)) || (ph === 'turn' && into > 1.5 && into < 2) || (ph === 'myles' && into > 0.5) || (ph === 'stand' && into > 0.6 && into < 1.1))) { seen[key] = 1; stkGrab(w, b, 'kk_' + C.t.toFixed(1) + '_' + ph); }
+  }
+  const sc = b.stkS(); log('cut over after', (mi / 60).toFixed(1), 's of frames | you at', cam.x.toFixed(1), cam.y.toFixed(2), cam.z.toFixed(1), '| him', P.x.toFixed(1), P.z.toFixed(1), 'awake', u.st.awake, '| screen filter', JSON.stringify(b.renderer.domElement.style.filter), '| Myles flat', !!M.flat, '| seen', sc.seen);
+  for (let i = 0; i < 90; i++) w.__c13Step(1); stkGrab(w, b, 'kk_9_fight');
+}
+
+// HOW MUCH THE GAME TURNS HIS SAVED SWEEP (2026-12-01, the owner: "the sweep move doesnt look like the one i edited"): the aim at your eye
+// (`stkAimBaked`, his waist turned) through the sweep, you 2.5 m in front of him
+export async function stkSweepAim({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  const cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y; cam.set(P.x + Math.sin(yaw) * 2.5, P.y + 1.7, P.z + Math.cos(yaw) * 2.5);
+  const a = u.clips.gSwing, d = a.getClip().duration; u.st.foe = null; const rows = [];
+  for (const f of [0.383, 0.1, 0.2, 0.3, 0.383, 0.45, 0.55, 0.65]) { u.mixer.stopAllAction(); a.reset().play(); a.time = d * f; u.mixer.update(0); u.stkAimTh = 0; b.stkGripS(u, 1 / 30); rows.push(f + ': ' + ((u.stkAimTh || 0) * 57.3).toFixed(1) + '°'); }
+  log('his waist turned by the aim at your eye, through the sweep:', rows.join(' | '), '| the sweep is the owner\'s', !!a.getClip()._stkBaked);
+}
+
+// HIS PLATE, SWUNG AT (2026-12-01, the owner: "make each piece wear down as they are hit ... make weapons sort of deflect off the armor
+// ... once it breaks that part should have no deflection ... add this shoulder grab fall when breaking off his chest piece"): the katana
+// swung for real (`startDig`) at his helm, a pauldron and a leg (which piece takes it), then at his cuirass until it comes off — each
+// swing: the piece hit, the glance (`SWALL`, its strength), the wear, how loose it sits — then his fall (`shFall`) watched through, and
+// a blow on the cloth where the cuirass was. Stills: the worn plate, the fall. He is kept from swinging back.
+export async function stkPlate({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  b.stkSeenSet(true);
+  b.jphLoadS(); for (let i = 0; i < 600 && !b.stkJoltS().c13; i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(30); }
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }   /* (Myles out of it: his blows were the extra hits) */
+  const cam = b.camera.position, P = u.g.position, yaw0 = u.g.rotation.y, V = () => new (b.camera.position.constructor)();
+  const sf = u.clips.shFall;
+  log('his shoulder-hit fall', !!sf, sf ? sf.getClip().duration.toFixed(2) + ' s' : '', '| its travel at the end', JSON.stringify((u.clipTravel.shFall || []).slice(-1)), '| lying', JSON.stringify(u.clipAz.shFall || null));
+  const it = b.katanaItem; b.addToInventory(it); if (b.state().equipped !== it.name) b.toggleEquip(it);
+  u.st.awake = true; u.st.roar = 0;
+  const A = b.stkS().arm, S = b.swallS(), N = b.STK_PIECES.map((p) => p.n);
+  const hold = () => { if (!(u.st.down > 0)) { u.st.atk = -1; u.st.cool = 5; } b.heal(); if (u.st.alive) u.st.hp = Math.max(u.st.hp, 120); };   /* (kept alive: the probe is about his plate) */
+  const stand = (d = 2.3) => { const y = u.g.rotation.y; cam.set(P.x + Math.sin(y) * d, P.y + 1.7, P.z + Math.cos(y) * d); b.camBaseY = P.y + 1.7; };
+  for (let f = 0; f < 30; f++) { hold(); stand(); w.__c13Step(1); }
+  async function swingAt(i, lab) {
+    for (let f = 0; f < 24; f++) { hold(); stand(); const at = b.stkMidS(i, V()); b.lookAt(at.x, at.y, at.z); w.__c13Step(1); }
+    const hp0 = A.hp.slice(), uh0 = u.st.hp; let stopF = -1, k = null;
+    b.startDig(0);
+    for (let f = 0; f < 50; f++) { hold(); stand(); const at = b.stkMidS(i, V()); b.lookAt(at.x, at.y, at.z); w.__c13Step(1); if (S.on && stopF < 0) { stopF = f; k = S.k; } }
+    const took = hp0.map((h, q) => (h - A.hp[q] > 1e-6 ? N[q] + ' ' + (h - A.hp[q]).toFixed(1) : null)).filter(Boolean);
+    log(lab, '| took:', took.join(', ') || (uh0 - u.st.hp > 0 ? 'flesh ' + (uh0 - u.st.hp).toFixed(1) : 'nothing'), '| glance:', stopF >= 0 ? 'frame ' + stopF + ', k ' + k.toFixed(2) : 'none',
+      '| ' + N[i] + ' wear', A.wear.value[i].toFixed(2), 'loose', (A.loose.value[i] * A.ws * 100).toFixed(1) + ' cm', A.gone[i] ? 'GONE' : '', '| down', (u.st.down || 0).toFixed(2), u.st.knockClip || '');
+    if (u.st.down > 0) await sleep(1);
+  }
+  await swingAt(0, 'at his helm');
+  await swingAt(4, 'at his right pauldron');
+  await swingAt(3, 'at his left pauldron');
+  await swingAt(7, 'at his left thigh');
+  await swingAt(10, 'at his right shin');
+  { const y = u.g.rotation.y; P.x += Math.sin(y) * 7; P.z += Math.cos(y) * 7; if (u.st.c13Home) { u.st.c13Home.x = P.x; u.st.c13Home.z = P.z; } for (let f = 0; f < 30; f++) { hold(); stand(); w.__c13Step(1); } log('moved him out into the court: court', b.c13CourtAt(P.x, P.z)); }   /* (out of the throne-room door, for the fall) */
+  let n = 0, shot = false;
+  while (!A.gone[1] && n < 70) {
+    n++; await swingAt(1, 'cuirass ' + n);
+    if (!shot && A.wear.value[1] > 0.7 && !A.gone[1]) { shot = true; for (let f = 0; f < 20; f++) { hold(); stand(2.0); const at = b.stkMidS(1, V()); b.lookAt(at.x, at.y + 0.1, at.z); w.__c13Step(1); } stkGrab(w, b, 'stk_worn_front'); { const at = b.stkMidS(1, V()), y = u.g.rotation.y; cam.set(P.x + Math.sin(y + 0.2) * 1.9, at.y + 0.35, P.z + Math.cos(y + 0.2) * 1.9); b.lookAt(at.x, at.y + 0.45, at.z); w.__c13Step(1); stkGrab(w, b, 'stk_marks_close'); const at0 = b.stkMidS(0, V()); cam.set(P.x + Math.sin(y - 0.3) * 1.5, at0.y - 0.1, P.z + Math.cos(y - 0.3) * 1.5); b.lookAt(at0.x, at0.y + 0.1, at0.z); w.__c13Step(1); stkGrab(w, b, 'stk_marks_helm'); log('marks on him', (b.stkS().arm.marks || []).map((q) => (q.ty ? 'dent ' : 'gouge ') + b.STK_PIECES[q.i].n).join(', ')); } const y = u.g.rotation.y; cam.set(P.x + Math.sin(y + 0.7) * 2.4, P.y + 1.9, P.z + Math.cos(y + 0.7) * 2.4); b.lookAt(P.x, P.y + 1.9, P.z); w.__c13Step(1); stkGrab(w, b, 'stk_worn_side'); }
+  }
+  // the fall, watched from his side
+  const p0 = P.clone(), t0 = performance.now(); let t = 0, phase = '';
+  const KN = u.st.knockK;
+  log('his fall turned', u.stkFallYawDbg != null ? (((u.stkFallYawDbg - Math.atan2(cam.x - P.x, cam.z - P.z) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * 57.3).toFixed(0) + ' degrees off facing you' : '-');
+  log('the fall:', u.st.knockClip, KN ? 'fall ' + KN.fall.toFixed(2) + ' lie ' + KN.lie + ' rise ' + KN.rise : 'NO KNOCKDOWN');
+  const c0 = cam.clone(), dd = Math.hypot(c0.x - p0.x, c0.z - p0.z) || 1, back = { x: c0.x + (c0.x - p0.x) / dd * 2.5, z: c0.z + (c0.z - p0.z) / dd * 2.5 };
+  const sideAt = (k) => { cam.set(back.x, p0.y + 1.7, back.z); b.lookAt(P.x, P.y + 1.3, P.z); };   /* (from where you stood, a step back) */
+  const grabs = [0.3, 0.9, 1.6, 2.4, 3.2, 4.2];
+  for (let f = 0; f < 60 * 8 && (u.st.down > 0 || f < 5); f++) {
+    t += 1 / 60; sideAt(); b.heal(); w.__c13Step(1);
+    const clip = (u.st.down > 0) ? (t < (KN ? KN.fall : 0) ? 'fall' : t < (KN ? KN.fall + KN.lie : 0) ? 'lie' : 'rise') : 'up';
+    if (f % 30 === 0 && KN && t < KN.fall) { const T = u.clipTravel.shFall, x = Math.min(1, t / KN.fall) * (T.length - 1), q = T[Math.min(T.length - 1, Math.round(x))], y = u.st.knockYaw, c = Math.cos(y), sn = Math.sin(y); log('     t', t.toFixed(2), 'wanted', Math.hypot(q[0], q[1]).toFixed(2), 'm, at', Math.hypot(P.x - p0.x, P.z - p0.z).toFixed(2), '| want dx,dz', (q[0] * c + q[1] * sn).toFixed(2), (-q[0] * sn + q[1] * c).toFixed(2), 'got', (P.x - p0.x).toFixed(2), (P.z - p0.z).toFixed(2), '| hitFrom drift', Math.hypot(u.hitFrom.x - p0.x, u.hitFrom.z - p0.z).toFixed(2)); }
+    if (clip !== phase) { phase = clip; log('  ', t.toFixed(2) + 's', phase, '| moved', Math.hypot(P.x - p0.x, P.z - p0.z).toFixed(2) + ' m', 'away from you', (((P.x - p0.x) * Math.sin(u.st.knockYaw ?? 0) + (P.z - p0.z) * Math.cos(u.st.knockYaw ?? 0)) * -1).toFixed(2)); }
+    if (grabs.length && t >= grabs[0]) { stkGrab(w, b, 'stk_fall_' + grabs.shift().toFixed(1)); }
+  }
+  log('up again:', !(u.st.down > 0), '| fall clip let go', u.st.knockClip === null || u.st.knockClip === undefined, '| moved', Math.hypot(P.x - p0.x, P.z - p0.z).toFixed(2) + ' m', '| alive', u.st.alive);
+  await swingAt(1, 'on the cloth where his cuirass was');
+  log('plate on the floor', A.drops.length, '| his hp', u.st.hp.toFixed(1));
+}
+
+// HIS FALL ON THE FLOOR (2026-12-01, the owner: "make sure hes not falling through the ground"): the lowest point of his skin against
+// his floor through `shFall` — the clip alone (as the poser plays it), then a real knockdown off his cuirass, every frame.
+export async function stkFallFloor({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }
+  log('seated:', JSON.stringify(u.stkSeat), '| the fall is the owner\'s saved one', !!(u.clips.shFall && u.clips.shFall.getClip()._stkBaked));
+  let body = null, nv = 0; u.model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; body = o; } });
+  const V = () => new (b.camera.position.constructor)(), v = V(), PA = body.geometry.attributes.position;
+  const low = () => { u.model.updateMatrixWorld(true); body.skeleton.update(); let lo = Infinity; for (let k = 0; k < nv; k += 7) { v.fromBufferAttribute(PA, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld); if (v.y < lo) lo = v.y; } return lo; };
+  const a = u.clips.shFall, d = a.getClip().duration, row = [];
+  u.mixer.stopAllAction(); a.reset().play();
+  for (let i = 0; i <= 20; i++) { a.time = d * i / 20; u.mixer.update(0); row.push((low() - u.g.position.y).toFixed(2)); }
+  a.stop();
+  log('the clip alone, lowest point over his floor by twentieths:', row.join(' '));
+  // a real one
+  const cam = b.camera.position, P = u.g.position, y = u.g.rotation.y;
+  P.x += Math.sin(y) * 7; P.z += Math.cos(y) * 7; if (u.st.c13Home) { u.st.c13Home.x = P.x; u.st.c13Home.z = P.z; }
+  u.st.awake = true; u.st.roar = 0;
+  cam.set(P.x + Math.sin(y) * 4, P.y + 1.7, P.z + Math.cos(y) * 4); b.camBaseY = P.y + 1.7; b.lookAt(P.x, P.y + 1.5, P.z);
+  for (let f = 0; f < 20; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); }
+  const fy = P.y; b.stkBreakS(1);
+  const WT = { on: false, who: {} }; { let yv = P.y; Object.defineProperty(P, 'y', { configurable: true, get: () => yv, set: (v) => { if (WT.on && Math.abs(v - yv) > 0.004) { const st = (new Error().stack || '').split('\n').slice(2, 4).map((l) => l.trim().replace(/\(.*main\.js/, '(').replace(/^at /, '')).join(' < '); WT.who[st] = (WT.who[st] || 0) + 1; } yv = v; } }); }
+  log('knocked down:', u.st.knockClip, (u.st.down || 0).toFixed(2));
+  const R = []; let worst = 9, worstT = 0, lieHi = -9; const KN = u.st.knockK;
+  const FT = []; let yPrev = P.y, jump = 0, jumpT = 0;
+  for (let f = 0; f < 60 * 6 && u.st.down > 0; f++) {
+    { const t0 = (f + 1) / 60; WT.on = t0 > 3.1 && t0 < 3.4; }
+    { const q0 = performance.now(); w.__c13Step(1); FT.push(performance.now() - q0); } b.heal();
+    if (Math.abs(P.y - yPrev) > jump) { jump = Math.abs(P.y - yPrev); jumpT = (f + 1) / 60; } yPrev = P.y;
+    const t = (f + 1) / 60, lo = low() - fy;
+    if (lo < worst) { worst = lo; worstT = t; }
+    if (KN && t > KN.fall && t < KN.fall + KN.lie) lieHi = Math.max(lieHi, lo);
+    if ((f % 15 === 0 || (t > 2.95 && t < 3.6 && f % 3 === 0))) R.push(t.toFixed(2) + ':' + lo.toFixed(2) + (t > 2.9 ? '[y ' + (P.y - fy).toFixed(2) + ' lift ' + (u.dfLift || 0).toFixed(2) + ' ' + Object.entries(u.clips).filter(([n, x]) => x.getEffectiveWeight() > 0.02 && x.getClip().name === n).map(([n, x]) => n + ' ' + x.getEffectiveWeight().toFixed(2) + '@' + x.time.toFixed(2)).join(',') + ']' : ''));
+    if (f === 30 || f === 100 || f === 190) stkGrab(w, b, 'stk_floor_' + f);
+  }
+  log('in the game, lowest point over the paving:', R.join(' '));
+  log('who set his height 3.1-3.4 s:', JSON.stringify(WT.who));
+  { const srt = FT.slice().sort((x, y) => x - y); log('frame cost while down: median', srt[srt.length >> 1].toFixed(1), 'ms | worst', srt[srt.length - 1].toFixed(1), 'ms at', (FT.indexOf(srt[srt.length - 1]) / 60).toFixed(2), 's | frames over 25 ms', FT.map((x, i) => x > 25 ? (i / 60).toFixed(2) + 's ' + x.toFixed(0) + 'ms' : null).filter(Boolean).join(' '), '| biggest height step in a frame', jump.toFixed(3), 'm at', jumpT.toFixed(2), 's'); }
+  { const D = []; for (let f = 0; f < 90; f++) { const q0 = performance.now(); w.__c13Step(1); D.push(performance.now() - q0); } const srt = D.slice().sort((x, y) => x - y); log('frame cost standing after: median', srt[45].toFixed(1), 'ms | worst', srt[89].toFixed(1)); }
+  log('deepest', worst.toFixed(3), 'm at', worstT.toFixed(2), 's | lying, highest', lieHi.toFixed(3), 'm');
+}
+
+// THE PLATE THAT COMES OFF, AGAINST THE PLATE ON HIM (2026-12-01, the owner: "make the models of armor that get broken off 1:1 replicas
+// of his real armor pieces"): his body's mesh and material(s) and what `stkDrop` makes of a piece; stills of a piece on him and off him.
+export async function stkDropLook({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  b.jphLoadS(); for (let i = 0; i < 600 && !b.stkJoltS().c13; i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(30); }
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }
+  const A = b.stkS().arm, body = A.body, g = body.geometry, m = body.material;
+  const mats = Array.isArray(m) ? m : [m];
+  log('his body:', body.name, '| verts', g.attributes.position.count, '| attributes', Object.keys(g.attributes).join(','), '| groups', JSON.stringify(g.groups));
+  for (const q of mats) log('  material', q.type, q.name, '| map', !!q.map, q.map && q.map.image && (q.map.image.width + 'x' + q.map.image.height), '| normalMap', !!q.normalMap, '| rough', q.roughness, 'metal', q.metalness, '| color', q.color && q.color.getHexString(), '| emissive', q.emissive && q.emissive.getHexString(), q.emissiveIntensity, '| emissiveMap', !!q.emissiveMap, '| vertexColors', q.vertexColors, '| flat', q.flatShading, '| side', q.side, '| onBeforeCompile', !!q.onBeforeCompile);
+  const d = A.drop; log('  drop material', d.type, '| map', !!d.map, '| color', d.color.getHexString(), '| emissive', d.emissive.getHexString(), d.emissiveIntensity, '| rough', d.roughness, 'metal', d.metalness, '| flat', d.flatShading);
+  let others = []; u.model.traverse((o) => { if (o.isMesh && o !== body && o !== A.under) others.push(o.name + (o.isSkinnedMesh ? ' (skinned)' : '') + ' ' + (o.geometry.attributes.position.count)); }); log('  his other meshes:', others.join(', '));
+  // stand him up in the open, then a pauldron and the helm off
+  const P = u.g.position, y = u.g.rotation.y, cam = b.camera.position;
+  P.x += Math.sin(y) * 7; P.z += Math.cos(y) * 7; if (u.st.c13Home) { u.st.c13Home.x = P.x; u.st.c13Home.z = P.z; }
+  u.st.awake = false;
+  const look = (x, yy, z, tx, ty, tz) => { cam.set(x, yy, z); b.camBaseY = yy; b.lookAt(tx, ty, tz); };
+  for (let f = 0; f < 20; f++) w.__c13Step(1);
+  const mid = b.stkMidS(3, new (cam.constructor)());
+  look(P.x + Math.sin(y) * 2.2, mid.y + 0.2, P.z + Math.cos(y) * 2.2, mid.x, mid.y, mid.z); w.__c13Step(1); stkGrab(w, b, 'stk_on_him');
+  // worn off by blows, as in the fight (each aimed at the piece: the crosshair on it)
+  for (const i of [3, 0]) { for (let n = 0; n < 40 && !A.gone[i]; n++) { const at = b.stkMidS(i, new (cam.constructor)()); look(P.x + Math.sin(y) * 2.3, P.y + 1.8, P.z + Math.cos(y) * 2.3, at.x, at.y, at.z);
+    u.blow = u.blow || { off: new (cam.constructor)(), d: new (cam.constructor)(1, 0, 0), at: 0 }; u.blow.off.copy(at).sub(P); u.blow.at = performance.now(); u.blow.P = 0.3;
+    b.hurtMutantTest(u, 2, 0.3); u.st.hp = Math.max(u.st.hp, 120); for (let f = 0; f < 12; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); }
+    if (n === 3 && i === 3) { look(P.x + Math.sin(y) * 2.2, mid.y + 0.2, P.z + Math.cos(y) * 2.2, mid.x, mid.y, mid.z); w.__c13Step(1); stkGrab(w, b, 'stk_on_him_worn'); } }
+    log('  piece', i, 'gone', A.gone[i], '| dents on it', (A.dents || []).filter((d) => d.i === i).length); }
+  for (let f = 0; f < 240; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); if (f % 30 === 0) await sleep(5); }
+  for (const pr of A.drops) { const p = pr.mesh.position; log('  dropped', pr.mesh.name, '| verts', pr.mesh.geometry.attributes.position.count, '| at', (p.y - P.y).toFixed(2), 'over his floor', '| attributes', Object.keys(pr.mesh.geometry.attributes).join(',')); }
+  A.drops.forEach((pr, i) => { const p = pr.mesh.position; look(p.x + 0.8, p.y + 0.6, p.z + 0.8, p.x, p.y, p.z); w.__c13Step(1); stkGrab(w, b, 'stk_dropped_' + i); });
+  A.drops.forEach((pr, i) => { const W = pr.mesh.geometry.attributes.stkW; log('  piece', i, 'wear as it came off', W ? W.getX(0).toFixed(2) : '-'); if (W) { W.array.fill(0); W.needsUpdate = true; } const p = pr.mesh.position; look(p.x + 0.8, p.y + 0.6, p.z + 0.8, p.x, p.y, p.z); w.__c13Step(1); stkGrab(w, b, 'stk_dropped_clean_' + i); });
+}
+
+// THE HITCH AT A BREAK (2026-12-02): frame costs after a pauldron comes off (no fall) and after the cuirass (his fall), and after a
+// second pauldron (everything warm)
+export async function stkBreakCost({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  b.jphLoadS(); for (let i = 0; i < 600 && !b.stkJoltS().c13; i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(30); }
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }
+  const P = u.g.position, y = u.g.rotation.y, cam = b.camera.position;
+  P.x += Math.sin(y) * 7; P.z += Math.cos(y) * 7; if (u.st.c13Home) { u.st.c13Home.x = P.x; u.st.c13Home.z = P.z; }
+  cam.set(P.x + Math.sin(y) * 4, P.y + 1.7, P.z + Math.cos(y) * 4); b.camBaseY = P.y + 1.7; b.lookAt(P.x, P.y + 1.5, P.z);
+  for (let f = 0; f < 60; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); }
+  const order = location.search.includes('chestFirst=1') ? [[1, 'cuirass first (his fall)'], [3, 'left pauldron'], [4, 'right pauldron']] : [[3, 'left pauldron'], [1, 'cuirass (his fall)'], [4, 'right pauldron']];
+  if (location.search.includes('noFall=1')) { u.clips.shFallHid = u.clips.shFall; u.clips.shFall = null; }
+  for (const [i, lab] of order) {
+    const q0 = performance.now(); b.stkBreakS(i); const brk = performance.now() - q0;
+    const F = []; for (let f = 0; f < 90; f++) { const t = performance.now(); w.__c13Step(1); F.push(performance.now() - t); }
+    log(lab, '| the break call', brk.toFixed(0), 'ms | then (frame:ms)', F.map((x, k) => x > 20 ? k + ':' + x.toFixed(0) : null).filter(Boolean).join(' ') || 'nothing over 20 ms');
+    for (let f = 0; f < 60 * 6 && u.st.down > 0; f++) w.__c13Step(1);
+    for (let f = 0; f < 60; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); }
+  }
+}
+
+// A MARK ON HIS PLATE (2026-12-02): blows on his cuirass and helm, then each mark's rest-space place against the plate's own rest surface
+// (the nearest rest vertex of its piece): the shader draws it only if it is ON that surface
+export async function stkMarkCheck({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }
+  const A = b.stkS().arm, P = u.g.position, y = u.g.rotation.y, cam = b.camera.position, V = () => new (cam.constructor)();
+  P.x += Math.sin(y) * 7; P.z += Math.cos(y) * 7; if (u.st.c13Home) { u.st.c13Home.x = P.x; u.st.c13Home.z = P.z; }
+  for (let f = 0; f < 30; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); }
+  for (const i of [1, 1, 0, 1, 1, 0]) { const at = b.stkMidS(i, V()); cam.set(P.x + Math.sin(y) * 2.3, P.y + 1.8, P.z + Math.cos(y) * 2.3); b.lookAt(at.x, at.y + (i === 1 ? 0.25 : 0), at.z);
+    u.blow = u.blow || { off: V(), d: V().set(1, 0, 0), at: 0 }; u.blow.off.copy(at).sub(P); u.blow.at = performance.now(); u.blow.P = 0.3;
+    b.hurtMutantTest(u, 2, 0.3); u.st.hp = Math.max(u.st.hp, 120); for (let f = 0; f < 10; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); } }
+  const g = A.body.geometry, PA = g.attributes.position, PC = g.attributes.stkPiece, K = A.scrK, v = V();
+  log('scrK', K, '| marks', A.marks.length);
+  for (const q of A.marks) {
+    const c = q.ty ? q.a : q.a.clone().add(q.b).multiplyScalar(0.5); let best = 1e9;
+    for (let k = 0; k < PA.count; k++) { if (Math.round(PC.getX(k)) !== q.i) continue; v.fromBufferAttribute(PA, k).multiplyScalar(K); best = Math.min(best, v.distanceTo(c)); }
+    log('  ', q.ty ? 'dent' : 'gouge', b.STK_PIECES[q.i].n, '| width', q.w.toFixed(3), '| length', q.ty ? '-' : q.a.distanceTo(q.b).toFixed(3), '| its middle off the plate by', best.toFixed(3), '| uniform', JSON.stringify(A.mkA.value[A.marks.indexOf(q)].toArray().map((x) => +x.toFixed(3))));
+  }
+  // a still of it, lit
+  for (const [nm, dd, off] of [['stk_markcheck', 1.1, 0], ['stk_markcheck_l', 1.1, 0.6], ['stk_markcheck_r', 1.1, -0.6]]) { const at = b.stkMidS(0, V()); w.__c13Step(1); cam.set(P.x + Math.sin(y + off) * dd, at.y + 0.05, P.z + Math.cos(y + off) * dd); b.camera.lookAt(at.x, at.y + 0.05, at.z); b.camera.updateMatrixWorld(true); b.renderer.render(b.scene, b.camera); stkGrab(w, b, nm); }
+  { const at = b.stkMidS(1, V()); cam.set(P.x + Math.sin(y + 0.3) * 1.5, at.y + 0.35, P.z + Math.cos(y + 0.3) * 1.5); b.camera.lookAt(at.x, at.y + 0.35, at.z); b.camera.updateMatrixWorld(true); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'stk_markcheck_chest'); cam.set(P.x + Math.sin(y + 0.15) * 0.85, at.y + 0.55, P.z + Math.cos(y + 0.15) * 0.85); b.camera.lookAt(at.x, at.y + 0.55, at.z); b.camera.updateMatrixWorld(true); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'stk_markcheck_near', 1280); }
 }

@@ -93,6 +93,10 @@
   #loadpct { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; pointer-events: none; user-select: none;
     opacity: 0; transition: opacity 0.6s ease; color: #fff; font-size: clamp(2.7rem, 4.8vw, 3.9rem); font-weight: 500; letter-spacing: 0.42em; text-indent: 0.42em; text-transform: uppercase; }
   html.resuming #loadpct, html.died #loadpct { opacity: 0.8; }
+  /* (AND A ROOM'S BLACK THAT HOLDS — 2026-11-29, the owner: "THE TAVERN NEEDS A LOADING SCREEN … IT SITS ON A BLACK SCREEN I THINK THE
+     GAME IS FROZEN". `html.roomload`, main.js `roomLoadHold`: the checkpoint's screen over the door cut's black, gone with it.) */
+  html.roomload #loadpct:not(.off) { opacity: 0.8; }
+  html.rl-in #loadpct, html.rl-in #loadbar, html.rl-in #loadtip { transition: none; }   /* (up at once: the frame after it may be a long one, and a frozen page holds a fade at its first step) */
   html.died:not(.dcgo) #loadpct { align-items: flex-end; padding-bottom: 8vh; font-size: clamp(1.1rem, 1.9vw, 1.5rem); opacity: 0.6; }
   #loadpct.off, html.died #loadpct.off { opacity: 0; }
   #quitcard { display: none; position: fixed; inset: 0; z-index: 70; background: #000; color: #f4f4f4; flex-direction: column; align-items: center; justify-content: center; gap: 2.6rem; user-select: none; }
@@ -138,7 +142,7 @@
     opacity: 0.62; transition: opacity 1.0s ease; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), 0 0 14px rgba(0, 0, 0, 0.9); }
   #loadtip span { opacity: 0.55; margin-right: 0.5em; }
   #loadbar.off + #loadtip { opacity: 0; }
-  html:not(.resuming):not(.died) #loadtip { display: none; }   /* (never on the title's load — the owner, the same day: "do not have tip on the first loading screen for the title screen"; only a checkpoint's black and the death card) */
+  html:not(.resuming):not(.died):not(.roomload) #loadtip { display: none; }   /* (never on the title's load — the owner, the same day: "do not have tip on the first loading screen for the title screen"; only a checkpoint's black and the death card) */
   /* (clear of the wave: its curl stands 38 px up from the foot of the screen, and the tip is above it — the owner, "have it higher to
      where the wave doesnt hit it". On the death card its own "Loading n%" steps up the same to keep above the tip.) */
   /* (and higher on the death card — the owner, the same night: "make loading and tip on the you died screen a little higher up") */
@@ -147,7 +151,7 @@
   /* (AND WITH ITS "LOADING n%" AS ONE BLOCK — the owner, "center all these texts better": every line was already centred across to the
      pixel, but on a checkpoint's black "Loading" is in the middle of the screen and the tip was down at its foot. Where "Loading" is
      in the middle — a checkpoint, Restart clicked early — the tip sits right under it; on the death card, under the card's own.) */
-  html.resuming #loadtip, html.dcgo #loadtip { bottom: auto; top: calc(50% + clamp(2.3rem, 4vw, 3.3rem)); }
+  html.resuming #loadtip, html.dcgo #loadtip, html.roomload #loadtip { bottom: auto; top: calc(50% + clamp(2.3rem, 4vw, 3.3rem)); }
   html.died:not(.dcgo) #loadtip { top: auto; bottom: 13vh; }
   /* The live beach under the title, graded the way a painted menu is: drained
      of colour, crushed, pushed toward a sick olive. Lifted the moment you begin. */
@@ -253,10 +257,14 @@
   /* and the Ancient King's cutscenes (his coming down, the perch, his death): the HUD away, and the picture framed in bars */
   body.king-cine #hud, body.king-cine #vitals, body.king-cine #stamwrap, body.king-cine #crosshair, body.king-cine #promptmid, body.king-cine #prompt,
   body.king-cine #blood, body.king-cine #ehp, body.king-cine #fighttip, body.king-cine #digtip, body.king-cine #packtip, body.king-cine #hotbar, body.king-cine #rings,
-  body.king-cine #health, body.king-cine #ammo, body.king-cine #gear, body.king-cine #dread, body.king-cine #hurt, body.king-cine #hurt-blood { opacity: 0 !important; }
+  body.king-cine #health, body.king-cine #ammo, body.king-cine #gear, body.king-cine #dread, body.king-cine #hurt, body.king-cine #hurt-blood,
+  body.stk-cine #hud, body.stk-cine #vitals, body.stk-cine #stamwrap, body.stk-cine #crosshair, body.stk-cine #promptmid, body.stk-cine #prompt,
+  body.stk-cine #blood, body.stk-cine #ehp, body.stk-cine #fighttip, body.stk-cine #digtip, body.stk-cine #packtip, body.stk-cine #hotbar, body.stk-cine #rings,
+  body.stk-cine #health, body.stk-cine #ammo, body.stk-cine #gear, body.stk-cine #dread, body.stk-cine #hurt, body.stk-cine #hurt-blood { opacity: 0 !important; }
   body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 8; pointer-events: none; transition: height 1.4s cubic-bezier(.4, 0, .2, 1); }
   body::before { top: 0; } body::after { bottom: 0; }
-  body.king-cine::before, body.king-cine::after { height: 10.5vh; }
+  body.king-cine::before, body.king-cine::after, body.stk-cine::before, body.stk-cine::after { height: 10.5vh; }
+  #stk-eyes { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 7; pointer-events: none; opacity: 0; display: none; background: #000; object-fit: cover; }
   #intro {
     position: fixed;
     inset: 0;
@@ -2852,6 +2860,7 @@
         <button id="m-shop2" class="secondary wide">Teleport to castle merchant (dev)</button>
         <button id="m-isle" class="secondary wide">Teleport to lighthouse (dev)</button>
         <button id="m-temple" class="secondary wide">Teleport to desert temple (dev)</button>
+        <button id="m-c13" class="secondary wide">Teleport to Castle XIII — the strong knight (dev)</button>
       </div>
     </div>
     <!-- THE CONTROLS HAVE THEIR OWN PAGE. They were a line of small print
@@ -2934,7 +2943,7 @@
     (function () {
       var LOAD_TIPS = ['Try harder', 'Do better', 'Do not miss', 'You can parry if blocks are timed correctly', 'Water bottles heal you to full health',
         'Wax spliffs increase stamina recovery for 4 minutes', 'Kick with Q', 'Jump kicks can knock most enemies down', 'You can free Henry',
-        'No tip this time', 'Shift + heavy swings hit hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air'];
+        'No tip this time', 'Shift + heavy swings hit hard', 'Parries can stun enemies', 'Successful jump kicks launch you higher in the air', "It's not lagging"];
       var last = -1; try { last = +(sessionStorage.getItem('beachwalk.tip') || -1); } catch (e) { }
       var i = Math.floor(Math.random() * LOAD_TIPS.length); if (i === last) i = (i + 1 + Math.floor(Math.random() * (LOAD_TIPS.length - 1))) % LOAD_TIPS.length;
       try { sessionStorage.setItem('beachwalk.tip', String(i)); } catch (e) { }
