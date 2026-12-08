@@ -24324,11 +24324,15 @@ const _isgV = new THREE.Vector3(), _isgB = new THREE.Box3();
  * toe asked what is under it: `tools/probes.js isleGullSeat`), and on the roofs they were sunk 5-15 cm. Now the new gull's TOES
  * (the lowest 2 % of its vertices, their middle) go onto the old bird's toes, and a ray down from there finds the perch's top
  * within 30 cm and stands them on it. */
+/* (2026-12-04, the owner: "the bird at the top of the lighthouse is still not standing correctly on the top". The lowest 2% of
+ * the points were one foot's toes — a few millimetres under the rest of the pad — so the bird was stood on one toe and, turned
+ * a little at random, its feet came down 6-20 cm off the finial's tip. Both feet now: every point within 3% of its height of
+ * the lowest, their middle) */
 function isleToes(pts) {
   pts.sort((a, b) => a.y - b.y);
-  const n = Math.max(5, Math.round(pts.length * 0.02)), c = new THREE.Vector3();
-  for (let i = 0; i < n; i++) c.add(pts[i]);
-  return c.multiplyScalar(1 / n).setY(pts[0].y);
+  const band = pts[0].y + (pts[pts.length - 1].y - pts[0].y) * 0.03, c = new THREE.Vector3(); let n = 0;
+  for (let i = 0; i < pts.length && pts[i].y <= band; i++) { c.add(pts[i]); n++; }
+  return c.multiplyScalar(1 / Math.max(1, n)).setY(pts[0].y);
 }
 /* AND ALIVE (same day: "they look lifeless … make it so they move their heads or something just like back and forth"). The
  * head turns in the vertex shader now, not by moving 1,600 vertices on the CPU every frame: a weight per vertex (`aHeadW`, one
@@ -121582,7 +121586,7 @@ const ISLE_SITE = {
   get group() { return isleWorld; }, walk: null, cells: null, walls: null,
   skip: (mn) => /Leaf|Bark/i.test(mn || ''),        // a leaf is not a wall, and a tree is its trunk (`isleTrunks`), not its drawn bark
   // nor anything standing in the footprint of the stair the walk reads as a ramp (overlap, not centroid: a beam across the flight had its middle outside it)
-  cutTri: (o, a, b, c) => ISLE_RAMPS.some((R) => Math.max(a.x, b.x, c.x) > R.x0 + 0.15 && Math.min(a.x, b.x, c.x) < R.x1 - 0.15 && Math.max(a.z, b.z, c.z) > R.z0 + 0.15 && Math.min(a.z, b.z, c.z) < R.z1 - 0.15)
+  cutTri: (o, a, b, c) => (ISLE_INNER.size > 0 && ISLE_INNER.has(isleTriKey(a, b, c))) || ISLE_RAMPS.some((R) => Math.max(a.x, b.x, c.x) > R.x0 + 0.15 && Math.min(a.x, b.x, c.x) < R.x1 - 0.15 && Math.max(a.z, b.z, c.z) > R.z0 + 0.15 && Math.min(a.z, b.z, c.z) < R.z1 - 0.15)
 ,
   extra: () => [],
   sea: null,                                         // a cell never written is not ground
@@ -121995,6 +121999,13 @@ const isleRampY = (R, z) => {
   for (let i = 1; i < P.length; i++) if (z >= P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (P[i - 1][0] - z) / (P[i - 1][0] - P[i][0]);
   return P[P.length - 1][1];
 };
+// the timber flight's treads, foot to head: each one's front (zf, the lower edge) and back (zb) and its top (`isleJettyFlight`)
+function isleStairTreads() {
+  const R = ISLE_RAMPS[0], z0 = R.z0, z1 = R.z1, yAt = (z) => isleRampY(R, THREE.MathUtils.clamp(z, z0, z1));
+  const rise = yAt(z0) - yAt(z1), nT = Math.round(rise / 0.22), run = (z1 - z0) / nT, out = [];
+  for (let k = 0; k < nT; k++) { const zf = z1 - k * run; out.push({ zf, zb: zf - run, top: yAt(zf - run * 0.5) }); }
+  return out;
+}
 const isleRampAt = (x, z) => { for (const R of ISLE_RAMPS) if (x >= R.x0 && x <= R.x1 && z >= R.z0 && z <= R.z1) return isleRampY(R, z); return null; };
 /* A HANDRAIL DOWN THE FLIGHT TO HENRY'S JETTY (2026-11-13, the owner: "add a handrail down the steps to henry at the
  * lighthouse people keep missing those steps make the textures real wood and blend well with the game"). The flight is
@@ -122098,10 +122109,35 @@ const ISLE_PATHS = [
    * make sense". Measured off the timber from above (\`isleWood\`): the drawbridge's island end; the lighthouse ramp's foot (its
    * step at z −1262.4); and the dock's boardwalk — LEVEL at 15.6 from the flight's head east to x −7, where it meets the ground
    * flush. The dock's path ran on along those boards to x −13.6; it ends where they begin now) */
-  [6.7, -1253.4, 3.4, -1254.1],                                                                                  // the drawbridge → the junction
-  [3.4, -1254.1, 2.5, -1256.8], [2.5, -1256.8, 1.5, -1259.8], [1.5, -1259.8, 0.95, -1262.2],                    // → the lighthouse's ramp
-  [3.4, -1254.1, 0.0, -1253.0], [0.0, -1253.0, -3.6, -1251.5], [-3.6, -1251.5, -6.95, -1249.55],                // → the dock's boardwalk
+  /* (2026-12-04, again, from the owner's feet at both ends: "this path connection at the light house is still not connected
+   * right". Each end now runs its last two metres straight down the middle of what it meets, onto it: the drawbridge's axis
+   * (z −1253.4) to the deck's lip at x 6.7, and the ramp's middle (x 1.0) to its foot at z −1263.3; the ground under both
+   * graded up to the wood, `isleGradeJoins`) */
+  // (the pieces: filled from `ISLE_PATH_WAYS` just below)
 ];
+/* GRAVEL, LAID ALONG THE WAY (2026-12-05, the owner, with a gravel path set: "make the path at the lighthouse line up better and use
+ * these textures for it"). The three ways out of the junction by the spawn (drawbridge, lighthouse ramp, dock boardwalk) are smooth
+ * curves through their points now (Catmull-Rom, cut into ~0.7 m pieces), each ending with its last metres square on what it meets:
+ * the bridge's axis, the ramp's middle, the boardwalk's middle (z −1249.5, its end at x −7.0, measured). Each piece carries how far
+ * along its way it starts, so the gravel's worn stripes run down the path — `ISLE_PATHS` stays the pieces, [ax, az, bx, bz, s0] */
+const ISLE_PATH_WAYS = [
+  [[3.4, -1254.1], [4.9, -1253.45], [7.2, -1253.4]],                                                     // → the drawbridge
+  [[3.4, -1254.1], [2.6, -1256.6], [1.6, -1259.6], [1.08, -1261.6], [1.0, -1263.45]],                   // → the lighthouse's ramp
+  [[3.4, -1254.1], [0.2, -1253.0], [-2.8, -1251.3], [-4.9, -1249.6], [-7.2, -1249.5]],                  // → the dock's boardwalk
+];
+const ISLE_JUNCTION = { x: 3.4, z: -1254.1 };
+ISLE_PATHS.length = 0;
+for (const W of ISLE_PATH_WAYS) {
+  const P = (i) => W[Math.max(0, Math.min(W.length - 1, i))], pts = [];
+  for (let i = 0; i < W.length - 1; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2), L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), n = Math.max(1, Math.ceil(L / 0.7));
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t;
+      pts.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3))); }
+  }
+  pts.push(W[W.length - 1]);
+  let s0 = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; ISLE_PATHS.push([ax, az, bx, bz, s0]); s0 += Math.hypot(bx - ax, bz - az); }
+}
 function isleFlattenBridgeEnd(rockMeshes) {
   const V = new THREE.Vector3(), tx = ISLE_BR.x0 - 0.3, tz = ISLE_BR.z, ty = ISLE_BR.y - 0.03;
   for (const m of rockMeshes) {
@@ -122141,15 +122177,143 @@ function isleMoveTree() {
   }
   console.log('[isle] the tree off the way:', n, 'vertices moved', dx, dy.toFixed(2), dz);
 }
-function isleJoinPieces(woodMt) {
-  const geos = [];
-  // the walkway's foot: a crib of timbers under its end down to the ground, and a step onto it
-  { const x0 = 0.02, x1 = 1.86, zA = -1262.42, gy = 22.62;
-    const crib = new THREE.BoxGeometry(x1 - x0, 0.62, 0.55); crib.translate((x0 + x1) / 2, gy + 0.25, zA - 0.3); geos.push(crib);
-    const st = new THREE.BoxGeometry(x1 - x0 - 0.1, 0.24, 0.42); st.translate((x0 + x1) / 2, gy + 0.08, zA + 0.16); geos.push(st); }
-  if (!geos.length) return null;
-  const mg = mergeGeometries(geos, false); const m = new THREE.Mesh(mg, woodMt); m.name = 'isleJoins';
+/* THE GROUND UP TO THE WOOD (2026-12-04, the owner: "the one up to the lighthouse is messed up" — from beside the ramp's foot a
+ * timber crib and a step stood half in the slope a metre out from the ramp, which ended 0.3 m over the grass; and at the
+ * drawbridge the rock dipped 0.3-0.6 m right where its deck begins). The crib and step are gone; the rock's own vertices are
+ * raised (never lowered) to meet the wood: under the ramp's last metre a finger under its boards, and on out in front of it
+ * falling gently back to the slope; at the bridge, to its deck's height across its width and back to the terrace */
+function isleGradeRock(rockMeshes, fn, tag) {
+  const V = new THREE.Vector3();
+  for (const m of rockMeshes) {
+    m.updateWorldMatrix(true, false);
+    const P = m.geometry.attributes.position, Mi = m.matrixWorld.clone().invert(); let n = 0;
+    for (let i = 0; i < P.count; i++) {
+      V.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
+      const t = fn(V.x, V.z, V.y); if (t === null || t <= V.y + 0.005) continue;
+      V.y = t; V.applyMatrix4(Mi); P.setXYZ(i, V.x, V.y, V.z); n++;
+    }
+    if (n) { P.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); console.log('[isle] the rock graded up to', tag + ':', n, 'vertices'); }
+  }
+}
+// and eased: the heights of the rock's vertices in a box averaged with their neighbours' a few times (the scan's triangles are
+// long slivers, and a raised shelf beside the old slope left a crease you saw at your feet), each pass held by `clamp(x, z, y)`
+function isleSmoothRock(rockMeshes, box, clamp, iters) {
+  const V = new THREE.Vector3();
+  for (const m of rockMeshes) {
+    m.updateWorldMatrix(true, false);
+    const g = m.geometry, P = g.attributes.position, Mi = m.matrixWorld.clone().invert(), W = [], key = new Map(), id = new Int32Array(P.count);
+    for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); W.push(V.clone()); const k = Math.round(V.x * 200) + ',' + Math.round(V.y * 200) + ',' + Math.round(V.z * 200); if (!key.has(k)) key.set(k, i); id[i] = key.get(k); }
+    const inBox = (v) => v.x > box[0] && v.x < box[1] && v.z > box[2] && v.z < box[3];
+    const nb = new Map(), I = g.index, tri = I ? I.count : P.count;
+    for (let t = 0; t < tri; t += 3) {
+      const a = id[I ? I.getX(t) : t], b = id[I ? I.getX(t + 1) : t + 1], c = id[I ? I.getX(t + 2) : t + 2];
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) { if (!inBox(W[p]) && !inBox(W[q])) continue; if (!nb.has(p)) nb.set(p, new Set()); if (!nb.has(q)) nb.set(q, new Set()); nb.get(p).add(q); nb.get(q).add(p); }
+    }
+    const H = new Map(); for (const v of nb.keys()) H.set(v, W[v].y);
+    for (let it = 0; it < iters; it++) {
+      const nx = new Map();
+      for (const [v, ns] of nb) { if (!inBox(W[v])) continue; let s = 0, c = 0; for (const u of ns) { s += H.get(u); c++; } nx.set(v, clamp(W[v].x, W[v].z, H.get(v) * 0.5 + (s / c) * 0.5)); }
+      for (const [v, y] of nx) H.set(v, y);
+    }
+    let n = 0;
+    for (let i = 0; i < P.count; i++) { const r = id[i]; if (!H.has(r) || !inBox(W[r])) continue; const y = H.get(r); if (Math.abs(y - W[i].y) < 1e-4) continue; V.set(W[i].x, y, W[i].z).applyMatrix4(Mi); P.setXYZ(i, V.x, V.y, V.z); n++; }
+    if (n) { P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); console.log('[isle] the rock eased:', n, 'vertices'); }
+  }
+}
+/* THE PORCH UP ONTO THE WALK (2026-12-04, the owner, on the red house's porch: "this box is cutting through the ground and
+ * platform is floating"). South of the house the timber walk to the tower's door stands a metre over the porch (27.27 on 26.31)
+ * and just ends in a stone face, no way up — and the crate stood across that edge, half sunk in the walk, half in the air over
+ * the porch. Five risers of timber from the porch up to the walk across its width, the crate set down whole on the porch beside
+ * their foot. The walk's edge is measured (rays down onto it), not assumed */
+function isleHouseSteps(woodMt) {
+  let walk = null, props = null; isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_walkway') walk = o; if (o.isMesh && o.name === 'isle_props') props = o; });
+  if (!walk) return null;
+  isleWorld.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), y0 = ISLE_HOUSE.top;
+  const xA = -9.42, xB = -7.08; let zB = Infinity, ys = [];
+  for (let x = xA + 0.05; x < xB; x += 0.1) {
+    let zE = null;
+    for (let z = -1272.2; z < -1270.4; z += 0.02) { ray.set(new THREE.Vector3(x, 28.6, z), dn); ray.far = 1.8; const h = ray.intersectObject(walk, false)[0]; if (h && h.point.y > y0 + 0.6) { zE = z; ys.push(h.point.y); } }
+    if (zE !== null) zB = Math.min(zB, zE);
+  }
+  if (!isFinite(zB) || !ys.length) { console.warn('[isle] the porch steps: no walk edge found'); return null; }
+  const yT = ys.reduce((a, c) => a + c, 0) / ys.length, n = 5, r = (yT - y0) / n, run = 0.3, back = zB - 0.03, geos = [];
+  for (let j = 1; j < n; j++) {
+    const zf = back + (n - j) * run + 0.03, zb = back, top = y0 + r * j;     // each block from the walk's face out to its nose
+    const g = new THREE.BoxGeometry(xB - xA, top - y0 + 0.02, zf - zb); g.translate((xA + xB) / 2, (top + y0 - 0.02) / 2, (zf + zb) / 2); geos.push(g);
+  }
+  // the crate: down on the porch, clear of the walk's face and of the steps
+  if (props) {
+    const P = props.geometry.attributes.position, M = props.matrixWorld, Mi = M.clone().invert(), V = new THREE.Vector3(), idx = [], bb = new THREE.Box3();
+    for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i).applyMatrix4(M); if (V.x > -10.3 && V.x < -9.2 && V.z > -1271.8 && V.z < -1270.7 && V.y > y0 + 0.12 && V.y < 27.7) { idx.push(i); bb.expandByPoint(V); } }
+    const sz = bb.getSize(new THREE.Vector3());
+    if (idx.length && sz.x < 0.9 && sz.z < 0.9 && sz.y < 1.0) {
+      const d = new THREE.Vector3(Math.min(0, xA - 0.04 - bb.max.x), y0 - bb.min.y, Math.max(0, zB + 0.06 - bb.min.z));
+      for (const i of idx) { V.fromBufferAttribute(P, i).applyMatrix4(M).add(d).applyMatrix4(Mi); P.setXYZ(i, V.x, V.y, V.z); }
+      P.needsUpdate = true; props.geometry.computeBoundingSphere();
+      console.log('[isle] the porch crate set down:', idx.length, 'vertices by', d.toArray().map((v) => v.toFixed(2)).join(','));
+    } else console.warn('[isle] the porch crate: not found as a box', idx.length, sz.toArray());
+  }
+  console.log('[isle] the porch steps: walk edge z', zB.toFixed(2), 'top', yT.toFixed(2), 'rise', r.toFixed(3));
+  const m = new THREE.Mesh(mergeGeometries(geos, false), woodMt); m.name = 'isleHouseSteps';
   return m;
+}
+const ISLE_RAMP_FOOT = { x0: 0.0, x1: 2.8, z: -1263.3, y: 23.72, k: 0.4 };   // the lighthouse ramp's lowest board: its edge (its east strip and post to 2.8), its top, its pitch
+/* THE ROCK'S INSIDE IS NOT A WALL (2026-12-04, walking the path onto the lighthouse ramp: every stride a metre short of it was
+ * slid sideways). The scan's island is a shell whose top and underside are stitched by a few great slivers running through the
+ * rock — one from the underside (y −3.4) to a vertex under the ramp's foot (24.0). Steep, so a wall, and the wall test reads
+ * a face by its footprint: a diagonal line across the path pushed you off it. A steep rock triangle 2.5 m tall or more with
+ * rock on both sides of it (a point a body's width off each face, the first rock above it the ground's underside) is a seam
+ * inside the island, not a face of it: no wall. A cliff has air on one side and stays a wall */
+const ISLE_INNER = new Set();
+const isleTriKey = (a, b, c) => Math.round((a.x + b.x + c.x) * 30) + ',' + Math.round((a.y + b.y + c.y) * 30) + ',' + Math.round((a.z + b.z + c.z) * 30);
+function isleFindInnerRock(rockMeshes) {
+  ISLE_INNER.clear();
+  const ray = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), V = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), Pt = new THREE.Vector3(), Nw = new THREE.Vector3();
+  const sides = rockMeshes.map((m) => m.material.side); rockMeshes.forEach((m) => { m.material.side = THREE.DoubleSide; });
+  // inside the shell: the first rock straight up is the ground's underside, seen from below (its face turned up, away from us)
+  // (the other seams are crossed on the way up and say nothing: the first flat-ish rock above decides — ground seen from under it
+  // is inside; an overhang's underside, its face turned down to us, or open sky, is air)
+  const inside = (p) => { ray.set(p, up); ray.far = 60; for (const h of ray.intersectObjects(rockMeshes, false)) { Nw.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (Math.abs(Nw.y) < 0.5) continue; return Nw.y > 0 && h.distance > 0.25; } return false; };
+  const out = [];
+  try {
+    for (const m of rockMeshes) {
+      m.updateWorldMatrix(true, false);
+      const P = m.geometry.attributes.position, I = m.geometry.index, cnt = I ? I.count : P.count;
+      for (let t = 0; t < cnt; t += 3) {
+        for (let k = 0; k < 3; k++) V[k].fromBufferAttribute(P, I ? I.getX(t + k) : t + k).applyMatrix4(m.matrixWorld);
+        const hi = Math.max(V[0].y, V[1].y, V[2].y), lo = Math.min(V[0].y, V[1].y, V[2].y); if (hi - lo < 2.5) continue;
+        n.crossVectors(e1.subVectors(V[1], V[0]), e2.subVectors(V[2], V[0])); const L = Math.hypot(n.x, n.z); if (L < 1e-6 || Math.abs(n.y) / n.length() > 0.5) continue;
+        const cx = (V[0].x + V[1].x + V[2].x) / 3, cy = (V[0].y + V[1].y + V[2].y) / 3, cz = (V[0].z + V[1].z + V[2].z) / 3;
+        // rock on BOTH sides of it, a body's width off its face: not a face of the island, a seam through it
+        if (!inside(Pt.set(cx + n.x / L * 0.35, cy, cz + n.z / L * 0.35)) || !inside(Pt.set(cx - n.x / L * 0.35, cy, cz - n.z / L * 0.35))) continue;
+        ISLE_INNER.add(isleTriKey(V[0], V[1], V[2])); out.push(cx.toFixed(1) + ',' + cz.toFixed(1));
+      }
+    }
+  } finally { rockMeshes.forEach((m, i) => { m.material.side = sides[i]; }); }
+  console.log('[isle] slivers inside the rock, not walls:', out.length, out.slice(0, 24).join(' '));
+}
+function isleGradeJoins(rockMeshes) {
+  const ss = THREE.MathUtils.smoothstep, F = ISLE_RAMP_FOOT, B = ISLE_BR;
+  isleGradeRock(rockMeshes, (x, z, y) => {
+    const dx = Math.max(F.x0 - x, x - F.x1, 0), wx = 1 - ss(dx, 0.2, 2.2);
+    if (wx <= 0 || z < -1265.3 || z > -1260.3) return null;
+    let t, wz;
+    if (z < F.z) { t = F.y + (F.z - z) * F.k - 0.12; wz = ss(z, -1265.3, -1264.5); }   // under the ramp: a finger under its boards
+    else { t = F.y - 0.03 - (z - F.z) * 0.42; wz = 1 - ss(z, -1262.0, -1260.3); }       // in front: down the slope, gently
+    t -= Math.max(0, x - F.x1) * 0.45;                                                   // and falling away east with the hill, no shelf
+    return y + (t - y) * wx * wz;
+  }, 'the ramp\'s foot');
+  // under the ramp never higher than a finger under its boards (it would show through); round it, eased
+  const under = (x, z) => (x > F.x0 - 0.1 && x < F.x1 + 0.1 && z < F.z + 0.05 ? F.y + (F.z - z) * F.k - 0.1 : null);
+  isleSmoothRock(rockMeshes, [F.x0 - 1.6, F.x1 + 2.2, -1265.6, -1260.0], (x, z, y) => { const u = under(x, z); return u === null ? y : THREE.MathUtils.clamp(y, u - 0.12, u); }, 3);
+  isleGradeRock(rockMeshes, (x, z, y) => {
+    const dz = Math.abs(z - B.z), wz = 1 - ss(dz, B.w / 2 + 0.1, B.w / 2 + 1.0);
+    if (wz <= 0 || x < 4.4 || x > B.x0 + 0.55) return null;
+    const wx = ss(x, 4.4, 5.9), t = B.y - 0.04;
+    return y + (t - y) * wx * wz;
+  }, 'the drawbridge');
 }
 function isleJettyFlight(woodMt) {
   const R = ISLE_RAMPS[0], z0 = R.z0, z1 = R.z1;                      // z0 the landing's nose (high), z1 the jetty end (low)
@@ -122162,7 +122326,7 @@ function isleJettyFlight(woodMt) {
     for (let t = 0; t < P.count; t += 3) {
       A.fromBufferAttribute(P, t).applyMatrix4(M); B.fromBufferAttribute(P, t + 1).applyMatrix4(M); C.fromBufferAttribute(P, t + 2).applyMatrix4(M);
       const cx = (A.x + B.x + C.x) / 3, cy = (A.y + B.y + C.y) / 3, cz = (A.z + B.z + C.z) / 3;
-      if (cx < R.x0 + 0.05 || cx > R.x1 - 0.05 || cz < z0 + 0.12 || cz > z1 - 0.05 || cy < 0.95) continue;   // (the model's sides kept: cut 0.2 wider they went too, and the flight's side was open)
+      if (cx < R.x0 - 0.3 || cx > R.x1 + 0.3 || cz < z0 + 0.12 || cz > z1 - 0.05 || cy < 0.95) continue;   // (2026-12-04: the model's block sides too — their one-metre teeth stood over the treads; both cheeks are walls of our own now, a block a tread: `isleStairWall` on the land side, the timber below on the sea side)
       for (let v = 1; v < 3; v++) P.setXYZ(t + v, P.getX(t), P.getY(t), P.getZ(t)); n++;
     }
     P.needsUpdate = true; walk.geometry.computeBoundingSphere();
@@ -122255,9 +122419,10 @@ function isleStairRail(woodMt) {
   const postAt = [zF];
   for (let k = 2; k < N.length - 1; k += 2) postAt.push(N[k] - 0.33);
   postAt.push(zL);
+  const TR = isleStairTreads();
   for (const z of postAt) {
-    let k = 0; while (k < N.length - 1 && z < N[k + 1] + 1e-6) k++;   // the tread it stands on
-    const base = top(k) - 0.02, ry = railY(z) + 0.05;
+    // the tread it stands on: the timber flight's, not the model's one-metre blocks (2026-12-04: they stood on those, in the air)
+    const T = TR.find((t) => z <= t.zf + 1e-6 && z >= t.zb - 1e-6), base = (T ? T.top : z <= N[N.length - 1] ? 15.65 : top(0)) - 0.02, ry = railY(z) + 0.05;
     const s = z === zF || z === zL ? 0.11 : 0.085;
     member(X, base, z, X + 1e-4, ry, z, s, s);
   }
@@ -122551,6 +122716,28 @@ function isleBuildInterior(G) {
     for (const [h, th] of [[0.92, 0.05], [0.5, 0.035]]) { const rb = new THREE.BoxGeometry(th, th, r1 - r0); rb.translate(0, topY + h, (r0 + r1) / 2); rb.rotateY(aS); rb.translate(ISLE_AXIS.x, 0, ISLE_AXIS.z); extra.push(rb); }
     for (const fr of [0.38, 0.7]) { const r = r0 + (r1 - r0) * fr, bb = new THREE.CylinderGeometry(0.014, 0.014, 0.92, 5); bb.translate(ISLE_AXIS.x + Math.sin(aS) * r, topY + 0.46, ISLE_AXIS.z + Math.cos(aS) * r); extra.push(bb); }
   }
+  /* THE LANDING (2026-12-04, the owner, from the top looking down: "connect the stairs at the top of the lighthouse with the
+   * railing also"). The guard ran two treads' sweep on past the last tread to its newel — over nothing: the walk lets you on
+   * round to it (`ISLE_LANDING_T`) and you stood in the air beside the rail. An iron plate at the last tread's height from
+   * under that tread round to just past the newel, pole to the treads' edge, so the stair runs on into the railing's corner */
+  {
+    const aHi = ISLE_DOOR_A - (nT - 0.5) * da - 0.45 * da, aLo = ISLE_DOOR_A - (nT + 1.5) * da - 0.22 * da, half = (aHi - aLo) / 2, am = (aHi + aLo) / 2;
+    const ls = new THREE.Shape();
+    ls.moveTo(Math.cos(-half) * ISLE_POLE_R, Math.sin(-half) * ISLE_POLE_R);
+    ls.lineTo(Math.cos(-half) * ISLE_TREAD_R, Math.sin(-half) * ISLE_TREAD_R);
+    ls.absarc(0, 0, ISLE_TREAD_R, -half, half, false);
+    ls.lineTo(Math.cos(half) * ISLE_POLE_R, Math.sin(half) * ISLE_POLE_R);
+    const lg = new THREE.ExtrudeGeometry(ls, { depth: ISLE_TREAD_T, bevelEnabled: false, curveSegments: 10 });
+    lg.rotateX(-Math.PI / 2); lg.translate(0, -ISLE_TREAD_T, 0); lg.rotateY(am - Math.PI / 2);
+    lg.translate(ISLE_AXIS.x, topY - 0.002, ISLE_AXIS.z);
+    const land = new THREE.Mesh(lg, iron); land.name = 'isleTopLanding'; G.add(land);
+    // its lip round the outside, under the rail, and the bars across under it to the pole: built, not a plate in the air
+    const lip = [];
+    for (let k = 0; k <= 10; k++) { const a = aHi - (aHi - aLo) * k / 10; lip.push(new THREE.Vector3(ISLE_AXIS.x + Math.sin(a) * (ISLE_TREAD_R - 0.03), topY - ISLE_TREAD_T - 0.04, ISLE_AXIS.z + Math.cos(a) * (ISLE_TREAD_R - 0.03))); }
+    G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip), 20, 0.04, 4), ironDark));
+    for (const f of [0.33, 0.66, 1.0]) { const a = aHi - (aHi - aLo) * f + (f === 1 ? 0.04 : 0), jb = new THREE.BoxGeometry(0.035, 0.05, ISLE_TREAD_R - ISLE_POLE_R - 0.04);
+      jb.translate(0, 0, (ISLE_TREAD_R + ISLE_POLE_R) / 2); jb.rotateY(a); jb.translate(ISLE_AXIS.x, topY - ISLE_TREAD_T - 0.03, ISLE_AXIS.z); extra.push(jb); }
+  }
   // the stringer: a flat iron band under the treads' outer edge, all the way up; a nosing bar on each tread's lip
   const strPts = [];
   for (let k = 0; k <= nT * 2; k++) { const kk = k / 2, a = ISLE_DOOR_A - kk * da, y = ISLE_FLOOR + Math.min(ISLE_TOP, (kk - 0.5) * ISLE_STEP) - 0.05;
@@ -122775,7 +122962,19 @@ function isleStairWall(walkway) {
   if (isleStairWallMesh) return;
   const N = ISLE_STAIR_NOSE, X0 = -15.2, TH = 0.18, geos = [];
   const block = (z0, z1, top) => { const g = new THREE.BoxGeometry(TH, top + 0.4, z1 - z0); g.translate(X0 + TH / 2, (top - 0.4) / 2, (z0 + z1) / 2); geos.push(g); };
-  for (let k = 0; k < N.length - 1; k++) block(N[k + 1], N[k], 0.80 + 1.01 * k);
+  /* (2026-12-04, the owner, from the foot: "the stairs down to the dock arent connected right". The wall still climbed in the
+   * model's sixteen one-metre steps beside the timber flight's 0.22 m treads: its teeth stood half a metre over the treads and
+   * dropped away under them, the old blocks' sides showing through between. One block per TREAD now, flush with its top —
+   * the same treads `isleJettyFlight` lays: `isleStairTreads`) */
+  // (and not a step a tread either — every little block's face caught the light and stood out like a stone set on the wall: the
+  // wall's top is one slope a string's height over the treads' backs, `yAt(z) + 0.13`, closed from the jetty to the landing)
+  { const R = ISLE_RAMPS[0], yAt = (z) => isleRampY(R, THREE.MathUtils.clamp(z, R.z0, R.z1));
+    for (const T of isleStairTreads()) {
+      const g = new THREE.BoxGeometry(TH, 1, T.zf - T.zb); g.translate(X0 + TH / 2, 0.5, (T.zf + T.zb) / 2);
+      const P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) > 0.5 ? Math.min(15.65, yAt(P.getZ(i)) + 0.13) : -0.4);
+      g.computeVertexNormals(); geos.push(g);
+    } }
   block(N[N.length - 1] - 1.6, N[N.length - 1], 15.65);                   // and along the landing
   const geo = mergeGeometries(geos, false);
   const P = geo.attributes.position, Nn = geo.attributes.normal, U = geo.attributes.uv;
@@ -122880,46 +123079,7 @@ function isleLookMaps() {
   L.uRock.value = hlRockMaps().map; L.uGrass.value = hlGrassMaps().map;
   const ld = new THREE.TextureLoader(), get = (u) => { const t = ld.load(u); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t; };
   L.uBoard.value = get('assets/dock-board.jpg'); L.uTimber.value = get('assets/wreck-wood.jpg'); L.uWall.value = get('assets/dock-wall.jpg');
-  L.uDirt.value = isleDirtTex();
-}
-/* THE PATHS' EARTH (2026-11-30, the owner: "make the dirt path texture better and more detailed to look more real"). Drawn once,
- * 256² for two metres of path, every noise on a lattice that divides the tile so it wraps without a seam: trodden earth broken
- * into lighter and darker patches and damp hollows, grit, small stones each lit from one side and shadowed on the other by its
- * own relief, fine cracks where it has dried — irregular shapes from noise thresholds, never circles. Alpha is the relief (the
- * island's shader bumps the light with it). */
-function isleDirtTex() {
-  const N = 256, rnd = mulberry32(7717);
-  const mkN = (P) => { const v = new Float32Array(P * P); for (let i = 0; i < v.length; i++) v[i] = rnd(); const sm = (t) => t * t * (3 - 2 * t);
-    return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi), x0 = ((xi % P) + P) % P, y0 = ((yi % P) + P) % P, x1 = (x0 + 1) % P, y1 = (y0 + 1) % P;
-      const a = v[y0 * P + x0], b = v[y0 * P + x1], c = v[y1 * P + x0], d = v[y1 * P + x1]; return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }; };
-  const fb = (P0, oct) => { const ns = []; for (let o = 0; o < oct; o++) ns.push([mkN(P0 << o), P0 << o]); return (u, v) => { let s = 0, a = 0.5, t = 0; for (const [nz, P] of ns) { s += a * nz(u * P, v * P); t += a; a *= 0.5; } return s / t; }; };
-  const base = fb(4, 5), wet = fb(2, 3), stN = fb(20, 2), stW = fb(6, 2), stC = fb(40, 1), grN = fb(64, 2), crN = fb(10, 3);
-  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const H = new Float32Array(N * N), K = new Float32Array(N * N * 4);   // relief; and per pixel: earth tone, damp, stone, grit
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const u = i / N, v = j / N, k = j * N + i;
-    const b = base(u, v), w = wet(u, v), sw = stW(u, v);
-    const st = ss(0.62, 0.70, stN(u + (sw - 0.5) * 0.04, v + (sw - 0.5) * 0.04)), gr = ss(0.74, 0.82, grN(u, v));
-    const cr = (1 - Math.abs(crN(u, v) * 2 - 1)), crack = ss(0.93, 0.985, cr) * (1 - st) * ss(0.35, 0.6, w);
-    H[k] = 0.42 + (b - 0.5) * 0.28 + st * (0.38 + 0.12 * stC(u, v)) + gr * 0.10 - crack * 0.22;
-    K[k * 4] = b; K[k * 4 + 1] = w; K[k * 4 + 2] = st; K[k * 4 + 3] = gr - crack;
-  }
-  const cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const k = j * N + i, b = K[k * 4], w = K[k * 4 + 1], st = K[k * 4 + 2], gr = K[k * 4 + 3];
-    const hx = H[j * N + ((i + 1) % N)] - H[j * N + ((i + N - 1) % N)], hy = H[((j + 1) % N) * N + i] - H[((j + N - 1) % N) * N + i];
-    const lit = Math.max(-0.4, Math.min(0.4, (-hx - hy) * 3.2));          // (lit from one side: the stones stand up)
-    const damp = 0.80 + 0.20 * (1 - ss(0.45, 0.8, w));
-    let r = (92 + 40 * b) * damp, gg = (72 + 32 * b) * damp, bb = (52 + 24 * b) * damp;
-    if (st > 0) { const sv = 0.82 + 0.36 * rnd(); r = r * (1 - st) + 120 * sv * st; gg = gg * (1 - st) + 114 * sv * st; bb = bb * (1 - st) + 104 * sv * st; }
-    if (gr > 0) { r *= 1 - gr * 0.25; gg *= 1 - gr * 0.25; bb *= 1 - gr * 0.22; } else { r *= 1 + gr * 0.45; gg *= 1 + gr * 0.45; bb *= 1 + gr * 0.45; }
-    const L = 1 + lit * (0.35 + 0.65 * st);
-    d[k * 4] = Math.min(255, r * L); d[k * 4 + 1] = Math.min(255, gg * L); d[k * 4 + 2] = Math.min(255, bb * L); d[k * 4 + 3] = Math.round(Math.min(1, Math.max(0, H[k])) * 255);
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.premultiplyAlpha = false;
-  return t;
+  L.uDirt.value = get('assets/isle-gravel.jpg');   // (the paths: the owner's gravel, 2026-12-05 — `isleDirtTex`'s drawn earth before it)
 }
 function isleLookApply(root) {
   const L = ISLE_LOOK;
@@ -123013,22 +123173,24 @@ function isleLookApply(root) {
                * on the island"): \`ISLE_PATHS\`, the ways actually walked (drawbridge → terrace → the lighthouse's ramp; terrace →
                * the dock's flight), trodden into the turf: packed earth, paler down the worn middle, its edge ragged and broken by
                * the grass, grit and small stones in it (noise thresholds, never circles), only where the ground lies walkable */
-              float pd = 1e3;
-              ${ISLE_PATHS.map((g) => `pd = min(pd, isleSegD(pW.xz, vec4(${g.map((v) => v.toFixed(2)).join(', ')})));`).join(' ')}
-              float pe = (isleN(pW.xz * 1.3 + 9.0) - 0.5) * 0.42 + (isleN(pW.xz * 4.7) - 0.5) * 0.16 + (isleN(pW.xz * 11.0 + 3.0) - 0.5) * 0.10;   // (the last: grass tufts biting its edge)
-              float pathK = (1.0 - smoothstep(0.5, 0.82, pd + pe)) * smoothstep(0.5, 0.72, nG.y);
+              float pd = 1e3, pa = 0.0, pc = 0.0;
+              ${ISLE_PATHS.map((g) => { const ax = g[0], az = g[1], dx = g[2] - g[0], dz = g[3] - g[1], L = Math.hypot(dx, dz), f = (v) => v.toFixed(3);
+                return `{ vec2 q = pW.xz - vec2(${f(ax)}, ${f(az)}); float t = clamp(dot(q, vec2(${f(dx)}, ${f(dz)})) * ${f(1 / (L * L))}, 0.0, ${f(1)}); vec2 r = q - vec2(${f(dx)}, ${f(dz)}) * t; float d = length(r); if (d < pd) { pd = d; pa = ${f(g[4])} + t * ${f(L)}; pc = (${f(dx)} * r.y - ${f(dz)} * r.x) * ${f(1 / L)}; } }`; }).join('\n              ')}
+              float pe = (isleN(pW.xz * 1.3 + 9.0) - 0.5) * 0.16 + (isleN(pW.xz * 5.0) - 0.5) * 0.08 + (isleN(pW.xz * 13.0 + 3.0) - 0.5) * 0.06;   // (a tidier edge than the earth's: gravel is laid, the grass only nibbles it)
+              float pathK = (1.0 - smoothstep(0.6, 0.76, pd + pe)) * smoothstep(0.5, 0.72, nG.y);
               if (pathK > 0.0) {
-                /* (2026-11-30, "make the dirt path texture better and more detailed to look more real": the earth drawn as a texture,
-                 * \`isleDirtTex\` — trodden earth, damp hollows, grit, stones lit by their own relief, fine dry cracks — laid at two
-                 * sizes turned against each other and blended by a broad noise so the tile never shows, its relief into the light) */
-                vec2 dq2 = mat2(0.8, -0.6, 0.6, 0.8) * pW.xz * 0.23 + 0.31;
-                vec4 d1 = texture2D(uIsleDirt, pW.xz * 0.5), d2 = texture2D(uIsleDirt, dq2);
-                vec4 dt = mix(d1, d2, smoothstep(0.3, 0.7, isleN(pW.xz * 0.35 + 2.0)) * 0.6);
-                vec3 dirt = dt.rgb * 2.1;
-                dirt *= mix(1.0, 1.12, 1.0 - smoothstep(0.0, 0.38, pd + pe * 0.5));      // (the worn middle, paler)
-                dirt *= 0.84 + 0.16 * smoothstep(0.78, 0.45, pd + pe);                  // (and darker where the grass meets it)
-                diffuseColor.rgb = mix(diffuseColor.rgb, dirt, pathK);
-                isleRelief = mix(isleRelief, dt.a, pathK);
+                /* (2026-12-05: the owner's gravel, \`assets/isle-gravel.jpg\` — its tyre-worn stripes down v — laid ALONG each way: u across
+                 * it (1.7 m of the tile over the path's 1.5), v the distance along its curve. Round the junction, where three ways'
+                 * distances meet, it is laid flat in the world instead, faded in, so no seam shows where they cross) */
+                vec2 gu = vec2(pc / 1.7 + 0.5, pa / 1.7);
+                vec3 g1 = texture2D(uIsleDirt, gu).rgb;
+                vec3 g2 = texture2D(uIsleDirt, mat2(0.8, -0.6, 0.6, 0.8) * pW.xz / 1.7).rgb;
+                float jk = 1.0 - smoothstep(1.0, 2.1, length(pW.xz - vec2(${ISLE_JUNCTION.x.toFixed(2)}, ${ISLE_JUNCTION.z.toFixed(2)})));
+                vec3 gt = mix(g1, g2, jk);
+                vec3 grav = gt * 1.1 * vec3(1.0, 0.94, 0.86);   // (its own grey a touch warm: under the moon's blue it read as snow at 1.35)
+                grav *= 0.86 + 0.14 * smoothstep(0.74, 0.45, pd + pe);                    // (darker where the grass meets it)
+                diffuseColor.rgb = mix(diffuseColor.rgb, grav, pathK);
+                isleRelief = mix(isleRelief, clamp((dot(gt, vec3(0.333)) - 0.25) * 2.2 + 0.5, 0.0, 1.0), pathK);
               }` : ''}
               ${R.k === 'wood' ? `
               vec3 wa = texture2D(uIsleBoard, pW.xz * vec2(0.25, 1.0)).rgb;
@@ -123359,8 +123521,8 @@ function loadIsle() {
     isleSquashHouse();                                          // the red house brought down to a man's size (`isleSquashHouse`)
     // (the log trails are out — 2026-11-30, the owner: "the path steps go through the ground all the way to the dock … none of the
     // paths line up": DIRT PATHS on the ground instead, `ISLE_PATHS` in the rock's shader)
-    isleFlattenBridgeEnd(rockMeshes); isleMoveTree();
-    if (woodMt) { const JN = isleJoinPieces(woodMt.mt); if (JN) { isleWorld.add(JN); floorMeshes.push(JN); } }
+    isleFlattenBridgeEnd(rockMeshes); isleGradeJoins(rockMeshes); isleFindInnerRock(rockMeshes); isleMoveTree();
+    if (woodMt) { const HS = isleHouseSteps(woodMt.mt); if (HS) { isleWorld.add(HS); floorMeshes.push(HS); } }
     if (woodMt) { const JF = isleJettyFlight(woodMt.mt); if (JF) isleWorld.add(JF); }   // a real flight down to the jetty, and its planking
     isleDryBoxes();                                             // and no spray drawn inside any of it
     loadThrone();                      // its door is the postern's (`isleFitThroneDoor`): in before you can see it

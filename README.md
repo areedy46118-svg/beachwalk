@@ -965,6 +965,7 @@ you while it loads; the first click takes the mouse back.
 | `assets/scourger-fight.m4a` | The Scourger's fight in the desert temple, from the fight's first moment to his death, looped whole (AAC 160 kbps: the owner's "26.11.22 SCORE 1 idea Benpay", raised 1.5 dB, its trailing silence cut) |
 | `assets/keep-dock.m4a` | Faint on the tavern island from its dock, played through once an arrival and shut off the moment you are in the tavern (AAC 160 kbps: the owner's "Self Imposed", 91 BPM) |
 | `assets/keep-rope.m4a` | The tavern island hoist's pulley squeaking through a ride, one of its two takes a ride (mono AAC 96 kbps: the owner's "rope-squeak-sound") |
+| `assets/isle-gravel.jpg` | The lighthouse island's paths: slls666's gravel path set (CC-BY-4.0, see Credits), its occlusion baked into its colour, a 512² tile by `tools/graveltile.swift`, laid along each path's curve |
 | `assets/desert-blacksand.jpg` | The desert's sand, blended with the model's own: the owner's photograph of black volcanic sand, its sharp middle made a seamless 512² tile by `tools/sandtile.swift` |
 | `assets/farmers-fight.m4a` | The farmers' fight in the first castle, faded in as it starts and looped on the bar until it is won (AAC 160 kbps, 48 bars: the owner's "madeinabyss 130bpm") |
 | `assets/skrim-chain-*.m4a` | Skrim's chains: a crack, two lashes and two heavy crashes cut from the owner's "Chain Whip Rifle (Fantasy Weapon SFX Preview)" MP3, faded, mono, levelled (AAC 128 kbps). Supplied by the owner; check its licence before redistributing |
@@ -1022,6 +1023,12 @@ castle, crab, `startDig`, `toggleEquip`, `openMenu`, `openInspect`, `showEnd`,
 - Two-handed / nicer dig animation
 
 ## Credits
+
+This work is based on ["Gravel_path Texture"](https://sketchfab.com/3d-models/gravel-path-texture-20cb01193c134eb7981b97152fd234ed)
+by [slls666](https://sketchfab.com/slls666) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the gravel of the paths
+on the lighthouse's island (`assets/isle-gravel.jpg`, its diffuse with its occlusion
+baked in, cut down to a 512² tile by `tools/graveltile.swift`).
 
 This work is based on ["Seagull"](https://sketchfab.com/3d-models/seagull-dd79fddb754f47caa3145e7d184e3e58)
 by [Bwinji Shamutete](https://sketchfab.com/MangyMedusa) licensed under
