@@ -1331,3 +1331,56 @@ here … make it so i can walk over this and not clip through the building there
 - PROBE TRAP: `placeOnIsle` with dev OFF crosses the pack's line on the way: the swim-in (`packCut`, `mutCut`) freezes the walk
   and every heading reads 0 m with all the judges passing. Cross with dev on, set dev off at the spot (`__frozenWhy()` names
   the freeze). And `b.fallbackLook = true`, or `canMove` is false.
+
+## The joins again, from the owner's feet (2026-12-04)
+
+Seven screenshots in one sitting: the path at the ramp's foot and at the drawbridge "still not connected right", the dock stairs
+"arent connected right", the ramp's foot from beside it "messed up", a crate "cutting through the ground and platform is
+floating" on the red house's porch, the tower-top rail not joined to the stair, the gull on the finial standing off it.
+
+- **Reproduce his view first**: `isleSpots` takes `&cams=name:x:feetY:z:yaw:pitch;...` straight off the HUD (FEET + LOOK), adds
+  the eye, and renders; `&hit=1` a 7×5 grid of what each screen point hits, `&pts=x,y;...` every hit under given NDC points
+  (name, material, point, face normal), `&map=x0,x1,z0,z1,step,yTop` the top surface from above lettered by mesh, `&gull=1` the
+  finial's tip vs the bird's feet. HUD yaw: 0 looks −z, +π/2 looks −x. The probe's rays need `rc.camera = C` (sprites).
+- **The ramp's foot**: the crib and step (`isleJoinPieces`) stood a metre out from the ramp and lower than the rock there — half
+  buried, read as a triangle of plank from beside. Gone. The rock is graded UP to the wood instead (`isleGradeRock`, raise only):
+  a finger under the ramp's last metre, then down the slope at 0.42/m, falling away east with the hill (a flat shelf beside the
+  old slope left a crease), then eased (`isleSmoothRock`: neighbour averaging in a box, clamped under the boards). The ramp is
+  x 0–2.8 (boards 0–2.0, an east strip and the lamp post to 2.8), its lowest board z −1263.3 at 23.72 (`ISLE_RAMP_FOOT`).
+- **The drawbridge's end**: the rock dipped to 19.4–19.9 just where the deck (20.05) begins; graded up across its width.
+- **The paths** run their last two metres straight down the middle of what they meet (bridge axis z −1253.4; ramp x 1.0).
+- **The rock's inside was a wall**: walking the path onto the ramp every stride was slid sideways a metre short. The scan's
+  island is a shell stitched through by long slivers (one from the underside, y −3.4, to a vertex under the ramp, 24.0); steep,
+  so in the wall index, and `keepWallNear` reads a face by its footprint — a diagonal line across the path. `isleFindInnerRock`:
+  a steep rock triangle ≥ 2.5 m tall with rock on BOTH sides (a point 0.35 m off each face; the first flat-ish rock straight up,
+  skipping other seams, seen from under it) is a seam → `ISLE_INNER`, skipped by `ISLE_SITE.cutTri`. 123 of them; a cliff has
+  air on one side and stays. A first try ("top corner on the ground, the others buried") found 21, then too few when tightened;
+  "first hit up is ground from below" found 1 (the seams themselves are hit first). The isleAtlas refusals went to 14.
+  Debugging a slide: log, per frame, the judges for the straight stride (`__isleDbg.f`) — all passing means a PUSH moved you
+  (`keepWallPush`, `isleTrunkPush`, `isleBarkPush`), then list the steep faces in the cells there.
+- **The dock flight's land-side wall** still climbed in the model's sixteen 1 m blocks beside the 0.22 m treads (teeth over the
+  treads, the old blocks' sides showing between); then one block a tread, whose small faces each caught the light like a stone
+  set on the wall. Now one slope a string's height over the treads' backs (`yAt(z) + 0.13`), from `isleStairTreads()` (the
+  flight's treads, shared with `isleJettyFlight`). The cut takes every model triangle over the deck across both cheeks
+  (`R.x0 − 0.3 … R.x1 + 0.3`). The rail's posts stand on the new treads.
+- **The porch**: south of the house the timber walk stands a metre over the porch (27.25 on 26.31) and ended in a face with no way
+  up; the crate (in `isle_props`) straddled that edge. `isleHouseSteps`: five risers across the walk's width from its measured
+  edge (z −1271.66, rays), the crate's vertices set down on the porch beside their foot. Walked both ways.
+- **The tower's top landing**: the guard ran two treads past the last tread over nothing (the walk lets you round to it). An iron
+  plate at the last tread's height from under it to past the newel, a lip tube and three joists (`isleTopLanding`).
+- **The finial gull**: `isleToes` took the lowest 2% of points — one foot's toes, mm under the pad — so a random turn put the
+  feet 6–20 cm off the tip. It takes every point within 3% of the height of the lowest now: both feet, centred to 1 mm.
+
+## The paths in gravel, laid along their curves (2026-12-05)
+
+The owner sent a gravel path set ("make the path at the lighthouse line up better and use these textures for it"): slls666's
+"Gravel_path Texture", CC-BY-4.0 (credited in README), 4096² diffuse/normal/occlusion PNGs, 70 MB. `tools/graveltile.swift` bakes
+the occlusion into the diffuse (×0.5–1.0) and scales it to one 512² JPG, `assets/isle-gravel.jpg` (154 KB); it wraps as it is (a
+2×2 preview shows no seam; one white pebble repeats). Its tyre-worn stripes run down v, so it is laid ALONG each way:
+- `ISLE_PATH_WAYS`: three point lists out of `ISLE_JUNCTION` (3.4, −1254.1) — to the bridge's axis, the ramp's middle, and the
+  dock boardwalk's middle (z −1249.5, end x −7.0, measured with `isleWood`; the old last leg came in at 30°). Each is a Catmull-Rom
+  curve cut into ~0.7 m pieces; `ISLE_PATHS` holds the pieces as [ax, az, bx, bz, s0], s0 the distance along its way.
+- The rock shader, per piece (unrolled at compile): nearest piece's distance `pd`, along `pa = s0 + t·L`, signed across `pc`;
+  gravel at uv (pc/1.7 + 0.5, pa/1.7). Within ~2 m of the junction, where three ways' `pa` meet, it fades to a world-flat sample.
+  Edge noise a third of the old earth's (gravel is laid), the path 1.5 m wide. Colour ×1.1, warm tint: at ×1.35 it read as snow
+  under the moon. Relief from its brightness. `isleDirtTex` (the drawn earth) is gone.

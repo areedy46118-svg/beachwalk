@@ -13360,3 +13360,133 @@ export async function stkPile({ w, b, log, sleep }) {
   }
   log('walked at it, nearest its middle (m) by bearing:', out.join(' '));
 }
+/* THE OWNER'S SPOTS ON THE ISLAND (2026-12-04, screenshots: the path at the ramp's foot and at the drawbridge "still not connected
+ * right", "the stairs down to the dock arent connected right", "the one up to the lighthouse is messed up", "this box is cutting
+ * through the ground and platform is floating"). Each still from his feet and look (HUD), plus the meshes within 2.5 m of his gaze.
+ * &cams=name:x:y:z:yaw:pitch;... overrides. &list=1 logs the meshes. */
+export async function isleSpots({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 90; i++) { b.frame(1); await sleep(10); }
+  const T = b.THREE, C = b.camera;
+  let views = [['bridge', 5.10, 20.06, -1252.12, -1.17, -0.05], ['rampA', 1.0, 22.6, -1259.4, 3.14, -0.25], ['dockSt', -14.30, 0.66, -1237.60, 0.65, 0.25],
+    ['rampB', 2.81, 22.47, -1262.63, 1.12, -0.55], ['crate', -8.67, 26.34, -1270.73, 0.93, -0.45]];
+  if (q.get('cams')) views = q.get('cams').split(';').map((s) => { const a = s.split(':'); return [a[0], ...a.slice(1).map(Number)]; });
+  const only = q.get('only');
+  if (q.get('map')) {   // the top surface on a grid from above: a letter for the mesh, its height
+    const [x0, x1, z0, z1, st, yTop] = q.get('map').split(',').map(Number), rc = new T.Raycaster(), dn = new T.Vector3(0, -1, 0), keys = {}, rows = [];
+    const ok = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; const m = o.material; return !/Leaf|Bark|gull|hitProxy|Optimized/.test(o.name) && !(m && (m.opacity === 0 || m.visible === false || m.colorWrite === false)); };
+    rc.camera = C;
+    for (let z = z0; z <= z1 + 1e-6; z += st) { let row = 'z' + z.toFixed(1).padStart(8) + ' ';
+      for (let x = x0; x <= x1 + 1e-6; x += st) { rc.set(new T.Vector3(x, yTop || 40, z), dn); const h = rc.intersectObjects(b.scene.children, true).find((o) => ok(o.object));
+        if (!h) { row += '     .'; continue; } const n = (h.object.name || '-') + '/' + ((h.object.material && h.object.material.name) || ''); if (!keys[n]) keys[n] = String.fromCharCode(65 + Object.keys(keys).length);
+        row += (keys[n] + h.point.y.toFixed(1)).padStart(6); }
+      rows.push(row); }
+    log('MAP x ' + x0 + '..' + x1 + ' step ' + st + '\n' + rows.join('\n') + '\n' + Object.entries(keys).map(([n, k]) => k + '=' + n).join('  '));
+  }
+  if (q.get('gull')) {   // the bird on the finial: its box, its feet (lowest points), the finial's tip; four close stills
+    const W = b.isleWorldG(); W.updateMatrixWorld(true); let tipY = -1e9; const tip = new T.Vector3(), v = new T.Vector3();
+    W.traverse((o) => { if (!o.isMesh || !/isle_lighthouse/.test(o.name)) return; const P = o.geometry.attributes.position; for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); if (v.y > tipY) { tipY = v.y; tip.copy(v); } } });
+    let g = null; W.traverse((o) => { if (o.isMesh && o.name === 'isle_seagull' && new T.Box3().setFromObject(o).min.y > tipY - 1.5) g = o; });
+    log('finial tip', tip.toArray().map((x) => x.toFixed(3)).join(','));
+    if (g) { const bb = new T.Box3().setFromObject(g); const P = g.geometry.attributes.position; const lows = [];
+      for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(g.matrixWorld); if (v.y < bb.min.y + 0.03) lows.push(v.x.toFixed(3) + ',' + v.y.toFixed(3) + ',' + v.z.toFixed(3)); }
+      for (const band of [0.02, 0.05, 0.08, 0.12]) { let n = 0, sx = 0, sz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(g.matrixWorld); if (v.y < bb.min.y + band) { n++; sx += v.x; sz += v.z; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); } }
+        log('band', band, 'n', n, 'mid', (sx / n).toFixed(3), (sz / n).toFixed(3), 'x', x0.toFixed(3), x1.toFixed(3), 'z', z0.toFixed(3), z1.toFixed(3)); }
+      log('gull box', bb.min.toArray().map((x) => x.toFixed(3)).join(','), '..', bb.max.toArray().map((x) => x.toFixed(3)).join(','), 'visible', g.visible, 'lowest', lows.slice(0, 12).join(' | '));
+    } else log('no gull on the finial');
+    for (const [nm, a] of [['gN', 0], ['gE', Math.PI / 2], ['gS', Math.PI], ['gW', -Math.PI / 2]]) {
+      const cx = tip.x + Math.sin(a) * 1.4, cz = tip.z + Math.cos(a) * 1.4, cy = tip.y + 0.15;
+      for (let i = 0; i < 3; i++) { C.position.set(cx, cy, cz); b.camBaseY = cy; b.lookAt(tip.x, tip.y + 0.12, tip.z); b.frame(1); }
+      C.position.set(cx, cy, cz); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('sp_' + nm, 480);
+    }
+  }
+  for (const [nm, x, y, z, yaw, pt] of views) {
+    if (only && !only.split(',').includes(nm)) continue;
+    const ey = y + 1.7;
+    for (let i = 0; i < 20; i++) { C.position.set(x, ey, z); b.camBaseY = ey; b.look(yaw, pt); b.frame(1); }
+    C.position.set(x, ey, z); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('sp_' + nm, +(q.get('px') || 800));
+    if (q.get('hit')) {   // what is under a 7x5 grid across the screen: the mesh, its material, the point
+      const rc = new T.Raycaster(), rows = [];
+      for (let j = 0; j < 5; j++) { const r = []; for (let i = 0; i < 7; i++) {
+        rc.setFromCamera(new T.Vector2(-0.9 + i * 0.3, 0.8 - j * 0.4), C);
+        const h = rc.intersectObjects(b.scene.children, true).find((o) => o.object.visible && !/hitProxy/.test(o.object.name));
+        r.push(h ? (h.object.name || '-').replace('isle_', '').slice(0, 9) + '@' + h.point.x.toFixed(1) + ',' + h.point.y.toFixed(1) + ',' + h.point.z.toFixed(1) : '.');
+      } rows.push(r.join(' | ')); }
+      log(nm, 'HITS\n' + rows.join('\n'));
+    }
+    if (q.get('pts')) {   // what is under given screen points (NDC x,y;...): every hit along the ray, nearest first
+      const rc = new T.Raycaster(); rc.camera = C;
+      for (const pr of q.get('pts').split(';')) { const [px, py] = pr.split(',').map(Number); rc.setFromCamera(new T.Vector2(px, py), C);
+        const hs = rc.intersectObjects(b.scene.children, true).filter((o) => o.object.visible).slice(0, 4);
+        log(nm, 'pt', pr, hs.map((h) => (h.object.name || '-') + '/' + ((h.object.material && h.object.material.name) || '') + '@' + h.point.x.toFixed(2) + ',' + h.point.y.toFixed(2) + ',' + h.point.z.toFixed(2) + ' n' + (h.face ? h.face.normal.toArray().map((v) => v.toFixed(1)).join(',') : '')).join(' | ')); }
+    }
+    if (q.get('list')) {
+      const fw = new T.Vector3(); C.getWorldDirection(fw); const c = C.position.clone().addScaledVector(fw, 2.5);
+      const box = new T.Box3(c.clone().subScalar(2.5), c.clone().addScalar(2.5)), out = [];
+      b.scene.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.visible) return;
+        let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) return;
+        const bb = new T.Box3().setFromObject(o); if (bb.isEmpty() || !bb.intersectsBox(box)) return;
+        const sz = bb.getSize(new T.Vector3()); if (sz.x > 80 && sz.z > 80) return;
+        out.push((o.name || '-') + '/' + ((o.material && o.material.name) || '-') + ' [' + bb.min.toArray().map((v) => v.toFixed(2)).join(',') + ' .. ' + bb.max.toArray().map((v) => v.toFixed(2)).join(',') + ']');
+      });
+      log(nm, 'meshes', out.length, '\n' + out.join('\n'));
+    }
+  }
+}
+
+// THE JOINS WALKED (2026-12-04): the path onto the lighthouse ramp and back, onto the drawbridge, up the porch steps to the
+// tower's walk and back down — feet every half second, and whether the walk stops you
+export async function isleJoinWalk({ w, b, log, sleep }) {
+  const q0 = new URLSearchParams(location.search);
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.camera.position.set(8, 1.6, -1100); b.loadIsle();
+  for (let i = 0; i < 400 && !(b.isleS().ready && b.ISLE_SITE.cells); i++) { b.frame(2); await sleep(100); }
+  b.placeOnIsle(); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(10); }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  const C = b.camera, EYE = 1.7;
+  { const near = b.isleTrunks().filter((T) => Math.hypot(T.x - 1.4, T.z + 1261) < 4).map((T) => T.x.toFixed(2) + ',' + T.z.toFixed(2) + ' r' + T.r.toFixed(2));
+    const B = b.isleBarkS(), cells = []; if (B) for (let i = -5; i <= 20; i++) for (let j = -6345; j <= -6295; j++) if (B.has((i + 2000) * 100000 + (j + 20000))) cells.push(((i + 0.5) * 0.2).toFixed(1) + ',' + ((j + 0.5) * 0.2).toFixed(1));
+    { const S = b.ISLE_SITE, W = S.walls, x = 1.4, z = -1262.7, ic = Math.floor((x - S.X) / W.cell), jc = Math.floor((z - S.Z) / W.cell), seen = new Set(), out = [];
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const L = W.map.get(W.key(ic + di, jc + dj)); if (!L) continue; for (const id of L) { if (seen.has(id) || !W.steep[id]) continue; seen.add(id); if (W.yhi[id] < 23.3 || W.ylo[id] > 25) continue; const o = id * 9; out.push(id + ':[' + [0, 3, 6].map((k) => W.v[o + k].toFixed(2) + ',' + W.v[o + k + 1].toFixed(2) + ',' + W.v[o + k + 2].toFixed(2)).join(' ') + ']'); } }
+      log('steep faces round 1.25,-1260.8 (y 22.3..24):', out.length, out.slice(0, 12).join(' ')); }
+    for (const [x, z, f] of [[1.45, -1262.53, 23.03], [1.4, -1262.8, 23.2], [1.0, -1262.6, 23.1]]) { const h = b.keepWallNear(x, z, 0.5, f + 0.5, f + 1.75, b.ISLE_SITE); log('wall near', x, z, h ? JSON.stringify({ x: +h.x.toFixed(2), z: +h.z.toFixed(2), d: +h.depth.toFixed(3), y: h.y !== undefined ? +h.y.toFixed(2) : null, obj: h.obj || h.name || null }) : 'none'); }
+    log('trunks near the ramp path', near.join(' | ') || 'none', '| bark cells x -1..4 z -1269..-1259', cells.length, cells.slice(0, 40).join(' ')); }
+  const walks = [['ramp up', [1.3, -1259.4, 21.9], [1.0, -1265.6]], ['ramp down', [1.0, -1265.6, 24.4], [1.3, -1259.4]],
+    ['onto bridge', [3.8, -1253.9, 20.2], [9.5, -1253.4]], ['off bridge', [9.5, -1253.4, 20.05], [3.8, -1253.9]],
+    ['porch up', [-8.3, -1269.8, 26.31], [-8.3, -1273.4]], ['porch down', [-8.3, -1273.4, 27.25], [-8.3, -1269.8]],
+    ['porch west', [-9.8, -1269.9, 26.31], [-9.8, -1273.2]]];
+  if (q0.get('walks')) walks.splice(0, walks.length, ...q0.get('walks').split(';').map((w2) => { const a = w2.split(':'); return [a[0], [+a[1], +a[2], +a[3]], [+a[4], +a[5]]]; }));
+  for (const [nm, from, to] of walks) {
+    b.isleReset(); b.isleSetLast(from[0], from[1], from[2]); b.tp(from[0], from[2] + EYE, from[1]); b.camBaseY = from[2] + EYE; b.groundY = from[2];
+    for (let i = 0; i < 30; i++) b.step(1 / 60);
+    const prof = []; let best = 1e9, still = 0, res = '';
+    let told = 0;
+    for (let i = 0; i < 900; i++) {
+      const px = C.position.x, pz = C.position.z;
+      w.__isleDbg = {}; b.lookAt(to[0], C.position.y - 0.2, to[1]); b.keys.KeyW = true; b.step(1 / 60);
+      { const mx = C.position.x - px, mz = C.position.z - pz, ml = Math.hypot(mx, mz), ix = to[0] - px, iz = to[1] - pz, il = Math.hypot(ix, iz);
+        if (ml > 1e-3 && told < 3 && (mx * ix + mz * iz) / (ml * il) < 0.85) { const F = w.__isleDbg.f; told++;
+          if (F) { const x = px + ix / il * 0.06, z = pz + iz / il * 0.06, st = b.keepFloorAt(x, z, F.feet, F.up, b.ISLE_SITE);
+            log(nm, 'veered at', px.toFixed(2), pz.toFixed(2), 'moved', mx.toFixed(3), mz.toFixed(3), '| straight on: floor', st ? +st.f.toFixed(2) : null, 'nextTo', F.nextTo(st, x, z), 'hits', F.hits(px, pz, x, z), 'steep', st ? F.steep(x, z, st) : '-', 'flank', F.flank(x, z), 'narrow', st ? F.narrow(x, z, st) : '-', 'ref', (+F.ref).toFixed(2), 'feet', (+F.feet).toFixed(2)); } } }
+      const d = Math.hypot(C.position.x - to[0], C.position.z - to[1]);
+      if (i % 30 === 0) prof.push(C.position.x.toFixed(1) + ',' + C.position.z.toFixed(1) + ':' + (b.camBaseY - EYE).toFixed(2));
+      if (d < best - 0.005) { best = d; still = 0; } else if (++still > 60) { res = 'STALLED at ' + C.position.x.toFixed(2) + ',' + C.position.z.toFixed(2) + ' feet ' + (b.camBaseY - EYE).toFixed(2); break; }
+      if (d < 0.25) { res = 'arrived feet ' + (b.camBaseY - EYE).toFixed(2); break; }
+    }
+    if (res.startsWith('STALLED')) {   // why: each judge on a stride 0.3 toward the target
+      w.__isleDbg = {}; b.lookAt(to[0], C.position.y - 0.2, to[1]); b.step(1 / 60); const F = w.__isleDbg.f;
+      if (F) { const dx = to[0] - C.position.x, dz = to[1] - C.position.z, L = Math.hypot(dx, dz), x = C.position.x + dx / L * 0.3, z = C.position.z + dz / L * 0.3;
+        const st = b.keepFloorAt(x, z, F.feet, F.up, b.ISLE_SITE);
+        res += ' | to ' + x.toFixed(2) + ',' + z.toFixed(2) + ' floor ' + JSON.stringify(st && st.f !== undefined ? +st.f.toFixed(2) : st) + ' nextTo ' + F.nextTo(st, x, z) + ' hits ' + F.hits(F.pre.x, F.pre.z, x, z) + ' tower ' + F.tower(x, z) + ' steep ' + (st ? F.steep(x, z, st) : '-') + ' flank ' + F.flank(x, z) + ' narrow ' + (st ? F.narrow(x, z, st) : '-') + ' ref ' + (+F.ref).toFixed(2); }
+    }
+    b.keys.KeyW = false;
+    log('walk', nm, '→', res || 'timeout', '|', prof.join(' '));
+  }
+}
