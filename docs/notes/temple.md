@@ -923,3 +923,58 @@ and weight", "the ground is too dark … a lighter grey … use the textures i a
   mip-mapped like the photo; the photo's fine grain kept within ~6 m and eased out by 26 m (`fineK`), its contrast softened as it
   goes (a grain finer than a pixel only sparkles); the procedural near grain ±3.5 % (was ±6 %). The temple ring's floor is the
   temple's own stone and keeps the retro look. Stills at the render's own width: `desertLook&v=…&w=794`.
+
+## 2026-12-09 — the Scourger's backswing you can read (`drawArc`, `holdT`, `fadeIn`)
+
+The owner asked: "make the final boss animations feel better and look better to fight. his backswing is too fast to read too".
+`tools/kingwind.js` (`&trace=kgCutC,kgAtk`, `&secs`) records every swing in a live fight frame by frame: the clip time, the axe
+head's speed, and the actions in the mix.
+
+**What it found.** The "hold" already in place (`natHold`) came after the backswing was over. The quick cut's axe went back at
+30–37 m/s in its first 0.28 s, then crept at 2–6 m/s for half a second; the overhead did the same at 21–26 m/s. Three causes:
+1. **His blows were never fluid.** `mutAttackTable` set every swing's `fluid` from the KIND (`!!kind.fluid`), and the king's kind
+   has none. His `P(... fluid: true)` was thrown away, so all his blows ran `mutClipTime`'s `ease` path. That path's draw is
+   `1-(1-x)^2`: fastest off the guard. A swing that sets `holdT` now keeps its own `fluid`, so no other creature changed.
+2. **The clips do their travel early.** The quick cut covers half its path in the first 32 % of its clip time to the cock (the
+   overhead in 73 %, the low cut in 52 %, the plunge in 49 %). `kingMeasureBlows` now measures each blow's draw path: the axe head
+   plus the fist, 24 poses, long grip on (`mutDrawArc`). `mutClipTime` eases the draw along that path (`A.arc`, `mutArcInv`), not
+   along clip time.
+3. **The blend.** The 0.3 s kind fade from his idle into the swing's first frame moved the axe at 20–33 m/s. `A.fadeIn` (0.4–0.6)
+   blends his swings in slower (`mutPlay`).
+
+**Now:**
+- `natHold`: plunge 0.32, overhead 0.46, the cuts 0.5 / 0.56, the string 0.36.
+- `holdT`: 0.2–0.26.
+- The overhead's draw runs 15–22 m/s over 0.6 s, then holds at 0–5 m/s for ~0.3 s.
+- The quick cut leaves his guard at 2–7 m/s, peaks at 25 m/s mid-draw (1.0 s), then holds at 1–3 m/s for ~0.3 s.
+- The string (`kgCombo`, `use` 0.04) peaked at 76 m/s inside its draw. Its clip still threw a whole slash at 0.087, the first
+  contact taken out on 11-28. Fixed the same day, below.
+
+**Measured after:** health lost per minute about the same (19 in 50 s). `kingfight.js`, end to end: 11 swings, 11 hits taken, the
+climb, the death and the stats, 0 errors.
+
+## 2026-12-09 — the string without its first slash (`KING_RETIME.sCombo`)
+
+The owner asked: "fix the combo slash too".
+
+**What `tools/kingwind.js &prof=sCombo` found.** The clip alone, in his long grip:
+
+| Clip fraction | What the axe head does |
+|---|---|
+| 0–0.12 | The old first slash (up to 110 m/s). It ends with the axe high and nearly still at 0.117–0.133 (h 4.4 m, 7 m/s). |
+| 0.233–0.267 | A whip round behind his left side (124 m/s). |
+| 0.30–0.33 | Still: the top of the backswing. |
+| 0.41 | The second blow. |
+| 0.537 | The third blow. |
+
+**The fix.**
+- `KING_RETIME.sCombo` `[[0, 0.386], [2.584, 2.97]]`: the clip starts at 0.13, with no squeeze. `kingRemapHits` moves the contacts
+  to 0.322 and 0.476 (the same frames of the take). The cock, at 0.7 of the hit, falls on the take's still top (0.326).
+- `natHold` 0.36 → 0.6, `holdT` 0.24, `fadeIn` 0.8. The blend has to lift the axe from his idle to where the clip now starts
+  (overhead): at 0.5 it moved 51 m/s.
+
+**Measured** (`&favour=kgCombo`, a third option: alone through `kind.use` he threw nothing in 30 s):
+- Each combo's fastest in its draw is 29–32 m/s, from idle or walk (was 76–112).
+- The axe settles to 1–4 m/s for ~0.2 s at the top.
+- It took 3 health in 8 throws, which is its old rate: the string's blade passes close rather than through.
+- `kingfight.js`: 11 swings, 11 hits taken, 0 errors.

@@ -4406,3 +4406,32 @@ between a wall and his own legs he does not go forward or back), alternating sid
 at most; the lay-to-rest waits for him to lie. TRIED: pushing the trunk the way it leans — that pins a man on a wall harder (3 of 8 up
 through six pushes). `tools/ragsit.js &n=20&secs=12` (men kicked dead at the first castle's walls): old 7 of 40 sitting, now 2 of 40.
 `__jragSitOff` the old way. The scenario is random: one run of 20 can have none sitting either way — count over several.
+
+## A held tell in a fluid swing: `holdT`, `strikeRate` (2026-12-09)
+
+- `mutClipTime`'s `real && fluid` path used to smoothstep its whole creep (the draw plus `natHold`) into the cock. That is still at
+  the end, but it is no hold.
+- A swing that sets `holdT` is drawn to `1 - MUT_HOLD_CREEP` (0.95) of the cock over `creep - holdT`, then eases the last 5 % over
+  `holdT`. Both pieces are still at both ends.
+- `natHold` used to force `clipRate` 1, which is the clip's own speed for the strike. `strikeRate` overrides that, for clips drawn
+  slow and played fast: Dante's, at his `rate`.
+- Only Dante's dA* set either, so every other fighter is unchanged.
+- TRAP: `mutAttackTable` sets every swing's `fluid` from its KIND (`fluid: !!kind.fluid`). A swing's own `fluid: true` in
+  `MUT_ATTACKS` means nothing unless its kind has `fluid`, except a swing with `holdT` (2026-12-09).
+- `A.drawArc` (where the caller measures it: `kingMeasureBlows`): the draw eased along the striking end's measured path
+  (`mutDrawArc`, `A.arc`), not along clip time. Use it where a clip's wind-up does its travel early.
+- `A.fadeIn`: a swing blended in over at least this (`mutPlay`), not the kind's `fade`.
+
+- **`jragPose`'s bone-length clamp** (2026-12-11, Elvédor's dead body stretched to blue polygons in the air): a bone below the root is held
+  within 4x its first-frame length to its parent (+0.3 m; the larger of bind and body) and a non-finite position is never written
+  (`__jragNoClamp`, `__jragClampK`). TRAP: 1.08x, 1.6x, even 2x took the blows off a lying corpse (suite `blows`: a boot moved it
+  0.00-0.09 m against 1.2 unclamped) — the bodies' offsets sit joints further out than the bind. At 4x: 0.75, and no stretched skin.
+- **`stkAimW` (strong knight's world-space aims) read its target after overwriting it** — see castle.md; any helper that takes a
+  direction and uses scratch vectors must copy the argument first.
+
+- **TRAP, the clamp on the hips** (2026-12-11 later: "farmers bodies are strecthing weird now", "WHILE HE WAS ALIVE TOO"): the first clamp
+  held EVERY bone with a bone parent — the hips too, whose parent is the rig's root, left where he died while the body slides away. The
+  hips were dragged back toward it and the skin pulled out between them and the legs: 3.7 m of farmer (`tools/farmstretch.js`: each farmer
+  kind killed by mace and kick on the open beach, the worst bone and the skin's span). A knocked-down man rises from the ragdoll's pose, so
+  he stood stretched. Now only a bone whose parent is itself one of the ragdoll's (`jr.segs`) is held: spans 1.6-2.45 m (lying, arms out),
+  Elvédor's arm still held (4.06x, `elvragdead`), suite blows/sand/pavilion/bodies-props pass.

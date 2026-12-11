@@ -1558,3 +1558,15 @@ TABLES AND CHAIRS IN THE TAVERN PHYSICS AND LOOK NOW THAT WE HAVE JOLT IN PLACE"
   length, with its own sleep — a Jolt body would need all of that rebuilt round it for no gain the owner has asked for.
 - PROBE TRAP: a kick's target is the nearest thing in front of where it is thrown from — measure everything that moved, not the piece you
   meant. And a close one was let through from BEHIND (`d > 0.3 &&` on the cone test): fixed, a close one gets a wider cone, never behind.
+
+## 2026-12-11 — the chairs picked up and thrown; men kept out of the furniture
+- **Chairs** (`buildTavChairs`): each is a `'physics'` interactable ("Pick up the chair"), `prop` with `throwK` `TAV_CHAIR_THROW` 0.62,
+  `holdDist` 1.05, `at()` (its middle), `step: tavChairCarry`. Picked up: its Jolt body is removed (and whoever sat in it stirred); held
+  low and to the right, turned side-on so it does not fill the view (it read as a crate dead centre); on release `tavFurnBody` remakes it
+  with the throw's velocity (`jGrace` 0.15), or sets it on the floor off Jolt. `thrownHits` reads `p.at`. A smashed chair is let go of
+  (`smashTavChair` clears `held`, `removeInteractable`). `tavFurnKick`/`tavFurnFeet` skip a carried one. `tools/tavchairs.js`: a throw at
+  9.7 m/s took a man 7 → 5 and broke on him; dropped, it lands upright and sleeps.
+- **Men in the furniture**: `tavCrush` pushes every awake living man out of a standing table's disc (`t.r + r/2`, not if tipped or if he
+  is on it) and a chair's footprint (`0.26 + r/2`, not a carried one). After 30 frames: 0.08 m into a table at worst, 0.03 into a chair.
+- **Blood out of the window**: `bloodFloorAt` asks `tavFloorOut` in the tavern; `bloodInSea` refuses a stamp over the yard's sea
+  (`tools/tavbloodout.js`: 1,486 refused, 533 on the ground).

@@ -1310,3 +1310,24 @@ something up here at the top of the lighthouse so the player doesnt walk off the
   wind past the top is the landing (`stairOver`, reset at the door, the hatch and a restore); at `ISLE_LANDING_T` (1.6 treads) the
   stride is refused; winding back unwinds it before you descend. Drawn: a top rail, a mid rail and two balusters from the guard's
   newel to the pole. `isleTopWalk`: 3.206 turns to the top (feet 38.31), held there, 2.30 turns after walking back 2 s.
+
+## 2026-12-07 — stuck on the grass between the ramp and the red house (`ISLE_SITE.slice`)
+The owner's still: on the strip of rock and grass between the lighthouse ramp's west edge and the red house, readout feet
+−0.36, 25.87, −1269.10 (the screenshot reads 23.87 — a blurred 5; the walk's floors there are 25.6–26.0). "i get stuck right
+here … make it so i can walk over this and not clip through the building there either."
+- **The cause: the ramp's own west side.** `isle_walkway`'s side under the deck is a few long slanting triangles, 8 m from foot
+  to head and 23.3 … 26.5 high (x −0.62 … −0.06). The island's walls were tested by each face's WHOLE outline from above
+  (`keepWallNear` without `slice`), so a face that reaches knee height only at the ramp's head was a wall the strip's length at
+  x ≈ −0.5, and `keepWallPush` threw you back onto the boards from anywhere beside it. No drawn mesh is there at body height:
+  rays from the strip east at 26.3/26.8/27.3 meet nothing. `ISLE_SITE.slice = true` (the faces cut to the body's band,
+  `wallSlice`, as the house behind the dune does). `isleAtlas`: refused strides onto level ground 14 → 8 (the two on the strip
+  gone; what is left is the trees, the house's walls and two near the house's platform).
+- `tools/islestuck.js` (as a game, his feet, a fan of headings, why each stop: the walk's judges via `__isleDbg.f`, and the
+  pushes' trace `__isleDbg.tr` — legal → wall → trunk → bark → holds → after; plus the wall grid round him at r 0.06 and the
+  drawn faces under/west of him). After: 0 of 24 headings stuck from his spot; the stops after 1.3–2.4 m are the house's walls
+  and the ramp's rail.
+- `ISLE_BLOCK` (2026-10-14) still stands at y 23–26.2 — those numbers were measured on the island as it was then; the house was
+  squashed and put back since. It no longer covers his spot (z −1267.7 … −1264.1).
+- PROBE TRAP: `placeOnIsle` with dev OFF crosses the pack's line on the way: the swim-in (`packCut`, `mutCut`) freezes the walk
+  and every heading reads 0 m with all the judges passing. Cross with dev on, set dev off at the spot (`__frozenWhy()` names
+  the freeze). And `b.fallbackLook = true`, or `canMove` is false.

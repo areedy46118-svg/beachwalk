@@ -34,7 +34,7 @@ while (z > z1) {
 }
 const s = ms.slice().sort((a, c) => a - c), qq = (f) => s[Math.floor((s.length - 1) * f)].toFixed(1);
 log('WALK frames', ms.length, 'med', qq(0.5), 'p95', qq(0.95), 'p99', qq(0.99), 'max', qq(1), 'over33', ms.filter((x) => x > 33).length, 'over50', ms.filter((x) => x > 50).length);
-const spans = (b.lagTime ? b.lagTime(16) : []).filter((e) => e[0] > tStart - 50);   // [t0, ms, name]
+const spans = (b.lagTime ? b.lagTime(+(q.get('spanms') || 16)) : []).filter((e) => e[0] > tStart - 50);   // [t0, ms, name]
 for (const g of out) {
   const tAbs = tStart + g[3];
   const near = spans.filter((e) => e[0] > tAbs - g[1] - 40 && e[0] < tAbs + g[2] + 5).map((e) => e[2] + ' ' + e[1]).slice(0, 4).join(' | ');

@@ -678,14 +678,22 @@ const BAKE_N = 240, BAKE_SIGMA = 2.5;
 const BAKE_SIGMA_OF = (name) => /_(Clavicle|UpperArm|Forearm|Hand)_[LR]$/.test(name) ? 4.5 : /_(Thigh|Calf|Foot|Ball|Toe)_[LR]$/.test(name) ? 5 : BAKE_SIGMA;
 // a held stretch's edges eased: a moment off it takes the nearest held turn by this much, falling off over `REC_FEATHER` moments
 const REC_FEATHER = 7;
+/* A MOVE THAT DOES NOT LOOP IS NOT SMOOTHED ROUND THE LOOP (2026-12-02, the owner: "his fall down he floats in the air", "the way he spins
+ * his hammer after the draw it flips"). Smoothed round, and taken at the seam for its last frame by `__stkExport`, a fall's end was blended
+ * into its standing start (in the game he lay half sat up on air) and the draw's end into its maul-on-his-back start. These are smoothed
+ * with their ends held (the window clamped, not wrapped), played and exported to their last moment, and saved `once` (the game then
+ * leaves their ends alone: `stkUnwrapEnds`). */
+const STK_ONCE = new Set(['gDraw', 'shFall', 'knockOut', 'getUp']);
+function moveOnce() { const A = ANIM.data[ANIM.cur]; return !!(A && STK_ONCE.has(A.clip)); }
+const bakeIx = (m, once) => (once ? Math.max(0, Math.min(BAKE_N - 1, m)) : ((m % BAKE_N) + BAKE_N) % BAKE_N);
 let baked = null;
 // (the knight's moves are the game's, smooth already: a part you have touched shows exactly as you left it, not smoothed again — 2026-11-30, "ADJUST EACH FRAME IN REAL TIME")
-function stkOwnHas(n) { const c = ANIM.cur; if (stkOwnHas.v !== keysVer || stkOwnHas.c !== c) { const S = new Set(); for (const k of ANIM.keys[c] || []) for (const b in k.bones) S.add(b); for (const b in ANIM.rec[c] || {}) S.add(b); for (const b in ANIM.pins[c] || {}) S.add(b); stkOwnHas.S = S; stkOwnHas.v = keysVer; stkOwnHas.c = c; } return stkOwnHas.S.has(n); } const STK_OWN_SIG = 5; function stkSmoothTrack(R, kk) { const K = kk.K, w = kk.w, N = BAKE_N, S = new Float32Array(N * 4); for (let s = 0; s < N; s++) { let x = 0, y = 0, z = 0, q = 0; const rx = R[s * 4], ry = R[s * 4 + 1], rz = R[s * 4 + 2], rw = R[s * 4 + 3]; for (let d = -K; d <= K; d++) { const m = ((s + d) % N + N) % N, g = w[d + K]; let a = R[m * 4], b = R[m * 4 + 1], c = R[m * 4 + 2], e = R[m * 4 + 3]; if (a * rx + b * ry + c * rz + e * rw < 0) { a = -a; b = -b; c = -c; e = -e; } x += a * g; y += b * g; z += c * g; q += e * g; } const l = Math.hypot(x, y, z, q) || 1; S.set([x / l, y / l, z / l, q / l], s * 4); } return S; }   // (2026-11-30, "MAKE EVERYTHING LAG AND GLITCH AROUND LESS SMOOTH IT OUT": his left hand jumped 44 degrees in a 240th of the sweep between two of 31 changes) function stkElbowPose() { const fo = B.Forearm_R, h = B.Hand_R; if (!fo || !h || !restQ.get(fo)) return; const d = restQ.get(fo).clone().invert().multiply(fo.quaternion), a = h.position.clone().normalize(), sg = d.w < 0 ? -1 : 1, tw = 2 * Math.atan2((d.x * a.x + d.y * a.y + d.z * a.z) * sg, d.w * sg); if (Math.abs(tw) < 0.05) return; model.updateMatrixWorld(true); const keep = h.getWorldQuaternion(new THREE.Quaternion()); fo.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(a, -0.8 * tw)); fo.updateMatrixWorld(true); setWorldQ(h, keep); }   // ("MAKE HIS RIGHT ELBOW NOT AS SKINNY AND TWISTED": 80% of the forearm's roll off its rest out of it, the fist turned back to exactly where it was)
+function stkOwnHas(n) { const c = ANIM.cur; if (stkOwnHas.v !== keysVer || stkOwnHas.c !== c) { const S = new Set(); for (const k of ANIM.keys[c] || []) for (const b in k.bones) S.add(b); for (const b in ANIM.rec[c] || {}) S.add(b); for (const b in ANIM.pins[c] || {}) S.add(b); stkOwnHas.S = S; stkOwnHas.v = keysVer; stkOwnHas.c = c; } return stkOwnHas.S.has(n); } const STK_OWN_SIG = 5; function stkSmoothTrack(R, kk) { const K = kk.K, w = kk.w, N = BAKE_N, S = new Float32Array(N * 4), once = moveOnce(); for (let s = 0; s < N; s++) { let x = 0, y = 0, z = 0, q = 0; const rx = R[s * 4], ry = R[s * 4 + 1], rz = R[s * 4 + 2], rw = R[s * 4 + 3]; for (let d = -K; d <= K; d++) { const m = bakeIx(s + d, once), g = w[d + K]; let a = R[m * 4], b = R[m * 4 + 1], c = R[m * 4 + 2], e = R[m * 4 + 3]; if (a * rx + b * ry + c * rz + e * rw < 0) { a = -a; b = -b; c = -c; e = -e; } x += a * g; y += b * g; z += c * g; q += e * g; } const l = Math.hypot(x, y, z, q) || 1; S.set([x / l, y / l, z / l, q / l], s * 4); } return S; }   // (2026-11-30, "MAKE EVERYTHING LAG AND GLITCH AROUND LESS SMOOTH IT OUT": his left hand jumped 44 degrees in a 240th of the sweep between two of 31 changes) function stkElbowPose() { const fo = B.Forearm_R, h = B.Hand_R; if (!fo || !h || !restQ.get(fo)) return; const d = restQ.get(fo).clone().invert().multiply(fo.quaternion), a = h.position.clone().normalize(), sg = d.w < 0 ? -1 : 1, tw = 2 * Math.atan2((d.x * a.x + d.y * a.y + d.z * a.z) * sg, d.w * sg); if (Math.abs(tw) < 0.05) return; model.updateMatrixWorld(true); const keep = h.getWorldQuaternion(new THREE.Quaternion()); fo.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(a, -0.8 * tw)); fo.updateMatrixWorld(true); setWorldQ(h, keep); }   // ("MAKE HIS RIGHT ELBOW NOT AS SKINNY AND TWISTED": 80% of the forearm's roll off its rest out of it, the fist turned back to exactly where it was)
 function stkSmoothDelta(name, R, kk) { const N = BAKE_N, D = new Float32Array(N * 4), Bs = []; const q = new THREE.Quaternion(); for (let s = 0; s < N; s++) { const b = baseAt(name, s / N); Bs.push(b); q.set(R[s * 4], R[s * 4 + 1], R[s * 4 + 2], R[s * 4 + 3]); const d = b.clone().invert().multiply(q); if (s && d.x * D[s * 4 - 4] + d.y * D[s * 4 - 3] + d.z * D[s * 4 - 2] + d.w * D[s * 4 - 1] < 0) d.set(-d.x, -d.y, -d.z, -d.w); D.set([d.x, d.y, d.z, d.w], s * 4); } const S = stkSmoothTrack(D, kk), out = new Float32Array(N * 4); for (let s = 0; s < N; s++) { const r = Bs[s].multiply(q.set(S[s * 4], S[s * 4 + 1], S[s * 4 + 2], S[s * 4 + 3])); out.set([r.x, r.y, r.z, r.w], s * 4); } return out; }   // (the game's move kept as it moves, only your changes on it smoothed — a leg more: "Make his right leg foot not wiggle like that")
 function animPose(t) {
   const A = ANIM.data[ANIM.cur]; if (!A || !model) return;
   if (!baked || baked.cur !== ANIM.cur || baked.ver !== keysVer) bake();
-  const x = (((t % 1) + 1) % 1) * BAKE_N, i = Math.floor(x) % BAKE_N, j = (i + 1) % BAKE_N, f = x - Math.floor(x);
+  const x = (((t % 1) + 1) % 1) * BAKE_N, i = Math.floor(x) % BAKE_N, j = baked && baked.once ? Math.min(BAKE_N - 1, i + 1) : (i + 1) % BAKE_N, f = x - Math.floor(x);
   for (const [o, Q] of baked.tracks) { const a = i * 4, b = j * 4; _qa.set(Q[a], Q[a + 1], Q[a + 2], Q[a + 3]); _qb.set(Q[b], Q[b + 1], Q[b + 2], Q[b + 3]); o.quaternion.slerpQuaternions(_qa, _qb, f); }
   { const P = baked.pel, a = i * 3, b = j * 3; pelvis.position.set(P[a] + (P[b] - P[a]) * f, P[a + 1] + (P[b + 1] - P[a + 1]) * f, P[a + 2] + (P[b + 2] - P[a + 2]) * f); }
   model.updateMatrixWorld(true);
@@ -709,7 +717,8 @@ function bake() {
   /* (THE LEFT FIST CARRIED ROUND THE SEAM — the owner: "his left hand is flipping around fix this": its turn on the haft is carried on from
    * the moment before, and the loop's first moment had none before it, so it started fresh and came round to the end turned another way,
    * 23 degrees in a frame where the loop joins. The last 48 moments are worked first, only to carry the fist's turn into the first.) */
-  for (let s = BAKE_N - 48; s < BAKE_N + BAKE_N; s++) {
+  if (moveOnce()) { for (let k = 0; k < 3; k++) bakeStep(0, true); for (let s = 0; s < BAKE_N; s++) bakeStep(s, false); }   // (no seam: warmed on its own first moment)
+  else for (let s = BAKE_N - 48; s < BAKE_N + BAKE_N; s++) {
     const warm = s < BAKE_N;
     bakeStep(warm ? s : s - BAKE_N, warm);
   }
@@ -718,7 +727,7 @@ function bake() {
     for (const n in RC) {   // (what you held there as it played — at full weight on the moments held, eased off either side of them)
       const o = byName[n]; if (!o) continue; const H = RC[n];
       if (H[s]) { o.quaternion.fromArray(H[s]); continue; }
-      let best = -1, bd = 1e9; for (const key in H) { const k = +key, dd = Math.min((k - s + BAKE_N) % BAKE_N, (s - k + BAKE_N) % BAKE_N); if (dd < bd) { bd = dd; best = k; } }
+      let best = -1, bd = 1e9; for (const key in H) { const k = +key, dd = moveOnce() ? Math.abs(k - s) : Math.min((k - s + BAKE_N) % BAKE_N, (s - k + BAKE_N) % BAKE_N); if (dd < bd) { bd = dd; best = k; } }
       if (best < 0 || bd > REC_FEATHER * 3) continue;
       const w = Math.exp(-(bd * bd) / (2 * REC_FEATHER * REC_FEATHER)); o.quaternion.slerp(_qa.fromArray(H[best]), w);
     }
@@ -737,7 +746,6 @@ function bake() {
     if (window.__bakeDbg) window.__bakeDbg(s, 'pre');
     elbowsDown(s / BAKE_N);
     if (!STK_BASE_SAVED) { clearArms(); untwist('L'); untwist('R'); }
-    if (typeof stkFloorKeep === 'function') stkFloorKeep();
     if (window.__bakeDbg) window.__bakeDbg(s, 'post');
     holdIn.along = undefined; holdIn.k = 0;
     list.forEach((o, k) => { const q = o.quaternion, R = raw[k]; let x = q.x, y = q.y, z = q.z, w = q.w;
@@ -748,14 +756,14 @@ function bake() {
   }
   // the Gaussian, round the loop
   const kernel = (sg) => { const K = Math.ceil(sg * 3), w = []; let s = 0; for (let d = -K; d <= K; d++) { const g = Math.exp(-(d * d) / (2 * sg * sg)); w.push(g); s += g; } return { K, w, s }; };
-  const k0 = kernel(BAKE_SIGMA), K = k0.K, wts = k0.w, ws = k0.s;
+  const k0 = kernel(BAKE_SIGMA), K = k0.K, wts = k0.w, ws = k0.s, once = moveOnce();
   const tracks = list.map((o, k) => {
     if (stkOwnHas(o.name)) return [o, stkSmoothTrack(raw[k], kernel(/_(Ball|Toe)_[LR]$/.test(o.name) ? 12 : STK_OWN_SIG))];   // (yours: smoothed lightly — "SMOOTH IT OUT"; a leg more: "Make his right leg foot not wiggle like that")
     const kk = kernel(BAKE_SIGMA_OF(o.name)), K = kk.K, wts = kk.w;
     const R = raw[k], S = new Float32Array(BAKE_N * 4);
     for (let s = 0; s < BAKE_N; s++) {
       let x = 0, y = 0, z = 0, w = 0; const rx = R[s * 4], ry = R[s * 4 + 1], rz = R[s * 4 + 2], rw = R[s * 4 + 3];
-      for (let d = -K; d <= K; d++) { const m = ((s + d) % BAKE_N + BAKE_N) % BAKE_N, g = wts[d + K]; let qx = R[m * 4], qy = R[m * 4 + 1], qz = R[m * 4 + 2], qw = R[m * 4 + 3];
+      for (let d = -K; d <= K; d++) { const m = bakeIx(s + d, once), g = wts[d + K]; let qx = R[m * 4], qy = R[m * 4 + 1], qz = R[m * 4 + 2], qw = R[m * 4 + 3];
         if (qx * rx + qy * ry + qz * rz + qw * rw < 0) { qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
         x += qx * g; y += qy * g; z += qz * g; w += qw * g; }
       const l = Math.hypot(x, y, z, w) || 1; S.set([x / l, y / l, z / l, w / l], s * 4);
@@ -763,9 +771,9 @@ function bake() {
     return [o, S];
   });
   const P = new Float32Array(BAKE_N * 3);
-  for (let s = 0; s < BAKE_N; s++) for (let c = 0; c < 3; c++) { let v = 0; for (let d = -K; d <= K; d++) v += pel[(((s + d) % BAKE_N + BAKE_N) % BAKE_N) * 3 + c] * wts[d + K]; P[s * 3 + c] = v / ws; }
+  for (let s = 0; s < BAKE_N; s++) for (let c = 0; c < 3; c++) { let v = 0; for (let d = -K; d <= K; d++) v += pel[bakeIx(s + d, once) * 3 + c] * wts[d + K]; P[s * 3 + c] = v / ws; }
   if (typeof stkFloorKeepBaked === 'function') stkFloorKeepBaked(tracks, P);
-  baked = { cur: ANIM.cur, ver: keysVer, tracks, pel: P, plant };
+  baked = { cur: ANIM.cur, ver: keysVer, tracks, pel: P, plant, once };
 }
 /* HIS RIGHT FOOT FLAT ON THE GROUND THE WHOLE TIME (the owner: "just make the right foot flat on the ground the whole time"): where it
  * stands and how it lies at the start of the move, as he stands before it — and every moment of the move his right leg is reached
@@ -1230,8 +1238,15 @@ function animPoseRaw(t) {
     const o = byName[n], L = MT[n]; if (!o) continue;
     if (!T[n] && !F0.bones[n]) o.quaternion.copy(restQ.get(o));
     const m = L.length; let ia = m - 1; for (let k = 0; k < m; k++) if (L[k].t <= t) ia = k;
-    const a = L[ia], b = L[(ia + 1) % m], da = ((t - a.t) % 1 + 1) % 1, db = ((b.t - t) % 1 + 1) % 1, gap = m > 1 ? ((((b.t - a.t) % 1) + 1) % 1 || 1) : 1;
     const bump = (x) => x >= S ? 0 : 0.5 * (1 + Math.cos(Math.PI * x / S));
+    if (moveOnce()) {   // (a move that does not loop: a change reaches only its own side of the seam)
+      const bi = L.findIndex((q) => q.t > t), ai = bi < 0 ? m - 1 : bi - 1, a = ai >= 0 ? L[ai] : null, b = bi >= 0 ? L[bi] : null;
+      const da = a ? t - a.t : 9, db = b ? b.t - t : 9;
+      if (a && b && b.t - a.t <= 2 * S) catmull(ai > 0 && a.t - L[ai - 1].t <= 2 * S ? L[ai - 1].e : a.e, a.e, b.e, bi < m - 1 && L[bi + 1].t - b.t <= 2 * S ? L[bi + 1].e : b.e, da / ((b.t - a.t) || 1), _qm);
+      else if (da <= db) _qm.identity().slerp(a.e, bump(da)); else _qm.identity().slerp(b.e, bump(db));
+      o.quaternion.multiply(_qm); continue;
+    }
+    const a = L[ia], b = L[(ia + 1) % m], da = ((t - a.t) % 1 + 1) % 1, db = ((b.t - t) % 1 + 1) % 1, gap = m > 1 ? ((((b.t - a.t) % 1) + 1) % 1 || 1) : 1;
     if (m > 1 && gap <= 2 * S) {   // (through a run of changes: one smooth curve, no stop at each — eased to a stop at every one, his kicking foot wiggled: "Make his right leg foot not wiggle like that")
       const p0 = L[(ia - 1 + m) % m], p3 = L[(ia + 2) % m], g0 = ((a.t - p0.t) % 1 + 1) % 1, g2 = ((p3.t - b.t) % 1 + 1) % 1;
       catmull(m > 2 && g0 <= 2 * S ? p0.e : a.e, a.e, b.e, m > 2 && g2 <= 2 * S ? p3.e : b.e, da / gap, _qm); }
@@ -1249,6 +1264,10 @@ function carriedD(L, t, out) {
   if (!L || !L.length) return out.identity();
   if (L.length === 1) return out.copy(L[0].d);
   const m = L.length; let i = m - 1; for (let k = 0; k < m; k++) if (L[k].t <= t) i = k;
+  if (moveOnce()) {   // (a move that does not loop: held at its first change before it and its last after, never carried across the seam)
+    if (t <= L[0].t) return out.copy(L[0].d); if (t >= L[m - 1].t) return out.copy(L[m - 1].d);
+    const Q1 = L[i], Q2 = L[i + 1]; return catmull(L[Math.max(0, i - 1)].d, Q1.d, Q2.d, L[Math.min(m - 1, i + 2)].d, (t - Q1.t) / ((Q2.t - Q1.t) || 1), out);
+  }
   const P0 = L[(i - 1 + m) % m], P1 = L[i], P2 = L[(i + 1) % m], P3 = L[(i + 2) % m];
   const span = ((P2.t - P1.t + 1) % 1) || 1, u = (((t - P1.t) + 1) % 1) / span;
   return catmull(P0.d, P1.d, P2.d, P3.d, u, out);
@@ -1528,7 +1547,7 @@ function stkFeetFlat(t) {
  * from here carries it. Only ever up. */
 let STK_FLOOR = null;
 function stkFloorLow() {   // (the lowest point of his skin as he is posed now, in the world; null if he has none)
-  if (!STK_FLOOR) { let b = null, nv = 0; model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; b = o; } }); STK_FLOOR = b ? { b, nv, st: Math.max(1, Math.floor(nv / 700)), v: new THREE.Vector3(), m: new THREE.Matrix4(), m3: new THREE.Matrix3() } : { b: null }; }
+  if (!STK_FLOOR) { let b = null, nv = 0; model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; b = o; } }); STK_FLOOR = b ? { b, nv, st: Math.max(1, Math.floor(nv / 360)), v: new THREE.Vector3(), m: new THREE.Matrix4(), m3: new THREE.Matrix3() } : { b: null }; }
   const F = STK_FLOOR, b = F.b; if (!b) return null;
   model.updateMatrixWorld(true); b.skeleton.update();
   const PA = b.geometry.attributes.position, v = F.v; let lo = Infinity;
@@ -1545,15 +1564,28 @@ function stkFloorKeep() {
 /* (and once more on the finished frames: the smoothing after the bake runs round the loop — it blended a fall's last frames, lying, into
  * its first, standing, and dipped him 0.1 under the ground at both ends and through the drop. Each smoothed frame posed, and its hips
  * lifted by whatever is still under the ground.) */
-function stkFloorKeepBaked(tracks, P) {
+function stkFloorKeepBaked(tracks, P) {   /* (2026-12-05, "FIX THE LAG ITS HORRIBLE NOW": every frame, before and after the smoothing, at 700 points was 65 ms a bake; now
+   * every 4th finished frame at 360 points, the lift between them eased, once — a few ms) */
   if (!model || !pelvis || !pelvis.parent) return;
   const keep = []; model.traverse((o) => { if (o.isBone) keep.push([o, o.quaternion.clone()]); }); const pp = pelvis.position.clone(), d = new THREE.Vector3();
-  for (let s = 0; s < BAKE_N; s++) {
+  const STEP = 4, NS = Math.ceil(BAKE_N / STEP), lift = new Float32Array(NS + 1), ups = []; let any = false;
+  for (let j = 0; j < NS; j++) {
+    const s = j * STEP;
     for (const [o, S] of tracks) o.quaternion.fromArray(S, s * 4);
     pelvis.position.fromArray(P, s * 3);
     const lo = stkFloorLow(); if (lo === null) break;
-    const lift = model.getWorldPosition(d).y + 0.02 * (H / 2) - lo; if (!(lift > 1e-4)) continue;
-    stkFloorUp(lift, d); P[s * 3] += d.x; P[s * 3 + 1] += d.y; P[s * 3 + 2] += d.z;
+    const l = model.getWorldPosition(d).y + 0.02 * (H / 2) - lo; if (l > 1e-4) { lift[j] = l; any = true; }
+    ups[j] = stkFloorUp(1, new THREE.Vector3());   /* (a unit lift in his hips' parent's frame, as this frame poses it) */
+  }
+  ups[NS] = ups[0];
+  if (any) {
+    lift[NS] = lift[0];   // (round the loop, as the move plays)
+    for (let s = 0; s < BAKE_N; s++) {
+      const x = s / STEP, j = Math.floor(x), f = x - j, l = Math.max(lift[j] * (1 - f) + lift[j + 1] * f, f < 0.5 ? lift[j] * (1 - f * 2) : lift[j + 1] * (f * 2 - 1));
+      if (!(l > 1e-4)) continue;
+      const u = ups[f < 0.5 ? j : j + 1] || ups[0]; if (!u) continue;
+      P[s * 3] += u.x * l; P[s * 3 + 1] += u.y * l; P[s * 3 + 2] += u.z * l;
+    }
   }
   for (const [o, q] of keep) o.quaternion.copy(q); pelvis.position.copy(pp); model.updateMatrixWorld(true);
 }
@@ -1585,7 +1617,7 @@ window.__stkExport = (n = 60) => {
     pel.push(...pelvis.position.toArray().map((x) => +x.toFixed(4)));
   }
   animPose(t0);
-  return { what: 'the strong knight\'s ' + ANIM.cur.toLowerCase() + ' as the owner shaped it in tools/stk_pose.html (every bone\'s local turn, the pelvis\'s place, ' + (n + 1) + ' frames over the clip)', clip: A.clip, dur: A.dur, hit: A.hit, n, names, q, pel };
+  return { what: 'the strong knight\'s ' + ANIM.cur.toLowerCase() + ' as the owner shaped it in tools/stk_pose.html (every bone\'s local turn, the pelvis\'s place, ' + (n + 1) + ' frames over the clip)', clip: A.clip, dur: A.dur, hit: A.hit, n, names, q, pel, ...(moveOnce() ? { once: true } : {}) };
 };
 if (/[?&]run=/.test(location.search)) setTimeout(() => import(new URLSearchParams(location.search).get('run')), 500);   // (a probe's: headless only)
 window.__stkDrag = { cam: () => camera, dots: () => dots, get drag() { return drag; }, BAKE_N: () => BAKE_N };   // (a probe's)

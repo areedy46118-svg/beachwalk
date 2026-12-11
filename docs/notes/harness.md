@@ -655,3 +655,39 @@ PROBE TRAPS it found in its own checks: (1) the world's key pickups don't exist 
 reads a stone on a slope as 6 cm sunk — test each vertex against the sand under it (`jproptumble.js` `sinkOf`); (3) a teleport makes
 a place draw for the first time in one frame: judge Jolt's share (`moreTick`, `roomSlab`), not the whole frame; (4) a farmer can
 block the probe's killing blow — strike until `struck`. `tools/sandfit.js`: Jolt's sand (field or mesh) equals `jbsSandAt` exactly.
+
+## 2026-12-07 — traps from the day's probes
+- **`&s=` in an `evalFile` probe's query is probe.html's own** (`s=evalFile`): a probe reading `Q.get('s')` got "evalFile" → NaN, and
+  its walks ran 0 frames. Name walk lengths `secs`.
+- **A probe that teleports down the beach with dev OFF sets off the pack's swim-in** (`packCut`, `mutCut`): the walk is frozen,
+  every heading reads 0 m and every judge passes. Cross in dev, set dev off at the spot. `window.__frozenWhy()` lists which of
+  `frozen()`'s terms hold. And without `b.fallbackLook = true` `canMove` is false.
+- **The syntax check takes its file as an argument**: `osascript -l JavaScript chk.js <stripped file>` — with none it checked
+  nothing and printed OK. Strip `import`/`export` first (`sed -E 's/^import .*$//; s/^export (default )?//'`).
+- A three.js `Raycaster` through a whole group (the island, the keep) can throw on a null `matrixWorld` somewhere inside it: cast
+  against each visible mesh on its own in a try.
+
+## `tools/playwalk.js` — the beach played as a game, start to castle (2026-12-09)
+
+The owner asked: "play the game and note anything".
+
+**What the probe does.** A fresh game with dev mode off. W is held with sprint on, and the walk steers to x 4. Every cutscene plays
+out, dialogs are closed and health is topped up. It logs every console error and warning, every cut or freeze (`__frozenWhy`) with
+where it happened and how long it lasted, the spots where you are stuck, and the worst frames. It takes a still every 75 m.
+- Where the walk is blocked for good (a gate you have to play through), it notes it and hops 15 m on.
+- In a room it cannot solve (the catacombs), it goes out through `startCatExit`.
+- To run it: `PB_PORT=4251 PB_WAIT=2400 PB_Q='&f=/tools/playwalk.js' sh tools/probe.sh evalFile <out>`. It takes about 25 minutes.
+
+**Two runs, 2026-12-09:**
+- It reached the castle merchant with **0 console errors or warnings** both times.
+- **Blocks** were all the intended gates: the wreck (-158), the dock's crabs (-213, in combat), the rock wall (-746) and the
+  catacombs.
+- **Cuts:** the pack 5.7 s, the mutants 3.1 s, the cave fall 9.2 s, the catacombs exit 2.4 s. Two dialogs opened as it walked by
+  (-474, -636).
+- **Worst frames** were not repeatable:
+  - Run 1: 396 / 315 ms by the bunker hatch (-546 / -553), 150 ms at -313, 971 ms landing in the catacombs.
+  - Run 2: those spots were 24 ms at most; its worst were 99 ms at -974 and 98 ms in the catacombs.
+
+  This is headless software GL, so read it as "first-time work somewhere there", not as the owner's frame times. `perfwalk.js` is
+  the real check.
+- The stills are in the run's folder (`walk_z*.jpg`, `cut_*`, `stuck_*`).

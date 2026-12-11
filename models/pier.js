@@ -89,7 +89,18 @@ function cyl(bag, x, z, r, y0, y1, o = {}) {
     const u0 = ou + y0 / tL, u1 = ou + y1 / tL, v0 = ov + (i / seg) * C / tC, v1 = ov + ((i + 1) / seg) * C / tC;
     bag.tri(P(a0, y0), P(a1, y1), P(a1, y0), N(a0), N(a1), N(a1), [u0, v0], [u1, v1], [u0, v1]);
     bag.tri(P(a0, y0), P(a0, y1), P(a1, y1), N(a0), N(a0), N(a1), [u0, v0], [u1, v0], [u1, v1]);
+    if (o.capLo) bag.tri([x, y0, z], P(a0, y0), P(a1, y0), [0, -1, 0], [0, -1, 0], [0, -1, 0], [0.5, 0.5], [0.5 + Math.cos(a0) * 0.3, 0.5 + Math.sin(a0) * 0.3], [0.5 + Math.cos(a1) * 0.3, 0.5 + Math.sin(a1) * 0.3]);   // (and its underside: a lamp hung over your head is seen from below)
     if (o.cap !== false) { const t = P(0, y1); t[0] -= r; bag.tri([x + lean[0] * (y1 - y0), y1, z + lean[1] * (y1 - y0)], P(a1, y1), P(a0, y1), [0, 1, 0], [0, 1, 0], [0, 1, 0], [0.5, 0.5], [0.5 + Math.cos(a1) * 0.3, 0.5 + Math.sin(a1) * 0.3], [0.5 + Math.cos(a0) * 0.3, 0.5 + Math.sin(a0) * 0.3]); }
+  }
+}
+// a turned shape round a vertical axis at (x, z): `prof` is [radius, y] from bottom to top, smooth-shaded round and along
+function lathe(bag, x, z, prof, seg = 12) {
+  const n = (i, a) => { const p0 = prof[Math.max(0, i - 1)], p1 = prof[Math.min(prof.length - 1, i + 1)], dr = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dr, dy) || 1; return [Math.cos(a) * dy / L, -dr / L, Math.sin(a) * dy / L]; };
+  for (let i = 0; i < prof.length - 1; i++) for (let k = 0; k < seg; k++) {
+    const a0 = (k / seg) * Math.PI * 2, a1 = ((k + 1) / seg) * Math.PI * 2, [r0, y0] = prof[i], [r1, y1] = prof[i + 1];
+    const P = (r, y, a) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r], uv = (j, kk) => [kk / seg, j / (prof.length - 1)];
+    bag.tri(P(r0, y0, a0), P(r1, y1, a1), P(r0, y0, a1), n(i, a0), n(i + 1, a1), n(i, a1), uv(i, k), uv(i + 1, k + 1), uv(i, k + 1));
+    bag.tri(P(r0, y0, a0), P(r1, y1, a0), P(r1, y1, a1), n(i, a0), n(i + 1, a0), n(i + 1, a1), uv(i, k), uv(i + 1, k), uv(i + 1, k + 1));
   }
 }
 // a rope or a bar along points (a tube), u along its length at `tileL` metres a repeat
@@ -286,8 +297,9 @@ export function makePier(opts) {
   box(bag('timber'), V(SX0 - 0.03, (TOP + DOOR.top) / 2, DOOR.z0 - 0.04), 0.04, (DOOR.top - TOP) / 2 + 0.04, 0.04, { grain: 1, tileL: 2, tile: 0.5 });
   box(bag('timber'), V(SX0 - 0.03, (TOP + DOOR.top) / 2, DOOR.z1 + 0.04), 0.04, (DOOR.top - TOP) / 2 + 0.04, 0.04, { grain: 1, tileL: 2, tile: 0.5 });
   box(bag('timber'), V(SX0 - 0.03, DOOR.top + 0.05, (DOOR.z0 + DOOR.z1) / 2), 0.04, 0.05, (DOOR.z1 - DOOR.z0) / 2 + 0.08, { grain: 2, tileL: 2, tile: 0.5 });
-  const glassBag = bag('glass');
-  for (const w of WIN) {
+  // (each window's glass its own mesh, `pier.glass0..2`: the game breaks them one at a time — 2026-12-11, the owner: "make the glass windows here break")
+  WIN.forEach((w, wi) => {
+    const glassBag = bag('glass' + wi);
     const cx = w.wall === 'W' ? SX0 : w.c, cz = w.wall === 'N' ? SZ1 : w.wall === 'S' ? SZ0 : w.c, out = w.wall === 'N' ? 1 : -1;
     const fr = (dx, dy, dz, hx, hy, hz) => box(bag('timber'), V(cx + dx, dy, cz + dz), hx, hy, hz, { tileL: 2, tile: 0.5, ou: R(), ov: R() });
     if (w.wall === 'W') {
@@ -302,7 +314,7 @@ export function makePier(opts) {
       fr(0, (w.y0 + w.y1) / 2, out * 0.02, 0.015, (w.y1 - w.y0) / 2, 0.015); fr(0, (w.y0 + w.y1) / 2, out * 0.02, w.w / 2, 0.015, 0.015);
       box(glassBag, V(cx, (w.y0 + w.y1) / 2, cz + out * 0.02), w.w / 2, (w.y1 - w.y0) / 2, 0.004, { tileL: 1, tile: 1 });
     }
-  }
+  });
   /* the roof: purlins along it, a rafter pair at each gable and two between, tie beams across, then the iron — sheets
    * lapped one over the next, each a hair askew, and a ridge cap */
   const OH = 0.32, GO = 0.24, slopeL = (HALFD + OH) / Math.cos(PITCHA);
@@ -371,13 +383,22 @@ export function makePier(opts) {
   tube(bag('iron'), [V(POST.x, POST.top - 0.18, POST.z - 0.06), V(POST.x, POST.top - 0.20, POST.z - 0.42)], 0.018, { seg: 5 });
   tube(bag('iron'), [V(POST.x, POST.top - 0.55, POST.z - 0.06), V(POST.x, POST.top - 0.21, POST.z - 0.36)], 0.012, { seg: 4 });
   const lanterns = [];
-  const lantern = (p, s) => {   // a storm lantern: glass globe, a wire cage, a cap and a bail
-    cyl(bag('flame'), p.x, p.z, 0.075 * s, p.y - 0.11 * s, p.y + 0.11 * s, { seg: 12, tileL: 1, tile: 1, cap: false });
-    cyl(bag('iron'), p.x, p.z, 0.09 * s, p.y - 0.17 * s, p.y - 0.11 * s, { seg: 12, tileL: 1, tile: 1 });
-    cyl(bag('iron'), p.x, p.z, 0.08 * s, p.y + 0.11 * s, p.y + 0.15 * s, { seg: 12, tileL: 1, tile: 1 });
-    cyl(bag('iron'), p.x, p.z, 0.04 * s, p.y + 0.15 * s, p.y + 0.21 * s, { seg: 8, tileL: 1, tile: 1 });
-    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; tube(bag('iron'), [V(p.x + Math.cos(a) * 0.085 * s, p.y - 0.11 * s, p.z + Math.sin(a) * 0.085 * s), V(p.x + Math.cos(a) * 0.085 * s, p.y + 0.11 * s, p.z + Math.sin(a) * 0.085 * s)], 0.005 * s, { seg: 3 }); }
-    tube(bag('iron'), sag(V(p.x - 0.08 * s, p.y + 0.13 * s, p.z), V(p.x + 0.08 * s, p.y + 0.13 * s, p.z), -0.12 * s, 8), 0.005 * s, { seg: 3 });
+  /* A STORM LANTERN: an oil fount, a bulged glass globe with the flame standing in it on its wick, a cap, a cage and a bail
+   * (2026-12-07, the owner, under the one hung in the shed: "fix this light". It was a solid glowing column for the glass on an
+   * iron ring with no bottom — from below, where you see a lamp hung over your head, the ring's near half was a black crescent
+   * and the column a flat white slab. Every piece is closed underneath now, and you look through amber glass at a flame.) */
+  const lantern = (p, s) => {
+    const y = (k) => p.y + k * s;
+    cyl(bag('liron'), p.x, p.z, 0.088 * s, y(-0.175), y(-0.11), { seg: 12, tileL: 1, tile: 1, capLo: true });                 // the fount
+    cyl(bag('liron'), p.x, p.z, 0.094 * s, y(-0.118), y(-0.105), { seg: 12, tileL: 1, tile: 1, capLo: true });                // its collar, the globe's seat
+    lathe(bag('lglass'), p.x, p.z, [[0.058, -0.105], [0.074, -0.075], [0.082, -0.03], [0.082, 0.02], [0.074, 0.07], [0.06, 0.105]].map(([r, k]) => [r * s, y(k)]), 14);
+    cyl(bag('liron'), p.x, p.z, 0.011 * s, y(-0.105), y(-0.07), { seg: 6, tileL: 1, tile: 1 });                                // the wick's burner
+    lathe(bag('flame'), p.x, p.z, [[0.006, -0.07], [0.026, -0.052], [0.03, -0.03], [0.022, -0.005], [0.01, 0.018], [0.0008, 0.035]].map(([r, k]) => [r * s, y(k)]), 8);
+    cyl(bag('liron'), p.x, p.z, 0.072 * s, y(0.105), y(0.15), { seg: 12, tileL: 1, tile: 1, capLo: true });                   // the cap
+    cyl(bag('liron'), p.x, p.z, 0.036 * s, y(0.15), y(0.21), { seg: 8, tileL: 1, tile: 1 });                                  // the chimney
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4, c = Math.cos(a) * s, d = Math.sin(a) * s;                // the cage's guards, bowed round the globe
+      tube(bag('liron'), [V(p.x + c * 0.09, y(-0.11), p.z + d * 0.09), V(p.x + c * 0.097, y(-0.03), p.z + d * 0.097), V(p.x + c * 0.097, y(0.03), p.z + d * 0.097), V(p.x + c * 0.08, y(0.11), p.z + d * 0.08)], 0.005 * s, { seg: 3 }); }
+    tube(bag('liron'), sag(V(p.x - 0.08 * s, y(0.13), p.z), V(p.x + 0.08 * s, y(0.13), p.z), -0.12 * s, 8), 0.005 * s, { seg: 3 });
     lanterns.push(p.clone());
   };
   lantern(LANT, 1.0);
@@ -489,15 +510,17 @@ export function makePier(opts) {
     iron: mat('iron', { map: steelT, normalMap: steelN, color: 0x8a8480, roughness: 0.7, emissive: night(0x8c98b0), emissiveMap: steelT, emissiveIntensity: 0.16 }),
     crate: mat('crate', { map: boardT, normalMap: boardN, color: 0xc8c0b0, emissive: night(0x8c98b0), emissiveMap: boardT, emissiveIntensity: 0.22 }),
     glass: mat('glass', { color: 0x30363a, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.55, emissive: night(0xffa860), emissiveIntensity: 0.55, depthWrite: false }),
+    liron: mat('liron', { map: steelT, normalMap: steelN, color: 0x6a625c, roughness: 0.6, emissive: night(0x3c2a1a), emissiveIntensity: 1 }),   // (the lantern's own iron: the flame a hand away warms it, or under it you see a black disc — flat, not through the steel's map: the owner's photo maps are near black)
     flame: mat('flame', { color: 0xffd8a0, roughness: 0.3, emissive: night(0xffb35a), emissiveIntensity: 2.4 }),
+    lglass: mat('lglass', { color: 0xf6e2c4, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.3, emissive: night(0xffa858), emissiveIntensity: 0.45, depthWrite: false, side: THREE.DoubleSide }),   // (the lantern's globe: lit from the flame inside it, both its faces)
     bottle: mat('bottle', { color: 0x3c5244, roughness: 0.2, emissive: night(0x223028), emissiveIntensity: 0.5 }),
     float: mat('float', { color: 0x47705e, roughness: 0.15, emissive: night(0x2a4a40), emissiveIntensity: 0.55 }),
     buoy: mat('buoy', { color: 0x7a3a2c, roughness: 0.8, emissive: night(0x3a2a28), emissiveIntensity: 0.5 }),
   };
   const meshes = {};
   for (const [k, b] of Object.entries(bags)) {
-    const m = new THREE.Mesh(b.geo(), M[k]); m.name = 'pier.' + k; G.add(m); meshes[k] = m;
-    if (k === 'glass' || k === 'flame') m.renderOrder = 2;
+    const m = new THREE.Mesh(b.geo(), M[k] || (/^glass\d$/.test(k) ? M.glass : null)); m.name = 'pier.' + k; G.add(m); meshes[k] = m;
+    if (/^glass/.test(k) || k === 'flame' || k === 'lglass') m.renderOrder = 2;
   }
   const doorMesh = new THREE.Mesh(doorBag.geo(), M.wall); doorMesh.name = 'pier.door';
   const doorPivot = new THREE.Group(); doorPivot.position.set(6.646 - 0.02, TOP, DOOR.z1); doorPivot.add(doorMesh); G.add(doorPivot);
@@ -656,7 +679,7 @@ float pNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
     m.customProgramCacheKey = () => 'pierLit';
     m.needsUpdate = true;
   };
-  for (const [k, m] of Object.entries(M)) if (k !== 'flame' && k !== 'glass') pierLit(m, k);
+  for (const [k, m] of Object.entries(M)) if (k !== 'flame' && k !== 'glass' && k !== 'lglass' && k !== 'liron') pierLit(m, k);   // (the lantern's own pieces are lit by the flame they hold: inside the shed `pierLit` takes an emissive down to 3 %)
   /* the windows glow with the room's lamp from OUTSIDE; from inside they show the night (their own glow down to a trace) */
   M.glass.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -689,6 +712,6 @@ float pNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
     group: G, floors, colliders, casters, hitMeshes, materials: M, pierLit, uniforms: U, doorPivot, doorMesh,
     lamps: { post: LANT, door: DLAMP, inside: ILAMP }, halos, cleats: CLEATS, deckMat: M.timber,
     rope: (pts, r = 0.02) => { const b = new Bag(); tube(b, pts, r, { seg: 5 }); const m = new THREE.Mesh(b.geo(), M.rope); m.name = 'pier.line'; return m; }, sag,
-    J, LD, shed: { SX0, SX1, SZ0, SZ1, EAVE, RIDGE }, CROW, ropeSpots,
+    J, LD, shed: { SX0, SX1, SZ0, SZ1, EAVE, RIDGE }, CROW, ropeSpots, windows: WIN.map((w, i) => meshes['glass' + i]).filter(Boolean), deckTop: TOP,
   };
 }

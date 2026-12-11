@@ -725,3 +725,24 @@ the eye). They are `models/pier.js`'s own now, off `LD.x1`: three treads of two 
 top one tucked 7 cm under the landing's lip, a timber body under each down into the sand (closed risers), a stringer each side,
 every tread a collider; `buildDockSteps` is no longer called (`DOCK_STEPS` stays, empty). Probe `dockStair` (`&tint=1` paints the
 treads red and the deck green; it also walks off the landing down the steps and back): 0.89 → 0.71 → 0.53 → 0.35 → the sand, and up.
+
+## 2026-12-07 — the storm lanterns rebuilt (`lantern` in models/pier.js, `lathe`, `cyl`'s `capLo`)
+The owner, under the one hung from the shed's middle tie beam: "fix this light". `cyl` capped only its TOP, so the lantern's
+iron ring had no bottom: from below — where a hung lamp is seen — its near half was a black crescent ("a moustache") under the
+glass, and the glass was one solid glowing column (`flame`) read as a flat white slab.
+- Each lantern (post, porch, inside): a closed oil fount and collar (`capLo`), a bulged globe (`lathe`, `lglass`: transparent
+  0.3, DoubleSide, emissive 0xffa858 × 0.45, no depth write), a burner and a teardrop flame (`flame`) in it, a closed cap, a
+  chimney, four guards bowed round the globe and the bail.
+- **The lantern's own iron is `liron`, OUT of `pierLit`** with the glass and the flame: inside the shed `pierLit` multiplies an
+  emissive by `mix(1, .34, pIn)` and `mix(1, .08, gIn)` — 3 % — so a warm emissive there did nothing and the fount from below was
+  a black disc. A flat emissive 0x3c2a1a (not through `wreck-steel.jpg`, near black like all the owner's photo maps).
+- `tools/shedlamp.js` (`&which=inside|post|door`): the lanterns found from `pier.lglass`'s three clusters, stills from under,
+  close below, beside and across the room, loop held.
+
+## The shed's windows break (2026-12-11)
+The owner, a still through the north window at the fisherman: "make the glass windows here break". `models/pier.js` makes each window's
+glass its own mesh (`pier.glass0..2`, one material, `windows` returned); main.js's pier microtask adds them to Elvédor's `elvPanes`
+(`dock: true`, `floorY` the deck) so every way glass breaks there breaks them (the shovel through `houseGlassStrike` — its `elvLand` gate
+also lets the dock through within 4 m of `dockPaneBox` — a thrown thing through `elvPropPane`, a round, the sea's ball). Shards rest on the
+deck (`P.floorY`; the house's `HOUSE_Y` floor would have hung them in the air). `tools/dockglass.js`: a real shovel swing (`holdShovelS`,
+`startDig`) at each of the three, from outside: all three break, the lit room behind. Not saved (no pane is).

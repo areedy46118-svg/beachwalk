@@ -3997,3 +3997,288 @@ pieces worn off by blows aimed at them, filmed on the paving worn and with the w
   leave him and go with its drop (`stkDropMat(u, B0, marks)`: a material per drop, the program shared). The per-piece wear tint
   kept, lighter (x0.35). TRAP for stills: `__c13Step` puts the camera back at your eye height — set it and `renderer.render` by hand
   (`stkMarkCheck`).
+
+### His one-shot moves no longer loop: the fall on the floor, the draw into the hold (2026-12-02)
+
+- **"his fall down he floats in the air"** (`tools/probes.js stkFallSide`: the cuirass broken off, his hips/chest/head and the skin under
+  his hips over the paving every frame, filmed side-on with the mist off). He went down and lay at hips 0.40 m, then at 2.6 s — the
+  last 0.07 s of `shFall` — rose to hips 1.23, chest 1.75, head 2.36 with 0.85 m of AIR under his hips, and the fall clip, clamped,
+  held that frame through his whole lie (0.5 s), then the get-up. The lowest point of his skin stayed on the floor throughout (a heel),
+  so `stkFallFloor` never saw it. CAUSE: the poser (`tools/stk_pose.html`) smooths every move ROUND THE LOOP (Gaussian, `BAKE_N` 240
+  moments, sigma 2.5-5, toes 12), interpolates moment 239 into moment 0, and `__stkExport` takes its last frame at t 0.99999 — i.e.
+  the FIRST pose. A move that does not loop had its last ~4 frames blended back into its start (shFall's pelvis 24.8 → 30 → 43 → 61 →
+  78.7 = frame 0) and its first ~3 frames into its end (78.7, 91, 98, 99.6).
+- **"the way he spins his hammer after the draw it flips unnatural"** (`tools/probes.js stkDrawHold`: his scene started in front of
+  him; the haft's way (hilt→head) in his frame every frame, its turn and roll, the draw's and the hold's weights). Three things:
+  1. the draw's wrapped end: 18, 38, 36 degrees in three frames at 2.00-2.05 s, the maul thrown back toward the draw's start (on his back);
+  2. then the kind's 0.22 s crossfade into the hold, 95 degrees at up to 16 a frame;
+  3. at the draw's START a 77-degree pop for one frame: `stkGrip` ran TWICE a frame in the scene — in `stkCutTick` after the mixer,
+     and again in `updateSwordKnights`, AFTER `stkCutTick` had started the draw with `mutPlay`: `getEffectiveWeight` is stale until
+     the next mixer step (a reset action keeps its last weight, 1), so the baked-arms pass laid the draw's first frame on him.
+- Fixes:
+  - `STK_ONCE` (gDraw, shFall, knockOut, getUp) + `stkUnwrapEnds` in `stkAnimsSwap`: a saved move WITHOUT `once` has each end held at
+    the last frame the seam does not reach (`M` poser moments: pelvis 5, toes/ball 20, the rest 9 — about 1.8 sigma). shFall now lies
+    at hips 0.39, 3 cm under them, to the get-up.
+  - The poser: the same `STK_ONCE`; `moveOnce()` → the Gaussians clamp at the ends (`bakeIx`), playback does not interpolate 239→0,
+    the bake warms on moment 0 not the loop's end, carried changes (`carriedD`) and just-this-moment changes and held stretches
+    (`REC_FEATHER`) never reach across the seam, and `__stkExport` writes `once: true` — the game then leaves the ends alone. Headless:
+    `PB_PAGE=stk_pose.html PB_Q='&run=/tools/stkoncecheck.js' sh tools/probe.sh x` (pelvis at each end: the fall 101 → 24.7, the draw
+    steady, the slam — a loop — unchanged). A RE-SAVE of the Draw / Shoulder hit fall from the poser gives the clean ends exactly.
+  - `stkCutTick`: the draw played out, gDraw and gIdle eased one into the other by smoothstep over `STK_HOLD_IN` 0.9 s (weights set
+    by hand before the mixer step, `C.holdIn`). The haft now: up in his right fist → upright in front of him → across him in both, at
+    most 3.1 degrees a frame (was 38). `updateSwordKnights` skips `stkGrip` for the scene's unit.
+  - STILL THERE (not asked for): before the scene he holds the maul across him, and the draw starts with it on his back, so the
+    draw's fade-in (0.57-0.77 s) swings it from his hands to his back at 12-20 degrees a frame. Standing him with it on his back
+    until the scene would make the draw read as a draw.
+
+### His court lighter; no brazier at his way in; his stall the castle's own (2026-12-02)
+
+- "make it a little more illuminated in the fight with strong knights section": `C13_WEST_DIM` 0.55 scales every light's drop in his
+  court (`c13WestL()`: moon, ambient, hemisphere, the stone's emissive, the lamps) and the tint's; the cold colour and the thicker
+  fog are as they were. Declared up by `C13_AIR_MIST` (the mood's tint reads it).
+- "take out the brazier closets to the door when you walk in to his fight put it somewhere else there near a wall": the four round
+  the gargoyles' arch door (`BZ_SITES.c13.zones`) are picked within 12 m of the door on EITHER side; one stood 6.6 m inside his side,
+  against the wall of the way in (local 0.0, -0.6). `BZ_SITES.c13.moveOut` + its pass in `siteBraziersMake`: every pick as before,
+  and one on his side within 18 m of the arch moved to the first candidate by a wall on his side, 18 m+ from the arch, 8-30 m from
+  his post, 4.5 m+ off the post→arch line his stall stands on, 6 m from the others. It went to local (-8.1, 12.9). A zone's `ok`
+  filter also exists (unused). Keeping the ring east-only instead gave the gargoyles' court two more braziers (one 4 m from its
+  door) and the general pass a new one 11 m into his way in. `tools/probes.js stkCourtLook` (every brazier's side, distance to the
+  arch and to him; stills from inside the arch and of his stall). Castle XIII stands 10 braziers either way.
+- "make the stand look like a normal one": his stall was `c13Stall` (Castle XIII's market stall) with its own chalk-and-green awning;
+  the green-striped stands everywhere else are the props pack's `mpStall`. `stkStallPlace` now builds `CP.kinds.mpStall`'s parts as
+  meshes (turned as `cpLayScene` turns a stall, +PI), waits for the pack (`CP.ready`), a `c13Solid` its size; `stkStallBreak` sends it
+  to boards the way `cpBreak` does a wooden prop (`shatterStore('crate', …)` with its own skins, world coords off the group — the
+  castle's frame is local — the court's floor, `still` on a reload: laid, quiet). `stkKickCut`: through it into boards, the scene whole.
+
+### The poser's lag (2026-12-05)
+
+"FIX THE LAG ITS HORRIBLE NOW": a bake (every edit) was 65 ms — the floor keep skinned 700 points of him at every one of 240 moments,
+before the smoothing and again after. Now once, after the smoothing (`stkFloorKeepBaked`), at every 4th moment, 360 points, the lift
+between eased and laid along each sampled moment's own up (`ups`): 8-12 ms a bake, every move still on the floor (worst -4 mm).
+The owner's edits of that session were thrown away at his word ("RESET THE POSER DONT SAVE WHAT I DID"): the five
+`tools/poses/stk_anim_*.json` back to the pushed commit and the page's localStorage written from them (a copy of what he did kept in
+the session scratchpad); the game's moves were not touched.
+
+## The "with Myles" teleport (2026-12-07)
+
+The owner: "have a 'spawn with myles' for the strong man fight so i can see that cutscene". The menu's DEV ONLY section has
+**Teleport to the strong knight with Myles (dev)** (`#m-c13m`), which calls `devTeleportC13(true)`. It is the same teleport as
+`#m-c13`, plus three things:
+- **Myles is made early.** If he was never made (`!MINO.u`), `MINO.restored = { s: 'with' }`. This is the restore's way of
+  making him at once in XIII (`updateMinotaur`'s `early`), rather than waiting for the first castle within 420 m.
+- **The black holds until he is joined.** `devC13Tick` holds the black (and returns true, so you stand still) until
+  `devC13MylesJoin()` finds him made and his restore applied. That sets stage 'with', ally, answer 'yes', place, and
+  `minoJoin`s him 2.6 m behind you. It gives up after 25 s.
+- **The standoff plays even in dev mode, once** (`stkDevCut`). Both `stkHoldWake` and the cut's start check read
+  `!settings.devMode || stkDevCut`. `stkCutEnd` clears it. If he was seen but never woke, `stkSeen` is reset so a second
+  press still shows it.
+
+After the scene in a game (knight awake, stall broken, Myles 'down'), the scene does not play again; reload for another
+look. Myles is left lying (`down`, `dying` and `dead` are not stood back up).
+
+`tools/stkmyles.js`: `PB_PORT=4243 PB_WAIT=500 PB_Q='&f=/tools/stkmyles.js' sh tools/probe.sh evalFile <out>`, with
+`&dev=0` and `&twice=1`. It presses the real button and holds W into the court. The scene's stills must be drawn through
+`b.stkCamS()`, not the player's camera: through the player's camera the court is empty and level, because the scene is on
+its own camera.
+
+Measured, both dev on and off: Myles at 2.6 m when the black lifts, the cut at 9.4 m after 8.3 s of walking, the phases
+intro → charge → fly → lie → turn → myles (slam, hit, fly) → stand, and then Myles 'down', flat, the knight awake.
+
+## The strong knight: balance, bigger blows (2026-12-07, partly measured)
+
+The owner asked: "make the big knights health and armor more balanced it takes a bit. make his moves more exaggerated and fluid".
+
+**Balance.**
+- `hp` went from 170 to 125.
+- Each `STK_PIECES` hp is about two thirds of what it was (the cuirass 26 → 16, 8 light blows).
+- `STK_PLATE_K` went from 0.2 to 0.33.
+- By arithmetic, a player who works the chest needs ~29 light blows, against 43 before.
+- `stkFight` (its blows aimed at each piece's middle) took 50 blows in 82 s. The cuirass needed 23 blows because blows meant for it
+  landed on the left arm first (`gone` 00000100000 at 15 blows).
+- Not yet compared with `__stkNoExag` on. The compare run (`tools/stkexag.js&p=stkFight&noexag=1`) was stopped by the owner.
+
+**Bigger blows (`stkExaggerate`, after `stkAnimsSwap`).**
+- Each of gSwing/gSlam/gThrust/gKick has its upper body (and, for the kick, the right leg) carried further from its turn on the
+  contact frame, by `STK_EXAG`.
+- The envelope (`stkExagEnv`) is nothing at the start, full at the cock (`cockF`), nothing at the contact and nothing at the end.
+  The follow-through is grown only `STK_EXAG_AFTER` (0.6) as much.
+- `window.__stkNoExag` turns it off.
+- `stkBlows` showed the maul head at every set contact unchanged (to 0.01 m). The swing's fastest went 21.8 → 30.8 m/s. At the
+  first settings (slam 0.45, no `AFTER`) the slam's head rose to 4.28 m (was 2.86), and `stkFlow`'s worst maul-head jerk in the
+  recovery went 1,578 → 2,388 m/s². It was turned down to slam 0.35 and `AFTER` 0.6, which has not been re-measured.
+- `fade` went from 0.26 to 0.34.
+
+## The final boss's backswing held (2026-12-09, `MUT_ATTACKS.dA*`)
+
+The owner asked: "make the final boss animations feel better and look better to fight. his backswing is too fast to read too".
+
+`tools/dantewind.js` samples Dante's clips with his fists in his own frame, then runs a 40 s live fight (`&live=0` skips it). Its
+static "as played" lines read `u.atk` before the natural pass has run, so they show the OLD wind. Trust the live lines.
+
+**Before:** each clip played whole at its `rate`, with no hold.
+- The smash: the fists up over his head in 0.80 s, then down 0.30 s later.
+- The backhand: the fists thrown 3.4 m back in 0.55 s, then through in 0.18 s.
+- The quick backhand (dA3, rate 1.9): 0.44 s, then 0.14 s.
+
+**The furthest back, measured** (the frame where the fists are furthest from where they are at the contact): `cockF` is 0.73 for
+the smash (frame 0.417 of 0.568) and 0.75 for the backhand (0.367 of 0.49).
+
+**Now** they use `natHold` + `fluid` + `holdT` + `strikeRate`.
+- The smash draws up in 0.85 s, holds 0.28 s, then strikes at 1.4x.
+- The backhand draws back in 0.62 s, holds 0.22 s, then strikes at 1.5x.
+- The quick one draws in 0.48 s, holds 0.10 s, then strikes at 1.9x.
+- Live: holds of 0.27 / 0.20 / 0.13 s. CORRECTION: that first run went through the `ease` path and NOT the hold. His kind has no
+  `fluid`, and `mutAttackTable` took every swing's `fluid` from the kind; the "holds" were that path's slow ease into the cock. Fixed
+  the same day (a swing with `holdT` keeps its own `fluid`). Re-measured live: 0.28 / 0.22 / 0.12 s, and he still lands his blows.
+- The contact still lands on `A.wind` (the clip shows exactly `hit` there), and the reaches and damage are unchanged.
+- Stills at the hold: the smash's arms up over his head, the backhand's arm wound across his body.
+
+## His court is his (2026-12-10)
+The owner: "the atmosphere and scenery of the strong knight fight dont seem good enough" → "Build all four", and "maybe a pile of
+dead knights or farmers exxageratingly high". Stills (`tools/probes.js stkCourtMood`, `&tag=`): it was the market square re-lit cold.
+- **The festival down, his court only** (west of `C13_ARCH`): `c13BuildBunting` drops the lines whose middle is west (picked as
+  before, so the east's lines are unchanged); the window boxes there keep boards and earth, no leaves, blooms or ivy (instances
+  zeroed); two in three of the wall torches are built `out` (`c13AddTorch` returns before the flame/wash/lamp; no pool).
+- **The beam keeps turning** (`stkCourtTick`): after the scene, while you are in his court, `stkSkyBeam` is aimed over the heap
+  and turns at `LH_BEAM_RATE` (one pass every 11.4 s); `stkCourtGlow` (0..1, a gaussian on its angle) lifts the moon x2.5,
+  the ambient x1.9 and the stone's emissive x1.55 in `c13LightsTick` for the second it is over you.
+- **The storm is over his court while he lives** (`stkStormOn`): `updateLightning` strikes anywhere round, near, every 9-23 s;
+  his death or leaving gives it back to the sea. Uses the existing `boltStrike` (no light added: `boltLight`/`boltAmb` wait at 0).
+- **The heap** (`stkPileBuild`, `stkPileSpot`, `stkDeadGeos`, `stkLimp`): 9.6 m high, 5.2 m radius at the foot, slumped and
+  uneven (`stkPileR`). The five garrison models (`FARM_FILE`, 774-950 triangles, already downloaded for the castles) each
+  posed limp six ways by their own joints, baked out of the skin, laid along +Z on back or face, then 46 of each placed on the
+  slope (more low than high) and merged: 230 men in five draws, ~200k triangles, on a dark lumpy core (no paving seen through),
+  22 swords standing in it and round it, a stain under it. Lit off their own colour at 0.34 (`c13Lift`): at 0.09 and darkened it
+  was a black bush. Solid (`c13Solids`, r 0.78 R). Placed off your way in and his charge line (beside/behind his post).
+  The far detail (`lodTick`) takes it at range.
+- **His slam marks the court** (`stkCourtSlam` from `stkFightFx`'s slam): `stkCrack` (a pool of 16 decals: crater, branching
+  cracks, pale dust and lit lips — dark-only cracks did not read on dark paving) and `stkGutter` (c13 braziers within 9 m:
+  flames out, lamp to a fifth, back over 1.3 s; never toppled).
+- **Light level kept**: with two torches in three out the court read darker; the west dimming on the ambient/hemisphere was
+  eased (0.45 → 0.36, 0.40 → 0.32). Mean luma at the views, before → after: mid 19.3 → 20.5, him 22.9 → 27.0, wide 19.9 → 21.8.
+- **Checked**: `stkFight` before 77 s / after 94 s, his swings ~15 a minute both (timing is chance-heavy run to run); `stkKickCut`
+  plays through (Myles flat, filter cleared, seen). No console errors. `__bw.stkCourtS()`: `info`, `beamPeak`, `beamOff`,
+  `flash`, `crack(x, z)`.
+
+## 2026-12-11 — Myles not red, thrown as a ragdoll, talks on E; the heap real and solid
+- **Red**: nothing had changed on him; his hide's red-brown was lifted by its own glow (`emis` 0.22, the map lit by itself) and the gate's
+  torch. His kind's `matMore` takes Minotaur_Base/Hair to (0.58, 0.72, 0.86) linear, colour and emissive: torso (25,19,19) → (21,18,18).
+  `tools/mylesred.js` (at his post: materials, lights within 8 m, stills with lights/glow off).
+- **Thrown**: `stkLayMylesFlat(sk, mu, away)` throws him with `kickRagStart(mu, …, 2.2)` and `kickRag.onDown = minoRagLie` (a new hook in
+  `kickRagStep` — default still `kickRagRise`). `minoRagLie`: the fall's last frame turned so his head lies the ragdoll's way, set on its
+  hips, `ragOut` eases the joints in; `MINO.spot` is there, `MINO.t` past the fall. `minoDownStep` waits while `u.kickRag`. In the scene
+  ('myles' phase) the ragdoll is stepped by the scene (`M.rag`, slowed with it) and the camera follows its middle (`M.rc`); the old arc
+  is the fallback. Measured: ~6 m, landed, flat. The talk target (`MINO.prox`) is his length on the floor while he lies.
+- **Talks on E only**: `stkMylesFlatStep` no longer starts the talk; `minoFlatTalk` (the prox's E) starts his song with it.
+  `tools/stkmyles.js &look=1`: 300 frames after the knights die, no talk; E aimed at him lying → the talk.
+- **The heap**: 66 men of each model (330), a third of them a layer down half into the core, and the core painted as men deeper in
+  (`stkPileCoreTex`: limbs of mail, tabard red, leather and skin, lit at 0.22) — no black between them. Solid to its outline: 20 discs
+  round `stkPileR(0, a)` beside the old one; walked at from six sides you stop 4.9–7.2 m from its middle (was 4.32 everywhere, a metre
+  and a half into the bodies). `tools/probes.js stkPile` (`&tag=`).
+
+## The entrance with the man in his fist; the fog over the heap; the court's gore; a little harder (2026-12-11)
+The owner: "make when you enter the strong knights fight he is facing the other way closer to the body pile. make him turn his head back
+while holding something you cant see in front and then it zooms in on the eyes improve the eyes clip in the helmut too. when it zooms out
+a little he should turn around to reveal hes holding another farmer by the neck … squirming in pain and kicking to be loose. have the
+strongknight then throw the knight into the pile with insane force use the half life sounds we have too … also have the fog cover the body
+pile and strong knight … slowly revealed also have the castle covered in blood and farmers body parts scattered all over … make strong
+knight a little harder of a fight."
+- **Where he stands** (`stkTableau`, from `stkTick` while `!stkSeen`): on the heap→arch line, `R+1.3`..`R+3.4` from the heap's middle,
+  facing it; his post (`u.knPost`, shared with `KN_POSTS`) is MOVED there — knCalm and the stall use it — and the old door post is kept in
+  `stkVic.post0`: the scene also starts within 6 m of it (you may walk to the throne door first). `__stkOldEntry` = the old face-off.
+- **The man** (`stkVic`, kind `stkVictim` = farmer1 + c13Body): a real unit (`makeMutant`) flagged `u.stkHeld`; `updateMutantUnit` hands
+  him to `stkVicStep` before anything of the fight (so a frozen court still moves him). Held: the town's `rShake` looped at 1.6x and laid
+  over it `stkVicStruggle` (legs kicking on uneven beats, knees snapping, hands up at the fist, writhing, head back), his voice's 'hurt'
+  every 0.8-1.7 s; `stkVicAttach` moves the whole of him so his neck bone is at `stkGripPoint` (16 cm past the knight's right hand along
+  the forearm) and turns him with the knight, so he faces where the knight faces. Killed in the fist by you: let go, an ordinary death.
+- **The knight's hold** (`stkHoldPose`, world-space aims `stkAimW`/`stkTwistW` after the mixer and `stkGrip`): right arm out at the
+  shoulder, forearm a little up, `lift` raising both; `look` turns spine 0.14 / spine 0.22 / neck 0.30 / head 0.34 of it about world up;
+  `swing` 0..1 the throw (wound back and up to 0.45, then out along the heap). Before the draw his maul is ON HIS BACK where the draw takes
+  it from (`stkMaulOnBack`: `Weapon_R` put at its place against `Spine_03` in `gDraw`'s first frame, sampled once on a throwaway mixer,
+  `stkMaulBackRel`) and his left arm hangs. Outside the scene the same three run in `updateSwordKnights` after `stkGrip`.
+- **The scene** (`stkCutTickVic`, `STK_T`; old `STK_T0`): look 0.45 / back 2.4 (behind him, head coming round) / crash 2.75 / slit 3.15 /
+  eyes 6.4 / pull 7.1 (out a little) / turn 8.7 (he turns round the way his head went; camera to 6 m off his front) / hold 10.2 (in on the
+  man, lifted) / throw 10.75 (round hard at the heap, let go at 0.9 of the swing) / fly 11.4 / after 12.1 (he turns back to you) / draw
+  14.4 (squared up, `gDraw`) / out 15.0 (the whip; `stkCutAct`'s charge as before). The wide shot is off the him→heap line on your side.
+- **The throw** (`stkVicThrow`): 23 m/s at 0.42 of the heap's height, the lob solved for its flight time, tumbling 7-11 rad/s; his
+  'die' cry and a whoosh. Hits when inside `stkPileR` at his height (`stkVicHit`): laid limp on the slope head-down (skeleton posed, his
+  joints let go at random), dead, and every impact the game has at once and low — `kickHit` 0.62, `fleshHit` 0.55, `woodImpactHard` 0.7
+  (the owner's library, Half-Life's physics sounds), `metalHeavy`, `bleedBurst`, `metalRattle`, `sfxKillThud` — blood both ways, a mist
+  burst round the heap's foot, trauma, the scene's shake. ("the half life sounds we have": taken to be the owner's library's wood/body
+  impacts already in `assets/`; the drive they came from was not mounted.)
+- **Fog** (`updateC13Air`): the shroud is also laid over the heap (55% of its puffs, up to 1.05·H, bigger) — `C13_MIST` 200 → 280; its
+  strength `0.3 + 0.7·smoothstep(9.5, 34)` of your distance (never quite gone before the scene) and through the scene fading to nothing
+  by `STK_T.turn + 0.6`.
+- **Gore** (`stkGoreBuild`, `stkGoreSpots`: 240 level open spots west of the arch): 110 pools/spatters, drag marks to the heap, ~44 wall
+  splashes found with `c13WallAlong`, 52 limbs (`limbsTpl`, lifted 0.2) each on a pool, and 4 whole dead of each of the five models
+  (`stkGoreMen`, from the heap's loader). One 512x256 canvas of eight marks (`stkGoreTex`). `__stkGoreOff`.
+- **Harder** (`MUT_KINDS.knStrong`): hp 125 → 150, speedK 0.9, aggr 3.35, opening 0.46, gapRate 1.12, rage from 0.5 (aggr 3.9, speed 1.1,
+  wind 0.8). Damage per blow unchanged.
+- Probe: `tools/stkentry.js` (`&old=1`, `&solo=1`): stills `e0_arch`, `e1_mid`, `s1`…`s18`.
+
+### Later the same day (2026-12-11): the spot, the hold that never posed, the throw shot, the dead laid down, the blood redone
+- **He stands on the heap's door side** (the owner: "make the strong knight be stand on the other side of the pile more towards the door
+  hes too close to the wall"): `stkTableau` scores spots round the heap's `C13_THR_DOOR` side — open room (`c13Clear` + `c13Overlaps`
+  out to 4 m) x1.2, toward the door x1.5, near R+1.9 — and found (-37.8, 15.0) local, ~4 m clear. On the heap->arch line he had stood a
+  metre off the north wall. `tools/stkmap.js` prints the court from above (a metre a character: K him, k his old post, P heap, D door).
+- **TRAP, `stkAimW` read its `dir` AFTER overwriting it**: every caller passes `_svB`, and the function's own
+  `child.getWorldPosition(_svB)` came first — so every aim through it (the hold, the struggle, the maul's back pose, the hanging arm) was a
+  silent no-op; the man hung at the knight's waist. It copies `dir` into `_svD` first now. Measured: hand 2.17 -> 2.98 m (shoulder 2.76).
+- Shots: the back beat is a CUT to straight behind him (`V.backP`, 5.2 m back along his facing) so his body hides the man; the pull-out
+  stops at 1.55 m (helm and shoulders only); the throw is seen from well off to his side (`V.wideP`, 3.4 back x 4.4 aside, 2.5 up), so the
+  man is seen leaving the fist. The throw is 14 m/s at 0.2 of the heap's height — at 23 m/s high up it, dark on dark, he was never seen.
+- **The dead lie as bodies do** (the owner: "make sure the bodies look like they actually are weighted laying flush with what they are on
+  not just random hard poses"): `drapeBody(root, drapeFind(bones), N, P0, u1, r)` — a skeleton turned onto its back or face is draped on a
+  plane in world space (hips set at 0.115 m, spine and neck laid along it, each limb swung about its joint until the joint below rests at
+  the limb's thickness: arms flung by side/out/over the head, elbows giving toward him, one now and then across him at chest height,
+  knees straight or fallen out, feet out (back) or toes dug in (face), head rolled onto a cheek). `stkDeadGeos` bakes them so (the
+  lowest 1.5 % of the body is the floor, what is under it pressed flat) — the heap's men and the court's; `stkVicHit` drapes the thrown
+  man on the heap's slope. `__stkLimpOld` the old random joints.
+- **The blood** (the owner: "not just random circles", then "more natural and real all different have it all over the walls too", with a
+  still of red ink splatters): 64 marks in `assets/blood-atlas.webp` (2048, 8x8, 281 KB), drawn by `tools/bloodatlas_gen.js` and baked by
+  `sh tools/bloodatlas.sh` (re-run it to change them; the game only loads the picture). Families in `STK_BLOOD`: splats (a lobed body, a
+  crown of tapered spikes, drops flung round — the look of his picture), pools, thrown, cast-off arcs, drags, boot prints, hands, wall
+  runs, old stains. Placed by `stkGoreBuild` (402 floor quads, 230 on the walls, each turned and mirrored at random, most near the heap:
+  spots sorted by distance and picked by `r()^1.7`). The walls were empty at first: `c13WallAlong` takes WORLD x/z/y and was handed the
+  court's local ones. Material: MeshStandard, roughness 0.78 (0.32 glinted pink-white by a torch), `c13Lift` 0.22.
+
+- **Myles dirtier** (2026-12-11 later: "make myles a little more dirty and blend into the game more his deisgn is kinda bland"):
+  `mylesGrit(mm, u)` from his kind's `matMore` on Minotaur_Base/Hair/Extras, the farmers' noise (`FARM_GRIT_GLSL`) on his bind pose
+  (metres, 2.1 tall): the hide 40 % toward its own grey and ×0.88, mud up the hooves and shins, dust blotches, dried blood on the forearms,
+  muzzle and in runs down the front, rust and grime on his iron and cleavers, his glow greyed the same. `__mylesClean` the old.
+  `tools/mylesdirt.js` (`&w___mylesClean=1&tag=before`).
+
+**XIII, 2026-12-11 (later): the raid after a load, the blood on the drawn stone, the veil, his scene from the heap's front.**
+- **"FARMERS DIDNT ATTACK AFTER GARGOYLES WHEN I LOADED THAT CHECKPOINT".** The raid WAS started after the load
+  (`gargRaidOwedTick`): four men, alive, awake, at the east door — with no bodies, for ever. A farmer with a `tool` is
+  dressed only once `farm-weapons.glb` is in (`waitFor`), and that file was not in `BW_CASTLE_FILES`: asked for at boot
+  by a far farmer, it sat on the FAR chain and was HELD while you stood in a castle after a load (`bwHoldHere`).
+  `tools/raidload.js&when=door`: 45 s, `models 0`, `parsing` stuck at 43. Fixed twice over: the weapons and Wong's and
+  the drunk's motion packs are castle files now, and `bwUnitNeeds(url)` also answers for the weapons file when a bodiless
+  `kind.tool` man is within 100 m. After: bodies at ~10 s after the reload, closing at 2.7 m/s. **A unit's body can wait
+  on a SECOND file — when adding a hold list, grep `waitFor`.**
+- **The same hold is what broke his scene after a load**: the man in his fist is a farmer kind, so he never got a body,
+  `C.vic` was false and the old face-off played with the knight posed for the new one (arm out holding nothing, maul on
+  his back, drawing at the heap). The scene now waits up to 5 s for the man's body (`vicWait` in `stkTick`), and if he
+  truly cannot be had the knight is turned to you, the man's unit retired, and the hold pose is not laid on him.
+- **Blood only in HIS court** (`stkGoreSpots`: west of `C13_ARCH.x - 1.5`), and **laid by rays on the drawn faces**
+  (`siteRayHit(S, O, D, far)` → `{t, point, n, mat}`, the new sibling of `siteRay`). `c13WallAlong` marches the WALK's
+  wall test, which is not where the drawn wall is: quads stood 20 cm proud, turned to the ray and not to the wall, and
+  hung in the air past corners. A mark must have six more rays meet the same plane within 2.5 cm (3 cm on a wall), is
+  tried at 62 % and 38 % size, then dropped (`STK_GORE.nSkip`, 53 of ~680). `renderOrder` −2, UNDER the mist points
+  (they are 2): at 2 the red was painted over the fog at forty metres and swapped places with drifting puffs — the
+  "glitching in and out".
+- **Whole dead men** go on `stkGoreManSpots()`: 1.3 m of open paving all round, no `c13Solids` within 1.25 m, the drawn
+  floor level under 1 m all round, no drawn face within 1.15 m at knee height, 2.4 m apart. Fewer if there is no room.
+- **The veil** (`stkVeil`, `STK_VEIL_D` 0.10, `stkVeilTick`): until his scene the court's fog is 0.10 from 7 m short of
+  the arch — nothing at 20 m, shapes at 14, him at the scene's 9.5 — lifting between `STK_T.eyes` and `turn + 1.4`.
+  **The air points are not fogged by three**: `makeAirPoints` has `uFogD` now (0 by default); without it his shroud of
+  mist was a pale pillar at 30 m with him dark in it. Also in `makeAirPoints`: a shaped blob is faded to nothing at its
+  point's own edge — a stretched one was cut square (pale boxes in any mist).
+- **Where he stands**: on the heap→ARCH line, `R + 1.9` off its middle, back to you (`stkTableau`; `tools/stkmap.js`
+  prints the court a metre a character). "Towards the door" was the door you come in by, not the throne room's.
+- **His head only** (`stkHoldPose`: 0.12 chest, 0.40 neck, 0.48 head of a 1.9 rad look); the pull-out comes round behind
+  his shoulder toward where you stand so the man stays hidden until the turn; the throw is a backhand sling without
+  looking (body 58 % of the way round, helm kept on you).
+- **A GLSL comment inside a template literal must not hold a backtick** — it ended the string and blanked the game for
+  ten minutes (2026-12-11). Syntax-check BEFORE starting a probe, not in the same command.

@@ -3818,7 +3818,8 @@ and a thrown thing never hurt a crab (`thrownHits` walked `mutants` only; crabs 
   radius 0.36, a big root 0.6-0.8), waking it (`asleep = false`); over 3.2 m/s across the ground it counts as a throw.
 - `thrownHits`: a driftwood piece's reach is `min(0.5, radius / 2)` wider (a two-metre root hits past its middle); then the
   crabs — the same blow through `hurtCrab` (1, or 2 over 9 m/s), and a sleeping one is woken the ordinary way (`called`).
-  NOTE: `CRAB_HP` is 2 and an ordinary throw leaves the hand at 16 m/s, so a thrown log kills a crab outright.
+  NOTE: `CRAB_HP` is 2 and an ordinary throw leaves the hand at 16 m/s, so a thrown log kills a crab outright. The owner
+  chose to keep it (2026-12-10: "Keep one-hit kills") — do not tune it down.
 - `tools/driftwood.js` (devMode, the real swing via `startDig(0.6)` with the toy shovel): a root of radius 0.62 hit at
   1.4 m — peak 4.5 m/s, moved 1.10 m, 0 marks dug; the same swing at bare sand dug 1; a piece thrown at the loner 3 m off
   at 12 m/s — hp 2 → 0 on frame 10; 1.5 m to the side — no hit. No console errors.
@@ -4354,3 +4355,92 @@ them is just a jagged mountain of water bouncing up then down … tone down the 
   30% of the time at 0.45. The surfacing burst went from 30 at 1.4 to 14 at 0.8.
   - `tools/crabwater.js` reads the WSIM render target, decoding the half floats, through the swim-in. Its highest point peaked at
     0.62. With the old wake's pushes added back (`&old=1`) it climbed to 39.9.
+
+## 2026-12-07 — the swing textured (Elvédor's yard)
+"the swing needs better textures" (his still under the glowstick: two green sticks and a green slab). The dock's own hemp and
+boards now: `dock-rope.jpg`/`-n` tiled along each rope at its length (a twist every ~0.3 m, the wraps 2×1), `dock-board.jpg`/`-n`
+on the seat with its grain along the seat (`BoxGeometry` faces with |nx| or |ny| > 0.5 have u/v swapped). **The owner's photo
+textures are dark** (perf.md, 2026-11-29): at the pier's emissive tint ×0.55 the seat was a black slab at night. Matched to the
+bark's own glow instead (`0x646464` through its map, intensity 1): rope 0x6e6858, seat 0x6a6458, both through their maps.
+`tools/swingcheck.js` stills (add a close camera: 1.1 m off the seat) read as rope and a grained plank.
+
+## 2026-12-07 — the call's squirt cleaned, the sketchbook's flips trimmed again
+"clean up the trims on the start cutscene and fix the squirt of the syringe theres random glitches and things showing up near it",
+then "this line where my cursor is has to go … left of the squirt".
+- **The black bar by the needle** was a clutter pen (`tbClutter`) lying behind it on the table: the black pen moved (2.18, 2.46) →
+  (1.50, 2.24) and the blue cap stub (2.0, 2.44) → (1.54, 2.13). MOVED, not removed: `rnd` deals the rest of the mess in order, and
+  a piece taken out reshuffles everything after it.
+- **The thin dark line left of the squirt** was a sliver of `icSleeveOut`'s band above where the arm leaves the frame: clipped to
+  `yTop = min(p0.y, p1.y) − 1` after the margin clip.
+- **The spray over the bed and the arm**: `icDrawPaint`'s drops were many and long-lived. Now ≤ 3 a frame, slower, ±8 spread,
+  life 0.6–0.85 s, r 0.8–1.6, alpha fading over the last 0.25 s (and `globalAlpha` put back to 1 after). The paint shader puts the
+  glow UNDER the hand and sleeve (`ga = g.a * (1 − c.a)`), so a drop never lights over his fingers.
+- `callSquirt` (tools/probes.js): seeks the call with 21 frames, renders `&vars=all,noclutter,nopaint,nosyr` cropped round the
+  needle, logs the clutter near it, `&dump=1` writes cv/gcv/scv/fcv as PNGs on magenta.
+- **The flips' trims** (`tools/intro_flip_trim.py`, `/usr/bin/python3 -E`; with a dir argument a before/after sheet, nothing saved):
+  (1) the book's right corner where the packer carried the clip border's last column out to the canvas edge (a pale slab with an
+  upright cut at 65–66 s): the replicated run found (top within ±1 px, bottom ±6 — it wobbles), the book's top and bottom slopes
+  fitted over the 26 columns inside it and carried across; only where the run is paper. (2) lumps over the raised page's top line
+  (Theil-Sen over the middle 60 % of columns) and, for 187's diamond on the corner, past the right edge fitted over rows 60–250
+  under the top; away from the hand and sleeve (dilated 14 px), pieces under 2 % of the frame, grown only into the `outside` mask.
+  (3) specks: pieces under 0.4 % of the largest after a 2-px opening. 40 frames, sheets left-8…20 and left-25 re-saved (q84,
+  alpha 90, `intro_book_clean.py`'s). 191 keeps a small nub.
+
+## 2026-12-11 — Elvédor stands straighter; the cellar's bulb; the fridge; the TV; his body torn on death; the marionette
+- **His idle lean** (the Neutral Idle left his head 0.20 rad behind his hips): `elvIdleUpright` (his kind's new `postMix`, called by
+  `mutAnim` after the mixer) turns his Spine/Spine1 forward about his right by `(ELV_LEAN_OK − lean) · ELV_LEAN_K` (−0.03, 1.7) while
+  `mElvIdle` holds him. Measured (`tools/elvlean.js`, `__elvLeanOff`): −0.20 → +0.03 rad. The sway and breath are the clip's.
+- **The cellar bulb**: the machines' light (was an unseen point at (−5.0, 2.15, −2.0)) hangs from the owner's spot (−4.66, 2.72, −0.64):
+  flex, rose, socket, a yellowed bulb whose glass follows the lamp (blackout included) and sways a hair (`celLampBulb`, `l.bulb` in the
+  lamp loop). 1.7 / 5.2 m / decay 1.35, hung to 2.12. `tools/celbulb.js`.
+- **The fridge**: a bottle of water again (`ELV_FRIDGE_FULL` true). The wallpaper was through the DOORS: cut off the kitchen's mesh, a
+  door is its front faces only, so swung open its back showed the papered wall. Each door has an inner panel, a gasket and two bins on
+  its hinge. `tools/housefridge.js` (stills `doorL`/`doorR`).
+- **The TV's lag**: the first E built the stage, parsed a second Elvédor and compiled the stage for its own lights (two 0.3 s frames).
+  `hpTvWarm` (from `updateHouseProps`) builds it on his land and `compileAsync`s it INTO `T.rt` (a program is keyed on its target: tone
+  mapping is off into a render target, so a canvas compile was compiled again — 13 programs) with hidden parts shown, plus the CRT tube.
+  After: 0 new programs, first frame 17 ms.
+- **The stretched blue polygons** (his death with the puppet on his hand, Jolt ragdoll): `jragPose` put every bone at its body, and one
+  body torn off its joint took the bone — measured (`tools/elvragdead.js &noclamp=1`) Spine2 at 28,000× its length. Now a bone below the
+  root is held within 4× its first frame's length to its parent (+0.3 m; the larger of its bind's and its body's) and a non-finite
+  position is never written (`__jragNoClamp` off, `__jragClampK`): worst 4.1, no stretched skin in the stills. TRAP: a tight clamp
+  (1.08×, 1.6×, even 2×) took the blows off a lying corpse — suite `blows`, the boot moved it 0.00-0.09 m (1.2 unclamped); at 4× 0.75. His left hand (scaled 0.001 inside the puppet) is put back on his corpse. The blue blobs in the still
+  are his five blue-blood jars.
+- **The marionette**: "plus I want to start surfing classes" cut from his lighthouse line; his death louder (`sfxPupBreak` 2.4,
+  `sfxCpCrack` 1.3, and a low `tableBreak` under them).
+- **The snorkelers laugh more**: the first 2–4.5 s after arriving, then every 8–17 s (was 15–32).
+
+## The bonfire model in both fires (2026-12-11)
+The owner: "use this for the campfire models compress if it saves space too" (~/Downloads/bonfire, Sketchfab "Bonfire",
+3dAssetsForGames, CC-BY-4.0, credited in README). `tools/bonfire_pack.py` bakes the glTF's node chain (a Sketchfab Z-up root, the FBX's
+cm, two offsets) into the vertices — metres, foot on 0, centred — and keeps only the colour map (512 JPEG): 1,810 triangles, 128 KB
+from 2.5 MB. `buildTribeFire` marks its hand-made wood (the star of logs, the teepee, the split lengths, the coal lumps) `procWood`;
+`bonfireDress(F)` (one shared load, `BONFIRE_K` 1.35 → a ring 1.8 m across, 0.95 m high) removes it and adds the model on
+`emberWood` with the fire's own clock and centre, so its wood glows in its cracks. The ember bed, flames, sparks, haze, light and the
+tribe's bones and stick stay. NOTE the owner once said "no ring of stones" (2026-10-16); this model brings one, at his new word.
+`tools/bonfire.js` (stills at Elvédor's fire; `&old=1` hides the model).
+- Later the same day: "take out those orange squiggle lines you put on the wood in fire" — the model's material is plain
+  MeshStandard now (no `emberWood`); the glow is the ember bed's and the flames' alone.
+
+- **The stones into the sand** (2026-12-11, the owner, a still of the tribe's fire: "the campfire rocks are floating bad"): `bonfireDress`
+  sets the model at the lowest `beachGroundAt` under its ring (12 ways x 2 radii) less 0.1 m (`F.sink`). The probe `tools/bonfire.js`
+  now stills the tribe's fire too.
+- **No orange squiggles anywhere** ("take out all the orange squiggles in fire too"): `emberWood`'s glowing crack veins are multiplied
+  by 0 (every campfire's logs and coals, the torch heads); the charring stays. `__emberVeins` set before the shader compiles brings them back.
+- **The cellar bulb, brighter** ("make the cellar light buld illuminate the room some more"): 1.7/5.2 m/decay 1.35 -> 3.6/8.0 m/1.15
+  (`__celBulbOld`; `tools/celbulb.js` takes `&w___celBulbOld=1`).
+- **The fridge's water, easy to take** ("i should be able to grab the water in elvedors fridge easy"): the fridge's own hit box stands in
+  front of the shelf and took the ray first; the bottle is `inside: true` (the hover's rule for a thing inside another's target), its
+  proxy 0.27 m, reach 2.6. `tools/fridgegrab.js`: offered from 16 of 16 spots in front of the open door. (A probe that walks into the
+  house must close his greeting first, `endDialogS` — `frozen()` is true under it and nothing hovers.)
+
+- **Elvédor straighter again, arms not behind him** (2026-12-11 later: "elvedor hangs his arms back too far and should stand even
+  straighter"). The clip leans his whole body back from the ankles (head 0.15-0.19 rad behind his feet): `elvIdleUpright` now turns his
+  hips forward until his head is over his feet (`ELV_FOOT_OK` 0), then the spine as before (`ELV_LEAN_OK` 0, K 1.0), then swings each upper
+  arm until the hand hangs `ELV_HAND_OK` 3 cm ahead of its shoulder. Measured (`tools/elvlean.js`): head over feet −0.17 -> 0.00, lean
+  −0.19 -> 0.00, hands −0.05..−0.12 -> +0.03. TRAPS: (1) the clip has no track for some of what is turned, so turns stacked frame on frame
+  (his spine spun) — each bone is put back to the clip's pose (`u._elvW`, what was written vs what is there) before it is asked; (2) the
+  turn's axis needs its own vector (`_elnR`): `elvLean` writes `_elnA`/`_elnB`, and the axis left as his hip's world position made
+  non-unit quaternions — arms metres long.
+- **The trail to his door wider** ("make the light path to elvedors wider"): `elvTrailHW(s, total)` — 0.80 m half width -> 1.28 (2.6 m
+  across), capped at `ELV_PATH_HW − 0.12`, narrower over the yard to the steps' width. `__elvTrailNarrow` (before the build) the old.
