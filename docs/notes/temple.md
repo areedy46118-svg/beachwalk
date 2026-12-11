@@ -978,3 +978,28 @@ The owner asked: "fix the combo slash too".
 - The axe settles to 1–4 m/s for ~0.2 s at the top.
 - It took 3 health in 8 throws, which is its old rate: the string's blade passes close rather than through.
 - `kingfight.js`: 11 swings, 11 hits taken, 0 errors.
+
+## 2026-12-11 — the Scourger's poser (`tools/scourge_pose.html`, `scgAnimsSwap`)
+The owner: "show me the final boss animations so i can tweak them in poser" … "shwo me in the poser i can tweak like the other
+animations i did". Open `tools/scourge_pose.html` on the stk-pose server (port 4230), as the knight's, samurai's and crawler's.
+- **Made by `tools/make_scourge_pose.py` from `tools/sam_pose.html`** (re-run it after changing the samurai's page). His bones onto
+  the poser's joints: his arm is Arm → `Elbow_L` (the joint, 0.45 m down) → ForeArm (6 cm on) → Hand, so the poser's forearm is
+  `Elbow_*`; his leg is LegBase → UpLeg (the hip) → `Main_Knee_*` (0.48 m down) → Leg (6 cm on) → Foot → ToeBase, so the calf is
+  `Main_Knee_*`. Fingers: IndexFinger/MFinger/Pinky/SubPinky/Thumb. Dots of his own for the wings (swing, fold, inner feathers), the
+  tail (root, middle, toward the end, tip) and the jaw. No loose bones (`SAM_FOREST` empty). Storage all his own (`scg*`).
+- **HIS FILE IS PACKED** (`tools/glbquant.py`: int16 positions/normals/uvs across the range in each primitive's extras, `bwQ`). The
+  game unpacks it in `bwDequant`; a page that loads the GLB with a bare GLTFLoader draws the packed values raw — his body a heap of
+  giant shards, his eyes two white ovals metres tall, the skeleton's dots fine. The page carries a copy of `bwDequant`. Any other
+  page that loads a game model needs it too.
+- **His moves from the game** (`tools/scgcap.js` → `tools/poses/scg_game_moves.json` + one `scg_move_<clip>.json` a move): his file
+  has four clips, the game plays 24 (the retargeted pack, the owner's kept sprint/climb/death, retimed). Each action posed on the
+  CLIP ALONE (`u.mixer.rawUpdate`) at 30/s — what plays before the life layer, `kingPersona`, the wings/tail life and the axe's hold,
+  which all go on top of a saved move as they do of his own. His clips key every bone's place as well as its turn (all scales 1):
+  the places are kept as `pos`. The page lays the floor grid at his toes (his rig's ground is not y = 0).
+- **Checked** (`tools/scgposecheck.js`, PB_PAGE=scourge_pose.html): 24 moves, off the game 0.13–0.82° mean; the worst (to 58°) only
+  at the snaps of the blows and the loop seam, where the bake's smoothing rounds them. A wing turned 0.6 rad exported 34.4° off.
+- **In the game** (`scgAnimsWant` with his room's fetch, `scgAnimsSwap` first thing in `kingDrive`, and his blows measured only after
+  it, so their contacts are the owner's): each saved clip replaces the action at its own retimed length, every alias repointed (the
+  idle is idle, idle2, roar, roar2, calm and kIdle), the clip's own place tracks kept, and a bone the clip never keyed gets a track
+  only where the owner turned it. `assets/scourger-anims.json` ships empty; `serve.py` lets the poser write it.
+  `tools/scgswap.js`: the saved idle laid on, the wing 0.00° off the save; with the empty file nothing laid and he hunts as before.
