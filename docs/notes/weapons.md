@@ -3729,3 +3729,43 @@ within 40 m of her every blow's ray (`nearestSolidHit` → `shipBladeHit` → `s
 headings and swings once: as merged, every call THROWS; fixed, wood/metal at 1.3–3.7 m and the blow is fine.
 - `swingWreck` missed it: its blows never reached her walls (SWALL 0). A probe of a hit path must show a hit.
 - Any new site index walked by `siteBladeHit` must either carry every array the walk reads or be guarded where it is read.
+
+## 2026-12-12 — the strong knight's hammer: held at the butt, wider, heavier
+The owner: "the hammer is the wrong way look up how hammers are held and swung make it seem drastically more impactfull then the mace
+and swing way wider" · "give hammer in dev mode".
+- **Which way it was.** His `Maul` lies across its file's box on a diagonal (axis (0.74, 0.11, 0.66)); the box's longest side ran it in on
+  a slant and the "wider end" test then cut the head and the pommel alike. `stkHammerBuild` now takes the principal axis of the points
+  (1.20 of his units → 2.0 m in the world), the head as the end whose last tenth spreads wider (0.22 against the pommel's 0.04), and
+  turns the head's own long way onto the frame's Z, the way an overhead travels. `tools/hammershape.js` (built alone; its stills came out
+  2×1 — the renderer was not yet sized when it ran: measure from the file instead, as the note's numbers were).
+- **Held as a maul is** (a sledge or maul: lower hand at the butt, the upper sliding down to it through the blow): `HAMMER_LEN` 1.30,
+  `HAMMER_GRIP_Y` 0.85, the hand a hand's breadth off the butt (the mace is held at its middle). The guard shifts the grip to the neck
+  by `gripY`, so it reads as a bar across the view — checked.
+- **Wider**: per-item `arcK` (1.6) in `maceCrush` scales the cock and the through's roll and side ABOUT THE BLOW's (`MACE_MK`), so the head
+  still crosses the crosshair at the hit (measured 0.02, 0.05), and raises the cock's pitch and yaw a little; `slamArcK` (1.4) in
+  `maceHoldPose` and the release lift in `maceSlamTrack` (×k²). Heavy: head from x 1.94 (off the right edge, behind the shoulder) to
+  −0.62, −1.22 out the lower left; the mace's 0.97 → −0.27. `tools/hamswing.js` (`&it=mace,hammer&kinds=click,heavy,slam&guard=1`).
+- **Heavier**: `impactK` 1.6 on the mace's landing block and on `maceGround`; `heft` 2.4 (creatures' hit-confirm, `weaponHeft`); `hitStopK`
+  0.16 on a kill; `waveK` 1.6 (the slam's ring 1.6× as wide, from a 51 % charge); `reachK` 1.12; and `hammerImpact` on top — `shakeBoost`
+  (a multiplier on the shake past the trauma cap, decays 1.6/s; 1.6 on a full slam), the boulder pitched down, `sfxSlam`, bone cracks in
+  flesh, a kill thud and two layers of dust/sparks on a slam. A ground slam measured: trauma 1.0 / hitstop 0.12 / fov 9.1 / dip 0.18 /
+  boost 1.6 against the mace's 0.77 / 0.075 / 5.5 / 0.11 / 0. The mace untouched (every knob is the item's).
+- In `devGrantWeapons` (and its strip), built from his file when it is first had (`stkHammerTick` asks `inventory.includes`).
+- **Later the same day**: "have the hammer swing a little slower and heavier also make it a straight swing it moves all erratic too much.
+  the glint is also wrong" → `arcK` widens ONLY the roll (the turn about the vertical; 0.3 of it behind the blow, all of it after), no
+  side shift, pitch or yaw: the first try's cock lay flat off the right edge and stood up on the way to the blow — the twist — and kept
+  the head off screen through the whole charge, so `updateGlint` (the lip, then the haft, for the first point in shot) lit the handle.
+  `slamArcK` 1.12. `swingK` 1.8, `windRate` 0.5, `slamRate` 0.29. `tools/hamswing2.js` logs the haft's on-screen angle per frame (a
+  twist is a jump in it) and the glint's distance from the head while a charge is held.
+- "stop the leaning when swinging the hammer its annoying" → `noLean`: no `maceLean` view roll and no `hitRoll` on its connects.
+- **Its icon** ("fix hammer icon", "make the head of the hammer be top right corner in the icon also fix the icon to the right above
+  inspect"): `hammerIcon` (`iconModel`, `iconV` 3, `iconRot.flip`) — the mesh at 0.62 its length and 1.35 its thickness, its iron lifted
+  ×1.8 with a warm emissive, so the head reads on the paper. The pack's preview drew it a speck because the turn was on a node and the
+  mesh's own box was the slanted haft's fat one (`pvBox` fits by geometry boxes): `stkHammerBuild` now BAKES the turn into the points.
+  `pvProfile` stands it (`has('hammer')`, metal, glint). `tools/hamicon.js`.
+- **Invisible after a load** ("the hammer went invisible when loading the checkpoint for well man make this never happen for any weapon
+  at any checkpoint if you have it"): built out of `strong-knight.glb`, ranked by his court (1085 + ext m) — at the well its parse waited
+  in the far rest. `PACK_FILES` is now top-level (was inside `BW_FROM`) with the hammer in it; `heldFilesSoon` asks every carried
+  thing's files `bwSoon` on `addToInventory`, `toggleEquip`, and a 1 s watch (a weapon in hand with no mesh); the hammer's own load is
+  `bwGlb(..., urgent)` (new 4th argument → `bwParseLater`'s near chain). Note `bwSoon` only helps a file whose buffer has not arrived:
+  once arrived, its parse is on the near or far chain by the reach it had then. `tools/hamckpt.js`.

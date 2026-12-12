@@ -46,7 +46,7 @@
   <h1>Scourger Poser <button id="fold" title="Fold the panel">–</button></h1>
   <div class="body">
     <p><b>Drag an elbow</b> (big teal dots) anywhere — the shoulder and the hand stay put. <b>Drag a dot</b> to move that part. Yellow dots on the arms roll the upper arm or the forearm (drag sideways). <b>Elbows and knees</b> (big dots): drag up to bend, down to straighten. The dot half way down an arm or leg swings it from the shoulder or hip; a wrist or ankle dot swings the forearm or shin; the knuckles and toes bend the wrist and ankle.</p>
-    <p><b>The maul</b> (blue) rides in his right fist: drag its head (or W/A/S/D, Q/E) to turn it there. <b>Maul: loose</b> lets it go — then drag its grip to move it anywhere; <b>in his fist</b> takes it back where it is.</p>
+    <p><b>The axe</b> (blue) rides in his right fist: drag its head (or W/A/S/D, Q/E) to turn it there. <b>Axe: loose</b> lets it go — then drag its grip to move it anywhere; <b>in his fist</b> takes it back where it is.</p>
     <p><b>Space</b> plays and pauses the move. <b>W / A / S / D</b> turn what you picked, <b>Q / E</b> twist it (Shift: fine). <b>A / D</b> with a leg's dot picked twist the whole leg at the knee; the <b>heel</b> dots rock and turn a foot on its heel. <b>Drag empty space</b> to turn the view, <b>right-drag</b> to slide it, <b>wheel</b> to zoom.</p>
     <p>Picked: <span id="sel">nothing</span></p>
     <div class="row"><button id="spin" title="How a drag turns a joint">Drag: point it</button><button id="twL" title="Twist left (Q)">⟲ Twist</button><button id="twR" title="Twist right (E)">Twist ⟳</button></div>
@@ -75,7 +75,7 @@
     <select id="moves"><option value="">— a pose —</option></select>
     <div class="row"><button id="undo" title="Undo your last edit (Cmd+Z)">Undo last edit</button><button id="redo" title="Redo (Shift+Cmd+Z)">Redo</button><button id="reset">Your hold</button></div>
     <div class="row"><button id="mirLR">Left → right</button><button id="mirRL">Right → left</button></div>
-    <div class="row"><button id="follow">Maul: in his fist</button><button id="fist">Back to his grip</button><button id="maul">Hide maul</button></div>
+    <div class="row"><button id="follow">Axe: in his fist</button><button id="fist">Back to his grip</button><button id="maul">Hide axe</button></div>
     <div class="row"><button id="copy">Copy pose</button></div>
     <div id="msg"></div>
     <textarea id="out" readonly></textarea>
@@ -135,8 +135,8 @@ const DOTS = [
   // (more on the arms, the owner: "morre arm joints i mean")
   ['Right upper arm — drag sideways to roll it in the shoulder', 'UpperArm_R', 'UpperArm_R', 'twist:Forearm_R:0.75'], ['Left upper arm — drag sideways to roll it in the shoulder', 'UpperArm_L', 'UpperArm_L', 'twist:Forearm_L:0.75'],
   ['Right forearm — drag sideways to turn the hand over', 'Forearm_R', 'Forearm_R', 'twist:Hand_R:0.5'], ['Left forearm — drag sideways to turn the hand over', 'Forearm_L', 'Forearm_L', 'twist:Hand_L:0.5'],
-  ['Maul grip', 'Weapon_R', 'Weapon_R', 'grip'],
-  ['Maul head', 'Weapon_R', 'Weapon_R', 'maul'],
+  ['Axe grip', 'Weapon_R', 'Weapon_R', 'grip'],
+  ['Axe head', 'Weapon_R', 'Weapon_R', 'maul'],
   ['Sword — drag to turn it any way in his hand (Q/E twist the blade)', 'SwordTip', 'SwordGrip'],
   ['Sword handle — drag to slide the sword in his hand', 'SwordGrip', 'SwordGrip', 'handle'],
 ];
@@ -854,10 +854,10 @@ function redo() {
 $('undo').onclick = undo; $('redo').onclick = redo;
 let ownerHold = null;
 $('reset').onclick = () => { if (ownerHold) { remember(); putPose(ownerHold); save(); msg('Back to your hold.'); return; } remember(); for (const [o, q] of restQ) o.quaternion.copy(q); pelvis.position.copy(restPel); maulToFist(); model.updateMatrixWorld(true); save(); msg('Back to his rest pose.'); };
-$('fist').onclick = () => { remember(); maulToFist(); save(); msg('The maul is back in his grip as he holds it.'); };
+$('fist').onclick = () => { remember(); maulToFist(); save(); msg('The axe is back in his grip as he holds it.'); };
 $('follow').onclick = () => {
-  M.follow = !M.follow; $('follow').textContent = 'Maul: ' + (M.follow ? 'in his fist' : 'loose');
-  if (M.follow) { maulFollow(); save(); msg('The maul follows his fist again, held as it is now.'); } else msg('The maul is loose: drag its grip to move it anywhere.');
+  M.follow = !M.follow; $('follow').textContent = 'Axe: ' + (M.follow ? 'in his fist' : 'loose');
+  if (M.follow) { maulFollow(); save(); msg('The axe follows his fist again, held as it is now.'); } else msg('The axe is loose: drag its grip to move it anywhere.');
 };
 function save() { try { localStorage.setItem('scgPoseLast', JSON.stringify(pose())); } catch (e) { /* */ } }
 
@@ -887,7 +887,7 @@ function mirror(from, to) {
 }
 $('mirLR').onclick = () => mirror('L', 'R');
 $('mirRL').onclick = () => mirror('R', 'L');
-$('maul').onclick = () => { if (!maul) return; maul.visible = !maul.visible; $('maul').textContent = maul.visible ? 'Hide maul' : 'Show maul'; };
+$('maul').onclick = () => { if (!maul) return; maul.visible = !maul.visible; $('maul').textContent = maul.visible ? 'Hide axe' : 'Show axe'; };
 $('fold').onclick = () => { const m = $('ui').classList.toggle('min'); $('fold').textContent = m ? '+' : '–'; };
 
 // ---- poses: put one on him, and read his
@@ -1114,14 +1114,22 @@ function samOwnSmooth(o, R, kk) {
   const KS = [...new Set((ANIM.keys[ANIM.cur] || []).filter((k) => k.bones[o.name]).map((k) => Math.round(k.t * N) % N))].sort((a, b) => a - b);
   if (!KS.length) return S;
   const q = (A, s) => new THREE.Quaternion(A[s * 4], A[s * 4 + 1], A[s * 4 + 2], A[s * 4 + 3]);
-  const C = KS.map((s) => q(R, s).multiply(q(S, s).invert()));
-  const out = new Float32Array(S.length), c = new THREE.Quaternion();
+  // (the owner, of the Scourger's block: "make his weapon glitch around less" — eased into and out of every key, eight elbow keys in a
+  // fifth of a second stopped his arm eight times and the axe on it jerked; one curve through them now, still exact at each, and keys
+  // a frame or two apart, which snapped, taken as one)
+  const G = []; for (const k of KS) { const g = G[G.length - 1]; if (g && k - g[g.length - 1] <= 2) g.push(k); else G.push([k]); }
+  const qLog = (c) => { if (c.w < 0) c.set(-c.x, -c.y, -c.z, -c.w); const sn = Math.hypot(c.x, c.y, c.z), an = 2 * Math.atan2(sn, c.w); return sn < 1e-9 ? [0, 0, 0] : [c.x / sn * an, c.y / sn * an, c.z / sn * an]; };
+  const qExp = (v) => { const an = Math.hypot(v[0], v[1], v[2]); if (an < 1e-9) return new THREE.Quaternion(); const k = Math.sin(an / 2) / an; return new THREE.Quaternion(v[0] * k, v[1] * k, v[2] * k, Math.cos(an / 2)); };
+  const P = G.map((g) => { const v = [0, 0, 0]; for (const k of g) { const l = qLog(q(R, k).multiply(q(S, k).invert())); for (let x = 0; x < 3; x++) v[x] += l[x] / g.length; } return v; });
+  const TM = G.map((g) => g.reduce((x, y) => x + y, 0) / g.length), n = P.length;
+  const MT = P.map((_, i) => { const a = (i - 1 + n) % n, b = (i + 1) % n, dt = ((TM[b] - TM[a] + N) % N) || N; return [0, 1, 2].map((x) => (P[b][x] - P[a][x]) / dt); });
+  const out = new Float32Array(S.length);
   for (let s = 0; s < N; s++) {
-    let i = KS.length - 1; for (let k = 0; k < KS.length; k++) if (KS[k] <= s) i = k;
-    const a = KS[i], b = KS[(i + 1) % KS.length], gap = ((b - a + N) % N) || N, u = ((s - a + N) % N) / gap;
-    const e = u * u * (3 - 2 * u);   // (eased out of one of your moments and into the next)
-    c.slerpQuaternions(C[i], C[(i + 1) % KS.length], KS.length === 1 ? 0 : e);
-    const r = c.clone().multiply(q(S, s)); out.set([r.x, r.y, r.z, r.w], s * 4);
+    let i = n - 1; for (let k = 0; k < n; k++) if (TM[k] <= s) i = k;
+    const j = (i + 1) % n, a = TM[i], b = TM[j], gap = ((b - a + N) % N) || N, u = ((s - a + N) % N) / gap, u2 = u * u, u3 = u2 * u;
+    const h0 = 2 * u3 - 3 * u2 + 1, h1 = (u3 - 2 * u2 + u) * gap, h2 = -2 * u3 + 3 * u2, h3 = (u3 - u2) * gap;
+    const v = n === 1 ? P[0] : [0, 1, 2].map((x) => h0 * P[i][x] + h1 * MT[i][x] + h2 * P[j][x] + h3 * MT[j][x]);
+    const r = qExp(v).multiply(q(S, s)); out.set([r.x, r.y, r.z, r.w], s * 4);
   }
   return out;
 }

@@ -13,6 +13,7 @@ const u = b.KING.u, S = b.scgAnimsS();
 log('measured', !!(u && u.kgMeasured), 'after', i, 'frames | swapped', S.swapped, '| laid', S.laid, '| blows', b.KING.blows ? Object.keys(b.KING.blows).length : '?');
 const a = u.clips.idle, c = a.getClip();
 log('idle is the owner\'s:', !!c._scgBaked, '| aliases on it:', Object.keys(u.clips).filter((k) => u.clips[k] === a).join(','), '| tracks', c.tracks.length, 'of', c._scgOrig ? c._scgOrig.tracks.length : '-');
+log('his own moves laid from the save:', Object.keys(u.clips).filter((n) => u.clips[n].getClip()._scgBaked).join(',') || 'none');
 if (X) {
   const all = [...new Set(Object.values(u.clips))];
   for (const x of all) { x.enabled = false; x.setEffectiveWeight(0); } a.play(); a.enabled = true; a.setEffectiveWeight(1); a.time = 0.3 * c.duration;

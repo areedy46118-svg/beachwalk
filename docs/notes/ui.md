@@ -1820,3 +1820,8 @@ carries the state. Probe `phoneVm` draws both through the game's own `iosScreen`
   34 px (the spare 19), scaled by `--hud` like `#seadrop` (which sits in the same corner only while the Sea is held).
 
 - **Ammo, bigger again (2026-12-11, "make the ammo a little bigger and each number the same color")**: `#ammo` 42px, its reserve `<i>` 28px in the SAME colour (the 0.6 opacity is gone).
+
+## 2026-12-11 — shooting the merchant is hitting him (`traderShot`)
+"make shooting the merchant have the same reaction as hitting him": a round went through him as through air. `traderShot(o, d, far)`
+tests the line against the same column the blade's test uses (`traderStrike`, 0.36 m round him, his feet to his height), up to what the
+round met first; the .44's pass 0 and each pellet of the sawn-off ask it, and he is struck once (`traderStruck`): the line, then the gun.

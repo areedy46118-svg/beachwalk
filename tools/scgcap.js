@@ -21,7 +21,10 @@ const NICE = { idle: 'Idle', walk: 'Walk', kSprint: 'Sprint to the pillar', plun
 const nice = (k) => NICE[k] || k.replace(/^([a-z])/, (m) => m.toUpperCase()).replace(/([a-z])([A-Z])/g, '$1 $2');
 const list = [], SC = {}, moved = new Set(), all2 = [], REST = new Map(); let scVar = 0;
 M.traverse((o) => { if (o.isBone) { all2.push(o); REST.set(o, o.position.clone()); } });
+// `&only=sFly,sLand`: just those moves re-taken, each put into the list in its old place (the rest of the list as it was)
+const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').filter(Boolean);
 for (const { name, a } of acts) {
+  if (ONLY.length && !ONLY.includes(name)) continue;
   const c = a.getClip(), dur = c.duration; if (!(dur > 0.05)) continue;
   const tracked = new Set(); for (const tr of c.tracks) { const d = tr.name.lastIndexOf('.'); if (tr.name.slice(d + 1) === 'quaternion') tracked.add(tr.name.slice(0, d)); }
   const bones = []; M.traverse((o) => { if (o.isBone && tracked.has(o.name)) bones.push(o); });
@@ -42,9 +45,16 @@ for (const { name, a } of acts) {
   list.push({ name: A.name, clip: name, file: file + '.json', dur: A.dur, ok: r.status });
   log('  ', name, '→', A.name, dur.toFixed(2), 's,', bones.length, 'bones turned,', N + 1, 'frames, saved', r.status);
 }
+if (ONLY.length) {
+  const L = await (await fetch('/tools/poses/scg_game_moves.json?' + Date.now())).json();
+  for (const x of list) { const i = L.list.findIndex((y) => y.clip === x.clip); x.name = i >= 0 ? L.list[i].name : x.name; if (i >= 0) L.list[i] = x; else L.list.push(x); }
+  const r2 = await fetch('/tools/poses/scg_game_moves.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(L) });
+  log('put into the list', r2.status, '|', list.map((x) => x.clip + ' ' + x.dur + ' s').join(', '));
+} else {
 const order = ['idle', 'walk', 'kSprint', 'plunge', 'rear', 'wallRun', 'kShock'];
 list.sort((x, y) => ((order.indexOf(x.clip) + 1) || 99) - ((order.indexOf(y.clip) + 1) || 99));
 log('scales off 1:', Object.keys(SC).length, Object.keys(SC).slice(0, 8).join(','), '| varying by up to', scVar.toFixed(4), '| places moved:', moved.size);
 const scales = {}; for (const n in SC) scales[n] = SC[n].map((x) => +x.toFixed(5));
 const r = await fetch('/tools/poses/scg_game_moves.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'the Scourger, the desert final boss: each move as his mixer plays it before the game\'s layers, sampled by tools/scgcap.js', scales, list }) });
 log('posted the list', r.status, '|', list.length, 'moves');
+}

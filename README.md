@@ -1073,7 +1073,9 @@ one says as it lands behind Myles (`assets/garg-drop1.m4a`) are the owner's own
 The paladin's voice in the farmers' fight (`assets/pal-attack1–9.m4a`, `pal-hurt1–9`,
 `pal-phrase1–4`, `pal-die1`) and Myles's (`assets/myles-grunt1–13.m4a`, `myles-talk1–2`,
 `myles-die1`) are the owner's own "PALADIN …" and "MYLES …" bounces, cut the same way
-(Myles's death kept whole, its breaths and all).
+(Myles's death kept whole, its breaths and all). The strong knight's (`assets/stk-attack1–12.m4a`,
+`stk-hurt1–15`, `stk-phrase1–8`, `stk-off1–3`, `stk-die1`, `stk-kill1`, and his scene's seven `stk-cut-*`) are the
+owner's "STRONG KNIGHT …" bounces, cut by `tools/stk_voice_pack.py`.
 
 Three of the red alien's moves — the compass kick, the side handspring and
 the knockdown — are Mixamo animations (Adobe), retargeted onto his rig by
@@ -2060,6 +2062,10 @@ redistribute and are credited as such.
 **Sand 03** — the beach and the sand wall (`assets/sand-diff.jpg`, `assets/sand-bump.jpg`, built by `tools/sand_pack.py`).
 
 [Sand 03](https://polyhaven.com/a/sand_03) by Poly Haven, CC0.
+
+**Tiles 130** — the crater the strong knight's slams leave in his court's paving (`assets/stk-crater.webp`, `assets/stk-crater-n.webp`, built by `tools/make_stk_crater.py`).
+
+[Tiles 130](https://ambientcg.com/view?id=Tiles130) by ambientCG, CC0.
 
 **Low Poly Night City Building Skyline** — the city over the sand wall (`assets/skyline.glb`).
 

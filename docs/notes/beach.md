@@ -4452,3 +4452,63 @@ tribe's bones and stick stay. NOTE the owner once said "no ring of stones" (2026
   non-unit quaternions — arms metres long.
 - **The trail to his door wider** ("make the light path to elvedors wider"): `elvTrailHW(s, total)` — 0.80 m half width -> 1.28 (2.6 m
   across), capped at `ELV_PATH_HW − 0.12`, narrower over the yard to the steps' width. `__elvTrailNarrow` (before the build) the old.
+
+## 2026-12-11 — the call: his hands in the room's pixel, where they touch, a hand-held head
+The owner chose "1 2 3" of: the hands in the room's own look, shadows and light on them, a hand-held camera. He had asked before
+(2026-11-19) for the sketchbook NOT to be retro, so the book and the flips stay sharp.
+- **`TB.rtHand`**: `IC.paint` (the left hand, the turning pages, the squirt) and `IC.ear` (the right hand) are drawn into a half-float
+  target of their own, cleared transparent, after the sharp things in `TB.rtHi` (the still book, the syringe, the reprise's book).
+  The post lays it over them averaged to the room's pixel (four taps in the cell, `handRetro`) and DITHERED with the room (the
+  Bayer step's exemption is `rtHi.a·(1−hand.a) + hand.a·(1−handRetro)`). `handRetro` eases 1→0 at 57.2–57.45 s, while his left
+  hand is out of the shot (`IC_LIN`), so the flips' pages read; the ear hand is pixelated in its own shader always. The pillar's
+  fade exemption reads `max(o.a, h.a)` (the ear hand moved targets).
+- **Light wrap**: the room two room-pixels outside his hand, ×0.22, added at its edge, plus a cold rim ×0.3 on lightning. At ×0.55
+  it drew a pale line round his black sleeve.
+- **Contact shadow**: `icBlit`'s shadow array takes a 5th value — a tight dark pass (+1.2, +1.6 view px, blur 1.1) under the soft
+  one; 0.5 under the still book, 0.42 under his hand on the table, none when he holds the syringe up.
+- **The hand-held head** (`IC_DRIFT` 1.5, ×`__icDriftK`): a yaw and a breath of about a tenth of a degree, eased in after the glide
+  and out before the push. The breathing was taken out on 2026-11-19 for crawling edges, so it was measured: `tools/probes.js
+  callDrift` (`&k=`, `&n=`, `&t=`) draws the desk along the drift's clock and counts pixels changing more than 60 a frame on
+  average — 0 of 921,600 at k 0, 1 and 2 (mean change 0.007 / 0.078 / 0.137). At k 1 the sway was under a room pixel.
+- `callShots &old=1` (`__icHandOld`): the hands as before, for a still beside the new.
+
+## 2026-12-11 — the fire's ember bed without its crack lines; Elvédor's path wider; no hand prints
+- "take out the orange squiggle lines they look corny" (a still of the beach campfire): the ember bed's shader drew thin glowing seams
+  between crust plates (`crack` = `pow(1 - |n*2-1|, 5..7)`), read as orange squiggles under the logs. The heat is in soft coals now:
+  `crack` = `smoothstep` patches of the same noise, no lines.
+- "make the light sand to elvedors just a little bit wider again": `elvTrailHW` base 1.28 → 1.42 (its cap `ELV_PATH_HW - 0.04`).
+- "take these puppet hand prints out": `buildHouseDressing` lays no hand (kind 0) any more; each still counts, so the child's drawing
+  keeps the wall it had (`window.__elvHands` puts them back for a look).
+
+## 2026-12-11 — the marionette's hands ON the swing's ropes (`marHandOnRope`)
+"make the marionettes hands hold the ropes on the swings better its off a little". `marReach` put his WRIST exactly on the rope (0.0 cm,
+`tools/marhands.js`) and the open hand went on past it. He has no finger bones; so the reach is aimed again at the rope point set back
+36% of the forearm's length along it, and the hand bone is turned to point from the wrist at the rope. Measured after: palm on the rope
+0.0 cm, wrist 3.9 / 4.8 cm off it; stills `handLa/Lb/Ra/Rb` show the hands closed on the rope, not past it.
+
+## 2026-12-11 — "i just froze coming out of elvedors cellar and walking towards the swing": not reproduced
+`tools/celfreeze.js` (dev off, real rAF; `&real=1` goes out through `startCellar(-1)` as the stairs do): ~1270 frames from the cellar's
+door to the swing, all four waypoints reached, no frame over 24 ms.
+
+## 2026-12-11 — the call's syringe lies still, and turns smoothly in his hand
+The owner: "improve the syringe it moves around all crazy in the cutscene and moves when not even touched". Measured with
+`tools/probes.js syrTrack` (`&a=`/`&z=` the call's seconds, `&pens=1` dumps `IC.meta.L.pen`): each frame at 30 fps, held or
+not, its middle in mm, heading and tilt, and its screen place against a fixed point of the table.
+- **Not the drift, not the sharp pass**: against the table it held within 0.2 px through 36–41 s with `IC_DRIFT` on. It is
+  a world object drawn by the same camera; only `TB.rtHi`'s finer pixel differs from the room's.
+- **On the table it was the clip's pen track**: frames 7–8 (his fingers over its end) moved it 36 mm, 9–20 had it 30 mm off
+  b1, 88–95 slid it as his hand left, the flip clip (119+) has its own spot. Now, not held, it is b1 until `IC_SYR_DOWN`
+  (45.4, `IC_LSEG`'s put-down) and pen 95 after (`IC_REST` is gone).
+- **Held, the needle flipped**: `icPoseSyringe` solved the depth between the pen's two ends each frame and took the smaller
+  root; turned toward him the choice flipped — 60° in a frame, twice round 180°. Now the root nearer last frame's direction
+  (`userData.dir`) is taken and the turn is eased twice (`userData.q1`, `IC_SYR_TURN` 9); the place still follows his
+  fingers at `IC_SYR_EASE` 16. Max turn a frame 63° → 6.9°, turns over 10°: 25 → 0.
+- **Let go it settles** (`userData.settle`, `IC_SYR_SET` 9, ~0.5 s) onto pen 95 — it had jumped 176 mm in one frame. Then
+  still to the end (72 s).
+
+## The well man: a longer stare, closer (2026-12-12)
+"the well man should look at you a lil longer before hitting have it zoomed on his face more too" → `wellStalk.stare` 2.4–3.2 s (was
+1.3–2.1; 3.6–7.0 was "too long" on 2026-11-28), `dialogFov` 24 (was 34). And the card over it on a checkpoint load ("also need to fix
+this loading here its bad", a still: LOADING 1% over the well man in the open): the near part of a checkpoint by its files is in
+before the count moves, so it read 1 % and faded out over the scene. `updateBootHold` now runs the count on the clock as well
+(0.92·(1−e^(−t/3 s))) and `loadPctDone` sets 100 % and clears it in 0.2 s (`#loadpct.done`). `tools/hamckpt.js` logs the card.

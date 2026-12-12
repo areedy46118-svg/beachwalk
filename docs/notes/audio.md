@@ -1093,6 +1093,15 @@ decoded while you are on the island (`updateLoopSongs`' `inKeep` line) — if it
   sleeps ran ~5 s of game for 40 "seconds" of frames and he never landed — wait on `performance.now()`. Not reproduced in any path
   (fresh, skipped, death reload); asked the owner whether his game had been reloaded since the song went in.
 
+- **The crawl louder (2026-12-11, "make crab crawling sounds louder")**: `CRAWL_GAIN` 0.075 → 0.2 (+8.5 dB, still under the pack's clatter at 0.5) and `CRAWL_FAR` 26 → 32 m.
+
+**THE STRONG KNIGHT'S OWN VOICE (2026-12-12).** Seven bounces → 47 files, 1.1 MB, by `tools/stk_voice_pack.py` (the farmers'
+packer's levelling and AAC, but each bounce its own shortest silence: 0.22 s for the attacks — one 4.2 s take was two grunts 0.24 s
+apart — 0.25 the hurts, 0.35 the phrases, so a breath inside a line keeps it whole). The cutscene bounce is cut by hand into seven
+named beats (`stk-cut-open/reveal/throw/laugh/kick/walk/stomp`), its 0.16 s blip at 15.2 s kept with the laugh. Banks `stkAttack`
+(12), `stkHurt` (15), `stkPhrase` (8), `stkOff` (3), `stkDie`, `stkKill`, `stkCut*`. A `farmVox` role can now be closed by
+`R.when(V)` (his phrases once a plate is off).
+
 ## 2026-12-11 — the music test went deaf with a Chrome update
 After the machine's Chrome updated (159.0.8154.58 on disk, the owner's own window showing "Finish update"), `tools/musictest.sh`
 failed EVERY scenario with peak 0 — `restart` too, and the last pushed commit too (run from a `git archive HEAD` copy): the songs

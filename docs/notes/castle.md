@@ -4300,3 +4300,142 @@ knight a little harder of a fight."
   one-way faces and mirrored meshes were checked and ruled out): \`jphPropTake\` made a 6.3 m table a half-metre ball (\`jMaxExt\`, notes in
   items.md). With its hull it rests (0.1 mm) and a click carries it 18 cm with no tilt. \`tools/probes.js\` thrKnock prints a table's body
   frame by frame after a push.
+
+## 2026-12-11 (later) — the toss harder, the heap a mound, the pack's swords in it, the maul off his face
+- "make him toss the farmers harder too": `stkVicThrow` 14 → 22 m/s, spin 7–11 → 12–17 rad/s; the strike's blood 60 → 90 drops, its
+  shake 0.09 → 0.13, trauma up.
+- "improve the look of the body pile as well": a 9.6 m straight cone to a point read as a tree of men. `stkPileR` is a mound now —
+  full flanks, a rounded top (`(1 - t^1.8)^0.7 · (1 - 0.12t)`), 7.2 m, its outline bulging at different heights — and `stkPileSlope`
+  gives the face's lie (out of it, down it) to the men (`stkPileBuild`), the thrown man (`stkVicHit`) and anything laid on it. The men
+  spread more evenly up it (`t = rnd^1.15`), each a little off the face's lie, and the last seven of each file lie on the paving round its
+  foot, along it (not out from it: the solids ring stops you at its edge).
+- "the swords stuck in the ground have no textures and look fake use a good model": the heap's 22 swords are the farmers' own three out
+  of `farm-weapons.glb` (`farmWeaponsLoad`), point down (the pack lies pommel at 0, point at `ex.hi` up +y: turned over, a tenth sunk);
+  `stkSwordGeo`'s boxes only if that file never comes.
+- "his weapon blocks his eyes in the cutscene of him turning around … just angle the weapon so it doesn't do this in the moment": on his
+  back the maul's upper end stood past the shoulder he looks back over, across the slit through the crash, eyes and pull. `stkMaulOnBack(u,
+  tilt, drop)` rolls it across his back about his front through its middle (`stkMaulBackAt`) and lowers it 0.3 m. The roll is picked
+  per frame by the scene's own camera (`stkMaulClear`: of 0, ±0.5, ±0.9, ±1.3 rad, the one whose haft — 7 points tip to hilt nearer than
+  his eyes — is furthest by angle at `stkCam` off the line to his eyes; it changes only for one 0.02 rad better, and is eased at 2.5 rad/s),
+  in with the head turn, held to the turn, out over it. Measured (`tools/stkdraw.js &cam=1`, `window.__mclDbg` logs the scores): his body
+  faces away there, his head turned back, so the maul on his back is BETWEEN them — 0.5 rad clears the line in the crash, the slit and the
+  eyes, 1.3 in the pull; the stills show the slit clear.
+  TRAP: the first two tries did nothing at all. `stkMaulClear` and `stkMaulBackAt` need `u.stkGrip.tip`/`.hilt`; the grip is made by the
+  fight's `stkGrip`, which has not run in his scene, and `stkGripInit` never returned `hilt`. Both early-returned on every frame. The
+  scene now makes the grip itself and `stkGripInit` returns `hilt`.
+- "the strong knight isn't holding his weapon or drawing it properly like he used too": under the scene's pose his mixer had been running
+  the hold (the maul in both fists); the frame the draw began the kind's crossfade showed that hold under `gDraw` (at 12.3 s gDraw weight
+  0.31). Now every other action is stopped and `gDraw` set to weight 1 that frame. After the throw his empty right arm no longer
+  returns to the hold: `stkArmsHang` lays it down by his side (weight 1 - follow), and both arms ease from hanging into the draw over
+  0.3 s. Side stills (`tools/stkdraw.js`): arm down at 11.6, up over the shoulder 12.6–12.9, the maul out overhead 13.3, in both hands
+  14.8, gDraw at weight 1.00 from its first frame.
+
+### The maul in his hands again; his hand on the man's neck; the heap's bodies; his fight; a photographed crater (2026-12-11)
+
+- "it looks nothing like those his weapon isnt even in his hands": NONE of his moves places the maul's bone (`b_MF_Weapon_R`, a child
+  of `Hand_R`) — the retargeted takes carry no weapon bone (22 bones), his saved ones only turn it — so it stayed wherever it was last
+  put, and `stkMaulOnBack` (the scene with the man) put it on his back and nothing put it back. `stkWbHome` (its place in his fist, at
+  load), `stkMaulHome` every fight frame not of the tableau, and through the scene's draw it leaves his back at `stkDrawGrabT` (the
+  draw's moment his hand is nearest the back mount — 0: the draw starts with his hand on it). Measured (`c13Teleport`, the scene
+  played whole): 1.0-1.3 m from his fist before the draw, 0.20 (home) from the draw on, through the charge, the kick and the fight.
+  TRAP for probes: `b.frame` runs on the real clock (a few ms a step) — a scene of 25 s took ~8,000 steps; give the loop room.
+- "his hand should look better around the neck of the farmer": it was his maul FIST held in front of the throat, the neck hung 16 cm
+  past the knuckles. `stkChokeHand`: each right-hand finger joint let back from the fist toward its bind by `STK_CHOKE` (0.50, thumb
+  0.42) — a C — and the neck hung from inside it (the fingers' middle joints and the thumb's). Fingertips to the neck 0.19-0.21 →
+  0.06-0.08 m (`stkNeckGrip`, a 30-degree lens: at the game's 105 the close-ups were tiny).
+- "THE BODIES ARE FLOATNG": the heap's men were laid 0.07 R + 0.12 + up to 0.22 m out from the core they lie on, nothing reading
+  their own limbs. At build each posed body is read against the core (`stkPileR` x 0.9) and moved in along the face until its nearest
+  point rests on it; the spilled ones set on the stone; the ones a layer down left. `stkHeapLook` stills.
+- "THE STRONG KNIGHT MISSES ALOT ... MORE INTENSE": `stkDodgeFight` (a man circling him at a walk; `&dodge=1` sidestepping or backing
+  off a quarter second into each blow) — he landed 94-100% either way: the misses the owner saw were the maul off his hands. Made a
+  better fighter anyway: the thrust (never chosen before) in his `use`, strings to 3 (4 raging), slam → sweep and thrust → slam chains,
+  `opening` 0.46 → 0.30, `gapRate` 1.12 → 1.45, `aggr` 3.35 → 3.9, `press` 1.0 → 1.2, `speedK` 0.9 → 0.98, `turnMax` 3 → 4,
+  `lungeLead` 0.3 → 0.42, the blows' rates up 5-9 %. Damage as it was. His starts stayed ~18 a minute (something else paces them).
+- "the slam marks he leaves in the ground look way too fake and ai generated find one from the internet": the canvas crater (nine
+  black strokes, rings, specks, unlit) is gone. ambientCG "Tiles130" (CC0, a photographed broken pavement; the 1K-JPG zip, 4.4 MB)
+  → `tools/make_stk_crater.py` → `assets/stk-crater.webp` (55 KB) + `stk-crater-n.webp`: the photo's own gaps (height < 0.58 or AO
+  < 0.8) for the cracks, the middle crushed, the slabs round it shaded as lifted, the edge where whole slabs end; lit
+  (`MeshStandardMaterial`, its normal map). Credited in README. No CC0 crater DECAL exists on ambientCG (searched decal, impact,
+  crater, rubble, broken).
+- A suite's Chrome can outlive its suite (parent pid 1, its check "took longer than 300 s"): it holds the one headless slot forever.
+
+## 2026-12-11 (night) — his scene, rebuilt again: the hurl seen, the kick watched, Myles stomped, the court lit like a film
+The owner: "make when he kicks you you are looking at him while flying into the wood. make you see the impact of the farmers body into
+the pile … make him hit with visual impact with his bones cracking he just disappears now. improve the strong knights cutscene animations
+too the way he throws. have myles be reaching out to you after getting hit to which the strong knight walks over and brutally stomps his
+head into pieces make it as graphic and real as you can. take out myles dialog and song that plays when he dies. after that the fight
+starts. have a better view of myles and the scene too. make the lighting at this section feel more cinematic the whole scene is stale".
+- **Why the man "disappeared"** (measured, `tools/stkcine.js`): let go 1-2 m off the heap's foot at 22 m/s toward 0.2 of its height, he
+  was in its outline 0.13 s after the release (t 10.70 → 10.83) and snapped onto the slope — two frames of a wide shot, dark on dark.
+- **The scene's own clock** (`stkCutTick`): `C.ts` scales everything the scene moves — his mixer, the man (`stkVicStep` reads it), the
+  beats, the lens — eased to `C.tsWant` (0.3 while the man flies, 0.35 for 0.9 s after the boot) and pinned at 0.02 through `C.hold`
+  (a held frame on a hit, real seconds). Sound and screen flashes stay on real time.
+- **The hurl** (`STK_T.wind` 10.95, `throw` 11.2; the beats after it +0.45 s): coil (body round the other way 0.28 of the turn to the
+  heap, leaning back, `stkHoldPose`'s wind-up now up and back over the shoulder), then the whip (to 0.92 of the turn past square, a
+  0.42 m step into it, leaning through: `V.lean` on `Spine_01/03` about his right — a POSITIVE turn about his right is BACK), let go at
+  half the whip. His helm stays on you. `stkVicThrow` aims at 0.66 of the heap's height, 0.55 of its radius in, 15 m/s along the ground.
+- **The hit** (`stkVicHit`): held 0.12 s, then up to speed over ~1 s; `sfxBoneCrack` (made: short bandpassed noise snaps over a knock)
+  twice; `stkVicBreak` bends two or three limbs past their joints and turns the neck too far; `stkVicSlide` takes him 0.3 s down the
+  slope; `bloodCloud`; a bolt behind the heap from the lens (`boltStrike`); the lens punched a third of the way in and narrowed to 30°.
+- **The kick** (`stkCutAct` 'fly'): the view stays on his chest and helm all the way into the stall; no roll (the owner took camera roll
+  out of the game earlier).
+- **Myles** (`stkMylesStomp`, from the 'myles' phase once his ragdoll has landed): thrown 0.75 rad off you at `far` 1.25 (was 0.9 and
+  2.2: six metres, out of the shot behind the stall's boards). His arm comes up toward your eyes (`mnOffer` + `minoReachAt`, shaking),
+  his head turned to you, grunting. The knight walks (1.75 m/s) to the far side of his head from his chest (`M.K`, tried round ±1.4 rad
+  for open paving), lifts the right boot over it (`stkLegIK`: two-bone, knee forward, ankle to a target) 0.7 s, holds, stomps in 0.09 s.
+  `stkMylesHeadSmash`: `stkHeadPieces` cuts every triangle hanging from his head bone's subtree (skinned as posed, `skinDom`) into
+  8.5 cm cells in his own materials darkened and wet, thrown low and out (28 % crushed flat where they are) as `gibs` with `restAt`
+  the court's floor; 26 skull/meat gibs; six sprays, a blood cloud, six `stampBlood`, a spurt from the neck 6 s; the head bone scaled to
+  nothing (`MINO.headGone`, saved as `hg`, `minoHeadGone` every frame). Grind 0.95 s (a second crack), lift, he turns to you and
+  shouts, you get up, the fight. Myles is `stage 'dead'` at the boot — no talk, no song. Laid flat OUTSIDE the scene (`stkMylesChargeStep`,
+  the fallback) the blow kills him (`MINO.killed` → dead once down).
+- **The view**: in the 'myles' phase you come up on your elbows (+0.5 m) and the lens closes to 0.48-0.62 of yours, aimed by beat.
+- **The light** (`stkPyreBuild`, `stkCineK`, `#stk-grade`): four fires on the spilled men at the heap's foot on the arch side
+  (`keepFirePoints`, k 1.15-1.6) and a 15-strong orange light (22 m, `lpAlways` 48) breathing with them; through the scene the moon
+  ×1.55, the ambient and the stone's own glow ×0.66-0.68 (0.4 of that in the fight after); a vignette and grain (CSS, animated only
+  under `body.stk-cine`); bolts at the reveal, the heap and the boot.
+- **Found probing it** (`tools/stkcine.js`, seven runs):
+  - Myles stood up headless with his arms out after the boot: `mnOffer` (the reach) had been crossfaded in over his held
+    `mnFall`, and fading it out left NO action — the bind pose — which `dead` holds. Put back onto `mnFall`'s held end instead (and a restore of
+    `hg` does the same).
+  - His two dropped swords hung in the air where his hands let go, upright, in front of the lens through the whole thing: `minoSwordsStep`
+    runs from his own tick, which `MINO.cutHeld` holds. The scene steps them. And `minoDropSwords`' fixed quarter turn laid a blade down only
+    when it hung from his fist: a blade dropped level from the ragdoll was stood on its point. Now its long axis (the vertex farthest from
+    its middle) is turned onto the ground and it rests on its lowest point.
+  - The pyre built no fires: the heap is one of `c13Solids`, so every spot at its foot overlapped it. The heap is left out of that check.
+    Two fires find room on the arch side.
+  - A `const` read before its line in the same block (`Hb`) threw every frame — the probe's page-error list did not catch it (only the
+    console's "Uncaught" did) and the lens simply stopped moving. Grep chrome.err for `Uncaught` after every probe.
+  - The ragdoll lands him differently each run (feet toward you, or across); the lens moves 0.7 m to whichever open side is farther
+    from his hips (`M.side`), and you get up there.
+  - With the upper arm alone turned (`minoReachAt`) the elbow stayed bent and the fist came to his chest; the forearm is straightened
+    along the same aim, and it is the arm nearer you. The reach has 2.3 s of its own before the knight moves.
+
+## 2026-12-12 — his own voice, harder armour, his hammer yours
+The owner, with seven bounces ("STRONG KNIGHT …", labeled): "use these sounds for the strong knight … the cutscene one at 10 secs
+should be the throw into the pile the laugh after then when running to kick. the last sound in that file should be when he stomps
+myles. he should do the full armor phrases kinda frequent. once the first piece of armor comes off he never does that file again he
+does the other when armor comes off. add his hammer as a weapon you can weild after he dies and drops with octopus ring sound. make it
+the same moveset as the mace but hit way harder" · "replace his old sounds with these new ones" · "'strong knights rare phrases' only
+go when he has full armor on make his armor a little harder to knock off too".
+- **Voice** (`STK_VOX`, `tools/stk_voice_pack.py`; audio.md has the cuts): the kind's `voice.vox`, `rate: 1` (his recordings as
+  recorded; the borrowed farmers' voice at 0.66 is gone). `shout` = RARE PHRASES, closed by `when: stkVoxWhole` once any `A.gone[i]`
+  (`farmVox` now honours a role's `when`); said on `stkPhraseTick` every 7-12 s while he fights, and by the creature code's roar/laugh.
+  `off` in `stkBreak` every piece (force). `die` from `finishMutant` beside the paladin's (`u.knKind === 'knStrong'`). `kill` from
+  `playerDied` (in his court, him alive, within 40 m), the reload held to 4.4 s for it. His helm breath (`STK_BREATH`) stays — his own.
+- **The scene's lines** (`stkCutVoxTick`, run from `stkCutTick` each frame, once each): open at `look`, reveal at `turn`, throw at
+  `wind − 0.1`, laugh 0.55 s (real) after the man strikes the heap, kick on `charge`, walk on Myles's `walk`, stomp on `raise`. Each
+  cuts the last (`V.mouth.pri = 0`). The two borrowed shouts that were there (the whip, the stomp's look) are out.
+- **Armour** ×1.3 a piece (`STK_PIECES`: helm 12, cuirass 21, faulds 10, pauldrons/cuisses 9, arms/greaves 8). His health untouched.
+- **The hammer** (`hammerItem`, `STK_HAMMER`): the mesh is his model's `Maul` (a plain Mesh, not skinned), turned into the mace's frame
+  (long axis +Y, head — the end whose last fifth is wider — down at -0.21; `HAMMER_LEN` 1.18, grip 0.54 up). `slam: true` and the
+  mace's timings, so the whole moveset is the mace's; damage 4 / 8 / 34 (the mace 1.5 / 3 / 14), and `maceShockwave` now reads the
+  equipped weapon's `dmgSlam`. Dropped 0.45 s after he dies (`stkHammerTick` from `stkTick`): out of his Weapon_R bone, turning over a
+  stride toward you, `ringDrop`, `DROP_SHINE`; lying at his own scale (1.58 m measured). Saved `stkHam`/`stkHamAt` (0 his, 1 floor, 2
+  yours); with no live model the mesh comes out of `assets/strong-knight.glb` on demand (`stkHammerEnsure`). In `packByName`,
+  `STAT_WEAPONS`, the crush gore (`killMace`). `tools/stkhammer.js` kills him and takes it.
+- **Myles's sketch** ("make myles drop the picture still when he dies"): the dying words that handed it over (`minoOffer` →
+  `minoGiveSketch`) were cut from the strong knight's scene, so nothing gave it. `minoSketchDrop` (called from `stkMylesHeadSmash` and
+  from the restore of a stomped Myles, `minoApplyRestore`) lets it fall from his hand `F4R`, swaying and turning over, 0.35 m out from
+  the hand, face up, `MYLES_SK_SCALE` 1.7; then the drop glow and "Take the sketch of Myles Jr." (`sfxPaperRustle`). Stepped by
+  `minoSketchFall` from `minoSwordsStep`. Not saved: on a load it is laid again unless `mylesItem` is in the pack.
