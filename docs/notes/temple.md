@@ -923,3 +923,83 @@ and weight", "the ground is too dark … a lighter grey … use the textures i a
   mip-mapped like the photo; the photo's fine grain kept within ~6 m and eased out by 26 m (`fineK`), its contrast softened as it
   goes (a grain finer than a pixel only sparkles); the procedural near grain ±3.5 % (was ±6 %). The temple ring's floor is the
   temple's own stone and keeps the retro look. Stills at the render's own width: `desertLook&v=…&w=794`.
+
+## 2026-12-09 — the Scourger's backswing you can read (`drawArc`, `holdT`, `fadeIn`)
+
+The owner asked: "make the final boss animations feel better and look better to fight. his backswing is too fast to read too".
+`tools/kingwind.js` (`&trace=kgCutC,kgAtk`, `&secs`) records every swing in a live fight frame by frame: the clip time, the axe
+head's speed, and the actions in the mix.
+
+**What it found.** The "hold" already in place (`natHold`) came after the backswing was over. The quick cut's axe went back at
+30–37 m/s in its first 0.28 s, then crept at 2–6 m/s for half a second; the overhead did the same at 21–26 m/s. Three causes:
+1. **His blows were never fluid.** `mutAttackTable` set every swing's `fluid` from the KIND (`!!kind.fluid`), and the king's kind
+   has none. His `P(... fluid: true)` was thrown away, so all his blows ran `mutClipTime`'s `ease` path. That path's draw is
+   `1-(1-x)^2`: fastest off the guard. A swing that sets `holdT` now keeps its own `fluid`, so no other creature changed.
+2. **The clips do their travel early.** The quick cut covers half its path in the first 32 % of its clip time to the cock (the
+   overhead in 73 %, the low cut in 52 %, the plunge in 49 %). `kingMeasureBlows` now measures each blow's draw path: the axe head
+   plus the fist, 24 poses, long grip on (`mutDrawArc`). `mutClipTime` eases the draw along that path (`A.arc`, `mutArcInv`), not
+   along clip time.
+3. **The blend.** The 0.3 s kind fade from his idle into the swing's first frame moved the axe at 20–33 m/s. `A.fadeIn` (0.4–0.6)
+   blends his swings in slower (`mutPlay`).
+
+**Now:**
+- `natHold`: plunge 0.32, overhead 0.46, the cuts 0.5 / 0.56, the string 0.36.
+- `holdT`: 0.2–0.26.
+- The overhead's draw runs 15–22 m/s over 0.6 s, then holds at 0–5 m/s for ~0.3 s.
+- The quick cut leaves his guard at 2–7 m/s, peaks at 25 m/s mid-draw (1.0 s), then holds at 1–3 m/s for ~0.3 s.
+- The string (`kgCombo`, `use` 0.04) peaked at 76 m/s inside its draw. Its clip still threw a whole slash at 0.087, the first
+  contact taken out on 11-28. Fixed the same day, below.
+
+**Measured after:** health lost per minute about the same (19 in 50 s). `kingfight.js`, end to end: 11 swings, 11 hits taken, the
+climb, the death and the stats, 0 errors.
+
+## 2026-12-09 — the string without its first slash (`KING_RETIME.sCombo`)
+
+The owner asked: "fix the combo slash too".
+
+**What `tools/kingwind.js &prof=sCombo` found.** The clip alone, in his long grip:
+
+| Clip fraction | What the axe head does |
+|---|---|
+| 0–0.12 | The old first slash (up to 110 m/s). It ends with the axe high and nearly still at 0.117–0.133 (h 4.4 m, 7 m/s). |
+| 0.233–0.267 | A whip round behind his left side (124 m/s). |
+| 0.30–0.33 | Still: the top of the backswing. |
+| 0.41 | The second blow. |
+| 0.537 | The third blow. |
+
+**The fix.**
+- `KING_RETIME.sCombo` `[[0, 0.386], [2.584, 2.97]]`: the clip starts at 0.13, with no squeeze. `kingRemapHits` moves the contacts
+  to 0.322 and 0.476 (the same frames of the take). The cock, at 0.7 of the hit, falls on the take's still top (0.326).
+- `natHold` 0.36 → 0.6, `holdT` 0.24, `fadeIn` 0.8. The blend has to lift the axe from his idle to where the clip now starts
+  (overhead): at 0.5 it moved 51 m/s.
+
+**Measured** (`&favour=kgCombo`, a third option: alone through `kind.use` he threw nothing in 30 s):
+- Each combo's fastest in its draw is 29–32 m/s, from idle or walk (was 76–112).
+- The axe settles to 1–4 m/s for ~0.2 s at the top.
+- It took 3 health in 8 throws, which is its old rate: the string's blade passes close rather than through.
+- `kingfight.js`: 11 swings, 11 hits taken, 0 errors.
+
+## 2026-12-11 — the Scourger's poser (`tools/scourge_pose.html`, `scgAnimsSwap`)
+The owner: "show me the final boss animations so i can tweak them in poser" … "shwo me in the poser i can tweak like the other
+animations i did". Open `tools/scourge_pose.html` on the stk-pose server (port 4230), as the knight's, samurai's and crawler's.
+- **Made by `tools/make_scourge_pose.py` from `tools/sam_pose.html`** (re-run it after changing the samurai's page). His bones onto
+  the poser's joints: his arm is Arm → `Elbow_L` (the joint, 0.45 m down) → ForeArm (6 cm on) → Hand, so the poser's forearm is
+  `Elbow_*`; his leg is LegBase → UpLeg (the hip) → `Main_Knee_*` (0.48 m down) → Leg (6 cm on) → Foot → ToeBase, so the calf is
+  `Main_Knee_*`. Fingers: IndexFinger/MFinger/Pinky/SubPinky/Thumb. Dots of his own for the wings (swing, fold, inner feathers), the
+  tail (root, middle, toward the end, tip) and the jaw. No loose bones (`SAM_FOREST` empty). Storage all his own (`scg*`).
+- **HIS FILE IS PACKED** (`tools/glbquant.py`: int16 positions/normals/uvs across the range in each primitive's extras, `bwQ`). The
+  game unpacks it in `bwDequant`; a page that loads the GLB with a bare GLTFLoader draws the packed values raw — his body a heap of
+  giant shards, his eyes two white ovals metres tall, the skeleton's dots fine. The page carries a copy of `bwDequant`. Any other
+  page that loads a game model needs it too.
+- **His moves from the game** (`tools/scgcap.js` → `tools/poses/scg_game_moves.json` + one `scg_move_<clip>.json` a move): his file
+  has four clips, the game plays 24 (the retargeted pack, the owner's kept sprint/climb/death, retimed). Each action posed on the
+  CLIP ALONE (`u.mixer.rawUpdate`) at 30/s — what plays before the life layer, `kingPersona`, the wings/tail life and the axe's hold,
+  which all go on top of a saved move as they do of his own. His clips key every bone's place as well as its turn (all scales 1):
+  the places are kept as `pos`. The page lays the floor grid at his toes (his rig's ground is not y = 0).
+- **Checked** (`tools/scgposecheck.js`, PB_PAGE=scourge_pose.html): 24 moves, off the game 0.13–0.82° mean; the worst (to 58°) only
+  at the snaps of the blows and the loop seam, where the bake's smoothing rounds them. A wing turned 0.6 rad exported 34.4° off.
+- **In the game** (`scgAnimsWant` with his room's fetch, `scgAnimsSwap` first thing in `kingDrive`, and his blows measured only after
+  it, so their contacts are the owner's): each saved clip replaces the action at its own retimed length, every alias repointed (the
+  idle is idle, idle2, roar, roar2, calm and kIdle), the clip's own place tracks kept, and a bone the clip never keyed gets a track
+  only where the owner turned it. `assets/scourger-anims.json` ships empty; `serve.py` lets the poser write it.
+  `tools/scgswap.js`: the saved idle laid on, the wing 0.00° off the save; with the empty file nothing laid and he hunts as before.

@@ -477,9 +477,13 @@
      mid-fight and not a thing you are carrying; the jar counter is Georgia
      for the opposite reason. Empty, it goes warm: the one time the number
      has to reach you before you have read it. */
+  /* (BOTTOM RIGHT AND BIG — 2026-12-11, the owner: "make the ammo count for the guns be in the bottom right and bigger so its better to
+     see". It sat small beside the breath bar, bottom left; now on its own in the corner, the rounds in hand at 34 px, the spare 19.) */
   #ammo {
+    position: fixed; right: 30px; bottom: 26px; z-index: 5;
+    transform: scale(var(--hud, 1)); transform-origin: right bottom;
     white-space: nowrap;
-    font: 600 17px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 700 42px/1 ui-monospace, SFMono-Regular, Menlo, monospace;   /* (2026-12-11: 34 -> 42, "a little bigger") */
     letter-spacing: 0.10em;
     color: rgba(236, 242, 250, 0.95);
     text-shadow: 0 1px 6px #000, 0 0 12px rgba(0, 0, 0, 0.9);
@@ -511,7 +515,8 @@
   #seadrop.ready.pop .wet { animation: sdBack 0.7s ease-out; }
   @keyframes sdBack { 0% { filter: brightness(1.7) saturate(1.1); } 100% { filter: brightness(1.18) saturate(1.1); } }
   #ammo.empty { color: rgba(228, 132, 96, 0.95); }
-  #ammo i { font-style: normal; font-size: 12px; opacity: 0.55; letter-spacing: 0.06em; }
+  /* (the spare count the same colour as the loaded one — 2026-12-11, the owner: "each number the same color"; smaller, not dimmer) */
+  #ammo i { font-style: normal; font-size: 28px; letter-spacing: 0.06em; color: inherit; }
 
   /* THE HEALTH BAR: blades of blood in a dark track, a drop at the head of
      it, and a GHOST — the pale part of a segment you have just lost lingers a
@@ -2694,7 +2699,6 @@
   <div id="vitals">
     <div id="health"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i class="xtra" style="display:none"><b></b></i></div>
     <div class="vrow">
-      <div id="ammo"></div>
     </div>
   </div>
   <div id="stamwrap">
@@ -2703,6 +2707,8 @@
   </div>
   <!-- the water ball's drop (`seaDropHud`): shown while the Sea is set in what you hold; it fills as the ball comes back -->
   <div id="seadrop"><div class="dry"></div><div class="wet"></div></div>
+  <!-- the gun's count, bottom right on its own (out of the vitals block: it has a transform, which would hold a fixed child) -->
+  <div id="ammo"></div>
   <div id="autosave">
     <svg width="18" height="18" viewBox="0 0 18 18"><circle class="track" cx="9" cy="9" r="7" /><circle class="arc" cx="9" cy="9" r="7" /></svg>
     <span>Checkpoint</span>
@@ -2861,6 +2867,7 @@
         <button id="m-isle" class="secondary wide">Teleport to lighthouse (dev)</button>
         <button id="m-temple" class="secondary wide">Teleport to desert temple (dev)</button>
         <button id="m-c13" class="secondary wide">Teleport to Castle XIII — the strong knight (dev)</button>
+        <button id="m-c13m" class="secondary wide">Teleport to the strong knight with Myles (dev)</button>
       </div>
     </div>
     <!-- THE CONTROLS HAVE THEIR OWN PAGE. They were a line of small print

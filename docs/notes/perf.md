@@ -2334,3 +2334,26 @@ own `tools/loadtime.sh`): playable 10.8 / 13.9 / 10.4 s there. Three things the 
   135" for minutes, no console error) — and the pane's checkpoint load of the same build came up normally. With the fixes in, 3/3
   runs and the rerun were clean; whether it was the build or the headless GPU was not settled. If `loadtime.sh` sits on one "near"
   count, look at the `[jolt]` and `[keep]` lines for how far it got before blaming the game.
+## 2026-12-07 — "running awful ever since i pulled my partners stuff": measured before and after the pull
+The owner: "i drop frames alot … i need no lag or hitches … load times as fast as can be … keep the game how it is". A/B on this
+Mac (M4 Pro, headless Chrome, ANGLE Metal): the tree before the pull (`git archive 8034ae2` into the scratchpad, its own
+`tools/`) against now (49b8c43 + the uncommitted work).
+- **Load** (`sh tools/loadtime.sh 3`): playable 7.88/8.00/8.05 s before, 7.89/7.99/7.89 after; the module built 2.8–3.3 s both.
+- **Standing** (`tools/framecost2.js` — new: framecost's tour plus the lighthouse island, the keep, the temple, the beach at
+  z −1100; per spot our CPU a frame, the GPU's, and the real loop's frame-to-frame gaps): every spot 2–8 ms CPU, 2–4 ms GPU,
+  no gap over 25 ms but one at z −900 (and 3 on the island BEFORE the pull). No regression.
+- **Walking** (`perfwalk.js&z1=-1150`, 8 m/s, dev): median 8.2 → 8.7 ms, over 33 ms 24 → 20, over 50 9 → 7 — the same hitches
+  in the same places both sides: the pavilion's walk-in (z −487, Elvédor's trail warm), the puppet's dress (z −751: 7 programs,
+  headless compiles them synchronously — real Chrome with KHR_parallel_shader_compile does not), the dev walk's fort gate (z −858:
+  a real game reaches it by its cut).
+- **Fixed: the trail's warm at z −487** — a dozen 34–45 ms frames. `queueElvTrail`: the mask in bands of 64 rows (was 256), the
+  strip's rows 3 at a time (was 10); the same work in the same order. After: none over 33 ms there (`perfwalk&z0=-440&z1=-560`).
+- Left: a 41 ms frame at z −547 (no span over 16 ms inside it; the profiler's one sample there in `warmView` — splitting the
+  house dressing's view into eighths did NOT move it, reverted) and a 25 ms texture upload at z −530.
+- If the owner still drops frames, it is his machine or the pane, not tonight's pull: ask for `?fps` (names the GPU) at the spot.
+- `perfwalk.js&spanms=` lowers the span threshold the GAP lines name (16 by default; `bwLag` keeps only ≥ 16 ms spans).
+
+- **A held file can starve a unit of its body (2026-12-11).** `bwHoldHere()` holds the far chain in a castle after a
+  load; `farm-weapons.glb` was not on `BW_CASTLE_FILES`, and every farmer with a tool waits on it (`kind.waitFor`), so
+  the raid's four and the strong knight's victim stood bodiless. `bwUnitNeeds` now also lets the weapons through for a
+  bodiless `kind.tool` unit near you. See castle.md, same date.

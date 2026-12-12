@@ -7,7 +7,7 @@ const Q = new URLSearchParams(location.search);
 for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
 for (let k = 0; k < 300 && !b.state().introDone; k++) { try { if (!b.state().started) b.beginGame(); } catch (e) { } b.frame(3); await sleep(30); }
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
-b.settings.devMode = true; b.fallbackLook = true;
+b.settings.devMode = Q.get('dev') === '1'; b.fallbackLook = true;   // (dev off unless &dev=1: reproduce as a game)
 const R0 = b.ROOM_BACK.keep; R0.load(); for (let i = 0; i < 1500 && !R0.ready(); i++) { b.frame(1); await sleep(30); }
 b.clearRoomFlags(); R0.place(); for (let i = 0; i < 200; i++) { b.frame(1); await sleep(20); }
 for (let i = 0; i < 300 && !(b.keepStoresS().length && b.keepStoresS().every((S) => S.mesh || S.dead)); i++) { b.frame(1); await sleep(30); }

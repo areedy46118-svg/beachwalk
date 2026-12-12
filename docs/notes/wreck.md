@@ -1959,3 +1959,17 @@ plaque and lays only each frame's fish on it — see its comment for the recipe.
   on the border at the corners.
 - The 3D board is cut from the same points as the painted border (`billyPlaquePts` → `billyPlaqueOutline`), so their edges agree by
   construction; the contour trace of the photo is gone.
+## She sat on the horizon as a lit blue card (2026-12-10)
+The owner (a still from the spawn): "make sure the ships textures dont look all weird from afar … its not a natural sight of a
+boat". `tools/wreckafar.js` (`&d=`, `&tag=`; the walk view, a 22° lens, and the lens with the far detail off — identical, so
+not that): from ~70 to 150 m she is almost all fog, and the beach's fog is LIT toward the moon (`fogMoon`'s forward scatter),
+so she came out a flat, saturated blue — hull (33, 60, 125) against the sky behind her at (31, 38, 60). Her materials now
+blend most of that haze from the air's UNLIT colour (`WK_FAR_FOG` 0.95; `fogColor * fogTint * 1.7`; from 25 m, full by 70,
+and not on her lowest metre so the lit ground mist still wraps her foot): hull (20, 38, 66), sitting on the cliff's own
+(17, 31, 61) — a dark silhouette against the moonlit sky. Chained onto each of her materials' own hook with its own program
+key (`|wkFarFog`); nothing else's fog changes. Within 25 m she is exactly as before.
+- **TAKEN BACK THE SAME DAY**: the owner, "keep the fog on the shipwreck i just meant the dark spots from a distance stuck out too much".
+  `WK_FAR_FOG` and its hook are gone; she wears the beach's fog as before. The dark spots were the hold's own haze (`models/shipwreck.js`,
+  the `wlD`/`wlF` block): it goes on AFTER the fog and grows with distance, so every tear and hatch showed the hold near-black over the
+  fogged hull. `wlNear` (1 to 18 m, 0 by 40) now scales that haze and the two mist columns: from the walk the holes are fogged like the
+  rest of her; in and by her the hold is as it was. `tools/wreckafar.js`.

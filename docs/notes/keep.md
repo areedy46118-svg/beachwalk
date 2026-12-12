@@ -1067,3 +1067,44 @@ are on the dock".
   song's trigger (`kdOn`, inKeep) would start it UNSYNCED on that frame — 6 s early — so `kdOn` is false under the black until the row
   or the landing has begun. Measured in the pane (real rAF): out, every frame > 25 ms under full black; the row ≤ 39 ms (two single
   dropped frames, one with the random far flash); the landing ≤ 20; home, the black, row, landing and beach all ≤ 23 ms.
+## 2026-12-07 — the invisible wall at the pier's rubble, the spliff on the pile (`KEEP_SEA_OPEN`, `spliffPileTop`)
+The owner's still at the spliff crate's boards west of the pier, readout KEEP feet −9.11, −0.31, 33.23: "walk from right here i
+told you to fix this i hit something invisible. fix every glitch involving these crates", and "make this spliff seen in the
+rubble it should be shown over it".
+- **His spot is IN THE SEA** west of the pier (the drawn sea's top −1.07, the shelf −1.95), and every invisible stop there was
+  the walk's `wet` rule: a stride from dry to wet was refused, so the pier's edge was a wall you could not see. `legal` and the
+  Jolt `ok` both read `(wasWet || KEEP_SEA_OPEN || !wet(s, x, z))` now; `var KEEP_SEA_OPEN = true` (after `keepStoodF`).
+  After: no invisible stops from his spot (`tools/keepinvis.js`: the keep placed dev off, the crate broken by the real path,
+  his floors mapped through Jolt and the drawn meshes, a fan walked, each stop with `__kwWhy`'s reason — 'no storey' / 'wet' /
+  'wall sweep' / 'block line' / 'under car' / 'drop' / 'head room' — and what Jolt meets ahead at knee/waist/chest). The
+  walk's param is `&secs` — `&s` is probe.html's own (`s=evalFile`) and ran every walk 0 frames.
+- **The spliff lands ON the boards.** `smashKeepCrate` pushes `spliffRests` ({w, floor, t}); `spliffPileTop(w, floor)` asks
+  `boardTopAt` (a ray down through each `shBoards` box, d.pos/d.q/d.h) at the middle and ±9 cm along the spliff's yaw, and for
+  4 s each rest eases y to the pile's top; `updateSpliffPops` lands the pop on it.
+- `keepstoresall` (dev off): every store breaks on a kick; b4's climb 0/18; 84 "blocked stops", mostly b0 beside the standing b1
+  and the rock; 42 boards "floating" near b0 sit on the raised rock (fine); kick worst 60 ms. Seven falls over 1 m — off the
+  pier into the sea now that it is open.
+
+## 2026-12-11 — the invisible thing on the dock, the plants walked through, the torches
+- **The dock's invisible hit** was a struck wall piece: `wallsStrike` sets a piece's ylo/yhi to −1e9 and some readers tested only the
+  footprint. `wallGone(W, id)` (yhi < −1e8, declared before `wallsStrike`) is skipped in `siteBladeHit`, `siteRay`, `tavFloorMat`,
+  `siteFloorSurface`, `keepDrawnFloor` and `tavRayAny`. `tools/keepbroke.js`.
+- **The plants**: their cards are on the keep's stone atlas (alpha-tested, two-sided), so the name rule could not drop them.
+  `cutTriMask(o)` reads the map's alpha (`cutTexAlpha`, a 512 px readback, cached) and masks a triangle out where two of its three
+  corners are cut away; used by `jphMeshTrisG` and `buildKeepWalls`. TRAP: the Jolt copy was built the frame you arrived, before the
+  atlas decoded — every leaf solid. `jroomBuild` now waits (`_jrWait`, up to 6 s) while a visible alpha-tested map has no image.
+  `_cutStat` counts (`__bw.cutStatS()`): 5,997 jolt / 11,996 wall triangles masked. What still stops you there is a stall's real beams.
+  `tools/keepplants.js`, `tools/keepinvis.js`.
+- **The torches** ("they look ai"): `torchSheets(fires, smokeK)` — per fire three torn flame sheets and a smoke sheet, billboarded,
+  merged, on `KEEP_GLOW_U.uTime` with a gust. `keepFirePoints` now draws every fire of k ≥ 0.5 with them (its old point flame kept for
+  candles, `keepFirePoints0`), so the castles', the throne room's and the braziers' fires changed too. The pier cressets rebuilt as forged
+  cages (`cressetBar` tubes, rings, coals and billets on `emberWood`); the door brands with a back plate, nails, arm, scroll and ring.
+  `tools/keeptorch.js` (stills `kt*`). The door brand's rag head was still pale in the last still — check before calling it done.
+
+- **The invisible wall walking forward on the pier by the boat** (2026-12-11 later, readout KEEP feet −3.72, −0.31, 33.03, look −1.57: "walk
+  forward on the dock there is an invisible fucking wall ... ive said take this out so many prompts"). `__kwWhy` said **'head room'**: the
+  packer baked the pier's barrels into the walk grid, and with barrel b2 broken the deck's storeys round it still carried its ROOF (0.82-0.87
+  m over the boards, cells up to 0.2 m outside its box) — so `headOk` refused every step. `liftKeepRoofs(box, floorY, topY)` (called by
+  `smashKeepStore` and `smashKeepCrate` beside `clearKeepStoreys`, so a restore's breaks do it too) lifts any roof no higher than the store's
+  top within its footprint + 0.45 m to the storey above (or 99). From his spot (`tools/keepinvis.js&x=-3.72&z=33.03&fy=-0.31&break=all`, which
+  now also prints the cells along +x): 0.02 m walked -> 10.4; a full fan of 16, 0 stops.

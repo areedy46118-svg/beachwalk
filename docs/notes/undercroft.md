@@ -2045,3 +2045,9 @@ regions within one frame, never across runs.
 undercroft's frame) straight into the church's grid (`w.off` 94.3 m away in x), so a broken pew's cells were never cleared — its
 footprint stood in the nave, invisible. Fixed in `models/undercroft.js`. (Lowering the pews' cells to seat height was tried and taken
 out: jumps did not need it and a plain walk then got over more of them, 8 of 12 against 5.)
+
+## The freeze going into the church tunnel (2026-12-11)
+Not reproduced as a hang; measured as a stall: the undercroft's Jolt copy (`JROOM_MORE.uc`, 603k triangles) was 13 slabs of 50k
+straight after the crawl (789 ms, frames to 318 ms) and the crawl's black is 0.7 s. `paced: true` gives it `JROOM_SEEN`'s small
+slabs (2,500, one a frame): 242 slabs, worst 19.9 ms, nothing slow after the black. `tools/roomcut.js&room=uc&jperf=1`. Not done: a
+first entry before `ucWarm` has run still compiles the church on the cut frame (hidden by the black).

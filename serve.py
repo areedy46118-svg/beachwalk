@@ -43,7 +43,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         m = re.fullmatch(r"/tools/poses/([A-Za-z0-9_\-]{1,64})\.json", path)
         # (and the strong knight's moves the owner saves from the poser into the game, that one file only: tools/stk_pose.html)
-        game = path in ("/assets/strong-anims.json", "/assets/samurai-anims.json")
+        game = path in ("/assets/strong-anims.json", "/assets/samurai-anims.json", "/assets/scourger-anims.json")
         if not (m or game) or self.client_address[0] not in ("127.0.0.1", "::1"):
             self.send_error(403); return
         n = int(self.headers.get("Content-Length") or 0)

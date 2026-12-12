@@ -8337,6 +8337,57 @@ export async function titleStart({ w, b, log, sleep }) {
 
 /* THE CALL AT THE DESK (2026-11-19): with &title=1, wait for the room and the call's pieces, press START, and draw the
  * scene at the recording's times `&ts=1,25,30,...` (seeked: the clock is the recording's), one sheet; logs what ran. */
+/* THE SQUIRT, PULLED APART (2026-12-07, the owner: "fix the squirt of the syringe theres random glitches and things showing up
+ * near it"): the call seeked to each `&ts=` as callShots does, drawn whole, then with one thing taken out at a time (the
+ * desk's clutter, his hand's paint, the syringe model, the glow canvas), cropped round the syringe; and each clutter piece
+ * that lands near it on screen, named. */
+export async function callSquirt({ w, b, log, sleep }) {
+  const Q = new URLSearchParams(w.parent.location.search);
+  for (let i = 0; i < 300 && !(b.TB && b.TB.ready); i++) await sleep(100);
+  const st = w.document.querySelector('#overlay .start');
+  for (let i = 0; i < 900 && st.classList.contains('loading'); i++) await sleep(100);
+  for (let i = 0; i < 100 && !b.icCanRun(); i++) await sleep(100);
+  st.click();
+  for (let i = 0; i < 60 && !(b.IC.on && b.IC.start); i++) await sleep(100);
+  await sleep(1800);
+  const T = b.TB; T.raf && w.cancelAnimationFrame(T.raf); T.raf = 0;
+  const ctx = b.audioCtx, IC = b.IC, TH = b.TB3 || b.THREE;
+  const ts = (Q.get('ts') || '43.4,44.2,45').split(',').map(Number);
+  const vars = (Q.get('vars') || 'all,noclutter,nopaint,nosyr').split(',');
+  const tw = +(Q.get('tw') || 560), th = Math.round(tw * T.vh / T.vw), shots = [];
+  for (const t of ts) for (const v of vars) {
+    IC.press = performance.now() - 30000; IC.drops.length = 0;
+    for (let k = 20; k >= 0; k--) { IC.start = ctx.currentTime - (t - k / 30); b.icFrame(1 / 30, 0); }
+    if (T.clutter) T.clutter.visible = v !== 'noclutter';
+    if (IC.paint) IC.paint.visible = v !== 'nopaint';
+    if (T.syrModel) T.syrModel.visible = v !== 'nosyr';
+    b.tbRender();
+    if (T.clutter) T.clutter.visible = true; if (IC.paint) IC.paint.visible = true; if (T.syrModel) T.syrModel.visible = true;
+    const c = w.document.createElement('canvas'); c.width = tw; c.height = th; const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false; g.drawImage(T.el, 0, 0, tw, th); g.fillStyle = '#ff0'; g.font = '12px monospace'; g.fillText(t.toFixed(1) + ' ' + v, 4, 13);
+    shots.push(c);
+    if (v === 'all' && T.syrModel) {
+      const sp = new TH.Vector3(); T.syrModel.getWorldPosition(sp); const s = sp.clone().project(T.cam);
+      const near = [];
+      if (T.clutter) T.clutter.children.forEach((o, i) => { const p = new TH.Vector3(); o.getWorldPosition(p); const q = p.clone().project(T.cam);
+        const dx = (q.x - s.x) * T.vw / 2, dy = (q.y - s.y) * T.vh / 2; if (Math.hypot(dx, dy) < 140 && q.z < 1) near.push(i + ':' + (o.geometry ? o.geometry.type.replace('Geometry', '') : 'grp') + '@' + p.toArray().map((v) => v.toFixed(2)).join(',') + ' d' + Math.round(dx) + ',' + Math.round(dy)); });
+      log('t', t, 'syr screen', ((s.x + 1) / 2 * T.vw).toFixed(0), ((1 - s.y) / 2 * T.vh).toFixed(0), 'drops', IC.drops.length, 'near', near.join(' '));
+    }
+  }
+  const cols = vars.length, sh = w.document.createElement('canvas'); sh.width = tw * cols; sh.height = th * Math.ceil(shots.length / cols);
+  const g = sh.getContext('2d'); shots.forEach((s, i) => g.drawImage(s, (i % cols) * tw, ((i / cols) | 0) * th));
+  const d = sh.toDataURL('image/jpeg', 0.9).split(',')[1], n = Math.ceil(d.length / 8000);
+  for (let i = 0; i < n; i++) console.log('[PBIMG]', 'squirt', i + '/' + n, d.slice(i * 8000, (i + 1) * 8000));
+  if (Q.get('dump')) {   // the table's canvases as they stand at the last time: his hand (on magenta), the glow, the shadow
+    const out = (name, cv) => { const c = w.document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d');
+      x.fillStyle = '#f0f'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, 0);
+      const d2 = c.toDataURL('image/png').split(',')[1], n2 = Math.ceil(d2.length / 8000);
+      for (let i = 0; i < n2; i++) console.log('[PBIMG]', name, i + '/' + n2, d2.slice(i * 8000, (i + 1) * 8000)); };
+    out('cv', IC.cv); out('gcv', IC.gcv); out('scv', IC.scv); out('fcv', IC.fcv);
+    log('cv', IC.cv.width, IC.cv.height, 'Q', T.Q, 'vw', T.vw, T.vh);
+  }
+}
+
 export async function callShots({ w, b, log, sleep }) {
   const Q = new URLSearchParams(w.parent.location.search);
   const errs = []; const oe = w.console.error.bind(w.console); w.console.error = (...a) => { errs.push(String(a[0]).slice(0, 160)); oe(...a); };
@@ -13158,6 +13209,170 @@ export async function stkMarkCheck({ w, b, log, sleep }) {
   { const at = b.stkMidS(1, V()); cam.set(P.x + Math.sin(y + 0.3) * 1.5, at.y + 0.35, P.z + Math.cos(y + 0.3) * 1.5); b.camera.lookAt(at.x, at.y + 0.35, at.z); b.camera.updateMatrixWorld(true); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'stk_markcheck_chest'); cam.set(P.x + Math.sin(y + 0.15) * 0.85, at.y + 0.55, P.z + Math.cos(y + 0.15) * 0.85); b.camera.lookAt(at.x, at.y + 0.55, at.z); b.camera.updateMatrixWorld(true); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'stk_markcheck_near', 1280); }
 }
 
+// THE DRAW INTO THE HOLD (2026-12-02, the owner: "the way he spins his hammer after the draw it flips unnatural ... it should transition
+// to holding"): his scene started in front of him; every frame from the draw to two seconds into his hold, the maul's haft (hilt to
+// head) in his own frame — how far it turned that frame, and the weights of the draw and the hold. Stills round the handover.
+export async function stkDrawHold({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }
+  const P = u.g.position, y = u.g.rotation.y, cam = b.camera.position, V = () => new (cam.constructor)();
+  cam.set(P.x + Math.sin(y) * 9, P.y + 1.7, P.z + Math.cos(y) * 9); b.camBaseY = P.y + 1.7; b.lookAt(P.x, P.y + 1.8, P.z); w.__c13Step(2);
+  b.stkCutStartS(u);
+  const tip = u.model.getObjectByName('kn_tip'), hilt = u.model.getObjectByName('kn_hilt'), Q = new (u.g.quaternion.constructor)();
+  const ax = () => { u.model.updateMatrixWorld(true); const d = tip.getWorldPosition(V()).sub(hilt.getWorldPosition(V())).normalize(); return d.applyQuaternion(Q.copy(u.g.quaternion).invert()); };
+  const fc = () => { const wb = u.model.getObjectByName(tip.parent.name); const q = wb.getWorldQuaternion(new (u.g.quaternion.constructor)()); return V().set(1, 0, 0).applyQuaternion(q).applyQuaternion(Q.copy(u.g.quaternion).invert()); };
+  let prev = null, prevF = null, rows = [], big = [], idleAt = -1; const shots = [];
+  const pd = u.clips.gDraw && u.clips.gDraw.getClip().duration; log('gDraw', pd && pd.toFixed(2), 's | gIdle', u.clips.gIdle && u.clips.gIdle.getClip().duration.toFixed(2), 's | baked', !!(u.clips.gDraw && u.clips.gDraw.getClip()._stkBaked), !!(u.clips.gIdle && u.clips.gIdle.getClip()._stkBaked));
+  for (let f = 0; f < 60 * 8; f++) {
+    w.__c13Step(1);
+    const C = b.stkS().cut; if (!C) break;
+    const a = ax(), fa = fc(), G = u.stkGrip || {};
+    const dA = prev ? Math.acos(Math.max(-1, Math.min(1, a.dot(prev)))) * 57.3 : 0, dF = prevF ? Math.acos(Math.max(-1, Math.min(1, fa.dot(prevF)))) * 57.3 : 0; prev = a; prevF = fa;
+    const wD = u.clips.gDraw ? u.clips.gDraw.getEffectiveWeight() : 0, wI = u.clips.gIdle ? u.clips.gIdle.getEffectiveWeight() : 0;
+    if (C.idled && idleAt < 0) idleAt = C.t;
+    const r = C.t.toFixed(2) + ' ax ' + a.x.toFixed(2) + ',' + a.y.toFixed(2) + ',' + a.z.toFixed(2) + ' d' + dA.toFixed(1) + ' roll' + dF.toFixed(1) + ' D' + wD.toFixed(2) + '@' + (u.clips.gDraw ? u.clips.gDraw.time.toFixed(2) : '-') + ' I' + wI.toFixed(2) + ' k' + (G.k || 0).toFixed(2) + ' c' + (G.c || 0).toFixed(2);
+    if (f % 6 === 0) rows.push(r);
+    if (dA > 6 || dF > 8) big.push(r);
+    if (C.t > 3.35) break;
+    for (const s of [1.0, 1.6, 2.0, 2.3, 2.6, 2.9, 3.2]) if (C.t >= s && !shots.includes(s)) { shots.push(s); const sc = b.stkCamS(); const sp = sc.position.clone(); sc.position.set(P.x + Math.sin(y + 0.5) * 6, P.y + 2.0, P.z + Math.cos(y + 0.5) * 6); sc.lookAt(P.x, P.y + 2.0, P.z); sc.updateMatrixWorld(true); w.__bw.scene.traverse((o) => { if (o.name === 'c13Air') o.visible = false; }); b.renderer.render(b.scene, sc); stkGrab(w, b, 'dh_' + s.toFixed(1)); sc.position.copy(sp); }
+  }
+  log('the hold began at', idleAt.toFixed(2), 's');
+  log('every 0.1 s:', rows.join(' | '));
+  log('frames the haft turned > 6 deg or rolled > 8:', big.length, big.slice(0, 40).join(' | '));
+}
+
+// HIS FALL FROM THE SIDE (2026-12-02, the owner: "his fall down he floats in the air"): the cuirass broken off, his fall filmed side-on
+// with the mist off; each frame his hips, chest and head and the lowest of his skin over the paving.
+export async function stkFallSide({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  { const M = b.MINO; M.stage = 'gone'; M.ally = false; if (M.u) { M.u.g.visible = false; if (M.u.st) M.u.st.alive = false; } }
+  const P = u.g.position, y = u.g.rotation.y, cam = b.camera.position, V = () => new (cam.constructor)();
+  P.x += Math.sin(y) * 7; P.z += Math.cos(y) * 7; if (u.st.c13Home) { u.st.c13Home.x = P.x; u.st.c13Home.z = P.z; }
+  u.st.awake = true; u.st.roar = 0;
+  cam.set(P.x + Math.sin(y) * 4, P.y + 1.7, P.z + Math.cos(y) * 4); b.camBaseY = P.y + 1.7; b.lookAt(P.x, P.y + 1.5, P.z);
+  for (let f = 0; f < 20; f++) { u.st.atk = -1; u.st.cool = 5; w.__c13Step(1); }
+  const fy = P.y, p0 = P.clone(); b.stkBreakS(1);
+  const B = (n) => u.model.getObjectByName(n) || (() => { let r = null; u.model.traverse((o) => { if (!r && o.isBone && o.name.endsWith(n)) r = o; }); return r; })();
+  const pel = B('Pelvis'), sp = B('Spine_03') || B('Spine_02'), hd = B('Head');
+  let body = null, nv = 0; u.model.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !/maul/i.test(o.name) && o.geometry.attributes.position.count > nv) { nv = o.geometry.attributes.position.count; body = o; } });
+  const PA = body.geometry.attributes.position, v = V();
+  const skin = () => { u.model.updateMatrixWorld(true); body.skeleton.update(); let lo = Infinity, loB = Infinity; const hp = pel.getWorldPosition(V()); for (let k = 0; k < nv; k += 5) { v.fromBufferAttribute(PA, k); body.applyBoneTransform(k, v); v.applyMatrix4(body.matrixWorld); if (v.y < lo) lo = v.y; if (Math.hypot(v.x - hp.x, v.z - hp.z) < 0.5 && v.y < loB) loB = v.y; } return [lo, loB]; };
+  const KN = u.st.knockK; log('fall', u.st.knockClip, KN ? JSON.stringify(KN) : '-', '| fall clip', u.clips.shFall.getClip().duration.toFixed(2));
+  const R = []; const grabs = [0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.2];
+  for (let f = 0; f < 60 * 6 && (u.st.down > 0 || f < 3); f++) {
+    w.__c13Step(1); b.heal();
+    const t = (f + 1) / 60, [lo, loB] = skin(), h = (o) => (o.getWorldPosition(V()).y - fy).toFixed(2);
+    const sf = u.clips.shFall;
+    if (f % 6 === 0) R.push(t.toFixed(2) + ' hips ' + h(pel) + ' chest ' + h(sp) + ' head ' + h(hd) + ' low ' + (lo - fy).toFixed(2) + ' underHips ' + (loB - fy).toFixed(2) + ' gy ' + (P.y - fy).toFixed(2) + ' fall@' + sf.time.toFixed(2) + 'w' + sf.getEffectiveWeight().toFixed(2) + ' moved ' + Math.hypot(P.x - p0.x, P.z - p0.z).toFixed(2));
+    if (grabs.length && t >= grabs[0]) { const g0 = grabs.shift(); const hp = pel.getWorldPosition(V()); const ky = (u.st.knockYaw ?? y) + Math.PI / 2; cam.set(hp.x + Math.sin(ky) * 5, fy + 1.0, hp.z + Math.cos(ky) * 5); b.camera.lookAt(hp.x, fy + 0.9, hp.z); b.camera.updateMatrixWorld(true); b.scene.traverse((o) => { if (o.name === 'c13Air') o.visible = false; }); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'fs_' + g0.toFixed(1)); cam.set(P.x + Math.sin(y) * 4, fy + 1.7, P.z + Math.cos(y) * 4); }
+  }
+  log('every 0.1 s:', R.join(' | '));
+}
+
+// HIS COURT AS YOU WALK IN (2026-12-02, the owner: "make it a little more illuminated in the fight with strong knights section ... take out
+// the brazier closest to the door when you walk in to his fight put it somewhere else there near a wall. make the stand look like a normal
+// one"): every brazier of Castle XIII — its side of the arch, how far from the arch's middle and from his post; the light levels; stills
+// from just inside the arch (the dev teleport's spot) and of his stall.
+// HIS COURT'S MOOD (2026-12-10, the owner: "the atmosphere and scenery of the strong knight fight dont seem good enough"): the court
+// as the fight has it (the scene seen, him at his post, the mist on) — in from the arch, twelve metres off him, close, wide, and back
+// across the court from beside him — and, where the build has them (`stkCourtS`), the lighthouse's beam at its peak, a flash of the
+// storm, and the paving after three of his slams. `&tag=` names the stills (before/after).
+export async function stkCourtMood({ w, b, log, sleep }) {
+  const TAG = new URLSearchParams(location.search).get('tag') || 'cm';
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  for (let i = 0; i < 600 && !(b.siteBraziersS().c13.length); i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(20); }
+  b.stkSeenSet(true);
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  u.st.awake = false;
+  const P = u.g.position, X = b.C13_X, Z = b.C13_Z, am = { x: X + b.C13_ARCH.x, z: Z + b.C13_ARCH.z };
+  const dx = P.x - am.x, dz = P.z - am.z, dl = Math.hypot(dx, dz), ux = dx / dl, uz = dz / dl, px = -uz, pz = ux;
+  const cam = b.camera.position;
+  cam.set(P.x - ux * 12, P.y + 1.7, P.z - uz * 12); b.camBaseY = P.y + 1.7;
+  for (let i = 0; i < 300; i++) { u.st.awake = false; w.__c13Step(1); if (i % 8 === 0) await sleep(10); }
+  const view = (nm, x, z, tx, ty, tz, h = 1.7) => {
+    for (let k = 0; k < 3; k++) { u.st.awake = false; cam.set(x, P.y + h, z); b.camBaseY = P.y + h; b.lookAt(tx, ty, tz); w.__c13Step(1); }
+    cam.set(x, P.y + h, z); b.camera.lookAt(tx, ty, tz); b.camera.updateMatrixWorld(true);
+    b.renderer.render(b.scene, b.camera); stkGrab(w, b, `${TAG}_${nm}`);
+  };
+  const V = {
+    in: () => view('in', am.x + ux * 3.2, am.z + uz * 3.2, P.x, P.y + 1.6, P.z),
+    mid: () => view('mid', P.x - ux * 12, P.z - uz * 12, P.x, P.y + 1.7, P.z),
+    him: () => view('him', P.x - ux * 6.5, P.z - uz * 6.5, P.x, P.y + 1.9, P.z),
+    wide: () => view('wide', P.x - ux * 20 + px * 9, P.z - uz * 20 + pz * 9, P.x, P.y + 1.4, P.z, 2.6),
+    back: () => view('back', P.x - ux * 3 + px * 3, P.z - uz * 3 + pz * 3, am.x, P.y + 2.2, am.z),
+  };
+  for (const k of Object.keys(V)) V[k]();
+  const S = b.stkCourtS && b.stkCourtS();
+  if (!S) { log('no stkCourtS: the court as it was'); return; }
+  log('court', JSON.stringify(S.info()));
+  S.beamPeak(); view('beam_mid', P.x - ux * 12, P.z - uz * 12, P.x, P.y + 1.7, P.z); S.beamPeak(); view('beam_wide', P.x - ux * 20 + px * 9, P.z - uz * 20 + pz * 9, P.x, P.y + 1.4, P.z, 2.6);
+  S.beamOff();
+  S.flash(); view('flash_mid', P.x - ux * 12, P.z - uz * 12, P.x, P.y + 1.7, P.z);
+  for (const [a, d] of [[0.3, 4.5], [-0.5, 6], [0.1, 7.5]]) S.crack(P.x - ux * d + px * a * 3, P.z - uz * d + pz * a * 3);
+  view('cracks', P.x - ux * 10.5, P.z - uz * 10.5, P.x - ux * 5.5, P.y + 0.2, P.z - uz * 5.5);
+  const M = S.info().mid; if (M) view('ring', M.x - ux * 6.5 + px * 2, M.z - uz * 6.5 + pz * 2, M.x, P.y + 1.0, M.z);
+}
+export async function stkCourtLook({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  for (let i = 0; i < 600 && !(b.siteBraziersS().c13.length); i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(20); }
+  for (let i = 0; i < 200 && !(b.stkS().u && w.__bw.scene.getObjectByName('stkStall')); i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(20); }
+  const A = b.c13ArchS ? b.c13ArchS() : null, P = u.g.position, X = b.C13_X, Z = b.C13_Z;
+  const post = b.KN_POSTS[b.KN_POSTS.length > 1 ? 1 : 0];
+  log('arch', JSON.stringify(b.C13_ARCH), '| his post local', post && post.x.toFixed(1), post && post.z.toFixed(1), '| him world', P.x.toFixed(1), P.z.toFixed(1), '| C13', X, Z);
+  const am = { x: X + b.C13_ARCH.x, z: Z + b.C13_ARCH.z };
+  for (const B of b.siteBraziersS().c13) log('  brazier at local', (B.x - X).toFixed(1), (B.z - Z).toFixed(1), '| from the arch', Math.hypot(B.x - am.x, B.z - am.z).toFixed(1), 'm | from him', Math.hypot(B.x - P.x, B.z - P.z).toFixed(1), 'm | his side (lx < arch x)', (B.x - X) < b.C13_ARCH.x);
+  const st = w.__bw.scene.getObjectByName('stkStall'); if (st) { const p = st.getWorldPosition(new (P.constructor)()); log('  his stall at local', (p.x - X).toFixed(1), (p.z - Z).toFixed(1), '| meshes', st.children.length); }
+  // in through the arch, as the teleport stands you
+  const dx = P.x - am.x, dz = P.z - am.z, dl = Math.hypot(dx, dz);
+  const cam = b.camera.position, at = { x: am.x + dx / dl * 3.2, z: am.z + dz / dl * 3.2 };
+  for (const [nm, back, yawOff] of [['cl_in', 0, 0], ['cl_left', 0, 0.9], ['cl_right', 0, -0.9], ['cl_back', 0, Math.PI]]) {
+    cam.set(at.x, P.y + 1.7, at.z); b.camBaseY = P.y + 1.7; w.__c13Step(1);
+    const a = Math.atan2(dx, dz) + yawOff; b.camera.lookAt(at.x + Math.sin(a) * 10, P.y + 1.4, at.z + Math.cos(a) * 10); b.camera.updateMatrixWorld(true);
+    w.__bw.scene.traverse((o) => { if (o.name === 'c13Air') o.visible = false; }); b.renderer.render(b.scene, b.camera); stkGrab(w, b, nm);
+  }
+  log('light where you stand: moon', w.__bw.moonLight ? w.__bw.moonLight.intensity.toFixed(2) : '?');
+  if (st) { const p = st.getWorldPosition(new (P.constructor)()); cam.set(p.x + 3.5, p.y + 1.8, p.z + 2.5); b.camera.lookAt(p.x, p.y + 1.1, p.z); b.camera.updateMatrixWorld(true); b.renderer.render(b.scene, b.camera); stkGrab(w, b, 'cl_stall'); }
+}
+/* THE HEAP AT THE STRONG KNIGHT (2026-12-11, the owner: "make the pile of bodies look better near the strong knight i can see through it and
+ * theres just a black pile in the center fix it. it should look like a real body pile. dont let me walk through it either"). In his
+ * court: the heap's meshes and their materials, stills of it from 14, 7 and 3 m, and W held toward its middle from four sides —
+ * how near its middle your feet get (its foot is `STK_CT.R` out). `&tag=` names the stills. */
+export async function stkPile({ w, b, log, sleep }) {
+  const TAG = new URLSearchParams(location.search).get('tag') || 'pl';
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) return;
+  b.stkSeenSet(true);
+  for (const k of b.knUnitsS()) { k.st.alive = false; k.g.visible = false; }
+  for (let i = 0; i < 600 && !(b.stkCourtS && b.stkCourtS().info().models >= 5); i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(20); }
+  const I = b.stkCourtS().info(), M = I.mid, X = b.C13_X, Z = b.C13_Z, cam = b.camera.position, T = b.THREE;
+  let G = null; b.scene.traverse((o) => { if (o.name === 'stkPile') G = o; });
+  log('heap', JSON.stringify(I), '| parts', G ? G.children.map((c) => `${c.name}:${c.geometry ? (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3 | 0 : 0}t ${c.material && c.material.transparent ? 'TRANSP' : ''}${c.material && c.material.alphaTest ? ' aT' + c.material.alphaTest : ''}${c.material && c.material.side === 2 ? ' 2s' : ''}`).join(' ') : 'none');
+  const y0 = G ? G.getWorldPosition(new T.Vector3()).y : 0;
+  const view = (nm, d, a, h, ty) => {
+    const x = M.x + Math.cos(a) * d, z = M.z + Math.sin(a) * d;
+    for (let k = 0; k < 3; k++) { cam.set(x, y0 + h, z); b.camBaseY = y0 + h; b.lookAt(M.x, y0 + ty, M.z); w.__c13Step(1); }
+    cam.set(x, y0 + h, z); b.camera.lookAt(M.x, y0 + ty, M.z); b.camera.updateMatrixWorld(true);
+    b.renderer.render(b.scene, b.camera); stkGrab(w, b, `${TAG}_${nm}`);
+  };
+  const a0 = Math.atan2(X + b.C13_ARCH.z - M.z, X + b.C13_ARCH.x - M.x);
+  view('far', 15, 0.4, 1.7, 4.0); view('mid', 8, 1.2, 1.7, 2.5); view('near', 3.0 + 5.2, 2.4, 1.7, 1.4); view('foot', 6.2, -0.8, 1.7, 0.6);
+  // walked into it
+  const out = [];
+  for (const a of [0, 1.57, 3.14, 4.71, 0.8, 2.4]) {
+    cam.set(M.x + Math.cos(a) * 9, y0 + 1.7, M.z + Math.sin(a) * 9); b.camBaseY = y0 + 1.7;
+    b.keys.KeyW = true; let dmin = 99;
+    for (let i = 0; i < 240; i++) { b.lookAt(M.x, y0 + 1.7, M.z); w.__c13Step(1); dmin = Math.min(dmin, Math.hypot(cam.x - M.x, cam.z - M.z)); if (i % 20 === 0) await sleep(4); }
+    b.keys.KeyW = false; out.push(`${a.toFixed(1)}:${dmin.toFixed(2)}`);
+  }
+  log('walked at it, nearest its middle (m) by bearing:', out.join(' '));
+}
 /* THE OWNER'S SPOTS ON THE ISLAND (2026-12-04, screenshots: the path at the ramp's foot and at the drawbridge "still not connected
  * right", "the stairs down to the dock arent connected right", "the one up to the lighthouse is messed up", "this box is cutting
  * through the ground and platform is floating"). Each still from his feet and look (HUD), plus the meshes within 2.5 m of his gaze.

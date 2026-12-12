@@ -1,0 +1,174 @@
+{
+ "what": "the Scourger, the desert final boss: each move as his mixer plays it before the game's layers, sampled by tools/scgcap.js",
+ "scales": {},
+ "list": [
+  {
+   "name": "Idle",
+   "clip": "idle",
+   "file": "scg_move_idle.json",
+   "dur": 3.333,
+   "ok": 204
+  },
+  {
+   "name": "Walk",
+   "clip": "walk",
+   "file": "scg_move_walk.json",
+   "dur": 2.733,
+   "ok": 204
+  },
+  {
+   "name": "Stalk",
+   "clip": "sStalk",
+   "file": "scg_move_sStalk.json",
+   "dur": 0.5,
+   "ok": 204
+  },
+  {
+   "name": "Sprint to the pillar",
+   "clip": "kSprint",
+   "file": "scg_move_kSprint.json",
+   "dur": 0.567,
+   "ok": 204
+  },
+  {
+   "name": "Plunge (overhead)",
+   "clip": "plunge",
+   "file": "scg_move_plunge.json",
+   "dur": 3.533,
+   "ok": 204
+  },
+  {
+   "name": "Rear up",
+   "clip": "rear",
+   "file": "scg_move_rear.json",
+   "dur": 2.3,
+   "ok": 204
+  },
+  {
+   "name": "Attack",
+   "clip": "sAtk",
+   "file": "scg_move_sAtk.json",
+   "dur": 1.767,
+   "ok": 204
+  },
+  {
+   "name": "Combo string",
+   "clip": "sCombo",
+   "file": "scg_move_sCombo.json",
+   "dur": 2.584,
+   "ok": 204
+  },
+  {
+   "name": "Cut B",
+   "clip": "sCutB",
+   "file": "scg_move_sCutB.json",
+   "dur": 0.5,
+   "ok": 204
+  },
+  {
+   "name": "Cut C",
+   "clip": "sCutC",
+   "file": "scg_move_sCutC.json",
+   "dur": 1.667,
+   "ok": 204
+  },
+  {
+   "name": "Dash cut",
+   "clip": "sDash",
+   "file": "scg_move_sDash.json",
+   "dur": 1.107,
+   "ok": 204
+  },
+  {
+   "name": "Slam off the pillar",
+   "clip": "kSlam",
+   "file": "scg_move_kSlam.json",
+   "dur": 3.533,
+   "ok": 204
+  },
+  {
+   "name": "Block",
+   "clip": "sBlock",
+   "file": "scg_move_sBlock.json",
+   "dur": 1.167,
+   "ok": 204
+  },
+  {
+   "name": "Dodge back",
+   "clip": "sDodgeB",
+   "file": "scg_move_sDodgeB.json",
+   "dur": 1,
+   "ok": 204
+  },
+  {
+   "name": "Dodge left",
+   "clip": "sDodgeL",
+   "file": "scg_move_sDodgeL.json",
+   "dur": 0.9,
+   "ok": 204
+  },
+  {
+   "name": "Dodge right",
+   "clip": "sDodgeR",
+   "file": "scg_move_sDodgeR.json",
+   "dur": 0.9,
+   "ok": 204
+  },
+  {
+   "name": "Knocked down",
+   "clip": "sKnock",
+   "file": "scg_move_sKnock.json",
+   "dur": 0.633,
+   "ok": 204
+  },
+  {
+   "name": "Get up",
+   "clip": "sRise",
+   "file": "scg_move_sRise.json",
+   "dur": 1.533,
+   "ok": 204
+  },
+  {
+   "name": "Fly",
+   "clip": "sFly",
+   "file": "scg_move_sFly.json",
+   "dur": 0.767,
+   "ok": 204
+  },
+  {
+   "name": "Swoop",
+   "clip": "sSwoop",
+   "file": "scg_move_sSwoop.json",
+   "dur": 0.767,
+   "ok": 204
+  },
+  {
+   "name": "Land",
+   "clip": "sLand",
+   "file": "scg_move_sLand.json",
+   "dur": 1.733,
+   "ok": 204
+  },
+  {
+   "name": "Pillar climb",
+   "clip": "wallRun",
+   "file": "scg_move_wallRun.json",
+   "dur": 1.633,
+   "ok": 204
+  },
+  {
+   "name": "Death (lightning)",
+   "clip": "kShock",
+   "file": "scg_move_kShock.json",
+   "dur": 7.733,
+   "ok": 204
+  },
+  {
+   "name": "Weapon idle (not used in the game)",
+   "clip": "sIdleW",
+   "file": "scg_move_sIdleW.json",
+   "dur": 2.033,
+   "ok": 204
+  }
+ ]
+}

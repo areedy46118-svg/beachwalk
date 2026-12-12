@@ -67,7 +67,7 @@ def r_body(t):
 
 
 def r_float(t):
-    m = re.search(r'FLOAT JOLT: .*?lowest ([\d.]+) m.*?freed (\w+)', t)
+    m = re.search(r'FLOAT JOLT: .*?lowest (-?[\d.]+) m.*?freed (\w+)', t)
     if not m: return 'FAIL', 'no result'
     low, freed = float(m.group(1)), m.group(2)
     if low > 0.6 or freed != 'false': return 'FAIL', f'a body in the keep\'s sea went {low} m under (freed {freed}); it should float'

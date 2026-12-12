@@ -935,3 +935,9 @@ the life layer's posture and claws, and his upper arms at 1.28). So a poser cann
   - On the crawler's page the save-to-game buttons are hidden and the button reads "Revert to what's in the game".
   - His idle was reverted in the owner's tab. It had no changes stored, only a free pose in `crlPoseLast`. A backup is in
     `crlBackup.beforeRevert`.
+
+## He stays dead through a death's reload too (2026-12-11)
+The owner: "if catacombs monster is killed he shouldnt come back". A death reloads the LAST checkpoint — written as you came down, him
+alive in it. `catPutDown` now calls `saveMarkDead(key)`: his key put into the stored save's `flags.deadUnits` (and `flags.stats.kill`),
+nothing else touched. `finishMutantCore` also marks an `undying` kind dead. `tools/catstaydead.js`: checkpoint, kill, reload as a
+checkpoint load → retired.

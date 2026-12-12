@@ -3678,3 +3678,45 @@ After: three swings from a fresh load in the quarters, no frame over 25 ms; on t
 `main.js` only (`name = function (...a) { time; return orig.apply(this, a) }`: a module-level function declaration is a
 mutable binding), record per-frame `dt` and `digT` on a rAF loop, call `__bw.attackActionS()`, read `window.__prof`.
 `renderer.info.programs` before/after tells a compile from everything else. Resync the mirror afterwards.
+## 2026-12-10 — the reloads: recordings, real brass, and a loader you can see
+The owner: "change the reload sounds for the pistol and shotgun with something from the internet like call of duty or just
+realistic also make the reload better the bullets during a reload look like ai generated."
+- **Sounds.** A game's own audio cannot be taken; a shooter's reload is real parts recorded close, one sound per beat. Each
+  `gfPlay` beat that has a file in `GF_REC` plays a cut of a real recording (`assets/reload/`, 15 files, 183 KB) through
+  the SAME door as the modelled foley (rate jitter, reflections, `GF[name].gain` × `GF_REC_GAIN`); no file → the model.
+  `tools/reload_sound_pack.py` cuts them from Pixabay recordings kept in `incoming/reload-src/` (table of cuts in the
+  script; README has the credits). Loaded by `gfWarm` (first frame a gun is held) — NOT from `loadSamples`, which can run
+  before the `GF_REC` consts exist (dead zone). `__bw.gfRecS()` / `gfRecSet(false)` for an A/B.
+  - Cut points were read off spectrograms (`ffmpeg showspectrumpic`) and an onset list — I cannot hear. **A beat's sound
+    must be ON its beat**: three cuts had their main hit 100-200 ms after the cut's start (the shut 117, the feed 196, the
+    break 103); they start ≤ 50 ms before the hit now. **AAC overshoots on decode**: the packer re-measures the DECODED
+    peak and backs the gain off until it is under −2.5 dBFS (one cut came back at 0.0).
+  - `tools/reloadsound.js`: all 15 decoded; through an analyser on the effects bus each beat's recorded peak is within
+    ~20 % of the modelled one it replaces (e.g. magShut 0.040 / 0.040, sgShut 0.070 / 0.058) and sounds 1.5-3x as long.
+  - `MAG_FEED` 0.64 → 0.61 (the feed's sound and its rounds on the loader's push home).
+- **The .44's rounds were a yellow dielectric lifted by emissive** — evenly glowing pellets. `ammoDress()` (first
+  `makeCartridge`, never at module load) makes `AMMO_MATS` true metals in the night's own environment (`ringEnv`), with
+  `ammoWearTex`; a spent case has a struck primer and a sooted mouth; the bullet has a driving band and a broken edge.
+- **The brass leaves its chambers** (`magEjectBrass`): each case starts in its place on the ring, laid along the
+  cylinder's axis, pushed out of the back together, true for 40 ms and then tumbling (g 6.5). It was six cases from one
+  point with random velocities.
+- **The loader is taken where you can see it.** The old hold put the gun at the foot of the frame, muzzle down, and the
+  camera looked at the BACK of the loader's disc. Measured over a grid of holds (`tools/relhold.js`; the barrel's
+  direction and the loader's place read in the camera's frame): at every left-flank-to-you hold the loader sat at NDC y
+  −0.55…−0.8 behind its disc or the frame. `MAG_REL_KEYS` 0.52-0.81 now turn the gun over — muzzle up and to the left,
+  lifted to 0.13 — so the loader comes in side-on beside the swung-out cylinder. **The pose's yaw sign is the ARM's: +
+  turns the muzzle LEFT** (yaw −1.2 measured as barrel x +0.98). The loader rises from behind, hangs a beat, is driven
+  home, twisted; its six rounds are hidden from 0.655 (they are in the gun) and the EMPTY loader draws back and drops.
+- **The sawn-off's shells** wore the gun's material with its albedo doubled (`SG_LIFT_GUN` 2, right for blued steel):
+  flat clipped red with a glowing head. `liveMat` is their own clone at `SG_LIFT_SHELL` 0.74, so the hand's lights model
+  them. The clip itself (the scan's own animation) is untouched.
+- Stills: `tools/reloadsheet.js` (`&tag=`, `&every=`, `&only=mag|sg`, `&f0=&f1=`); NOTE `sgCh` 1 is LIVE, 2 spent — a
+  probe that sets [1,1] reloads nothing. `tmp-preview/reload-before-after.jpg`.
+
+## 2026-12-11 — the bloody blade's charged backhand, its glint, the side it charges from
+- **The side**: after two lights the third (charged) wound from the left whatever cut you had just made. `startWind`: for the katana and
+  the bloody blade, `carryDir = comboStep % 2 === 1 ? -1 : 1` — it winds on the side the last cut left the blade. `tools/bladeglint.js
+  &n=2` (a real two-cut chain through `attackAction`): the hold winds right, x 0.79.
+- **The cock pose**: `KAT_B1` (the backhand's cocked frame) — the blade centre at x −0.59 instead of −0.80, so the glint is in frame.
+- **The glint** jumped 0.2 m a frame: `updateGlint`'s walk along the edge in sixths is now refined by bisection (7 steps) to the in-frame
+  limit, and while winding and held it eases to its target (`_glintH`, `glintHeldOn`, `1 - exp(-dt·30)`). Measured steady at −0.66…−0.68.

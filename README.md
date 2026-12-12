@@ -1099,6 +1099,14 @@ its two halves joined, cut under the collarbones, decimated to 4,500 triangles,
 its normal map's creases baked into a 512 px colour map by
 `tools/face/strong_face_pack.py`).
 
+This work is based on ["Bonfire"](https://sketchfab.com/3d-models/bonfire-6f61e3ee52594ba0a416b2eb30d40efe)
+by [3dAssetsForGames](https://sketchfab.com/3dAssatsForGames) licensed under
+[CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the stones and the
+wood of both campfires on the beach, the tribe's and the one below Elvédor's
+house (`assets/bonfire.glb`: its node chain baked into metres, its colour map
+alone as a 512 px JPEG, 128 KB from the 2.5 MB download, by
+`tools/bonfire_pack.py`).
+
 The song that comes up faintly as you climb out of the church by the way
 behind the altar is the owner's own "passing theme"
 (`assets/passing-theme.m4a`), not redistributable.
@@ -1867,8 +1875,15 @@ only. None of that file ships in this game.
 The **shot** is the owner's own recording ("44 Magnum Sound Effect Single
 Shot"), trimmed of half a second of leading silence, faded and brought down
 3.5 dB because it clipped (`assets/magnum-shot.m4a`). It is NOT
-redistributable. The cylinder swinging out, the loader seating and the crane
-shutting are synthesised.
+redistributable.
+
+**The reloads' sounds** (`assets/reload/*.m4a`, 15 cuts, 183 KB) — both guns' reloads are recordings, cut beat by beat
+by `tools/reload_sound_pack.py` from Pixabay sound effects (Pixabay Content License: free to use in a game, no
+attribution required; the files may not be redistributed as standalone sounds): "Clean Revolver Reload",
+"Rifle-or-shotgun-reload", "Shotgun reload sfx", "Shotgun shell ejection" and "Shells hitting ground (47)" by
+freesound_community, and "shell load" and "shotgun close" (via Pixabay). The .44: the latch and crane, the brass going,
+the rounds driven home, the cylinder shut. The sawn-off: the lever, the break, a shell dragged in and seated, the slam
+shut. And on a hard floor, the cases and hulls landing. The modelled foley stays as the fallback (and for sand).
 
 
 **The Sawed Off Shotgun** — the last thing the castle's trader sells, for ten

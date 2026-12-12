@@ -1814,3 +1814,9 @@ play only once a message is under way on the speaker (`t >= a` and `IC.src` live
 carries the state. Probe `phoneVm` draws both through the game's own `iosScreen` (`__bw.iosScreen`). Musictest `call` and
 `restart` pass.
 ## 2026-11-29 — the tip "It's not lagging" (the owner's words), added to `LOAD_TIPS` in index.html.
+
+- **The gun's count, bottom right and big** (2026-12-11, the owner: "make the ammo count for the guns be in the bottom right and bigger so
+  its better to see"): `#ammo` is out of the vitals block (its transform would contain a fixed child) and fixed at right 30 / bottom 26,
+  34 px (the spare 19), scaled by `--hud` like `#seadrop` (which sits in the same corner only while the Sea is held).
+
+- **Ammo, bigger again (2026-12-11, "make the ammo a little bigger and each number the same color")**: `#ammo` 42px, its reserve `<i>` 28px in the SAME colour (the 0.6 opacity is gone).

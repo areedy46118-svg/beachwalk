@@ -3988,7 +3988,11 @@ export function makeShipwreck(opts = {}) {
     vec3 wlP2 = (uShipInv * vec4(vWlW, 1.0)).xyz;
     bool wlH = wlInHold(wlP2), wlW = wlInHouse(wlP2);
     if (wlH || wlW) {
-      float wlD = distance(vWlW, cameraPosition), wlF = (1.0 - exp(-wlD * (wlH ? 0.09 : 0.05))) * 0.70;
+      /* (AND ONLY FROM NEAR — 2026-12-10, the owner: "the dark spots from a distance stuck out too much". This haze goes on AFTER the
+       *  beach's fog and grows with distance, so from the walk every tear, hatch and missing plank of her showed the hold as near-black
+       *  over the fog the hull round it was wearing: black blobs and bars on a pale blue ship. It is the air of the hold as you stand in
+       *  it or by her; from 18 m it eases off, gone by 40, and what you see into is fogged like the rest of her.) */
+      float wlD = distance(vWlW, cameraPosition), wlNear = 1.0 - smoothstep(18.0, 40.0, wlD), wlF = (1.0 - exp(-wlD * (wlH ? 0.09 : 0.05))) * 0.70 * wlNear;
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.040, 0.046, 0.058) + (wlH ? wlSky(wlP2) * 0.05 : vec3(0.0)), wlF);
       /* AND THE MIST CATCHES THE MOON: eight steps along the eye's ray, each asking whether the moon reaches it, dithered per
        * pixel so the steps do not band — the beam stands in the air wherever it really passes, not only on what it lands on */
@@ -3997,8 +4001,8 @@ export function makeShipwreck(opts = {}) {
        *  each the middle of its slice, and the beams' own soft edges do the rest.) */
       vec3 wlC = (uShipInv * vec4(cameraPosition, 1.0)).xyz; float wlS = 0.0, wlK = 0.0;
       for (int i = 0; i < 12; i++) { if (float(i) >= uMistN) break; vec3 Q = mix(wlC, wlP2, (float(i) + 0.5) / uMistN); if (wlInHold(Q) || wlInHouse(Q)) { wlS += wlMoonAll(Q); wlK += wlSkyCol(Q); } }
-      gl_FragColor.rgb += vec3(0.50, 0.60, 0.82) * (wlS / uMistN) * (1.0 - exp(-wlD * 0.35)) * (wlH ? 0.34 : 0.10);
-      gl_FragColor.rgb += vec3(0.34, 0.42, 0.62) * (wlK / uMistN) * (1.0 - exp(-wlD * 0.35)) * 0.11;   /* and the hatch's column of sky, in the mist */
+      gl_FragColor.rgb += vec3(0.50, 0.60, 0.82) * (wlS / uMistN) * (1.0 - exp(-wlD * 0.35)) * (wlH ? 0.34 : 0.10) * wlNear;
+      gl_FragColor.rgb += vec3(0.34, 0.42, 0.62) * (wlK / uMistN) * (1.0 - exp(-wlD * 0.35)) * 0.11 * wlNear;   /* and the hatch's column of sky, in the mist */
     }
   }`);
     };
