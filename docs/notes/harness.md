@@ -691,3 +691,29 @@ where it happened and how long it lasted, the spots where you are stuck, and the
   This is headless software GL, so read it as "first-time work somewhere there", not as the owner's frame times. `perfwalk.js` is
   the real check.
 - The stills are in the run's folder (`walk_z*.jpg`, `cut_*`, `stuck_*`).
+
+- (2026-12-11) `tools/probe.sh` serves the CURRENT DIRECTORY (its own `serve.py`), not the scratch mirror on 4173. To probe an edited
+  copy (e.g. a bug put back to confirm it), `cd` into the copy and run its `tools/probe.sh` there; editing the mirror and probing from
+  the worktree tests the worktree.
+- (2026-12-11) `Object.assign(window.__bw, { get x() {…} })` copies the getter's VALUE once — `__bw.heldProp` is whatever was held at
+  boot (null). Read live state through a function (`heldS()`), not a getter in an assigned literal.
+
+## 2026-12-12 — furniture probes (`furnAll &site=tav|thr|fort|c13`, `shipFurn2`, `thrKnock`)
+- **Two probes on one port**: `PB_PORT=$((4220 + ${#s}))` gave "tav" and "thr" the same port — one never loaded. Number them.
+- **Parallel probe Chromes fake frame spikes** (83–501 ms with four at once; 6–23 ms alone). Time frames one Chrome at a time.
+- **Stand outside the thing's BOX, not its half-width**: beside a long table the camera stood inside it and the player's push shoved it.
+  Aim at the nearest point a hand inside its edge — its middle can be past the blade's reach.
+- **`glassStrike` called bare misses**: `aimRay` wants a swing in progress. Drive real swings (`attackActionS`, `startDig(1)`); the first
+  swing after `placeIn…` often misses while the weapon comes up.
+- **A replace over `\`` in comments must skip template literals**: GLSL comments inside a shader string hold escaped backticks.
+- **A probe that aims at a box can be fooled by a neighbour**: the throne room's chair kick "moved 0.00" because the boot met the chair
+  beside it (nearer by its box) — log which one the game picked (\`window.__kickDbg\` gathers \`kickStrike\`'s choices) before calling a miss.
+- **\`__bw.lookAt\` then \`frame(n)\` does not hold the aim exactly**: a ray along the camera after 6 frames passed 4 cm off a table's edge.
+
+## 2026-12-12
+- **GPU cost of one thing**: at the owner's size (`R.setPixelRatio(0.62); R.setSize(3440, 1440, false)`), loop frozen, time
+  `render` + a 1-pixel `readPixels` (the sync), and alternate ON / OFF seven times taking medians — a single hide-and-time is noise
+  (a bottle "cost" 5 ms, a group 23 km off "cost" 8). The probe's Chrome runs `--use-angle=metal`: the real GPU.
+- `cullWorldInHall` hides anything over 1.5 km from you in a room — including helpers that live at the ORIGIN (the waterFx Points):
+  `userData.hallKeep = true` for those.
+- A headless wall-clock frame of 300 ms with no game frame over 50 inside it is the scheduler, not the game: time `b.frame(1)` alone.

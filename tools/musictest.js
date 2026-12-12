@@ -178,6 +178,10 @@
         const after = !!b.LOOP_SONGS.keepDock.cur;
         note = 'on the pier, playing ' + on + '; in the tavern ' + (b.tavState().inTavern ? 'yes' : 'NO') + ', still playing ' + after;
         if (after) return { scenario: sc, pass: false, peak, note: note + ' — NOT SHUT OFF IN THE TAVERN' };
+        // (2026-12-12, the owner: "the island music doesnt need to play when you exit the tavern just when you arrive": out of its door, silence)
+        b.clearRoomFlags(); RK.place(); await drive(b, 120);
+        const back = !!b.LOOP_SONGS.keepDock.cur; note += '; out of the tavern again, playing ' + back;
+        if (back) return { scenario: sc, pass: false, peak, note: note + ' — STARTED AGAIN OUT OF THE TAVERN' };
       } else if (sc === 'keepSail') {
         // (2026-12-10, the owner: "make the music for the island start fading in during the cutscene then when you actually land is
         // when the beat kicks in with the drums") — set sail from the beach's boat, the crossing rowed in real time: the island's song
@@ -191,7 +195,7 @@
         b.startSail(1);
         let midOn = null, landPos = null, t0 = performance.now();
         W.__mtFloor = 0.0004;
-        while (performance.now() - t0 < 50000) {   // (the crossing is the song's first 23.8 s now)
+        while (performance.now() - t0 < 50000) {   // (the crossing is the song's way to its drums now: 22.5 s, the song begun a second in)
           b.frame(1); await sleep(16);
           const R = b.rowS(), S = b.sailS();
           if (R && R.t > 10 && midOn === null) midOn = { on: !!b.LOOP_SONGS.keepDock.cur, at: b.keepDockPosS() };
@@ -202,7 +206,8 @@
         // (2026-12-11, the owner: "let it play out in the scene for the whole time and sync it so when the drums come in you are on the dock":
         // the black lifts over SAIL_IN and the drums come SAIL_DRUM_ON after it has gone — at the first light the song is that far short of them)
         const TT = b.sailTimesS ? b.sailTimesS() : { fadeIn: 0.75, drumOn: 0.5, drop: 23.79 }, wantAt = TT.drop - TT.fadeIn - TT.drumOn;
-        const ok = midOn && midOn.on && landPos !== null && Math.abs(landPos - wantAt) < 0.4;
+        // (2026-12-11, the owner: "have the music start to fade in quicker in the cutscene": begun as the opening black lifts — 10 s in, 8 s or more of it played)
+        const ok = midOn && midOn.on && midOn.at >= 8 && landPos !== null && Math.abs(landPos - wantAt) < 0.4;
         note = 'mid-crossing playing ' + (midOn && midOn.on) + ' at ' + (midOn && midOn.at) + ' s; at the landing\'s first light the song is at ' + landPos + ' s (want ' + wantAt.toFixed(2) + ': the drums ' + TT.drop + ' come ' + TT.drumOn + ' s after the black has lifted)';
         if (!ok) return { scenario: sc, pass: false, peak, note: note + ' — OUT OF STEP' };
       } else if (sc === 'cellar') {

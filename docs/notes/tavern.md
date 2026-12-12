@@ -1630,3 +1630,9 @@ looking left, a stone archway and flags past the window's pier with a violet wed
   up/left/right, the facade near and far, a skylight), nudges the camera 2-3 mm twice and marks every pixel that changed by more than
   a fifth. Every view under 0.1 % (9-107 px of 129,600), all on high-contrast edges — no clumps, no faces fighting. The keep's maps are
   mipmapped (`retroTex`: nearest-mipmap-nearest), so the window view does not shimmer at distance.
+
+## 2026-12-11 — the blade by the furniture's one rule (docs/notes/items.md)
+`tavFurnBlade`: a click takes 12 of 30 with a mark and a shove (it broke at one click before); a heavy breaks it. Bodies, kicks, throws and
+landings keep `tavFurnHit`. **`tavTables`' `cx`, `cz`, `top`, `y0b` and a chair's `y0` are WORLD numbers** (`pushOutOfTavTables` compares
+them with the camera), though the groups sit in `tavWorld` — adding `tavWorld.position` put a probe 2 × the offset away and the splinters'
+floor in the air.

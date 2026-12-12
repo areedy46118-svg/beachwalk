@@ -1113,7 +1113,68 @@ rubble it should be shown over it".
 After merging main (the keep's torches, the castle, the Scourger's poser) `musictest keepSail` went out of step: at the landing's first
 light the song stood at 23.4-23.9 s, wanted 22.54. Nothing hitched (`__bw.lag()` during the sail: nothing over 34 ms); the frames were
 just slower with the far rest coming in behind the crossing, and a frame's dt is capped, so `rowCut.t` fell behind the song — more than
-the landing's hold (0.4-2.8 s, `sailHoldNow`) can give back. `updateRowCut` now takes its dt from `audioCtx.currentTime` while the
-context runs (capped at 0.25 s a frame): the crossing is the song's first 23.8 s and keeps the song's time whatever the frames do.
-keepSail 22.58 s, PASS. (The same suite's `kingEnd` and the three `scourger` scenarios fail on origin/main by itself — c9ccb42's
+the landing's hold (0.4-2.8 s, `sailHoldNow`) can give back. First fix, dt straight off `audioCtx.currentTime`: in step, but it JOLTED
+(`keepRow` SMOOTH eye p99 201 m/s², was 5.9 — `currentTime` moves in bursts, and the probe's fake clock doesn't follow it at all).
+Now `updateRowCut` keeps the frames' dt and, only while it has fallen behind the song (`R.a0`/`R.ta0`), runs up to half again faster in
+proportion to the lag (lag / 0.6 s): smooth (p99 4.2-4.7), and keepSail 22.58 s, PASS. (The same suite's `kingEnd` and the three `scourger` scenarios fail on origin/main by itself — c9ccb42's
 — with the king left in `fight` and the Scourger in `descend`: not this merge's.)
+
+## 2026-12-11 — the waterline the beach's way, the oars in her rowlocks, the song begun sooner
+- **The waterline** ("make sure the water at the island has the same type of look as the one on the actual beach. especially on the
+  water edge", with a still of a pale flat sheet cut straight against the sand). The keep sea's shore was an even foam colour over the
+  last 1.6 m (`band`·`fizz`) and its bore (`vFoam`) painted white up to 0.92: a pale ribbon. Ported the ocean's NOT A RIBBON
+  (beach.md 2026-12-11): the bed in the shallows with drifting light (`clearK`, mixed into `body` under the sky); water heaped near the
+  shore or foaming (`faceK` from `vH` and `vFoam`) dark, green through it, streaked down the slope, its share wandering along the shore;
+  the white torn into it in rags; the last 3.2 m the bed through thin water in patches with torn lace. The noise is laid in the
+  SHORE'S frame (`sq`: along it and out from it, off `uField`'s gradient) — round blotches read as cow print until then. `kVn` is the
+  shader's own 2D value noise. The tides' patches swap one line, `float shD = ds;` → `vDepth * 5.0` (their old `band`/`lace` replaces
+  are gone with those lines). `tools/probes.js keepSurf` with `cams=` from the surf points (`p + dir·8`, looking along the shore).
+- **The oars in her rowlocks** ("the oars arent even in the oar holes that are provided in the boat model"). `rowboat.glb` is GZIPPED
+  (read it with `gzip.decompress`). Her fittings' welded pieces (`tools`-less: components by index + position weld) show ONE pair of
+  ring rowlocks on the gunwale, x 0.35-0.58, the ring y 0.78-0.93, z ±0.93-0.98, and thwart knees at x ±0.72. The lock was a guess
+  (0.86 × half beam, under the gunwale, 0.3 m abaft her middle — 0.7 m aft of the real ones). Now `yawG` is the ring's middle
+  (0.455, 0.855, ±0.955) through `fit.matrixWorld`, the oarsman on the thwart at x 0.72 (`seatZ`), the inboard length her beam at the
+  locks less 0.17 m. `keepRow &side=1` adds a still from outboard of the near lock at each `&at=`.
+- **The song sooner** ("have the music start to fade in quicker in the cutscene but keep it so the beat drops when you get on the
+  dock"). The crossing (28 s) outlasted the song's way to its drums (23.79 − hold 1.0 − black 0.75 − beat 0.5), so it was held back
+  6.5 s in silence. `ROW.out.D` 22.5 (cues and `part` ×0.80): begun ~1 s in as the opening black lifts, `sync.fade` 2.5 s. musictest
+  keepSail now also wants ≥ 8 s of it played 10 s in: 9.05 s, landing 22.59 s, PASS.
+
+## 2026-12-12 — the dock's invisible boxes, the lines in the textures, prints, wading, the crossing's fog, the lag
+- **Stuck on invisible boxes on the dock.** `moveKeepThing` moved a piece's mesh but not its `tavPiece` matrix (`matrixAutoUpdate =
+  false`), and left the old `keepWalls` index: the walls stood where the thing USED to be. Now it premultiplies `T.piece.matrix` by
+  the move (`_mkMove`) and drops `keepWalls` so it is rebuilt. Ask both whenever a keep thing is moved after load.
+- **Lines on every texture (trees, rocks, dock).** The procedural look maps tiled a narrow strip at an angle; `keepGrainMap()` (its own
+  seed, `mulberry32(7711)`) is made in the warm step 'keep look maps'. Checked: `uKRock` 256², `uKGrass` 512².
+- **The island song only on arrival** (not again out of the tavern): the loop-song line `L.spent = false` is not reset for
+  `keepDock` while `inKeep || inTavern`. musictest `keepDock` checks "out of the tavern again".
+- **Footprints on the island's sand** (`keepPrint`): `buildKeepWalls` records each Environment floor face's uvs (`env`); 
+  `keepIsSand(x, z, feet, reach)` reads the ground's map on the CPU (`keepGroundTexel`, a 256² copy, sRGB→linear, flipY) at the
+  point and runs the shader's own sandy-by-hue formula. **The material named 'Sand' is NOT the beach** — it is the hidden seabed
+  caustic sheet (`visible = false` in loadKeep) and still in the walls index: skip it. Prints: an InstancedMesh of 64 under
+  `keepWorld`, a NEUTRAL grey copy of the foot map with alpha ×2 (the beach's own map read faint and bluish on this sand).
+- **Wading a foot deep and no more** (`KEEP_WADE_MAX` 0.32 under the sea's mean; `keepWaterDepth`; 'too deep' in `legal`, the Jolt
+  `ok` and `__kwWhy`). **Every splash in every room had been culled**: the waterFx Points sits at the origin, and `cullWorldInHall`
+  hides anything 1.5 km off — `userData.hallKeep = true` now. And `uMoonK` was 0.15 in any room: 0.7 in the keep.
+- **…and it leaked** (the owner, the same day, with a still at the waterline: "put an invisible wall like you did for the actual beach
+  walk"). `tooDeep` refused a step past the limit only when it went >1 cm deeper than the frame before — a walking frame on the
+  island's gentle sand goes down less than that, so you crept out a centimetre at a time. **A tolerance against the LAST frame is a
+  ratchet, not a wall.** Now past `KEEP_WADE_MAX` only a SHALLOWER step is let through, and the pushes after the step (`pushOutOfKeep`,
+  `keepWallPush`) are asked too (undone to the step, else to where you stood). Measured by walking out (straight, ±40°, sprinting)
+  from 24 points round the island: `tools/keepwade.js`.
+- **The crossing's fog against the water** ("too plastic … they just cut in and out of each other"). The keep sea has a wind chop now
+  (`keepChop`, six waves of 4-14 m, faded out past 120-260 m) and glints (`pow(dot(n,h),700)`, a noise mask, near only); the sheen
+  0.35 → 0.28. The mist sheets: thinned to nothing near water (`kwH`) and near land (`uField`), out to 34 m not 66 (past that a
+  level sheet met the rocks in a ruled line), and **gone where seen edge-on** (`|vW.y − uCam.y| / d` under 0.035-0.16): from the low
+  boat a level sheet near eye height is a hard pale line across everything behind it — the banks are the fog at that range.
+  `tools/probes.js keepRow &hide=1` re-renders each shot without each of mist / wall / halo / refl / sea (`row_<t>_no<name>.jpg`).
+- **The island's lag was its sky** ("lagging very bad on the island"). At the owner's 3440×1440 (0.62 → 2132×892 buffer) the storm
+  dome cost 5.4-11.5 ms of GPU a frame of 12-19 (interleaved on/off, `readPixels` sync): three decks of ~13 five-octave HASH noises a
+  pixel, drawn FIRST under everything. Now: the beach sky's texture noise (`SKY_CLOUDS_T`, `bwSkyTex: BW_NOISE_U`), `skF3` (three
+  octaves) for the warp and the masses' low terms and the rim's offset sample, the fine detail only above y 0.06, the strike's term only
+  while a bolt is lit; and the dome on the far plane (`z = w·0.99999`) drawn LAST of the solid things (`renderOrder 1e6`) so covered
+  pixels are thrown away. 1.6-3.1 ms (`tools/keepgpu.js`). The look: the same decks, a little softer streaks. The tavern's draw at that size 7-12 ms;
+  its brawl (every patron, heavy blows, 45 s ×3) had no game frame over 50 ms.
+- **The sound cutting out mid-fight: not reproduced.** The brawl listened to (`audiowatch`, real time, null sink, 40-60 s, ×4): the
+  context running in every sample, master never silent, no non-finite params, 129-143 nodes/s (the old cut-out was ~1,500 in 0.7 s),
+  the tavern's tune playing to the end (`tools/tavaudio.js`). Next time ask for `__bw.audioDog()` from his own tab.
