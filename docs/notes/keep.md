@@ -1108,3 +1108,12 @@ rubble it should be shown over it".
   `smashKeepStore` and `smashKeepCrate` beside `clearKeepStoreys`, so a restore's breaks do it too) lifts any roof no higher than the store's
   top within its footprint + 0.45 m to the storey above (or 99). From his spot (`tools/keepinvis.js&x=-3.72&z=33.03&fy=-0.31&break=all`, which
   now also prints the cells along +x): 0.02 m walked -> 10.4; a full fan of 16, 0 stops.
+
+## 2026-12-11 — the crossing on the audio clock (after the merge)
+After merging main (the keep's torches, the castle, the Scourger's poser) `musictest keepSail` went out of step: at the landing's first
+light the song stood at 23.4-23.9 s, wanted 22.54. Nothing hitched (`__bw.lag()` during the sail: nothing over 34 ms); the frames were
+just slower with the far rest coming in behind the crossing, and a frame's dt is capped, so `rowCut.t` fell behind the song — more than
+the landing's hold (0.4-2.8 s, `sailHoldNow`) can give back. `updateRowCut` now takes its dt from `audioCtx.currentTime` while the
+context runs (capped at 0.25 s a frame): the crossing is the song's first 23.8 s and keeps the song's time whatever the frames do.
+keepSail 22.58 s, PASS. (The same suite's `kingEnd` and the three `scourger` scenarios fail on origin/main by itself — c9ccb42's
+— with the king left in `fight` and the Scourger in `descend`: not this merge's.)

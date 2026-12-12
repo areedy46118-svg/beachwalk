@@ -93037,6 +93037,10 @@ const rowEase = (x) => x * x * (3 - 2 * x);
 // one frame of it: the stroke, the boat on the swell, the rower, the black at either end; true when it is over
 function updateRowCut(dt) {
   const R = rowCut, S = rowSet; if (!R || !S) return true;
+  /* (ON THE AUDIO CLOCK, NOT THE FRAMES' — 2026-12-11: a frame's dt is capped, so on a loaded machine (the far rest still coming in
+   * behind the crossing) the picture fell behind the song, 1.3 s by the landing, more than its hold can give back — musictest keepSail
+   * out of step after the merge. The crossing IS the song's first 23.8 s, so it keeps the song's time.) */
+  if (dt > 0 && audioCtx && audioCtx.state === 'running') { const a = audioCtx.currentTime; if (R.aT !== undefined) dt = Math.min(0.25, Math.max(0, a - R.aT)); R.aT = a; }
   R.t += dt;
   R.black = R.t < ROW.FADE ? 1 - rowEase(Math.min(1, R.t / ROW.FADE)) : R.t > R.end - ROW.FADE ? rowEase(Math.min(1, (R.t - (R.end - ROW.FADE)) / ROW.FADE)) : 0;
   /* THE STROKE, ONE SMOOTH CURVE (2026-12-10, the owner: "the animations arent smooth"). It was pieced from lerps — the dip
