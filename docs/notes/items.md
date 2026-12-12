@@ -1569,3 +1569,37 @@ of 6 off the tables on Jolt, tumbling 60–180°, the bottles breaking where the
   `breakCrate` reads a lifted crate's place off its group. `throwK` 0.45 (new on any prop: `throwHeld`'s 16 m/s × it) — at the full
   throw the first crate landed in the sea 24 m off. Broken in the surf, its glowstick is washed up the beach to dry sand
   (`dropGlowstick`). `tools/cratelift.js [&inland=1]`.
+
+## 2026-12-11 — the fridges' bottles always land in the pack (`gainWater(n, canWait)`)
+"i just picked up the water in elvedors fridge and dont have it it should be a regular water healing item". With the pack full and no
+bottle in it, `addToInventory(waterBottleItem)` refused while `count` still went up, and the fridge's bottle left its shelf for nowhere.
+`gainWater` now returns whether you have it: a full pack with no bottle either lets it in over the pack's size (as the dojo's sword is,
+`over`), or — `canWait`, the two fridges (Elvédor's, the cellar's kitchen) — leaves the bottle on its shelf with "Inventory Full".
+
+## 2026-12-11 — a thrown stone breaks a crate (`hitProps`' crate boxes)
+"throwing a rock at a crate should break it". Three things kept it whole (`tools/crateRock.js`, a stone thrown as `throwHeld` throws, 3–6
+m, `&only=low|mid|near|far|lid`; 0/4 before):
+- A standing beach crate is not a prop you can hit: `hitProps` measured a prop by its `mesh.position`, and the crate's is its FOOT (the
+  group, `crateLiftable`) — a stone at its middle was measured from the sand. `hitProps` now tests every unbroken crate in `crates[]` first
+  as its own turned box (half its `W` + the stone's radius + 5 cm, up to `CRATE_H` + radius + 10 cm) and breaks it at `CRATE_BREAK_V`+;
+  a lifted crate is asked from its middle; a castle prop with a box (`cpPropProxy`) by its box.
+- A throw goes onto Jolt after its first bounce (`jphPropFollow`) and stopped meeting anything: a thrown, Jolt-carried prop still calls
+  `hitProps`.
+- `propSettling()` (2.5 s after any `frozen()`, a restore, the intro) silenced it as it silences a place settling; a thing you threw
+  (`thrown && everHeld`) is never gated by it.
+- The throw's +2.2 m/s lift carries a stone aimed at the crate's middle over a 0.72 m lid at 4 m (measured 0.95 m up): hence the box's
+  margin over the lid. After: 5/5 broke, struck 0.64–0.77 m from its middle (its face), at 8.6–8.9 m/s.
+- And a crate broken in your hands lets go of you (`breakCrate`: `held = null`).
+
+## 2026-12-11 — "the first crate i got stuck on floating pieces after it broke": not reproduced
+`tools/crateFloat.js` (dev off; `&throw=1` lifts it and throws it): broken by a swing, its 92–98 boards all on Jolt on the sand (none over
+0.11 m above it), its wall gone, and walking through the spot from four sides ran as fast as the same four walks 9 m away.
+
+## 2026-12-11 — a held thing goes up to the sand wall's face (not your line)
+"holding an item i should not have an invisible wall block it by the sandwall". `PhysProp.step`'s held branch kept the hold target at
+`x <= CLIFF_BLOCK_X - radius` — the line that keeps YOU 1.8 m off the face — so stood at your own clamp facing the wall the thing was
+held at (or behind) your chest. Past that line the face is now asked (`cliffFaceX`, as a throw already asked it) and the slope at its
+foot lifts it (`cliffTalusY`); `dropItem`'s put-down point is clamped to the face the same way. `tools/heldwall.js`: stood at the clamp,
+level / looking down / at z -60, the stone is held 1.07–1.15 m ahead of you (its full `holdDist`), the face 15.7–16.0.
+PROBE TRAP: `b.frame()` in a tight loop is ~6 ms of game time a frame even with `performance.now` advanced, so a held thing grabbed
+from 15 m away is still on its way after 60 frames and reads as "held behind you". Start it at your hand.

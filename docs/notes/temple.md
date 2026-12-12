@@ -1003,3 +1003,47 @@ animations i did". Open `tools/scourge_pose.html` on the stk-pose server (port 4
   idle is idle, idle2, roar, roar2, calm and kIdle), the clip's own place tracks kept, and a bone the clip never keyed gets a track
   only where the owner turned it. `assets/scourger-anims.json` ships empty; `serve.py` lets the poser write it.
   `tools/scgswap.js`: the saved idle laid on, the wing 0.00° off the save; with the empty file nothing laid and he hunts as before.
+
+## 2026-12-11 — the Scourger's axe jerking in a shaped move (`samOwnSmooth` in his poser only)
+
+The owner, on his block in `tools/scourge_pose.html`: "make his weapon glitch around less". The axe is a plain mesh on
+`Character1_RightHand`, so it does whatever his hand does. Eight right-elbow keys he set inside 0.15–0.28 of the move. The
+page made each key exact by easing (smoothstep) from one key's correction to the next, which stops the arm dead at every key:
+the axe head went 4 mm/step, then 146, then 204 — a stop-start. Two keys a single bake sample apart (0.275, 0.279, 5° apart)
+snapped. His page now (made by `make_scourge_pose.py`, the samurai's and knight's pages untouched) runs one Hermite curve
+through the corrections taken as rotation vectors, still exact at every key, and takes keys within 2 of the 240 samples as one,
+averaged. On his block: the sum of the axe head's speed changes in that stretch 1252 → 538, the worst 162 → 81 mm; his keys
+held to 0.4° except the merged pair (2.5°). `tools/scgaxecheck.js` measures it on a snapshot of his keys
+(`tools/poses/scg_owner_block_snap.json`, taken from his live page). The whip at the block's start and end is the game's own:
+his fist snaps up ~20°/frame for its first three frames.
+
+## 2026-12-11 — his fly from his plunge (`kingFlyLoop`)
+
+The owner: "use the start of his plunge how he flies as his fly too make it work tho his fly now is lifeless". `sFly` (his `hover`,
+the descent's) had been, since 11-26, a half beat of the plunge's wings there and back with his whole body held in one pose (the
+owner then: "SMOOTH WITH JUST HIS WINGS FLAPPING", after the body rocked). Now it is the plunge's first full beat in the air, f30-f48
+(Wing1 top to top; the best-closing pair in the air, 791° summed over his 120 bones against 816+ for the others), every bone.
+Across that beat he is winding up for the slam — his chest drifts 61°, his left arm 49° — so `kingFlyLoop` takes each track's drift
+out evenly (the turn from its first frame to its last undone a share at a time; places as a line), rounds it about the seam with
+a 1.2-frame Gaussian round the loop, and holds the hips' mean height at f45's (where the old held them). 0.69 s a beat (x1.15).
+Measured (`tools/scgfly.js`, 60 moments round the loop): 47°/step on average, the seam 48, no step over 1.2x its neighbours;
+round the loop the wings sweep 74°, his right arm 37°, head 34°, chest 15°, left arm 18°, tail 12°; hips 2.36-2.63 m. Stills in
+the poser: `tools/scgflyshot.js`. Re-take one move for the poser with `scgcap.js` `&only=sFly` (it puts it back in the list in place).
+`sSwoop` (his long hunt on the wings) is still the old wings-only half beat.
+
+## 2026-12-11 — on the floor while he is down (`kingDownFloor`)
+
+The owner: "make sure the knockdown and get up hes not clipping through the ground". Measured in the game (`tools/scgknock.js`,
+the dev teleport, the fight, `mutKnockdown` — exposed as `mutKnockdownS`, with `kFloorS`; `&torn=1` the hook's tearing-down): lying
+there his feathers were 2.96 m under the floor, tail 2.68, wings 2.54, hips and legs 0.26-0.35 — his own clips and the owner's
+saved ones alike. The fall and rise are a man's (`sKnock`/`sRise`): no wings or tail in them, so those keep the idle's standing
+pose and point into the stone when he is on his back. TRAP: knocked down while in 'hunt' (on his wings) nothing plays — his
+knockdown runs only from his fight mode (`kingChoose` returns false while `st.down`, and the creatures' `mutAnim` plays it);
+the probe sets `KING.mode = 'fight'` first. Measured on the clip alone (`tools/scgfloor.js`) it is the same story.
+`kingDownFloor` (a `kingPersona` layer, before `kingAxeFloor`; while `st.down` or `KING.mode === 'torn'`): his body lifted by the
+hips till its lowest skin point is on the floor, then each joint of each wing (`Wing1_*` down) and of his tail (`TailBase` down),
+root first, up to three passes, turned up about the line across it to lay what hangs off it 7 cm over the floor (their skin sags
+up to 10 cm below the carried points). Points: every ~17th vertex (the wings and tail every 4th), each carried rigidly on its
+heaviest bone, read once when his fight is set up (`u.kdf`; 5 ms if read on the frame he falls). After: knocked down -1..+12 cm,
+torn down +1..+2, at the very end of the rise a finger 5 cm under (the fix is off once he is up); 0.30 ms a frame, worst 1.5.
+The poser does not have this layer: lying down there he still goes under the grid.
