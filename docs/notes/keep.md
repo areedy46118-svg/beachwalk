@@ -1162,6 +1162,15 @@ proportion to the lag (lag / 0.6 s): smooth (p99 4.2-4.7), and keepSail 22.58 s,
   ratchet, not a wall.** Now past `KEEP_WADE_MAX` only a SHALLOWER step is let through, and the pushes after the step (`pushOutOfKeep`,
   `keepWallPush`) are asked too (undone to the step, else to where you stood). Measured by walking out (straight, ±40°, sprinting)
   from 24 points round the island: `tools/keepwade.js`.
+- **…and the real leak was the floor, not the step.** Off the grid's sand the island's ground is its drawn seabed — the HIDDEN 'Sand'
+  sheet (−1.26 down to −4.13; the bed under the shallows, not only the caustic layer) — over the shelf the grid calls the sea
+  (`S.sea()`, `KEEP_WADE` −1.95, `sea: true`). `keepFloorAt` asked the drawn faces only while the grid's floor lay more than 0.6 m
+  under the feet: wading down the bed to −1.35 the shelf came within 0.6 m, the rescue switched off, and the body DROPPED onto the
+  shelf where it stood (no step taken, so no wall asked) — chest deep, then free to wade the shelf. Now over the sea's fallback the drawn
+  bed is always asked (`best.sea ||`, and no 0.3 m margin there). After: 96 walks (24 points × straight, ±40°, sprinting), the deepest
+  0.32 m. **`__kgDbg` (the floor the walk itself stood you on) is the truth — a probe's own `keepStandableS` with a guessed feet height
+  read 0.88 m where the walk stood you on 0.2.** And a probe's hooks go on the GAME's window (`w.__kgDbg`), not the probe page's.
+  `__bw.keepDiagS()`: inKeep, the walk grid, Jolt, wading, the lift.
 - **The crossing's fog against the water** ("too plastic … they just cut in and out of each other"). The keep sea has a wind chop now
   (`keepChop`, six waves of 4-14 m, faded out past 120-260 m) and glints (`pow(dot(n,h),700)`, a noise mask, near only); the sheen
   0.35 → 0.28. The mist sheets: thinned to nothing near water (`kwH`) and near land (`uField`), out to 34 m not 66 (past that a

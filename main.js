@@ -91332,9 +91332,14 @@ function keepFloorAt(x, z, feet, up = KEEP_STEP, S = KEEP_SITE) {
   /* (ONLY on the two sites it was measured on, `trustDrawn`: the same function walks the island, the castles, the
    * catacombs, the throne room and the dungeon, and there a drawn face at the feet is as often a beam, a roof or a
    * house's skirt — the owner got stuck beside the lighthouse's house the round it went in everywhere) */
-  if (S.trustDrawn && S.walls && (!best || best.f < feet - 0.6)) {
+  /* (AND THE SEA'S FALLBACK IS ALWAYS ASKED — 2026-12-12, the owner: "make it so you cant walk out into the water … only like 1 foot".
+   * Off the grid's sand the island's floor is its drawn seabed (the hidden 'Sand' sheet, −1.26 down to −4.13) over the shelf the walk
+   * calls the sea (`KEEP_WADE`, −1.95). The drawn floor was asked only while the shelf lay more than 0.6 m under the feet: wading down
+   * the bed, a foot from the wall, the shelf came within 0.6 m and the body dropped onto it — chest deep, as far out as it liked. Over
+   * the sea's fallback the drawn bed is always asked, so the wade's wall (`KEEP_WADE_MAX`) is met on the sand.) */
+  if (S.trustDrawn && S.walls && (!best || best.sea || best.f < feet - 0.6)) {
     const dr = keepDrawnFloor(x, z, feet - 0.6, feet + Math.max(up, 0.2), S);
-    if (dr !== null && (!best || dr > best.f + 0.3)) best = { f: dr, s: false, c: S.Y + 99 };
+    if (dr !== null && (!best || dr > best.f + (best.sea ? 0 : 0.3))) best = { f: dr, s: false, c: S.Y + 99 };
   }
   // and the two floors that are not the island: what is tied up at the pier
   // and what the lever sends up and down
@@ -155319,7 +155324,7 @@ Object.assign(window.__bw, { farmCobble, farmUnits, farmFight, farmDoors, farmSe
   c13Thrive: () => c13Thrive, c13Solids, c13Open, c13RunJobs, placeInC13, C13_SITE, C13_X, C13_Y, C13_Z,
   fortState: () => ({ inFort, ready: fortReady, busy: fortBusy, walls: !!fortWalls, wb: FORT_SITE._wb ? FORT_SITE._wb.mi : null, cells: fortCells ? fortCells.size : 0, spot: fortSpot, inT: +fortInT.toFixed(2), save: fortSaveDone, vis: !!(fortWorld && fortWorld.visible) }),
   loadFort, startFort, placeInFort, placeOutOfFort, fortWallsStep, fortMaskAt, fortCourtAt, fortW, FORT_K, FORT_X, FORT_Y, FORT_Z, FORT_GATE, FORT_DOOR, FORT_SITE, FORT_M, fortWorld: () => fortWorld, fortLife: () => fortLife, fortDress, FORT_LOOK,
-  keepFloorAtS: keepFloorAt, keepWallNear, keepHitsWall,
+  keepFloorAtS: keepFloorAt, keepWallNear, keepHitsWall, keepDiagS: () => ({ inKeep, walk: !!keepWalk, jolt: KEEP_JOLT, wading: keepWading, lift: !!(keepLift && keepLift.riding) }),
   buildTribeFire, TRIBE_X, TRIBE_Z, startWhale, startSwallow, placeInWhale, placeOutOfWhale, buildWhale, whaleState: () => ({ inWhale, busy: whaleBusy, t: whaleT, built: !!whale, beach: !!wb, sw: wbSw && wbSw.t, jaw: wb && wb.jaw }), wbGet: () => wb, wbU, wbBermAt, startSwallow, wsState: () => ({ wsDone, wsR: +wsR.toFixed(3), wsM: +wsM.toFixed(3), wsSect: +wsSect.toFixed(3), on: WS_S.on, t: WS_S.on ? +wsTime().toFixed(2) : null, buf: !!WS_S.buf, src: !!wsSrc }), startSighting, wsReset: () => { wsDone = false; WS_S.on = false; WS_S.waitT = 0; }, WB_Z, WB_SNOUT_X, whFloor, whCx,
   umbraIgnite, umbraFireState: () => umbraFire, settleMounds, moundRole, moundSpotClear, closeShop, openShop, softLookState: () => softLook,
   poseRig, MUT_JOINTS, oceanUniforms, submersionAt, restYInWater, updateComfy,
