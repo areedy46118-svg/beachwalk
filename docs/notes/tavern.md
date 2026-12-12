@@ -1570,3 +1570,9 @@ TABLES AND CHAIRS IN THE TAVERN PHYSICS AND LOOK NOW THAT WE HAVE JOLT IN PLACE"
   is on it) and a chair's footprint (`0.26 + r/2`, not a carried one). After 30 frames: 0.08 m into a table at worst, 0.03 into a chair.
 - **Blood out of the window**: `bloodFloorAt` asks `tavFloorOut` in the tavern; `bloodInSea` refuses a stamp over the yard's sea
   (`tools/tavbloodout.js`: 1,486 refused, 533 on the ground).
+
+## 2026-12-11 — the blade by the furniture's one rule (docs/notes/items.md)
+`tavFurnBlade`: a click takes 12 of 30 with a mark and a shove (it broke at one click before); a heavy breaks it. Bodies, kicks, throws and
+landings keep `tavFurnHit`. **`tavTables`' `cx`, `cz`, `top`, `y0b` and a chair's `y0` are WORLD numbers** (`pushOutOfTavTables` compares
+them with the camera), though the groups sit in `tavWorld` — adding `tavWorld.position` put a probe 2 × the offset away and the splinters'
+floor in the air.

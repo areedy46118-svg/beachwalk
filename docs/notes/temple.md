@@ -1003,3 +1003,12 @@ animations i did". Open `tools/scourge_pose.html` on the stk-pose server (port 4
   idle is idle, idle2, roar, roar2, calm and kIdle), the clip's own place tracks kept, and a bone the clip never keyed gets a track
   only where the owner turned it. `assets/scourger-anims.json` ships empty; `serve.py` lets the poser write it.
   `tools/scgswap.js`: the saved idle laid on, the wing 0.00° off the save; with the empty file nothing laid and he hunts as before.
+
+## 2026-12-11 — the Scourger's saved moves were inside `kingAxeTip`
+- c9ccb42 pasted the `SCG_ANIMS_URL` / `scgAnimsWant` / `scgAnimsSwap` block under `kingAxeTip`'s first comment, INSIDE that function.
+  The syntax check passes (nested declarations are legal), but `kingDrive`'s first line, `scgAnimsWant()`, threw a ReferenceError every
+  frame. The Scourger stayed in `descend` forever (musictest scourger, scourgerFull, scourgerLoad) and a killed king never burst (kingEnd,
+  mode stuck at `fight`). Moved to module level just before `kingAxeTip`; all four PASS (scourgerFull lands at 15.8 s).
+- `assets/scourger-anims.json` is still `{ clips: {} }`, so `scgAnimsSwap` lays nothing on until moves are saved from the poser.
+- Lesson: when adding a block next to a function, check that the hunk's first context line is the line BEFORE the function, not one inside it.
+  `osascript` `new Function` won't catch it; a boot that reaches the code will (ReferenceError in the console).

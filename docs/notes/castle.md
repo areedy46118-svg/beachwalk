@@ -4282,3 +4282,21 @@ knight a little harder of a fight."
   looking (body 58 % of the way round, helm kept on you).
 - **A GLSL comment inside a template literal must not hold a backtick** — it ended the string and blanked the game for
   ten minutes (2026-12-11). Syntax-check BEFORE starting a probe, not in the same command.
+
+## 2026-12-11/12 — the castles' and the throne room's furniture on Jolt (the furniture's one rule: docs/notes/items.md)
+- **XIII and the throne room's castle props are bodies too** (`cpRoomJolt`): made the first time you are in the room with its `JROOM`
+  mesh ready (`c13`, `thr` are never released), held (`jphHoldStep`) and drawn (`cpJoltProps`, the loop out of `jphTick`) as the first
+  castle's. `site.jMade` per site; `JPH.propsMade` still the fort's.
+- **Tables and stools (`JPH_FURN`) are dynamic** wherever they stand; a table is not picked up (only `JPH_PICK` kinds get "Pick up").
+  `P.furn`: the blade by `cpFurnHit`, a hard stop by `FURN_HP` (a table goes over whole), a kick knocks it over (`cpFurnKnock`) rather
+  than breaking it. The first castle's random layout placed no table or stool in the probe run (its `table` scene can fail to fit).
+- **The throne room's tables and chairs (`thrFurn`) are `PhysProp`s** (`thrFurnBody`): each put under a group in the scene (`F.W`, its
+  visibility copied from `thrWorld`), a hull of its pieces on a 2 cm grid, onto `JROOM.thr` when knocked. A chair is picked up
+  (`furnCarry`); a table spills its cups and wine once it leans past ~28° (`thrFurnSpill`). The break reads where each piece IS now
+  (`thrPieceBox`: its indexed corners — `Box3.setFromObject` on a piece sharing the room's whole position attribute is the room's box).
+  **`F.floor` is NOT its feet**: it was read off the walk grid over the table's top, 0.58 m above its legs. The feet are `F.feetY`, from
+  the pieces (`thrFurnBox` before building). `pushOutOfThrFurn` and `thrClampUnit` skip one in your hands.
+- **The throne room's Jolt tables (2026-12-12)**: they sank and "tipped" from a click. It was not the floor (rays met it at their feet;
+  one-way faces and mirrored meshes were checked and ruled out): \`jphPropTake\` made a 6.3 m table a half-metre ball (\`jMaxExt\`, notes in
+  items.md). With its hull it rests (0.1 mm) and a click carries it 18 cm with no tilt. \`tools/probes.js\` thrKnock prints a table's body
+  frame by frame after a push.

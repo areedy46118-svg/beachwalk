@@ -1569,3 +1569,49 @@ of 6 off the tables on Jolt, tumbling 60–180°, the bottles breaking where the
   `breakCrate` reads a lifted crate's place off its group. `throwK` 0.45 (new on any prop: `throwHeld`'s 16 m/s × it) — at the full
   throw the first crate landed in the sea 24 m off. Broken in the surf, its glowstick is washed up the beach to dry sand
   (`dropGlowstick`). `tools/cratelift.js [&inland=1]`.
+
+## The furniture's one rule (2026-12-11/12, the owner: "one furniture system for all three … use jolt physic for all of them … make sure it all runs good too with no framedrops")
+Every table, chair, bench and stool — the tavern's, the wreck's, the throne room's, the castles' (`JPH_FURN`) — is a Jolt body when it moves
+and takes a blade the same way:
+- **`furnBlade(F, speed)`**: `FURN_HP` 30; a click its 12 (three to break), a heavy (`blowHeavy`) all of it; one blow per 120 ms. Each place's
+  blade entry asks it: `smashShipStore` (wreck), `thrFurnBody`'s `onImpact` (throne room), `cpFurnHit` (castles), `tavFurnBlade` (tavern —
+  it broke at ONE click before: 12 over `TAVF.chairBrk`/`tableBrk`). `glassStrike` hands the hit over in `blowHit` (the ray's hit) and
+  passes `'blade'` as `onImpact`'s second argument; `thrownHits` passes `'body'` (thrown into a man or a crab: broken over 6.5, the
+  tavern's `chairBrk`). Other blows (a hard stop on Jolt over `SHIP_CHAIR_KNOCK` 6) take their speed off the same 30. The tavern keeps its
+  own body/kick/landing rules (`tavFurnHit`, `landBrk`).
+- **The mark (`furnMark` → `furnDecal`)**: a split from jagged walks and value noise (never round), dark core, pale torn fibres, on one
+  shared `MeshStandardMaterial` (`furnMarkMat`, emissive so it reads in the dark). NOT a card: a 17 cm card on a 4 cm table edge stood out in
+  the air. The hit piece's triangles near the blow and facing it (normal·z > 0.15 in the mark's frame) are clipped to a box round the blow
+  (Sutherland–Hodgman, six planes) and uv'd from that frame — a DecalGeometry of our own (the vendor has none). Projected along the HALF
+  vector of the face normal and the blow's line, so on a thin edge it runs on over the top as you see it. Parented to the thing (`root`), so
+  it rides wherever Jolt takes it; 4 a thing, 64 in all, the oldest disposed. The blade often meets only the invisible hit box (between a
+  table's legs): the mark then rays to the nearest point of the drawn part's box. Hidden pieces (the tavern's and throne room's `furnWhole`
+  parts) are passed as `meshes`, since only they are raycastable. A castle prop drawn as an instance is asked as a plain mesh with its
+  instance's matrix: an `InstancedMesh` raycasts against a bounding sphere cached at its first ray, and XIII's props, laid later, all missed.
+  The material is warmed by a mesh `frustumCulled = false` that removes itself after its first draw (900 m under the world it was culled,
+  never compiled, and the first mark cost 19 ms). Six splinters per click, `gibs`.
+- **The shove**: a click nudges (a table 1.0 × 0.55 m/s, tip 0.2 — measured ~10–15 cm; a chair 2.6), a kick is `furnKickSp` (the tavern's
+  numbers). `furnKnock(pr, …)` for a `PhysProp` piece (wreck, throne room), `cpFurnKnock(P, …)` for a castle body, `tavFurnKnock` in the tavern.
+  Every furniture body uses the tavern's numbers (`FURN_JOPT`: mu 0.6, e 0.1, lin 0.15, ang 0.45; density 40 chair / 55 table — `furnBodyOpt`).
+- **`jMaxExt`**: `jphPropTake` made a hull only for a shape within 3 m of its origin, else a half-metre BALL. The throne room's 6.3 m table
+  (3.15 m) was a ball at its feet: it sank through the floor, and before the feet fix rolled like a marble and "tipped" from a click.
+  Furniture sets `jMaxExt` 9. Measure a prop's actual Jolt shape before blaming the floor (I chased one-way floors and mirrored meshes first).
+- **The kick**: `furnKickPick(list, box, ch, …)` — nearest in the boot's cone measured to the nearest point of the piece's box (from its
+  middle minus its half-width, the end of a long table was out of reach while standing on it). In the throne room the nearer of a hall
+  piece and a castle prop takes the boot (`thrF`/`thrFd` before the castle branch, which took any barrel in reach first).
+- **A hard stop as hard as the tavern's breaks it outright everywhere** (\`furnLandBrk\`: \`TAVF.landBrk\` chair 7.5 / table 9 m/s lost):
+  the wreck's and the throne room's took the speed off 30 and a castle stool lasted four throws into a wall. Under that, over 6 still
+  takes its speed off the 30. Castle furniture's bodies also take \`FURN_JOPT\` and 40/55 density (they had the crates' 180 and 0.08 damping).
+- **Debris materials must keep the room's \`onBeforeCompile\`**: \`material.clone()\` drops it. The throne room's cut planks were a fresh
+  ungraded, both-sided material each — a new program on the first break (25 ms of draw) and a shade off the table. \`thrPlankMat\` keeps
+  one graded copy per wood, compiled with the hall (\`thrPlankWarm\`). \`tools/probes.js\` brkCost (\`&site=thr|tav|c13|fort\`) breaks
+  each kind with no swing and prints each frame's whole/draw and any program made ("+1p"); its NEWPROG line diffs the new cache key
+  against the nearest old one of the same name.
+- **Costs (measured, one Chrome alone)**: a mark 0.4–1.0 ms, a break call 1–8.5 ms (a throne table 6–8.5, a tavern table 0.7–1.7, a castle
+  prop 2–6), the frames after it 4–18 ms with no program built; clicks, kicks and throws worst 5–22 ms (p95 3–10) in a headless Chrome. `furnTimed` wraps the breaks and the mark into Jolt's own
+  `window.__jperf` table, so a probe names what a blow costs. Four probe Chromes at once gave 83–501 ms "spikes" that were contention.
+- **The mark's texture (2026-12-12)**: the split must be dark by its own core, never by the noise — the noise scaled the whole mask and
+  the split came out as black blobs where it was low and nothing where high. The taper runs along the WHOLE walk (each 6 px piece tapering
+  at its own ends made a row of beads), and the walk is held to its line (it curled off the card). \`tools/probes.js\` markShots
+  (\`&site=tav|thr|c13\`, \`&tex=1\` dumps the canvas, \`&xray=1\` draws the decal through everything in magenta) lays a mark by hand on
+  clear wood and shoots it square. A mark near an edge wraps half onto the side face — by design.

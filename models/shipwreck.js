@@ -3434,7 +3434,8 @@ export function makeShipwreck(opts = {}) {
     for (const name of ['bench_4', 'chair_2', 'chair_3', 'bench_3', 'chair_5']) {
       const e = PLAN.find((f) => f[0] === name); if (!e || !e.box || e.unit) continue;
       const [, x, z, ry, , , o] = e;
-      const u = { kind: 'table', src: 'furniture', x, z, ry, deck: !!(o && o.deck), lie: false, box: e.box, pieces: [], floor: soleY(x, z) - 0.02, top: null };
+      const u = { kind: 'table', src: 'furniture', x, z, ry, deck: !!(o && o.deck), lie: false, box: e.box, pieces: [], floor: soleY(x, z) - 0.02, top: null,
+                  chair: /^chair/.test(name) };   // (a chair is lifted out of the merge into its own body, picked up and thrown: main.js \`shipChairProps\`)
       e.unit = u;
       BREAKABLE.push(u);
     }

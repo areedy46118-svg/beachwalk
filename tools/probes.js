@@ -13571,7 +13571,15 @@ export async function keepRow({ w, b, log, sleep, shot }) {
     if (R && R.black < 0.99) { const G = b.rowG(); P3.push(G.cam.position.clone()); A3.push(G.cam.quaternion.clone()); O3.push(G.set.oars[0].yawG.rotation.y); }
     if (R) { seenRow = true;
       if (Math.floor(R.t) !== lastLog) { lastLog = Math.floor(R.t); const rc = b.rowG().cam, bp = b.rowG().set.boat.position; log('row t', R.t, 'look', R.look, 'part', R.part, 'black', R.black, 'd', R.d, 'song at', b.keepDockPosS(), 'cam', rc.position.toArray().map((v) => v.toFixed(2)).join(','), 'boat', bp.toArray().map((v) => v.toFixed(2)).join(',')); }
-      if (k < at.length && R.t >= at[k]) { const rc = b.rowG().cam; C.position.copy(rc.position); C.quaternion.copy(rc.quaternion); C.fov = rc.fov; C.updateProjectionMatrix(); C.updateMatrixWorld(true); shot('row_' + (home ? 'home_' : 'out_') + at[k], +(q.get('px') || 640)); k++; }
+      if (k < at.length && R.t >= at[k]) { const rc = b.rowG().cam; C.position.copy(rc.position); C.quaternion.copy(rc.quaternion); C.fov = rc.fov; C.updateProjectionMatrix(); C.updateMatrixWorld(true); shot('row_' + (home ? 'home_' : 'out_') + at[k], +(q.get('px') || 640));
+        // (&hide=1: the same frame again without each of the crossing's effects in turn, and without the keep's sea — which one draws what)
+        if (q.get('hide')) { const fx = b.rowG().set.fx, kw = b.keepWaterG && b.keepWaterG(); const raf = w.requestAnimationFrame; w.requestAnimationFrame = () => 0;
+          for (const [nm, o] of [['mist', fx && fx.mist], ['wall', fx && fx.wall], ['halo', fx && fx.halo], ['refl', fx && fx.refl], ['sea', kw]]) { if (!o) continue; const v = o.visible; o.visible = false; b.renderer.render(b.scene, C); shot('row_' + at[k] + '_no' + nm, +(q.get('px') || 640)); o.visible = v; }
+          w.requestAnimationFrame = raf; }
+        // (&side=1: and from outboard of her near lock, 1.1 m off it and a little above, at it — is the oar in her rowlock?)
+        if (q.get('side')) { const G2 = b.rowG(), O = G2.set.oars[+(q.get('oar') || 0)], lp = O.yawG.getWorldPosition(new C.position.constructor()), bp = G2.set.boat.position, ox = lp.x - bp.x, oz = lp.z - bp.z, ol = Math.hypot(ox, oz) || 1;
+          C.fov = 50; C.updateProjectionMatrix(); C.position.set(lp.x + ox / ol * 1.1, lp.y + 0.45, lp.z + oz / ol * 1.1); C.lookAt(lp); C.updateMatrixWorld(true); shot('rowside_' + at[k], +(q.get('px') || 640)); }
+        k++; }
       if (q.get('skip') && R.t > +q.get('skip') && !R.skip) { b.rowSkip(); log('skipped at', R.t); }
     } else if (seenRow && S.cut && !S.black.startsWith('1')) { log('landing: black', S.black, 'inKeep', S.inKeep, 'song at', b.keepDockPosS(), '(drums at 23.79)'); seenRow = false; }
     if (!S.busy && f > 30) { log('sail over at frame', f, 'inKeep', S.inKeep, 'song at', b.keepDockPosS()); break; }
@@ -13924,5 +13932,403 @@ export async function swingStills({ w, b, log, sleep, shot }) {
     const [x, y, z, yaw] = spots[name]; C.position.set(x, y, z); b.camBaseY = y; b.look(yaw, +(q.get('pitch') || 0)); w.__adv(120);
     b.attackActionS(); let k = 0, last = 0;
     for (let f = 0; f < 120 && k < ts.length; f++) { w.__adv(1); const t = b.digS()[0]; if (t >= ts[k] || (t === 0 && last > 0)) { grabFrame(name + '_' + ts[k]); log(name, 'frame', f, 'digT', t.toFixed(3), 'vm', b.viewmodelS().visible); k++; } last = t; }
+  }
+}
+
+// (2026-12-11) the wreck answers a blade: aboard, a blow's ray at her walls at eight headings — what it hits, or the error it throws
+export async function shipSolid({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const X = b.SHIP_X, Z = b.SHIP_Z, C = b.camera;
+  const spots = { quarters: [X + 4.4, 1.97, Z - 1.4], hold: [X - 3, 1.97, Z], deck: [X - 2, 4.9, Z] };
+  for (const name in spots) {
+    const [x, y, z] = spots[name]; C.position.set(x, y, z); b.camBaseY = y;
+    for (let i = 0; i < 30; i++) { b.frame(1); await sleep(10); }
+    const out = [];
+    for (let k = 0; k < 8; k++) { b.look(k * Math.PI / 4, 0); b.frame(1);
+      try { const h = b.probeSolid(); out.push(h ? h.surface + ' ' + h.d : '-'); } catch (e) { out.push('THROWS ' + e.message); } }
+    log('SHIPSOLID', name, out.join(' | '));
+  }
+  // and a real blow at the nearest wall from the quarters
+  b.addToInventory(b.katanaItem); b.toggleEquip(b.katanaItem); C.position.set(...spots.quarters); b.look(0, 0);
+  let err = null; try { b.attackActionS(); for (let i = 0; i < 40; i++) { b.frame(1); await sleep(10); } } catch (e) { err = e.message; }
+  log('SHIPSOLID blow', err ? 'THROWS ' + err : 'ok', 'digT now', b.digS()[0]);
+}
+
+// (2026-12-11) the wreck's furniture: a light (a click) at a table — still up; a heavy (a full charge) at every table, bench and chair —
+// broken in one; a chair picked up, carried, thrown — where it lands, on its feet; thrown about until it breaks. &shots=1 for stills
+export async function shipFurn({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, T = b.THREE, X = b.SHIP_X, Z = b.SHIP_Z;
+  C.position.set(X + 4.4, 1.97, Z - 1.4); b.camBaseY = 1.97;
+  for (let i = 0; i < 400 && !b.shipBrk.some((B) => B.u.kind === 'table'); i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 20; i++) { b.frame(1); await sleep(10); }
+  const it = b.katanaItem; if (!b.inventory.includes(it)) b.addToInventory(it); if (b.equippedS() !== it) b.toggleEquip(it);
+  const L = (v) => (v.x - X).toFixed(2) + ',' + v.y.toFixed(2) + ',' + (v.z - Z).toFixed(2);
+  const F = b.shipBrk.filter((B) => B.u.kind === 'table');
+  const mid = (B) => B.chairP ? B.chairP.mesh.position.clone().add(new T.Vector3(0, B.chairMid, 0)) : B.wbox.getCenter(new T.Vector3());
+  log('FURN', F.length, F.map((B) => B.i + (B.u.chair ? ' chair' + (B.chairP ? '(body, ' + B.chairP.mesh.children.length + ' parts)' : '(NO BODY)') : '') + ' @' + L(mid(B))).join(' | '));
+  const stand = async (B, d = 1.2) => {
+    const c = mid(B); let dx = (X - c.x), dz = (Z - c.z); const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const sz = B.wbox.getSize(new T.Vector3()), off = Math.max(sz.x, sz.z) / 2 + d;
+    C.position.set(c.x + dx * off, B.floor + 1.62, c.z + dz * off); b.camBaseY = C.position.y; b.lookAt(c.x, c.y, c.z);
+    for (let i = 0; i < 20; i++) { b.frame(1); await sleep(8); }
+  };
+  const blow = async (B, P) => {
+    await stand(B); const hp0 = B.hp;
+    if (P > 0) b.startDig(P); else b.attackActionS();
+    for (let i = 0; i < 90; i++) { b.frame(1); await sleep(8); }
+    return 'hp ' + hp0 + '→' + B.hp + (B.dead ? ' BROKE' : ' up');
+  };
+  if (q.get('shots')) { const c0 = F.find((B) => B.chairP); if (c0) { const at = c0.chairP.mesh.position.clone().add(new T.Vector3(0, 0.45, 0)); let dx = X - at.x, dz = Z - at.z; const dl = Math.hypot(dx, dz) || 1;
+    C.position.set(at.x + dx / dl * 1.4, at.y + 0.6, at.z + dz / dl * 1.4); C.lookAt(at); C.updateMatrixWorld(true); shot('chair_stands', 640, 1.9); } }
+  // 1. a click at the mess table: one blow's share, still standing
+  const tab = F.find((B) => !B.u.chair);
+  log('LIGHT table', tab.i, await blow(tab, 0));
+  // 2. a chair: picked up, carried, thrown along her, then thrown about until it goes
+  const ch = F.find((B) => B.chairP && !B.dead);
+  if (ch) {
+    const pr = ch.chairP;
+    await stand(ch, 0.6); b.wreckGrab(pr);
+    for (let i = 0; i < 30; i++) { b.frame(1); await sleep(8); }
+    const cp = C.position, gp = pr.mesh.position;
+    log('HELD', b.heldProp === pr, 'chair', L(gp), 'cam', L(cp), 'walk box gone', !b.SN.props.includes(ch.u.box));
+    // (a still from beside you, toward her middle: the chair in your hands, your own place marked by where the camera was)
+    const look3 = (name, at, back = 1.9, up = 0.7) => { const P0 = C.position.clone(), Q0 = C.quaternion.clone();
+      let dx = X - at.x, dz = Z - at.z; const dl = Math.hypot(dx, dz) || 1; C.position.set(at.x + dx / dl * back, at.y + up, at.z + dz / dl * back); C.lookAt(at); C.updateMatrixWorld(true);
+      b.renderer.render(b.scene, C); shot(name, 640, 1.9);
+      { const R = b.renderer, g = pr.mesh, ndc = at.clone().project(C); R.info.autoReset = false; R.info.reset(); R.render(b.scene, C); const c1 = R.info.render.calls, t1 = R.info.render.triangles; g.visible = false; R.info.reset(); R.render(b.scene, C); const c0 = R.info.render.calls, t0 = R.info.render.triangles; g.visible = true; R.info.autoReset = true;
+        if (name === 'chair_landed') { const red = new T.MeshBasicMaterial({ color: 0xff0000 }), keep = []; g.children.forEach((m) => { if (m.name === 'shipChairPart') { keep.push([m, m.material]); m.material = red; } });
+          b.renderer.render(b.scene, C); shot('chair_red', 640); for (const [m, mt] of keep) m.material = mt;
+          const m0 = keep[0] && keep[0][1]; if (m0) log('CHAIR MAT', m0.type, 'side', m0.side, 'transp', m0.transparent, 'op', m0.opacity, 'vis', m0.visible, 'colorWrite', m0.colorWrite, 'depthTest', m0.depthTest, 'alphaTest', m0.alphaTest, 'clip', !!(m0.clippingPlanes && m0.clippingPlanes.length), 'obc', !!m0.onBeforeCompile && String(m0.onBeforeCompile).slice(0, 120), 'map', !!m0.map, 'color', m0.color && m0.color.getHexString(), 'em', m0.emissive && m0.emissive.getHexString()); }
+        log('STILL', name, 'chair at ndc', ndc.x.toFixed(2), ndc.y.toFixed(2), ndc.z.toFixed(3), 'calls with/without', c1, c0, 'tris', t1, t0, 'cam parent', C.parent && C.parent.type, 'cam', L(C.position)); }
+      C.position.copy(P0); C.quaternion.copy(Q0); C.updateMatrixWorld(true); };
+    if (q.get('shots')) { look3('chair_held', pr.at(new T.Vector3()), 1.6, 0.5);
+    }
+    // thrown aft along her middle
+    C.position.set(X + 3.5, ch.floor + 1.62, Z); b.camBaseY = C.position.y; b.look(-Math.PI / 2, 0.1); for (let i = 0; i < 5; i++) { b.frame(1); await sleep(8); }
+    if (q.get('shots')) { shot('chair_fp', 640, 1.9); look3('chair_held3', pr.at(new T.Vector3()), 1.5, 0.3); }   // (as you see it, level, looking along her; and from beside you)
+    const p0 = gp.clone(); b.wreckThrow();
+    let maxV = 0, jf = 0, where = '', minY = 9; for (let i = 0; i < 360; i++) { b.frame(1); maxV = Math.max(maxV, pr.vel.length()); if (pr.jb) { jf++; where = pr.jbWhere; } minY = Math.min(minY, gp.y); if (q.get('trace') && i % 6 === 0 && i < 160) log('  t', i, L(gp), 'v', pr.vel.toArray().map((x) => x.toFixed(1)).join(','), pr.jb ? 'J' : '-', 'floor', (b.shipPropFloor(gp.x, gp.z, gp.y + 0.3) ?? 'null')); if (!(i % 4)) await sleep(4); }
+    { const e = new T.Euler().setFromQuaternion(pr.mesh.quaternion, 'YXZ'), up = new T.Vector3(0, 1, 0).applyQuaternion(pr.mesh.quaternion).y;
+      log('JOLT frames on', jf, 'place', where, 'given back', pr._giveWhy, 'asleep', pr.asleep, 'lowest y', minY.toFixed(2), 'its up·world up', up.toFixed(2), '(1 on its feet, 0 on its side, −1 on its back)'); }
+    const r = pr.mesh.rotation;
+    log('THROWN', 'from', L(p0), 'to', L(gp), 'went', gp.distanceTo(p0).toFixed(2), 'm, top speed', maxV.toFixed(1), 'tilt', (Math.abs(r.x) + Math.abs(r.z)).toFixed(3), ch.dead ? 'BROKE' : 'whole, hp ' + ch.hp,
+      'floor under', (b.shipPropFloor ? b.shipPropFloor(gp.x, gp.z, gp.y + 0.3) : '?'));
+    if (q.get('shots')) look3('chair_landed', gp.clone().add(new T.Vector3(0, 0.45, 0)), 1.3, 0.5);
+    { const g = pr.mesh; g.updateMatrixWorld(true); const bb = new T.Box3(); g.children.forEach((m) => { if (m.name === 'shipChairPart') bb.expandByObject(m); });
+      log('CHAIR MESH in scene', g.parent === b.scene, 'vis', g.visible, g.children.map((m) => m.name + ':' + m.visible + ':' + (m.material && m.material.name) + ':' + (m.geometry.attributes.position.count) + ':' + Object.keys(m.geometry.attributes).join('/')).join(' '),
+        'box', L(bb.min), '→', L(bb.max), 'furn attrs', (() => { let a = ''; b.scene.traverse((o) => { if (!a && o.isMesh && o.parent && /furn/i.test(o.parent.name + o.name)) a = o.name + ':' + Object.keys(o.geometry.attributes).join('/') + ':' + (o.material.name); }); return a; })()); }
+    let n = 1;
+    while (!ch.dead && n < 8) {
+      await stand(ch, 0.6); b.wreckGrab(pr); for (let i = 0; i < 10; i++) { b.frame(1); await sleep(6); }
+      // at her side, close
+      b.look(Math.PI, 0); for (let i = 0; i < 3; i++) b.frame(1);
+      b.wreckThrow(); n++; for (let i = 0; i < 300 && !ch.dead; i++) { b.frame(1); if (!(i % 5)) await sleep(4); }
+      log('  throw', n, ch.dead ? 'BROKE' : 'whole, hp ' + ch.hp, 'at', L(gp), 'jolt', pr.jbWhere || '-', 'why back', pr._giveWhy);
+    }
+  }
+  // 3. a heavy at every one still up
+  for (const B of F) { if (B.dead) continue; const r = await blow(B, 1); let ps = null; try { ps = JSON.stringify(b.probeSolid(0)); } catch (e) { ps = e.message; }
+    log('HEAVY', B.i + (B.u.chair ? ' chair' : ''), r, B.dead ? '' : 'cam ' + L(C.position) + ' its middle ' + L(mid(B)) + ' solid on the line ' + ps); }
+  // 4. a chair broken in a saved game, as a load puts it out (quiet): gone, not in the scene, no error
+  for (const B of F) { if (B.dead || !B.chairP) continue; let e = 'ok'; try { b.smashShipStore(B, 0, true); } catch (x) { e = x.message; }
+    log('RESTORED BROKEN chair', B.i, e, 'dead', B.dead, 'in scene', !!B.chairP.mesh.parent); }
+}
+
+// (2026-12-11) the wreck's Jolt floor: rays down from 2.5 m over her length and beam (her frame), what each meets — the floor's height,
+// or a hole. Against the drawn floor (\`shipPropFloor\`)
+export async function shipJoltFloor({ w, b, log, sleep }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const X = b.SHIP_X, Z = b.SHIP_Z, C = b.camera; C.position.set(X + 4.4, 1.97, Z - 1.4); b.camBaseY = 1.97;
+  for (let i = 0; i < 600 && !(b.JPHs && b.JPHs.ship); i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && !b.shipBrk.some((B) => B.chairP); i++) { b.frame(1); await sleep(30); }
+  log('JOLT ship', !!b.JPHs.ship, 'tris', b.JPHs.ship && b.JPHs.ship.nTris, 'cut', b.JPHs.shipCut);
+  let holes = 0, n = 0; const rows = [];
+  for (let lx = -7; lx <= 7.01; lx += 0.5) { let row = (lx >= 0 ? '+' : '') + lx.toFixed(1) + ' ';
+    for (let lz = -3.5; lz <= 3.51; lz += 0.5) {
+      const f = b.shipPropFloor(X + lx, Z + lz, 2.4); if (f === null || f > 1.5) { row += ' '; continue; }
+      const t = b.jphRayStill(X + lx, 2.5, Z + lz, 0, -3.5, 0); n++;   // (a Jolt ray is as long as its direction: 3.5 m down)
+      const hy = t === null ? null : 2.5 - t * 3.5;
+      if (t === null || Math.abs(hy - f) > 0.25) { holes++; row += t === null ? 'O' : (hy < f ? 'v' : '^'); } else row += '.';
+    } rows.push(row); }
+  log('JOLT FLOOR (. meets the floor, O nothing, v under it, ^ over it — beds, tables)', holes, 'of', n);
+  for (const r of rows) log('  ' + r);
+}
+
+// (2026-12-11) her floor under a point: which mesh, its matrix's determinant (< 0 mirrored), and its face's normal by the winding Jolt is given
+export async function shipFloorWind({ w, b, log, sleep }) {
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const X = b.SHIP_X, Z = b.SHIP_Z, T = b.THREE, S = b.shipwreck; S.updateMatrixWorld(true);
+  const R = new T.Raycaster(); let neg = 0, all = 0; const seen = new Map();
+  S.traverse((o) => { if (o.isMesh && o.visible) { all++; const d = o.matrixWorld.determinant(); if (d < 0) { neg++; seen.set(o.name || o.parent.name, d.toFixed(2)); } } });
+  log('WIND her meshes', all, 'mirrored', neg, [...seen].slice(0, 12).map(([k, v]) => k + ':' + v).join(' '));
+  for (const [lx, lz] of [[6.3, 1.4], [4.4, 0.6], [-3, 0], [0, 2], [-2, 4.9]]) {
+    R.set(new T.Vector3(X + lx, 2.4, Z + lz), new T.Vector3(0, -1, 0)); R.far = 3;
+    const h = R.intersectObject(S, true).find((x) => x.object.name !== 'hitProxy');
+    if (!h) { log('WIND', lx, lz, 'nothing'); continue; }
+    const o = h.object, P = o.geometry.attributes.position, I = o.geometry.index, f = h.face, A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3();
+    A.fromBufferAttribute(P, f.a).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(P, f.b).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(P, f.c).applyMatrix4(o.matrixWorld);
+    const n = B.clone().sub(A).cross(C.clone().sub(A)).normalize();
+    log('WIND', lx, lz, 'hit', o.name, 'y', h.point.y.toFixed(2), 'det', o.matrixWorld.determinant().toFixed(3), 'winding normal y', n.y.toFixed(2), 'mat side', o.material.side);
+  }
+}
+
+// (2026-12-11) the one furniture rule aboard: a click leaves a mark and shoves a table on Jolt (its walk box with it), a kick tips/slides
+// a table and flings a chair, a heavy breaks. &shots=1 for stills of the mark and the kicked table
+export async function shipFurn2({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, T = b.THREE, X = b.SHIP_X, Z = b.SHIP_Z;
+  C.position.set(X + 4.4, 1.97, Z - 1.4); b.camBaseY = 1.97;
+  for (let i = 0; i < 600 && !(b.JPHs && b.JPHs.ship && b.shipBrk.some((B) => B.chairP)); i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 20; i++) { b.frame(1); await sleep(10); }
+  const it = b.katanaItem; if (!b.inventory.includes(it)) b.addToInventory(it); if (b.equippedS() !== it) b.toggleEquip(it);
+  const L = (v) => (v.x - X).toFixed(2) + ',' + v.y.toFixed(2) + ',' + (v.z - Z).toFixed(2);
+  const F = b.shipBrk.filter((B) => B.u.kind === 'table');
+  log('FURN', F.map((B) => B.i + (B.u.chair ? 'c' : 't') + (B.chairP ? '' : '(NO BODY)') + (B.u.top ? '+top' : '')).join(' '));
+  const ctr = (B) => B.wbox.getCenter(new T.Vector3());
+  const stand = async (B, d = 0.55) => {
+    const c = ctr(B); let dx = (X - c.x), dz = (Z - c.z); const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const sz = B.wbox.getSize(new T.Vector3()), off = Math.max(sz.x, sz.z) / 2 + d;
+    C.position.set(c.x + dx * off, B.floor + 1.62, c.z + dz * off); b.camBaseY = C.position.y; b.lookAt(c.x, B.wbox.max.y - 0.04, c.z);
+    for (let i = 0; i < 12; i++) { b.frame(1); await sleep(8); }
+  };
+  const run = async (n) => { for (let i = 0; i < n; i++) { b.frame(1); if (!(i % 4)) await sleep(4); } };
+  const pose = (B) => { const g = B.chairP.mesh, up = new T.Vector3(0, 1, 0).applyQuaternion(g.quaternion).y; return 'at ' + L(g.position) + ' up ' + up.toFixed(2) + ' jolt ' + (B.chairP.jbWhere && B.chairP.jb ? 'on' : 'off(' + (B.chairP._giveWhy || '-') + ')'); };
+  const tab = F.find((B) => !B.u.chair && B.u.top) || F.find((B) => !B.u.chair);
+  // 1. a click: hp down, a mark on it, shoved
+  await stand(tab); const p0 = tab.chairP.mesh.position.clone(), box0 = tab.u.box.slice(0, 4).map((v) => v.toFixed(2)).join(',');
+  { const orig = b.furnMark; }
+  b.attackActionS(); await run(120);
+  log('CLICK table', tab.i, 'hp', tab.hp, 'marks', b.furnMarksS().length, Object.entries(b.FURN_DBG).map((e) => e.join('=')).join(' '), 'moved', tab.chairP.mesh.position.distanceTo(p0).toFixed(3), pose(tab), 'box', box0, '→', tab.u.box.slice(0, 4).map((v) => v.toFixed(2)).join(','));
+  if (q.get('shots') && b.furnMarksS().length) { const m = b.furnMarksS()[b.furnMarksS().length - 1], mp = m.userData.at.clone(), n = m.userData.n.clone();
+    C.position.copy(mp).addScaledVector(n, 0.45); C.position.y += 0.12; C.lookAt(mp); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('mark_close', 640, 1.9);
+    const ndc = mp.clone().project(C), ws = m.getWorldScale(new T.Vector3());
+    log('MARK at', L(mp), 'normal', n.x.toFixed(2), n.y.toFixed(2), n.z.toFixed(2), 'scale', ws.x.toFixed(2), ws.y.toFixed(2), 'parent', m.parent && m.parent.name, 'vis', m.visible, 'ndc', ndc.x.toFixed(2), ndc.y.toFixed(2), ndc.z.toFixed(3), 'cam', L(C.position), 'mat', m.material.type, m.material.map && m.material.map.image && m.material.map.image.width);
+    const mat0 = m.material; m.material = new T.MeshBasicMaterial({ color: 0xff00ff, side: 2 }); b.renderer.render(b.scene, C); shot('mark_magenta', 640); m.material = mat0; }
+  // 2. a second click: a second mark
+  await stand(tab); for (let i = 0; i < 60; i++) { b.frame(1); await sleep(16); } b.attackActionS(); await run(160);
+  log('CLICK2 table', tab.i, 'hp', tab.hp, Object.entries(b.FURN_DBG).map((e) => e.join('=')).join(' '), 'marks', b.furnMarksS().length, tab.dead ? 'BROKE' : pose(tab));
+  // 3. a kick at another table and at a chair
+  const tab2 = F.find((B) => !B.u.chair && B !== tab && !B.dead);
+  for (const B of [tab2, F.find((B) => B.u.chair && !B.dead)]) {
+    if (!B) continue;
+    await stand(B, 0.7); const q0 = B.chairP.mesh.position.clone();
+    b.lookAt(ctr(B).x, B.floor + 0.3, ctr(B).z); for (let i = 0; i < 3; i++) b.frame(1);
+    { const pr = B.chairP, P = pr.mesh.position; let ext = 0; for (const v of pr._jhull) ext = Math.max(ext, Math.abs(v));
+      log('  CAN', B.i, 'jb', !!pr.jb, 'jbNo', pr.jbNo > performance.now(), 'held', pr.held, 'pinned', pr.pinned, 'dead', pr.dead, 'floorAt', !!pr.floorAt, 'inside', !!pr.inside, 'confine', !!pr.confine, 'settle', !!pr.settle, 'drift', !!pr.drift, 'floats', !!pr.floats, 'parent', pr.mesh.parent === b.scene, 'still', !!pr.step.isStill, 'list', b.JPHs && b.JPHs.ps ? 'ps' : 'nops', 'hull', pr._jhull.length / 3, 'ext', ext.toFixed(2), 'local', (P.x - X).toFixed(1), (P.z - Z).toFixed(1)); }
+    const hit = b.shipFurnKick(C.position, new T.Vector3().subVectors(ctr(B), C.position).setY(0).normalize(), B.floor);
+    await run(240);
+    log('KICK', B.u.chair ? 'chair' : 'table', B.i, 'met', hit && hit.i, 'why', b.FURN_DBG.why, 'went', B.chairP.mesh.position.distanceTo(q0).toFixed(2), pose(B), B.dead ? 'BROKE' : 'hp ' + (B.hp ?? 30));
+    if (q.get('shots') && !B.u.chair) { const c = ctr(B); C.position.set(c.x + 1.8, B.floor + 1.5, c.z + 1.2); C.lookAt(c); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('table_kicked', 640, 1.9); }
+  }
+  // 4. a heavy finishes the clicked table
+  if (!tab.dead) { await stand(tab); b.startDig(1); await run(120); log('HEAVY table', tab.i, tab.dead ? 'BROKE' : 'hp ' + tab.hp); }
+  log('ERRORS', (w.__errs || []).length);
+}
+
+// (2026-12-11) the one furniture rule everywhere — &site=tav|thr|fort|c13: a click at a table (hp, a mark, moved), a kick at it and at a
+// chair (moved, on its side?), a heavy (broke), a chair picked up and thrown. Every frame timed: the worst and the 95th percentile while
+// furniture moves, breaks and lands. &shots=1 for stills.
+export async function furnAll({ w, b, log, sleep, shot }) {
+  const Q = new URLSearchParams(location.search), id = Q.get('site') || 'tav';
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  b.loadCastleProps();
+  if (id === 'tav') { b.loadTavern(); for (let i = 0; i < 900 && !(b.tavTablesL && b.tavTablesL.length && b.tavChairsL.length); i++) { if (i === 5) b.placeInTavern(); b.frame(1); await sleep(30); } }
+  if (id === 'fort') { b.loadFort(); for (let i = 0; i < 900 && !b.fortState().ready; i++) { b.frame(1); await sleep(30); } b.placeInFort(); }
+  if (id === 'c13') { b.loadFort(); b.loadC13(); for (let i = 0; i < 1500 && !(b.c13State().ready); i++) { b.frame(1); await sleep(30); } b.placeInC13(); }
+  if (id === 'thr') { b.loadFort(); b.loadC13(); b.loadThrone(); for (let i = 0; i < 1500 && !b.c13Dbg().thrReady; i++) { b.frame(1); await sleep(30); } b.placeInThrone(); }
+  const home = b.camera.position.clone();
+  for (const e of ['overlay', 'blackout']) { const el = w.document.getElementById(e); if (el) { el.style.transition = 'none'; el.style.opacity = '0'; } }
+  const T = b.THREE, C = b.camera;
+  // let it settle: Jolt's room mesh, the props as bodies
+  for (let i = 0; i < 400; i++) { b.frame(1); await sleep(16); const s = b.CP.sites[id]; if (i > 120 && (id === 'tav' || id === 'thr' || (s && s.built && s.jMade))) break; }
+  for (let i = 0; i < 60; i++) { b.frame(1); await sleep(16); }
+  const it = b.katanaItem; if (!b.inventory.includes(it)) b.addToInventory(it); if (b.equippedS() !== it) b.toggleEquip(it);
+  // what there is, the same shape everywhere
+  let items = [];
+  if (id === 'tav') {
+    const o = b.tavWorld.position;
+    for (const t of b.tavTablesL) items.push({ k: 'table', o: t, c: () => new T.Vector3(t.cx, t.y0b, t.cz), r: t.r, top: () => t.top, pr: t.prop, dead: () => t.dead, root: t.grp });
+    for (const f of b.tavChairsL) items.push({ k: 'chair', o: f, c: () => f.grp.getWorldPosition(new T.Vector3()), r: 0.25, top: () => f.grp.getWorldPosition(new T.Vector3()).y + 0.9, pr: f.prop, dead: () => f.dead, root: f.grp });
+  } else if (id === 'thr') {
+    for (const F of b.thrFurn) items.push({ k: F.kind, o: F, c: () => { const v = F.wbox.getCenter(new T.Vector3()); v.y = F.wbox.min.y; return v; }, r: Math.min(F.wbox.max.x - F.wbox.min.x, F.wbox.max.z - F.wbox.min.z) / 2, box: () => F.wbox, top: () => F.wbox.max.y, pr: F.prop, dead: () => F.dead, root: F.W });
+  } else {
+    const s = b.CP.sites[id]; if (s) { const kc = {}; for (const P of s.props) kc[P.kind.name] = (kc[P.kind.name] || 0) + 1; log('KINDS', Object.entries(kc).map((e) => e.join(':')).join(' ')); }
+    log('SITE', id, 'built', s && s.built, 'jolt made', s && s.jMade, 'furn', s && s.props.filter((P) => P.furn).length, 'bodies', s && s.props.filter((P) => P.furn && P.jb).length);
+    if (s) for (const P of s.props) if (P.furn && !P.dead) items.push({ k: P.kind.name === 'table' ? 'table' : 'chair', o: P, c: () => new T.Vector3(P.x, P.y, P.z), r: P.kind.r * 0.7, box: () => P.box, top: () => P.y + P.kind.h, pr: P.prop, dead: () => P.dead, root: P.proxy });
+  }
+  log('ITEMS', id, items.length, items.map((x) => x.k).join(','));
+  const fr = [], slow = []; w.__jperf = {};
+  // (the draw timed apart: a slow frame with no named span is the draw — software GL in a headless Chrome — or the update)
+  let rT = 0; { const R = b.renderer, r0 = R.render.bind(R); R.render = (...a) => { const t = performance.now(); r0(...a); rT += performance.now() - t; }; }
+  { rT = 0; const t0 = performance.now(); for (let i = 0; i < 30; i++) b.frame(1); log('BASE frame', ((performance.now() - t0) / 30).toFixed(1), 'draw', (rT / 30).toFixed(1), 'calls', b.renderer.info.render.calls, 'tris', b.renderer.info.render.triangles); }
+  const tick = async (n, sl = 4) => { for (let i = 0; i < n; i++) { rT = 0; const pg0 = b.renderer.info.programs.length, t0 = performance.now(); b.frame(1); const d = performance.now() - t0; fr.push(d);
+      if (d > 25) { const mi = b.renderer.info.memory; slow.push('tex ' + mi.textures + ' geo ' + mi.geometries); const pgN = b.renderer.info.programs.slice(pg0).map((p) => p.name || p.cacheKey.slice(0, 30)); slow.push('draw ' + rT.toFixed(0) + ' new progs ' + pgN.length + ' ' + pgN.join(';').slice(0, 200)); const jp = Object.entries(w.__jperf).filter((e) => e[1].max > 8).map((e) => e[0] + ' ' + e[1].max.toFixed(0)).join(','); const lg = (b.lag ? b.lag() : []).filter((e) => e[0] >= t0 - 1).map((e) => e[2] + ' ' + e[1]).join(','); slow.push(d.toFixed(0) + 'ms[' + lg + '|' + jp + ']'); }
+      w.__jperfAll = w.__jperfAll || {}; for (const k in w.__jperf) { const A = w.__jperfAll[k] || (w.__jperfAll[k] = { n: 0, max: 0 }); A.n = w.__jperf[k].n; A.max = Math.max(A.max, w.__jperf[k].max); w.__jperf[k].max = 0; }
+      if (!(i % sl)) await sleep(4); } };
+  const slowLog = (lab) => { if (slow.length) log('  SLOW', lab, slow.slice(0, 4).join(' ')); slow.length = 0; };
+  const pose = (x) => { const g = x.root; if (!g) return '-'; const q = g.getWorldQuaternion(new T.Quaternion()), up = new T.Vector3(0, 1, 0).applyQuaternion(q).y; return 'up ' + up.toFixed(2); };
+  if (id === 'thr') { log('THR', items.slice(1, 4).map((x) => x.k + ' W ' + !!x.o.W + ' prop ' + (x.pr && x.pr.constructor.name) + ' hull ' + (x.pr && x.pr._jhull && x.pr._jhull.length / 3) + ' listed ' + b.physPropsL.includes(x.pr) + ' pinned ' + (x.pr && x.pr.pinned) + ' pieces ' + x.o.pieces.length + ' r ' + x.r.toFixed(2)).join(' | '));
+    // at rest onto Jolt: does it pop?
+    const x = items.find((y) => y.k === 'table'), pr = x.pr, c0 = x.c(); pr.vel.set(0, 0, 0); pr.angVel.set(0, 0, 0); const ok = b.furnJoltS(pr); await tick(120);
+    log('REST ON JOLT table', 'taken', ok, 'where', pr.jbWhere, 'moved', x.c().distanceTo(c0).toFixed(3), pose(x), 'why back', pr._giveWhy, 'y0', c0.y.toFixed(3), 'now', x.c().y.toFixed(3)); }
+  const stand = async (x, d = 0.55, aimTop = true) => {
+    // (from it toward the room's open middle, outside its box: never stood inside a long table, which then shoves it)
+    const c = x.c(); let dx = home.x - c.x, dz = home.z - c.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    let ext = x.r; if (x.box) { const B = x.box(); ext = Math.abs(dx) * (B.max.x - B.min.x) / 2 + Math.abs(dz) * (B.max.z - B.min.z) / 2; }
+    C.position.set(c.x + dx * (ext + d), c.y + 1.62, c.z + dz * (ext + d)); b.camBaseY = C.position.y;
+    // (aimed at the nearest of it a hand inside its edge — its middle may be past the blade's reach)
+    let ax = c.x, az = c.z; if (x.box) { const B = x.box(); ax = Math.min(B.max.x - 0.12, Math.max(B.min.x + 0.12, C.position.x)); az = Math.min(B.max.z - 0.12, Math.max(B.min.z + 0.12, C.position.z)); }
+    b.lookAt(ax, aimTop ? (x.k === 'chair' ? c.y + 0.45 : x.top() - 0.04) : c.y + 0.25, az);
+    for (let i = 0; i < 8; i++) b.frame(1);
+  };
+  const hp = (x) => (x.o.hp ?? 30);
+  const tab = items.find((x) => x.k === 'table' && !x.dead()), tabs = items.filter((x) => x.k === 'table');
+  // (chairs farthest from any table first: one tucked under a table's top is met by the table)
+  const chs = items.filter((x) => x.k === 'chair' && !x.dead()).sort((p2, q2) => Math.min(...tabs.map((t2) => t2.c().distanceTo(q2.c()))) - Math.min(...tabs.map((t2) => t2.c().distanceTo(p2.c()))));
+  const marks0 = b.furnMarksS().length;
+  if (tab) {
+    await stand(tab); const c0 = tab.c();
+    b.attackActionS(); fr.length = 0; await tick(120);
+    slowLog('click'); log('CLICK table', Object.entries(b.FURN_DBG).map((e) => e.join('=')).join(' '), 'hp', hp(tab), 'marks', b.furnMarksS().length - marks0, 'moved', tab.c().distanceTo(c0).toFixed(3), pose(tab), 'frames worst', Math.max(...fr).toFixed(1));
+    for (const m of b.furnMarksS().slice(marks0)) { m.updateMatrixWorld(true); const bb = new T.Box3().setFromObject(m), sz = bb.getSize(new T.Vector3()); log('MARKGEO verts', m.geometry.attributes.position.count, 'size', sz.x.toFixed(3), sz.y.toFixed(3), sz.z.toFixed(3), 'parent', m.parent && m.parent.name, 'vis', m.visible, m.parent && m.parent.visible, 'hit obj', b.FURN_DBG.obj || '-'); }
+    if (Q.get('shots') && b.furnMarksS().length > marks0) { const m = b.furnMarksS()[b.furnMarksS().length - 1], mp = m.userData.at.clone(), n = m.userData.n.clone();
+      const P0 = C.position.clone(), q0 = C.quaternion.clone(); C.position.copy(mp).addScaledVector(n, 0.5); C.position.y += 0.15; C.lookAt(mp); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot(id + '_mark', 640, 1.9); C.position.copy(P0); C.quaternion.copy(q0); }
+    await stand(tab); b.attackActionS(); await tick(120);
+    log('CLICK2 table', 'hp', hp(tab), 'marks', b.furnMarksS().length - marks0, tab.dead() ? 'BROKE' : pose(tab));
+    // the kick
+    { const mi = b.renderer.info.memory; log('MEM before kick tex', mi.textures, 'geo', mi.geometries); }
+    await stand(tab, 0.45, false); const c1 = tab.c(); fr.length = 0; b.kickStrikeS(); await tick(200);
+    { const mi = b.renderer.info.memory; log('MEM after kick tex', mi.textures, 'geo', mi.geometries); }
+    slowLog('kick'); log('KICK table', 'moved', tab.c().distanceTo(c1).toFixed(2), pose(tab), tab.dead() ? 'BROKE' : 'hp ' + hp(tab), 'frames worst', Math.max(...fr).toFixed(1), 'p95', fr.slice().sort((a, b2) => a - b2)[Math.floor(fr.length * 0.95)].toFixed(1));
+    if (Q.get('shots')) { const c = tab.c(); const P0 = C.position.clone(), q0 = C.quaternion.clone(); C.position.set(c.x + 2.2, c.y + 1.7, c.z + 1.6); C.lookAt(c.x, c.y + 0.4, c.z); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot(id + '_kicked', 640, 1.9); C.position.copy(P0); C.quaternion.copy(q0); }
+  }
+  const ch = chs[0];
+  if (ch) {
+    await stand(ch, 0.45, false); const c1 = ch.c(); fr.length = 0; w.__kickDbg = []; b.kickStrikeS(); await tick(200);
+    slowLog('kick chair'); if (id === 'thr') { const cc = ch.c(), C2 = b.camera.position; log('  chair kick from', (Math.hypot(cc.x - C2.x, cc.z - C2.z)).toFixed(2), 'm, box', ['x', 'z'].map((k) => (ch.box().max[k] - ch.box().min[k]).toFixed(2)).join('x'), 'held', ch.pr.held, 'jb', !!ch.pr.jb, 'idx', b.thrFurn.indexOf(ch.o), 'why', ch.pr._giveWhy, 'v', ch.pr.vel.length().toFixed(2), 'dbg', (w.__kickDbg || []).join(' / ')); }
+    log('KICK chair', 'moved', ch.c().distanceTo(c1).toFixed(2), pose(ch), ch.dead() ? 'BROKE' : 'hp ' + hp(ch), 'frames worst', Math.max(...fr).toFixed(1));
+  }
+  // a chair picked up and thrown at the wall, until it breaks (or six throws)
+  const pc = chs.find((x) => !x.dead() && x.pr && (id !== 'fort' && id !== 'c13' || x.o.kind.name === 'stool'));
+  if (pc) {
+    let n = 0; fr.length = 0;
+    while (!pc.dead() && n < 6) { await stand(pc, 0.3, false); b.wreckGrab(pc.pr); await tick(12, 6); b.look(b.state().yaw || 0, 0.05); await tick(2); b.wreckThrow(); n++; await tick(160); }
+    slowLog('throws'); log('THROWN chair', n, 'throws', pc.dead() ? 'BROKE' : 'whole hp ' + hp(pc), 'frames worst', Math.max(...fr).toFixed(1), 'p95', fr.slice().sort((a, b2) => a - b2)[Math.floor(fr.length * 0.95)].toFixed(1));
+  }
+  // heavies: the table and the next chair
+  for (const x of [tab, chs[1]]) { if (!x || x.dead()) continue; await stand(x); fr.length = 0; const g0 = b.FURN_DBG.gs || 0; for (let t = 0; t < 3 && (b.FURN_DBG.gs || 0) === g0 && !x.dead(); t++) { if (t) await stand(x); b.startDig(1); await tick(160); } slowLog('heavy'); log('HEAVY', x.k, 'blade calls', (b.FURN_DBG.gs || 0) - g0, x.dead() ? 'BROKE' : 'hp ' + hp(x), 'frames worst', Math.max(...fr).toFixed(1)); }
+  log('COSTS', Object.entries(w.__jperfAll || {}).map((e) => e[0] + ' n' + e[1].n + ' max ' + e[1].max.toFixed(1)).join(' | '));
+  log('JOLT', 'props on', b.JPHs && b.JPHs.ps ? 'yes' : 'no', 'slow steps', b.JPHs && b.JPHs.slow, 'errors', (w.__errs || []).length);
+}
+
+// (2026-12-12) the throne room's table given a click's push on Jolt at rest: its speed and place every few frames
+export async function thrKnock({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  b.loadCastleProps(); b.loadFort(); b.loadC13(); b.loadThrone(); for (let i = 0; i < 1500 && !b.c13Dbg().thrReady; i++) { b.frame(1); await sleep(30); } b.placeInThrone();
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(10); }
+  const T = b.THREE, F = b.thrFurn.find((f) => f.kind === 'table'), pr = F.prop, W = F.W;
+  const up = () => new T.Vector3(0, 1, 0).applyQuaternion(W.quaternion).y.toFixed(3);
+  const st = (lab) => { const v = b.jvelS(pr); log(lab, 'pos', W.position.x.toFixed(3), W.position.y.toFixed(3), W.position.z.toFixed(3), 'up', up(), 'v', v ? v.length().toFixed(3) + ' (' + v.x.toFixed(2) + ',' + v.y.toFixed(2) + ',' + v.z.toFixed(2) + ')' : 'off', 'jb', !!pr.jb, 'why', pr._giveWhy || '-', 'asleep', pr.asleep, 'floorAt', !!pr.floorAt); };
+  log('TABLE', 'hull pts', pr._jhull.length / 3, 'box', ...['x', 'y', 'z'].map((k) => (F.wbox.max[k] - F.wbox.min[k]).toFixed(2)), 'W at', W.position.y.toFixed(3), 'floor', (b.THR_Y + F.floor).toFixed(3));
+  { let mn = [9, 9, 9], mx = [-9, -9, -9]; for (let i = 0; i < pr._jhull.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], pr._jhull[i + k]); mx[k] = Math.max(mx[k], pr._jhull[i + k]); } log('HULL local', mn.map((v) => v.toFixed(2)).join(','), '→', mx.map((v) => v.toFixed(2)).join(',')); }
+  { const out = []; const P0 = W.position; for (const [ox, oz] of [[0, 0], [0, 2.5], [0, -2.5], [1.5, 0], [-1.5, 0], [3, 0], [-3, 0], [0, 6]]) { const r = b.jphRayStill(P0.x + ox, P0.y + 2, P0.z + oz, 0, -4, 0); out.push(ox + ',' + oz + '→' + (r == null ? 'none' : typeof r === 'number' ? (P0.y + 2 - r * 4).toFixed(3) : JSON.stringify(r).slice(0, 40))); } log('RAYS down from feet+2 (feet ' + P0.y.toFixed(3) + ')', out.join(' | ')); }
+  st('before'); b.furnJoltS(pr); for (let i = 0; i < 90; i++) { b.frame(1); if (i % 15 === 0) st('rest ' + i); await sleep(5); }
+  b.furnKnockS(pr, 1, 0, 1.0, 0.15, 0.2, false, F.feetY); st('knocked');
+  for (let i = 0; i < 150; i++) { b.frame(1); if (i % 10 === 0) st('after ' + i); await sleep(5); }
+}
+
+// (2026-12-12) the crosshair's ray at the wreck's mess table: what of it the ray meets — its hit box, its drawn parts (each side)
+export async function markRay({ w, b, log, sleep }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, T = b.THREE, X = b.SHIP_X, Z = b.SHIP_Z;
+  C.position.set(X + 4.4, 1.97, Z - 1.4); b.camBaseY = 1.97;
+  for (let i = 0; i < 600 && !(b.shipBrk.some((B) => B.chairP)); i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 30; i++) { b.frame(1); await sleep(10); }
+  const B = b.shipBrk.find((x) => x.i === 18), g = B.chairP.mesh; const c = B.wbox.getCenter(new T.Vector3());
+  let dx = X - c.x, dz = Z - c.z; const dl = Math.hypot(dx, dz); dx /= dl; dz /= dl; const sz = B.wbox.getSize(new T.Vector3()), off = Math.max(sz.x, sz.z) / 2 + 0.55;
+  C.position.set(c.x + dx * off, B.floor + 1.62, c.z + dz * off); b.camBaseY = C.position.y; b.lookAt(c.x, B.wbox.max.y - 0.04, c.z); for (let i = 0; i < 6; i++) b.frame(1);
+  C.updateMatrixWorld(true); g.updateMatrixWorld(true);
+  const d = C.getWorldDirection(new T.Vector3()), R = new T.Raycaster(C.position.clone(), d, 0, 4);
+  const parts = g.children.filter((o) => o.isMesh && o.name !== 'hitProxy');
+  log('TABLE', 'children', g.children.map((o) => o.name + ':' + (o.visible ? 'v' : 'h') + ':' + (o.material && o.material.side)).join(' '), 'wbox y', B.wbox.min.y.toFixed(2), B.wbox.max.y.toFixed(2));
+  { const px = g.children.find((o) => o.name === 'hitProxy'); const pw = px.getWorldPosition(new T.Vector3()); log('WHERE cam', C.position.toArray().map((v) => v.toFixed(2)).join(','), 'dir', d.toArray().map((v) => v.toFixed(2)).join(','), 'proxy at', pw.toArray().map((v) => v.toFixed(2)).join(','), 'r', (px.geometry.boundingSphere ? px.geometry.boundingSphere.radius : -1).toFixed(2), 'scale', px.getWorldScale(new T.Vector3()).toArray().map((v) => v.toFixed(2)).join(','), 'g at', g.getWorldPosition(new T.Vector3()).toArray().map((v) => v.toFixed(2)).join(','), 'wbox c', c.toArray().map((v) => v.toFixed(2)).join(','), 'SHIP', X, Z, 'inst', !!g.userData.inst); }
+  const hp = R.intersectObject(g.children.find((o) => o.name === 'hitProxy'), false)[0];
+  const hd = R.intersectObjects(parts, false);
+  log('RAY', 'proxy', hp ? hp.distance.toFixed(3) + ' y ' + hp.point.y.toFixed(3) : 'none', 'parts', hd.length ? hd.slice(0, 3).map((h) => h.object.name + ' ' + h.distance.toFixed(3) + ' y ' + h.point.y.toFixed(3)).join(', ') : 'none');
+  for (const o of parts) { o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); log('PART', o.name, 'world box', bb.min.toArray().map((v) => v.toFixed(2)).join(','), '→', bb.max.toArray().map((v) => v.toFixed(2)).join(','), 'sphere', o.geometry.boundingSphere ? o.geometry.boundingSphere.radius.toFixed(2) : 'none'); }
+}
+
+// (2026-12-12) what a break costs the frames after it, no swing: \`&site=thr|tav|c13\` — each frame's whole, its draw, the programs made
+export async function brkCost({ w, b, log, sleep }) {
+  const Q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const id = Q.get('site') || 'thr', T = b.THREE, C = b.camera;
+  let rT = 0; { const R = b.renderer, r0 = R.render.bind(R); R.render = (...a) => { const t = performance.now(); r0(...a); rT += performance.now() - t; }; }
+  let list = [];
+  if (id === 'thr') { b.loadCastleProps(); b.loadFort(); b.loadC13(); b.loadThrone(); for (let i = 0; i < 1500 && !b.c13Dbg().thrReady; i++) { b.frame(1); await sleep(30); } b.placeInThrone();
+    list = b.thrFurn.filter((F) => !F.dead).map((F) => ({ c: F.wbox.getCenter(new T.Vector3()), go: () => b.smashThrFurn(F, 12), k: F.kind })); }
+  else if (id === 'tav') { b.loadTavern(); for (let i = 0; i < 900 && !(b.tavTablesL && b.tavTablesL.length && b.tavChairsL.length); i++) { if (i === 5) b.placeInTavern(); b.frame(1); await sleep(30); }
+    list = b.tavTablesL.map((t) => ({ c: new T.Vector3(t.cx, t.top, t.cz), go: () => b.smashTavTable(t, 12), k: 'table' })).concat(b.tavChairsL.slice(0, 3).map((f) => ({ c: f.grp.getWorldPosition(new T.Vector3()), go: () => b.smashTavChair(f, 12), k: 'chair' }))); }
+  else if (id === 'c13' || id === 'fort') { if (id === 'fort') { b.loadFort(); for (let i = 0; i < 900 && !b.fortState().ready; i++) { b.frame(1); await sleep(30); } b.placeInFort(); } else { b.loadFort(); b.loadC13(); for (let i = 0; i < 1500 && !(b.c13State().ready); i++) { b.frame(1); await sleep(30); } b.placeInC13(); }
+    for (let i = 0; i < 400; i++) { b.frame(1); await sleep(16); const s2 = b.CP.sites[id]; if (i > 120 && s2 && s2.built && s2.jMade) break; }
+    // (the furniture first, then the rest of what breaks: crates, barrels, pots — each kind once)
+    const seen = new Set(), ps = b.CP.sites[id].props.filter((P) => !P.dead && !P.kind.K.fixed).sort((p2, q2) => (q2.furn ? 1 : 0) - (p2.furn ? 1 : 0));
+    for (const P of ps) { if (seen.has(P.kind.name)) continue; seen.add(P.kind.name); list.push({ c: new T.Vector3(P.x, P.y + 0.4, P.z), go: () => b.cpBreak(P, 14), k: P.kind.name }); } }
+  for (let i = 0; i < 200; i++) { b.frame(1); await sleep(8); }
+  for (const x of list.slice(0, id === 'c13' || id === 'fort' ? 10 : 5)) {
+    C.position.set(x.c.x + 1.6, x.c.y + 1.2, x.c.z + 1.2); b.camBaseY = C.position.y; b.lookAt(x.c.x, x.c.y, x.c.z);
+    for (let i = 0; i < 20; i++) { b.frame(1); await sleep(5); }
+    const out = [], pg0 = b.renderer.info.programs.length; let t = performance.now(); x.go(); const tb = performance.now() - t;
+    for (let i = 0; i < 8; i++) { rT = 0; const p0 = b.renderer.info.programs.length; t = performance.now(); b.frame(1); out.push((performance.now() - t).toFixed(1) + '/' + rT.toFixed(1) + (b.renderer.info.programs.length > p0 ? '+' + (b.renderer.info.programs.length - p0) + 'p' : '')); await sleep(5); }
+    const np = b.renderer.info.programs.slice(pg0); if (np.length) { const keys = np.map((p) => p.cacheKey); const old = b.renderer.info.programs.slice(0, pg0).filter((p) => p.name === np[0].name).map((p) => p.cacheKey.split(',')); const nk = keys[0].split(','); const diff = old.length ? old.map((o) => nk.map((v, i2) => v !== o[i2] ? i2 + ':' + o[i2] + '→' + v : null).filter(Boolean).join(' ')).sort((a2, b2) => a2.length - b2.length)[0] : 'no same-name'; log('NEWPROG', np.map((p) => p.name).join(';'), 'closest diff', diff.slice(0, 300)); }
+    log('BREAK', x.k, 'call', tb.toFixed(1), 'ms; frames whole/draw', out.join(' '), 'calls', b.renderer.info.render.calls);
+  }
+}
+
+// (2026-12-12) a click's mark on clear wood in each place, shot square to it from 0.45 m: \`&site=tav|thr|c13|ship\`
+export async function markShots({ w, b, log, sleep, shot }) {
+  const Q = new URLSearchParams(location.search), id = Q.get('site') || 'thr';
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const T = b.THREE, C = b.camera;
+  let root, meshes = null, fl, target;   // target: a point on clear wood, from above
+  if (id === 'thr') { b.loadFort(); b.loadC13(); b.loadThrone(); for (let i = 0; i < 1500 && !b.c13Dbg().thrReady; i++) { b.frame(1); await sleep(30); } b.placeInThrone(); }
+  if (id === 'c13') { b.loadFort(); b.loadC13(); for (let i = 0; i < 1500 && !(b.c13State().ready); i++) { b.frame(1); await sleep(30); } b.placeInC13(); }
+  if (id === 'tav') { b.loadTavern(); for (let i = 0; i < 900 && !(b.tavTablesL && b.tavTablesL.length && b.tavChairsL.length); i++) { if (i === 5) b.placeInTavern(); b.frame(1); await sleep(30); } }
+  for (const e of ['overlay', 'blackout']) { const el = w.document.getElementById(e); if (el) { el.style.transition = 'none'; el.style.opacity = '0'; } }
+  for (let i = 0; i < 300; i++) { b.frame(1); await sleep(10); }
+  const shots = [];
+  if (id === 'thr') { const F = b.thrFurn.find((f) => f.kind === 'table'); root = F.W; meshes = F.pieces; fl = F.feetY; const B = F.wbox; shots.push({ x: (B.min.x + B.max.x) / 2 + 0.2, z: B.max.z - 0.9, top: B.max.y }, { x: B.min.x + 0.12, z: B.min.z + 0.5, top: B.max.y }); }
+  if (id === 'c13') { const P = b.CP.sites.c13.props.find((p) => p.furn && p.kind.name === 'table'); root = P.proxy; root.userData.inst = P.inst; meshes = P.inst.map((q) => q.im); fl = P.y; const B = P.box; shots.push({ x: (B.min.x + B.max.x) / 2 + 0.2, z: (B.min.z + B.max.z) / 2 - 0.15, top: B.max.y }); }
+  if (id === 'tav') { const t = b.tavTablesL[0]; root = t.grp; meshes = t.pieces; fl = t.y0b; shots.push({ x: t.cx + 0.25, z: t.cz + 0.2, top: t.top }); }
+  const R = b.digRayS;
+  for (const [k, s] of shots.entries()) {
+    const O = new T.Vector3(s.x + 0.5, s.top + 0.9, s.z + 0.3), tg = new T.Vector3(s.x, s.top - 0.02, s.z), D = tg.clone().sub(O).normalize();
+    R.ray.origin.copy(O); R.ray.direction.copy(D); R.far = 4;
+    const hit = { point: tg.clone(), distance: O.distanceTo(tg) };
+    const n0 = b.furnMarksS().length; b.furnMark(root, hit, fl, meshes); const m = b.furnMarksS()[b.furnMarksS().length - 1];
+    if (k === 0 && Q.get('tex') && m) log('TEX', m.material.map.image.toDataURL('image/png'));
+    log('MARK', id, k, 'made', b.furnMarksS().length - n0, 'dbg', b.FURN_DBG.obj, 'miss', b.FURN_DBG.miss);
+    if (!m || b.furnMarksS().length === n0) continue;
+    const mp = m.userData.at.clone(), n = m.userData.n.clone();
+    window.requestAnimationFrame = () => 0;
+    C.position.copy(mp).addScaledVector(n, 0.45); C.position.y += 0.05; C.lookAt(mp); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot(id + '_markc' + k, 640, 1.9);
+    if (Q.get('xray')) { const m0 = m.material; m.material = new T.MeshBasicMaterial({ map: m0.map, alphaTest: 0.5, depthTest: false, side: T.DoubleSide, color: 0xff40ff }); b.renderer.render(b.scene, C); shot(id + '_markx' + k, 640, 1.9); m.material = m0;
+      const P = m.geometry.attributes.position; let tri = []; for (let i = 0; i < Math.min(P.count, 12); i++) tri.push(P.getX(i).toFixed(2) + ',' + P.getY(i).toFixed(2) + ',' + P.getZ(i).toFixed(2)); log('GEO', P.count, tri.join(' ')); const U = m.geometry.attributes.uv; let uu = []; for (let i = 0; i < Math.min(U.count, 12); i++) uu.push(U.getX(i).toFixed(2) + ',' + U.getY(i).toFixed(2)); log('UV', uu.join(' ')); }
+    C.position.copy(mp).addScaledVector(n, 1.1).add(new T.Vector3(0, 0.5, 0)); C.lookAt(mp); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot(id + '_markw' + k, 640, 1.9);
   }
 }

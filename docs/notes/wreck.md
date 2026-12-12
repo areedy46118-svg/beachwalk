@@ -1973,3 +1973,38 @@ key (`|wkFarFog`); nothing else's fog changes. Within 25 m she is exactly as bef
   the `wlD`/`wlF` block): it goes on AFTER the fog and grows with distance, so every tear and hatch showed the hold near-black over the
   fogged hull. `wlNear` (1 to 18 m, 0 by 40) now scales that haze and the two mist columns: from the walk the holes are fogged like the
   rest of her; in and by her the hold is as it was. `tools/wreckafar.js`.
+
+## 2026-12-11 — heavies break her furniture at once; her chairs picked up and thrown, on Jolt
+The owner: "make the tables and chairs one hit with heavies. also make sure you can pick up smaller items such as chairs and throw them
+around", then "use jolt physics".
+- **Heavies.** Every blade blow reached her tables, benches and chairs as a flat 12 against `SHIP_TABLE_HP` 30, light or charged
+  (`tools/probes.js shipFurn`: heavy 30 → 18). `glassStrike` now sets `blowHeavy` (`digPower >= MUT_HEAVY` or the overhead) around the
+  prop's `onImpact(…, 'blade')`, and `smashShipStore` takes all 30 for it. A click is still 12. Measured: every table, bench and chair
+  broken by one heavy; the mess table 30 → 18 by a click.
+- **`glassStrike` hits the NEAREST prop on the line**, not the first in `physProps`: with the chairs bodies of their own, a click at the
+  mess table went into the chair beside it.
+- **The chairs** (`chair_2`, `chair_3`, `chair_5`: `u.chair` in models/shipwreck.js). `shipChairProps` (when the furniture lands, after
+  its units) lifts each out of the merge (`shipStoreTris`) into its own group, feet at the origin, BOTH WINDINGS (lifted by its world
+  corners one winding drew nothing — measured: the draw call and its triangles were there, the picture empty; a red stand-in showed it),
+  a `PhysProp` with a box `hitProxy` (a ball round it took the table's blows), "Pick up the chair". Held: `shipChairCarry`, the tavern's
+  hold (low, right, legs out). Its walk box (`SN.props`) goes the first time it is picked up. `B.prop` IS the chair now, so
+  `smashShipStore` takes it as before; for its pieces `shipChairPose` + `shipChairTris` read where it is now (first winding only).
+  A hard knock over `SHIP_CHAIR_KNOCK` 6 takes its speed off the 30: thrown about it goes at the fourth to seventh wall. Where it lies
+  is not saved (a broken one is: `shipBrkGone`).
+- **On Jolt.** Let go (thrown or set down) it is taken at once (`shipChairJolt` → `jphPropTake`), its `floorAt` kept aside as
+  `_jbPerch`; `jphPropPlace` answers `'ship'` for a prop with `shipJolt` (her static mesh, `JPH.ship`), `jphPropFollow` accepts it, a
+  knock there sounds as wood. Its hull is its own corners on a 1 cm grid (`pr._jhull`). When Jolt sleeps it, it is frozen as it lies
+  (`asleep`) — on its feet, its side or its back — until picked up. With no Jolt the game's fall stands it back on its feet.
+- **HER FLOORS WERE ONE-WAY IN JOLT.** Her decks and sole are single planes wound facing DOWN and drawn `DoubleSide` (`shipFloorWind`:
+  winding normal y −1.00 under the quarters; no mesh of hers is mirrored), and `jphMeshTris(…, both)` doubled only STEEP two-sided faces.
+  A chair thrown in the quarters bounced off the bulkhead and fell through the sole to −4.8 m. `jphShipBuild` now passes `both = 'all'`
+  (every two-sided face, floors and ceilings too): 114k → 182k triangles, 299 ms (was ~228), heap free 105 MB. `shipJoltFloor` rays
+  her floor (a Jolt ray is as long as its DIRECTION vector: a unit direction is a 1 m ray). Bodies dropped in her (ragdolls) meet the
+  same floors now.
+- Probes: `shipFurn` (`&shots=1` stills, `&trace=1` the first throw frame by frame), `shipJoltFloor`, `shipFloorWind`, `shipSolid`.
+
+## 2026-12-11 — her tables and benches on Jolt too (the furniture's one rule: docs/notes/items.md)
+`shipChairProps` now lifts every `u.kind === 'table'` (tables, benches, chairs) into its own `PhysProp`; only a chair is picked up. A table
+or bench keeps its walk box, moved with it (`shipFurnBox`: her local [x0, z0, x1, z1, lo, hi, top]); what stood on a table rides on it and
+is spilt once it leans (`shipFurnSpill`). `shipFurnKnock` → `furnKnock`; `shipFurnKick` from `kickStrike` outside the rooms. Measured:
+a click 30 → 18 with a mark and an 8 cm shove; a kicked chair flies ~1 m onto its side; a heavy breaks a table.

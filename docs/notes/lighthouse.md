@@ -1401,3 +1401,16 @@ the collision makes sense" — from beside the ramp's foot (2.34, 22.18, −1261
   its stringers (wider than the boards it showed as a black pit by the first rail post).
 - The smoothing pass (`isleSmoothRock`) is gone. Walked: onto the ramp and off, onto the bridge and off, the bank south of the bridge
   onto its corner, the rails stop you from the side; `isleAtlas` still 14 refusals.
+
+## 2026-12-12 — the whale's tail, the stair's foot, the house on its bank, the gulls
+- **The whale under the water has a tail** (`underMask` kind 2): seen from above, flippers and flukes.
+- **The dock stair's foot**: `isleJettyFlight`'s sea-side blocks went down to 0.42 and showed teeth over the water; base −1.1 now.
+- **The land up to the house** (`ISLE_HOUSE_OVER`: the overhang's u/v box and its underside 25.78). `isleGradeHouse` raises the
+  rock's TOP only: a column max per 15 cm cell first, then a vertex is moved only if it is within 0.3 m of its column's top —
+  raising every vertex under the box folded a thin pale "blade" of rock up through the bank. `isleRefineRock` gets the extra box first
+  so there are vertices to move. Walk cells under the overhang are not floor below `under + 0.1`, and `isleUnderHouse`/`isleHouseOut`
+  push a body out from under it (the ramp's edge let the head clip in). Walked: 30 from the ramp, none ends inside; the ramp still
+  takes you in at 26.34.
+- **The gulls**: the finial bird stands centred on the axis — its plan middle over the axis, its toes on the cap read by rays, and
+  the finial's rod taken down (vertices above cap + 4 mm within 9 cm of the axis, once). The sill birds on the lantern's gallery
+  ring r 1.775 at −106.7° and −52.7° (54° apart), feet along the tangent, facing out; their turn clamp 0.25 (`L.turnMax`).

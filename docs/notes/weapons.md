@@ -3720,3 +3720,12 @@ realistic also make the reload better the bullets during a reload look like ai g
 - **The cock pose**: `KAT_B1` (the backhand's cocked frame) — the blade centre at x −0.59 instead of −0.80, so the glint is in frame.
 - **The glint** jumped 0.2 m a frame: `updateGlint`'s walk along the edge in sixths is now refined by bisection (7 steps) to the in-frame
   limit, and while winding and held it eases to its target (`_glintH`, `glintHeldOn`, `1 - exp(-dt·30)`). Measured steady at −0.66…−0.68.
+
+## No swing at all near the wreck, after the merge (2026-12-11)
+The owner: "now i cant swing AT ALL while im near and in the ship". The merge of main brought `wallGone(W, id)` (the broken barrel's
+faces skipped, castle.md) into `siteBladeHit`'s walk as `W.yhi[id] < -1e8`. The wreck's blade index (`buildShipIdx`) has no `yhi`, so
+within 40 m of her every blow's ray (`nearestSolidHit` → `shipBladeHit` → `siteBladeHit`) threw a TypeError and the swing never began.
+`wallGone` now answers false for an index without bands. `tools/probes.js shipSolid` aims from the quarters, hold and deck at eight
+headings and swings once: as merged, every call THROWS; fixed, wood/metal at 1.3–3.7 m and the blow is fine.
+- `swingWreck` missed it: its blows never reached her walls (SWALL 0). A probe of a hit path must show a hit.
+- Any new site index walked by `siteBladeHit` must either carry every array the walk reads or be guarded where it is read.
