@@ -935,6 +935,138 @@ slower field of its own drifting the other way (the beach sky's `skCloudRaw` tri
 `performance.now()` — they never wrap, so there is no loop to see. `keepLook&motion=1`: the same views at 0/20/40 s of the sky's
 clock. Frames 2.2–2.3 ms at the pier.
 
+## 2026-12-10 — the surf, the island in the game's hand, the crossing rowed
+
+**The surf** ("make sure the water at the tavern island also has the realistic physics just like the normal beach"). The swell
+went flat into the rock with a painted foam band. `keepSurf` (GLSL, in `keepWaveGLSL`) / `keepSurfJS`: fronts whose phase is the
+distance to land (`uField`'s blurred dl) so they run parallel to any coast, 8.5 m apart at 2.3 m/s (`KEEP_SURF`), a wobble along
+the shore; each front its own size (a hash of its index); it shoals (×2.4 from 14 m in), its face steepening, breaks at
+2.6 + 3.6·size m out and runs on as a foaming bore; a lace of foam lies in the surf zone. `vFoam` torn by noise in the fragment.
+`keepWaveJS` adds it (the boat's bob asks with `noSurf`), so buoyancy and wading follow it. The water's grid went 84 → 230 (0.74 m
+facets). Spray: `keepSurfSpray` — break-line points read once off the field (4-7 m from land, a texel in four, each with its way
+in), a crash as a big front's crest reaches one at its breaking depth: ~1 a second near you (121 in 10 s at first — too many).
+`tools/probes.js keepSurf` (&bright, &near=1&pi, &line, &spray).
+
+**The textures** ("update all the textures of the island to make it match with the rest of the game"; taken as the tavern island,
+the sentence's own). `keepLookMat`, at load before anything is uploaded: every map nearest-magnified, nearest-mip blended (the
+game's `retroTex` look); 'Environment' (rock and ground) takes the headland's basalt triplanar (~3 m a tile), the heath where the
+paint is green and level, the beach's own sand photograph where it is warm and level — as LUMINANCE only, each over its own
+smallest mip (its mean), so the painter's colours stay; 'Fortress' a 35 % veil of the basalt's grain. Two traps: **a material
+hooked once per mesh that wears it declares everything twice and does not compile — silently, because
+`renderer.debug.checkShaderErrors` is off unless `&glcheck=1`**: the only sign is "WebGL: INVALID_OPERATION: useProgram: program not
+valid" in the log (guard: `m.userData.keepLook`). And **the scan's ground is wound both ways** (a hit's world normal −0.9 on
+level sand): level is `abs(n.y)`; sand is told from rock by hue (warm), not brightness (its dim parts were taken for rock).
+
+**The crossing rowed** ("create a short animation and cutscene for when you set sail … a good scene of you on the water … with
+the player rowing"; asked: first person, ~10 s, any key skips, open water; then "eerie with the grey clouds, sky, and moon … fog
+on the water … the light/lamp back to the front of the ship … realistic … cinematic and movie like"; "make the music for the
+island start fading in during the cutscene then when you actually land is when the beat kicks in with the drums").
+- `updateSailCut` is three stages now: the black down; the crossing (`startRowCut` / `updateRowCut` / `endRowCut`, its own black
+  at each end); the landing (`landSail`, as the old cut), its black lifting. Going out, the island is entered behind the first
+  black (`placeInKeep`), so the crossing is rowed on ITS sea, under its storm sky, moon and fog, ~70 m out (`ROW.out`/`ROW.home`,
+  inside the detailed water's 84 m).
+- Drawn through `rowCam` (`_cutCam`; 72° — the game's 105 bent the boat round you); the water's `uCamPos` reads it. The island's
+  walk keeps running while frozen and moves the main camera, so the crossing never drives `camera`.
+- The boat: the keep's moored boat cloned INSIDE a carrier (resetting the clone's own turn put her length on x: half beam 2.57);
+  her shipped oars cut out of her fittings' copy (485 triangles, the pack's band); measured: bow by her lantern, sole by the
+  first ray down, gunwale AMIDSHIPS (her box's top is her stem post: the grips went over your eyes). Oars of the wreck timber in
+  three groups (yaw at the lock, dip, feather); the stroke 2.55 s, drive 40 %; the rower faces aft, leans; forearms (wrist to
+  elbow only — run to the shoulder they were planks across the view) and fists on the grips; the eye 1.25 over her floor.
+- Going out, the last 3.4 s look over the shoulder at the island and the moon. Splash and `sfxOarDip` at each catch, drips and a
+  creak at the release; one far `boltStrike`.
+- The lantern lit: the beach boat's own idle `l4` light (virtual, pooled: moved and lit, nothing added), glass flickering, a
+  halo, the keep's reflection streak for one moving lamp, its warmth in the fog. The fog: three drifting noise discs on the swell
+  round the boat, thin at your gunwale and far off. **`hallKeep`**: `cullWorldInHall` hides, once on entering a room, any scene
+  child whose ORIGIN is 1.5 km from the camera — the fog group and the streak stood at the world origin and were never seen.
+- Letterbox bars (11 vh) and the HUD hidden (`body.bw-cine`). Any key or a click skips (`rowSkip`).
+- The music: `loopSongPlay` takes `L.sync = { drop, at }` — the file's `drop` falls at context time `at`: begun that far in, faded
+  up over the time left. `KEEP_DOCK_DROP` 23.79 s (the island song's drums: its low band 3k → 17k, measured off an afconvert WAV).
+  And the landing's hold is what is left of the song to the drums (`sailHoldNow`, 0.6-2.8 s): frames are not the audio clock.
+  `tools/musictest.js keepSail`: mid-crossing playing, at the landing's first light 23.84 s. `tools/probes.js keepRow`
+  (&home, &at, &skip).
+- Refined the same day ("there is water that appears in the boat while sailing … the animations arent smooth … get rid of the hand
+  and arm models"): the keep water discards inside her plan (`uBoatA`/`uBoatB`, a tapered ellipse, set each frame, off at the end);
+  her height follows the swell at rate 9 (it trailed at 3.2 and a crest came through her floor). The stroke is one smooth phase
+  `u = p + 0.6(1 − cos 2πp)/2π` (drive a third), the sweep a cosine, dip/feather smoothsteps of a sine, run and lean the same curve.
+  The arms and fists are gone. And a comment written mid-line had swallowed `rowCam.updateProjectionMatrix()` — the 72° lens was
+  never applied. `keepRow` logs SMOOTH (second differences of the eye, its turn and an oar): eye p99 5.9 m/s², oar max 9 rad/s²,
+  no spikes over p99.
+- Longer ("make the scene play out longer and have the music play through til the drums kick in in the actual song"): going out the
+  crossing is the song's own first 23.8 s — `ROW.out.D` = 23.79 − 1.4, the song begun from 0 with it (`sync.fade` 6 s up), the
+  landing's hold the 1.4 s left to the drums (`sailHoldNow`). Home 15 s. She is rowed on an ARC round the island (`rowArc`: angle
+  and radius from → to, r 74 → 59, inside the detailed water; a straight pull that long ran into the rocks), her pace the arc over
+  its time (~1.7 m/s); the head turns to the island's middle (`ROW.*.look`: half way, 0.65 of the turn; going out, over the
+  shoulder for the last 4.2 s). musictest keepSail: 6.23 s of the song at 6 s in, 23.84 s at the landing's first light.
+- Smoother and the fog wall ("make all the scenes animations smoother and more cinematic. i want there to be a wall of fog that parts
+  to unveil the island when you look back"): the boat feels the swell averaged over her hull (six samples), pitch/roll at rate 1.8;
+  the camera FOLLOWS the boat and the head through a damped spring (place 1−e^(−10dt), turn slerp 1−e^(−6dt)); head turns on a
+  smootherstep over 2.4 s. Measured: turn acceleration p99 3.2 → 1.7 rad/s². The wall: a ring of fog r 49 round the island
+  (`buildRowFx` `wall`, a 60 m open cylinder, billowing noise in arc-metres and height, thinning to nothing by 58 m), its gap at the
+  angle she ends going out (`uPartA`) opening over the last look (`uPart`, smootherstep over 3 s from end − 3.6 s), the torn edges lit;
+  coming home it stands open where she sets off and closes from 6.5 s. Seen edge-on it fades (`|n·v|`): the ring's outline drew a
+  ruled vertical line down the sky.
+- The pier's stores by the moored boat (b2, b3, c0) are carried to the pier's west edge (`KEEP_STORES[].to`, `moveKeepStore`: the
+  old footprint made plain deck as a break leaves it, the lifted piece — still their wall — and the box moved). The spliff crate
+  (`keepCrate`, x −4.5..−3.5, z 32-33) is its own thing and is where it was.
+- The water ("still very pixelated and dont flow like real waves. the water looks plastic"): every facet was lit flat off its own
+  triangle (`dFdx` normals) with highlights drawn as hard strokes — that was the plastic. Now: the slope off the wave field itself in the
+  vertex shader (`keepH` ±0.25 m, smooth `vN`), each point slid toward its crest (Gerstner-like, `g·1.1/(1+2.5|g|)`), eight short
+  wind waves' exact slopes on top in the fragment (`keepRipple`, faded out by 70 m before they shimmer), a Fresnel mix of a dark body
+  (lit 0.55-1.1) with the reflected storm sky and the moon (`uMoonSky` = `KEEP_MOON`; its sharp glint only past 14 m), light through
+  a crest's back toward the moon, a soft broad sheen; the shore's fizz is torn noise, not crossed sines.
+- 2026-12-11, with photographs of islands in mist ("the fog currently just looked like a white cloudy wall and not like fog … dynamic and
+  reveal itself cinematically"; "make sure things read as natural with no real refined or human made shape"): the ring is gone. Fog is
+  150 soft BANKS (`buildRowFx` `wall`, instanced billboards, wide and low, churning value noise faded at the rim, thinning into the water
+  and near the eye), mostly low; on the reveal the ones near the line of sight move out and aside and thin (the high first), leaving the
+  mist lying at the island's foot. The low discs round the boat thinned (seen low they lay as pale puddles).
+- The keep's water: the wave slope per PIXEL (`keepHF` ±0.12 m in the fragment, inside 150 m): a per-vertex normal drew the triangles.
+  The keep's sand (`keepLookMat` Environment): wet and glassy up to 0.85 m over the sea, a swash edge that comes and goes with lace on it.
+- The pier's stores sat on the walk grid's floor and floated: now on the DRAWN deck (`keepDeckDrawn`, rays through the island's boards at
+  the middle and four corners, the median), kept as far over it as over the deck they came from, x −6.05. The spliff crate went too
+  (`KEEP_CRATE_TO`, `moveKeepThing`, its cx/cz/top moved with it).
+
+## 2026-12-11 — the landing stage level, the crossing a reveal, the song played out, no lost frames
+
+The owner: "these two parts arent level with eachother so the player gets stuck on it" · "look left first into the ocean then around
+at the island which then the fog will start to part and you will see the tower of the tavern looming and the dock will be revealed" ·
+"when you go back on the ship have the player watching the island as it disappear back into the fog" · "no loss of frames between
+transitions" · "let [the start before the drums] play out in the scene for the whole time and sync it so when the drums come in you
+are on the dock".
+
+- **The landing stage was five tilted, sagging deck sections** (keep-local z 31.55–35.3, x −7..−2), −0.15 to −0.40 against the pier's
+  −0.064: a 32 cm riser at the join that `keepHitsWall` read as a wall (`ny <= 0.55`, `hi − lo >= KEEP_WALL_MIN`), and a 9 cm step at
+  z 33.1. `levelKeepLanding(root)` (in `loadKeep`'s callback, right after `keepWorld.add(root)` — so BEFORE the walk field, the walls
+  and `extractKeepStores` read the mesh) welds the 'Fortress' mesh's vertices in the box into pieces (union-find on shared positions),
+  calls a piece a DECK when it is long in x (> 3.5), thin in y (< 0.25 — at 0.45 a 0.39 m brace was taken for a deck and poked up
+  14 cm) and has ≥ 40 vertices, and lifts each deck by `keepLandY(z)` minus a linear fit of its own top: the stage runs −0.075 at the
+  join to −0.13 at the boat end, one plane. The braces and posts under a deck ride with it, weighted by height (`smoothstep(y,
+  −1.1, −0.6)`), and any of them left above the new deck is clamped 3 cm under it; the pier side is untouched. Normals are NOT
+  recomputed — shared vertices would round every hard edge — only the bounds. The walk cells over it are given `keepLandY` too.
+  Measured: walk floor −0.121 → −0.06 with no step, and `keepDockStep`'s `WALK up` lanes pass at x −6.5 and −5.4 (the spawn lane);
+  the walls it still reports at x −4.6/−3.8/−3.1/−2.5 are the stores on the stage. The stores were re-seated on the new deck.
+- **The crossing out is 28 s and cued** (`ROW.out.cues`, eased with smootherstep, `R.lookK` holds the cue): aft, then the SEA
+  (aft − side·1.3: `side` is the island's hand, so the sea is the other — left going out), then the island, the TOWER
+  (`ROW_TOWER`, the crown measured at keep-local (0.2, 82.1, −0.2); pitch clamped to 0.5), then the DOCK (`ROW_DOCK`). The banks part
+  from t 14.5 over 7 s (`ROW.out.part`), the high banks first (the tower comes out of them looming) and the low after (the dock).
+- **Home (20 s) watches the island the whole way** (tower → island) while the banks close, the low first, and from t 9 THICKEN
+  (`WU.uK` × up to 2.5) and come down onto the water (`uLow`: the shader's height fade drops by 1.5 m), and the island's own fog goes
+  0.020 → 0.058 exp2 and half-way to the banks' grey (`_rowFogGrey`). At the keep's near-black fog colour the fogged island read as a
+  black cut-out against lit banks — it has to go INTO the banks' colour to vanish. `updateMood` steps aside in rooms, so this is read;
+  `keepLeave` restores the beach's fog at the landing.
+- **The song**: `LOOP_SONGS.keepDock.sync = { drop: KEEP_DOCK_DROP, at: now + D + SAIL_LAND_HOLD + SAIL_IN + SAIL_DRUM_ON }`, so its
+  intro begins ~6.5 s into the crossing and plays whole; the drums land `SAIL_DRUM_ON` (0.5 s) after the landing's black has gone.
+  `sailHoldNow` re-measures the song at the landing (0.4–2.8 s) and absorbs small slips. `tools/musictest.js` `keepSail` checks the song
+  at t 10 (was t 6, now before its first note) and wants 23.79 − SAIL_IN − SAIL_DRUM_ON at the first light (`__bw.sailTimesS`).
+  NB a local named `want` in that scenario is a TDZ crash — the scenario already has a `want` map.
+- **No lost frames.** `buildKeepIsland()` was 1,012 ms on the frame the crossing began (stores 324, storeys 172, boat 117, hoist 114,
+  crate 105, ground 59, fences 43, walls 31+27, lights 20). The loop caps dt at 0.05, so the crossing's clock fell a second behind the
+  audio clock and the drums would have come early. Now `KEEP_BUILD` is a list of steps and `buildKeepIsland(true)` runs one per frame
+  under the sail's full black; `placeInKeep` gets a frame of its own; then `warmRowSet()` compiles the boat, mist, reflection, halo
+  and banks with `compileAsync` (black held ≤ 1.5 s until it lands; the first crossing of a page pays it — home too, after a load on
+  the island). Only then `startRowCut`, which sets the song's sync. AND because `placeInKeep` now comes frames before the row, the
+  song's trigger (`kdOn`, inKeep) would start it UNSYNCED on that frame — 6 s early — so `kdOn` is false under the black until the row
+  or the landing has begun. Measured in the pane (real rAF): out, every frame > 25 ms under full black; the row ≤ 39 ms (two single
+  dropped frames, one with the random far flash); the landing ≤ 20; home, the black, row, landing and beach all ≤ 23 ms.
 ## 2026-12-07 — the invisible wall at the pier's rubble, the spliff on the pile (`KEEP_SEA_OPEN`, `spliffPileTop`)
 The owner's still at the spliff crate's boards west of the pier, readout KEEP feet −9.11, −0.31, 33.23: "walk from right here i
 told you to fix this i hit something invisible. fix every glitch involving these crates", and "make this spliff seen in the
@@ -976,3 +1108,12 @@ rubble it should be shown over it".
   `smashKeepStore` and `smashKeepCrate` beside `clearKeepStoreys`, so a restore's breaks do it too) lifts any roof no higher than the store's
   top within its footprint + 0.45 m to the storey above (or 99). From his spot (`tools/keepinvis.js&x=-3.72&z=33.03&fy=-0.31&break=all`, which
   now also prints the cells along +x): 0.02 m walked -> 10.4; a full fan of 16, 0 stops.
+
+## 2026-12-11 — the crossing on the audio clock (after the merge)
+After merging main (the keep's torches, the castle, the Scourger's poser) `musictest keepSail` went out of step: at the landing's first
+light the song stood at 23.4-23.9 s, wanted 22.54. Nothing hitched (`__bw.lag()` during the sail: nothing over 34 ms); the frames were
+just slower with the far rest coming in behind the crossing, and a frame's dt is capped, so `rowCut.t` fell behind the song — more than
+the landing's hold (0.4-2.8 s, `sailHoldNow`) can give back. `updateRowCut` now takes its dt from `audioCtx.currentTime` while the
+context runs (capped at 0.25 s a frame): the crossing is the song's first 23.8 s and keeps the song's time whatever the frames do.
+keepSail 22.58 s, PASS. (The same suite's `kingEnd` and the three `scourger` scenarios fail on origin/main by itself — c9ccb42's
+— with the king left in `fight` and the Scourger in `descend`: not this merge's.)

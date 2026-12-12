@@ -8099,6 +8099,7 @@ export async function view({ w, b, log, sleep }) {
     || (hideK.includes('transparent') && m && !Array.isArray(m) && m.transparent && o.isMesh) || (hideK.includes('shader') && m && !Array.isArray(m) && m.isShaderMaterial && o.isMesh)) o.visible = false; });
   const cams = (Q.get('cams') || '4,1.7,-20,0,0.5,-40').split(';').map((s) => s.split(',').map(Number));
   if (Q.get('scat') !== null && b.fogScatK) { b.fogScatK.drain = b.fogScatK.room = +Q.get('scat'); }   // (the drain's lamp-lit fog, for a before: &scat=0)
+  if (Q.get('hiden')) for (const nm of Q.get('hiden').split(',')) b.scene.traverse((o) => { if (o.name === nm) o.visible = false; });   // (&hiden=shipSheets: hide every object of that name)
   if (Q.get('nomist')) { const m = b.scene.getObjectByName('drainMist'); if (m) m.traverse((o) => { if (o.material) o.material.visible = false; }); }   // the drain's murk off, for a before
   const T0 = Q.get('t') !== null ? +Q.get('t') : null, tiles = [];
   const tw = +(Q.get('tw') || 480);
@@ -8109,7 +8110,10 @@ export async function view({ w, b, log, sleep }) {
     if (sch) { const U2 = b.oceanUniforms; U2.uSh.value[0].set(sch[0], sch[1], 0.6, sch[3] || 0); U2.uSh2.value[0].set(1, sch[2], 3.3, 0); }
     const spl = Q.get('splash') ? Q.get('splash').split(',').map(Number) : null;   // (&splash=x,z: drops thrown there every frame, as the surf does)
     for (let i = 0; i < (k ? 20 : 90); i++) { place(); if (T0 !== null) U.value = T0 + i / 60; if (spl) for (let q = 0; q < 3; q++) b.spawnSplash(spl[0] + (Math.random() - 0.5) * 6, spl[1] + (Math.random() - 0.5) * 6, 5, 0.7, 0, 1.2, b.waterSurfaceAt ? b.waterSurfaceAt(spl[0], spl[1]) : 0.02, false); w.__adv(1); }
-    place(); if (hideK.length) hideNow(); C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
+    place(); if (hideK.length) hideNow();
+    // (&billyf=0,2,...: Billy held still in that frame for each view — 0 idle, 2 talking — his kick and rock off)
+    if (Q.get('billyf') && b.billy && b.billy.mesh) { const B = b.billy, f = +Q.get('billyf').split(',')[k] || 0; B.setFrame(f); B.mesh.scale.set(B.spanX, 1, 1); B.mesh.rotation.set(0, -Math.PI / 2, 0); B.mesh.updateMatrixWorld(true); }
+    C.updateMatrixWorld(true); b.renderer.render(b.scene, C);
     if (k === 0 && Q.get('pick')) {
       const rc = new T.Raycaster();
       for (const p of Q.get('pick').split(';')) {
@@ -11925,6 +11929,15 @@ export async function keepLook({ w, b, log, sleep, shot }) {
     for (let i = 0; i < 30; i++) { C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); b.camBaseY = C.position.y; b.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); b.frame(1); }
     C.position.set(K[0] + p[0], K[1] + p[1], K[2] + p[2]); C.lookAt(K[0] + l[0], K[1] + l[1], K[2] + l[2]); C.updateMatrixWorld(true);
     b.renderer.render(b.scene, C); shot('k_' + nm, 640);
+    if (q.get('pts')) {   // the painted colour under screen points (NDC x,y;...): the material, the map's texel (sRGB 0-255), the face's world normal
+      const rc = new b.THREE.Raycaster(); rc.camera = C; const cv = document.createElement('canvas'), cache = new Map();
+      for (const pr of q.get('pts').split(';')) { const [px, py] = pr.split(',').map(Number); rc.setFromCamera(new b.THREE.Vector2(px, py), C);
+        const h = rc.intersectObjects(b.keepWorld.children, true).find((o) => o.object.visible && o.object.material && o.object.material.map); if (!h) { log(nm, pr, 'nothing'); continue; }
+        const m = h.object.material, im = m.map.image; let d = cache.get(im); if (!d) { cv.width = 256; cv.height = 256; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, 256, 256); d = g.getImageData(0, 0, 256, 256).data; cache.set(im, d); }
+        const u = ((h.uv.x % 1) + 1) % 1, v = ((h.uv.y % 1) + 1) % 1, i = (Math.floor((m.map.flipY ? 1 - v : v) * 255) * 256 + Math.floor(u * 255)) * 4;
+        const nw = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        log(nm, pr, m.name, 'texel', d[i], d[i + 1], d[i + 2], 'n.y', nw.y.toFixed(2), 'col', m.color.getHexString()); }
+    }
   }
 }
 
@@ -13654,4 +13667,427 @@ export async function stkHeapLook({ w, b, log, sleep }) {
   const shot = (nm, a, d, h, ty) => { w.__c13Step(1); cam.position.set(M.x + Math.cos(a) * d, fy + h, M.z + Math.sin(a) * d); cam.lookAt(M.x, fy + ty, M.z); cam.updateMatrixWorld(true); b.renderer.render(b.scene, cam); stkGrab(w, b, nm, 800); };
   shot('heap_a', 0.3, 8.5, 1.4, 2.2); shot('heap_b', 2.4, 8.5, 1.0, 2.0); shot('heap_c', 4.4, 7.5, 0.4, 2.6); shot('heap_low', 1.2, 6.5, 0.3, 3.4);
   cam.fov = fov0; cam.updateProjectionMatrix();
+}
+
+// THE KEEP'S MATERIALS (2026-12-10, "update all the textures of the island to make it match with the rest of the game"): every
+// material on the tavern island, how many triangles wear it, its maps (size, filter), colour, emissive, and the world box it covers
+export async function keepMats({ w, b, log, sleep, shot }) {
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 200; i++) { b.frame(1); await sleep(5); }
+  const T = b.THREE, K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z], W = b.keepWorld; W.updateMatrixWorld(true);
+  const mats = new Map();
+  W.traverse((o) => { if (!o.isMesh || !o.geometry) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3;
+    for (const m of [].concat(o.material)) { const e = mats.get(m) || { tris: 0, meshes: new Set(), box: new T.Box3() }; e.tris += n; e.meshes.add(o.name); e.box.union(new T.Box3().setFromObject(o)); mats.set(m, e); } });
+  const tx = (t) => t && t.image ? (t.image.width + 'x' + t.image.height + (t.magFilter === T.NearestFilter ? ' near' : ' lin')) : '-';
+  const rows = [...mats.entries()].sort((a, c) => c[1].tris - a[1].tris).map(([m, e]) => (m.name || '-') + ' [' + m.type.replace('Material', '') + '] tris ' + Math.round(e.tris) + ' map ' + tx(m.map) + ' nrm ' + tx(m.normalMap) + ' col ' + (m.color ? m.color.getHexString() : '-') + ' em ' + (m.emissive ? m.emissive.getHexString() + (m.emissiveMap ? '+map' : '') : '-') + ' flat ' + !!m.flatShading + ' meshes ' + [...e.meshes].slice(0, 3).join('/') + ' box ' + e.box.min.toArray().map((v, i) => (v - K[i]).toFixed(0)).join(',') + '..' + e.box.max.toArray().map((v, i) => (v - K[i]).toFixed(0)).join(','));
+  log('KEEP MATERIALS ' + rows.length + '\n' + rows.join('\n'));
+}
+
+// THE KEEP'S SURF (2026-12-10): stills of its shores at three moments a second apart, &bright=1 with the fog off and the exposure up
+// (to see the shape), and the surface's height along a line in from the sea (&line=x0,z0,x1,z1 local) over three seconds
+export async function keepSurf({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 200; i++) { b.frame(1); await sleep(5); }
+  const K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z];
+  if (q.get('line') && b.keepWaterAtS) {
+    const [x0, z0, x1, z1] = q.get('line').split(',').map(Number);
+    for (let f = 0; f < 4; f++) { const row = []; for (let k = 0; k <= 24; k++) { const x = x0 + (x1 - x0) * k / 24, z = z0 + (z1 - z0) * k / 24; row.push((b.keepWaterAtS(K[0] + x, K[2] + z) - K[1]).toFixed(2)); } log('t+' + f + ' s', row.join(' ')); for (let i = 0; i < 60; i++) b.step(1 / 60); }
+  }
+  { const P = b.keepSurfPtsS() || []; const pts = []; for (let i = 0; i < P.length; i += 4) pts.push([P[i], P[i + 1], P[i + 2], P[i + 3]]);
+    log('surf points', pts.length, pts.filter((_, i) => i % Math.max(1, Math.floor(pts.length / 12)) === 0).map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' | '));
+    const mat = b.keepWaterG() && b.keepWaterG().material; log('water has surf in its shader', !!(mat && /keepSurf\(/.test(mat.vertexShader)), 'grid', b.keepWaterG() && b.keepWaterG().geometry.attributes.position.count);
+    if (q.get('near') === '1' && pts.length) { const p = pts[+(q.get('pi') || 0) % pts.length]; const cx = p[0] - p[2] * 9 - p[3] * 4, cz = p[1] - p[3] * 9 + p[2] * 4; q.set('cams', 'n:' + [cx, 2.2, cz, p[0] + p[2] * 3, -0.5, p[1] + p[3] * 3].map((v) => v.toFixed(1)).join(',')); log('near cam', q.get('cams')); } }
+  if (q.get('spray')) { const n0 = b.keepSurfSpraysS(); for (let i = 0; i < 600; i++) b.step(1 / 60); log('spray bursts over 10 s near the spawn:', b.keepSurfSpraysS() - n0); }
+  w.requestAnimationFrame = () => 0;
+  if (q.get('bright')) { if (b.scene.fog) b.scene.fog.density = 0.002; b.renderer.toneMappingExposure = 3.5; }
+  const cams = (q.get('cams') || 'a:12,3,30,-2,0,18').split(';').map((s) => { const [nm, v] = s.split(':'); return [nm, v.split(',').map(Number)]; });
+  for (let f = 0; f < 3; f++) {
+    for (const [nm, a] of cams) { C.position.set(K[0] + a[0], K[1] + a[1], K[2] + a[2]); C.lookAt(K[0] + a[3], K[1] + a[4], K[2] + a[5]); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot('ks_' + nm + '_' + f, +(q.get('px') || 560)); }
+    for (let i = 0; i < 60; i++) b.step(1 / 60);
+  }
+}
+
+// THE CROSSING ROWED (2026-12-10): set sail from the beach's boat (or &home=1 from the keep's), the fake clock through it; stills
+// through the crossing's own eye at &at= seconds of it, the state as it goes, and where the island's song is when the black lifts
+export async function keepRow({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search), home = !!q.get('home');
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  try { await b.audioCtx.resume(); } catch (e) {}
+  const C = b.camera; C.position.set(0.15, 1.8, -218.05); b.camBaseY = 1.8;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  if (home) { b.placeInKeep(); for (let i = 0; i < 120; i++) { b.frame(1); await sleep(5); } }
+  for (let i = 0; i < 60; i++) { b.frame(1); await sleep(5); }
+  await ev('/tools/burntest.js'); w.__clockOn();
+  b.startSail(home ? -1 : 1);
+  const at = (q.get('at') || '1.2,3.5,5.8,7.6,9.2').split(',').map(Number); let k = 0, seenRow = false, lastLog = -1;
+  const P3 = [], A3 = [], O3 = [];   // (the eye's place, its facing and an oar's sweep, frame by frame: how smooth)
+  for (let f = 0; f < 60 * 45; f++) {
+    w.__adv(1);
+    const R = b.rowS(), S = b.sailS();
+    if (R && R.black < 0.99) { const G = b.rowG(); P3.push(G.cam.position.clone()); A3.push(G.cam.quaternion.clone()); O3.push(G.set.oars[0].yawG.rotation.y); }
+    if (R) { seenRow = true;
+      if (Math.floor(R.t) !== lastLog) { lastLog = Math.floor(R.t); const rc = b.rowG().cam, bp = b.rowG().set.boat.position; log('row t', R.t, 'look', R.look, 'part', R.part, 'black', R.black, 'd', R.d, 'song at', b.keepDockPosS(), 'cam', rc.position.toArray().map((v) => v.toFixed(2)).join(','), 'boat', bp.toArray().map((v) => v.toFixed(2)).join(',')); }
+      if (k < at.length && R.t >= at[k]) { const rc = b.rowG().cam; C.position.copy(rc.position); C.quaternion.copy(rc.quaternion); C.fov = rc.fov; C.updateProjectionMatrix(); C.updateMatrixWorld(true); shot('row_' + (home ? 'home_' : 'out_') + at[k], +(q.get('px') || 640)); k++; }
+      if (q.get('skip') && R.t > +q.get('skip') && !R.skip) { b.rowSkip(); log('skipped at', R.t); }
+    } else if (seenRow && S.cut && !S.black.startsWith('1')) { log('landing: black', S.black, 'inKeep', S.inKeep, 'song at', b.keepDockPosS(), '(drums at 23.79)'); seenRow = false; }
+    if (!S.busy && f > 30) { log('sail over at frame', f, 'inKeep', S.inKeep, 'song at', b.keepDockPosS()); break; }
+  }
+  const G = b.rowG(); if (G.set) log('boat built: bow', G.set.bow, 'sole', G.set.sole.toFixed(2), 'gun', G.set.gun.toFixed(2));
+  if (P3.length > 10) {   // second differences over 1/60 s: m/s² of the eye, rad/s² of its turn, rad/s² of the oar
+    const dt = 1 / 60, acc = [], ang = [], oac = [];
+    for (let i = 1; i < P3.length - 1; i++) {
+      acc.push(P3[i + 1].clone().add(P3[i - 1]).sub(P3[i].clone().multiplyScalar(2)).length() / (dt * dt));
+      ang.push(Math.abs(A3[i + 1].angleTo(A3[i]) - A3[i].angleTo(A3[i - 1])) / (dt * dt));
+      oac.push(Math.abs(O3[i + 1] - 2 * O3[i] + O3[i - 1]) / (dt * dt));
+    }
+    const st = (a) => { const s2 = a.slice().sort((x, y) => x - y); return 'p50 ' + s2[s2.length >> 1].toFixed(2) + ' p99 ' + s2[Math.floor(s2.length * 0.99)].toFixed(2) + ' max ' + s2[s2.length - 1].toFixed(2); };
+    log('SMOOTH eye accel m/s²', st(acc), '| turn accel rad/s²', st(ang), '| oar accel rad/s²', st(oac), '| frames', P3.length);
+  }
+}
+
+// THE PIER BY THE BOAT (2026-12-10, "move these boxes to the other side of the dock so it isnt blocking you when you get off the ship"):
+// the walk's floor across the pier where the boat lies (keep-local, &box=x0,x1,z0,z1,step) and every store's box
+export async function keepPier({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 300; i++) { b.frame(1); await sleep(5); }
+  const K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z];
+  const [x0, x1, z0, z1, st] = (q.get('box') || '-10,1,28,37,0.25').split(',').map(Number);
+  const rows = ['       ' + Array.from({ length: Math.round((x1 - x0) / st) + 1 }, (_, k) => (x0 + k * st).toFixed(1).padStart(5)).join('')];
+  for (let z = z0; z <= z1 + 1e-6; z += st) { let r = 'z' + z.toFixed(2).padStart(6) + ' '; for (let x = x0; x <= x1 + 1e-6; x += st) { const f = b.keepFloorAtS(K[0] + x, K[2] + z, K[1] + 3, 4); r += (f ? (f.f - K[1]).toFixed(1) : '  .').padStart(5); } rows.push(r); }
+  log('PIER floors (keep-local y)\n' + rows.join('\n'));
+  log('stores ' + b.keepStoresS().map((S) => S.D.id + (S.dead ? '(dead)' : '') + ' ' + S.box.min.toArray().map((v, i) => (v - K[i]).toFixed(2)).join(',') + '..' + S.box.max.toArray().map((v, i) => (v - K[i]).toFixed(2)).join(',')).join(' | '));
+}
+
+// WHAT DRAWS THE BRIGHT BAND AT THE SHORE (2026-12-11): the camera as `breakers`' 'along' view at &z, every hit under &pts
+export async function shoreHit({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 600 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const q = new URLSearchParams(location.search), Z = +(q.get('z') || -60), C = b.camera, T = b.THREE;
+  w.__clockOn();
+  let sh = b.shoreLineJS(Z, b.oceanUniforms.uTime.value);
+  C.position.set(sh + 3, 1.75, Z + 22); b.camBaseY = 1.75; b.lookAt(sh - 9, 0.0, Z - 10);
+  w.__adv(40);
+  sh = b.shoreLineJS(Z, b.oceanUniforms.uTime.value);
+  C.position.set(sh + 3, 1.75, Z + 22); b.camBaseY = 1.75; b.lookAt(sh - 9, 0.0, Z - 10); w.__adv(1); C.updateMatrixWorld(true);
+  shot('along', 640);
+  log('shore at', sh.toFixed(2), 'cam x', C.position.x.toFixed(2));
+  const rc = new T.Raycaster(); rc.camera = C;
+  for (const pr of (q.get('pts') || '-0.75,-0.7;-0.6,-0.5;-0.4,-0.3;0.0,-0.6').split(';')) {
+    const [px, py] = pr.split(',').map(Number); rc.setFromCamera(new T.Vector2(px, py), C);
+    const hs = rc.intersectObjects(b.scene.children, true).filter((o) => o.object.visible).slice(0, 4);
+    log('pt', pr, hs.map((h) => (h.object.name || '-') + '/' + ((h.object.material && (h.object.material.name || h.object.material.type)) || '') + '@' + h.point.x.toFixed(2) + ',' + h.point.y.toFixed(2) + ',' + h.point.z.toFixed(2)).join(' | '));
+  }
+}
+
+// THE QUARTERS (2026-12-11, "random models and geometry clipping into things"): every mesh/group in her crew space with its box
+export async function wreckQuarters({ w, b, log, sleep, shot }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const S = b.shipwreck, T = b.THREE, X = b.SHIP_X, Z = b.SHIP_Z;
+  b.camera.position.set(X + 5, 1.97, Z); b.camBaseY = 1.97; w.__clockOn(); w.__adv(200);
+  S.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(S.matrixWorld).invert();
+  const out = [];
+  S.traverse((o) => {
+    if (!o.isMesh || !o.visible || /hitProxy/.test(o.name)) return;
+    const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+    if (bb.max.x < 3.0 || bb.min.x > 9.5 || bb.min.y > 3.3) return;
+    const path = []; for (let p = o; p && p !== S; p = p.parent) path.unshift(p.name || p.type);
+    const n = g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+    out.push(path.join('/').slice(-70).padEnd(70) + ' tris ' + String(n).padStart(6) + '  x ' + bb.min.x.toFixed(2) + '..' + bb.max.x.toFixed(2) + ' y ' + bb.min.y.toFixed(2) + '..' + bb.max.y.toFixed(2) + ' z ' + bb.min.z.toFixed(2) + '..' + bb.max.z.toFixed(2) + ' ' + ((o.material && o.material.name) || ''));
+  });
+  for (const l of out) log(l);
+  for (let i = 0; i < 200 && !(S.userData.furnace && S.userData.furnace.group.children.length); i++) { w.__adv(5); await sleep(20); }
+  const F = S.userData.furnace; log('FURNACE', F && JSON.stringify({ x: F.x, z: F.z, reach: F.reach, frameFace: F.frameFace, aft: F.aft, kids: F.group.children.length }).replace(/"/g, ""));
+  b.scene.traverse((o) => { if (o.name === 'messItem') { const L = S.worldToLocal(o.getWorldPosition(new T.Vector3())); log('MESS', o.userData.item, 'local', L.x.toFixed(3), L.y.toFixed(3), L.z.toFixed(3), 'parent', o.parent && (o.parent.name || o.parent.type)); } });
+  w.__adv(120);
+  b.scene.traverse((o) => { if (o.name === 'messItem') { const L = S.worldToLocal(o.getWorldPosition(new T.Vector3())); log('MESS after 2 s', o.userData.item, 'local', L.x.toFixed(3), L.y.toFixed(3), L.z.toFixed(3)); } });
+  log('props in quarters', S.userData.nav.props.filter((q) => q[2] > 3.0).map((q) => q.slice(0, 4).map((v) => v.toFixed(2)).join(',')).join(' | '));
+}
+
+// WHAT IS ALONG THESE RAYS (2026-12-11): &rays=ox,oy,oz,tx,ty,tz;... (world) — every hit, its path, material, point and the ship-local point
+export async function rayHits({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const T = b.THREE, q = new URLSearchParams(location.search), S = b.shipwreck;
+  const rays = q.get('rays').split(';').map((s) => s.split(',').map(Number));
+  b.camera.position.set(rays[0][0], rays[0][1], rays[0][2]); b.camBaseY = rays[0][1]; w.__clockOn(); w.__adv(200);
+  b.scene.updateMatrixWorld(true);
+  const R = new T.Raycaster();
+  for (const r of rays) {
+    const o = new T.Vector3(r[0], r[1], r[2]), d = new T.Vector3(r[3], r[4], r[5]).sub(o).normalize();
+    R.set(o, d); R.far = 12;
+    const ms = []; b.scene.traverseVisible((m) => { if (m.isMesh && !m.isSkinnedMesh && !m.isInstancedMesh && !/hitProxy/.test(m.name)) ms.push(m); });
+    const hs = []; for (const m of ms) { try { hs.push(...R.intersectObject(m, false)); } catch (e) {} }
+    hs.sort((a, c) => a.distance - c.distance); hs.length = Math.min(hs.length, 5);
+    log('RAY', r.join(','));
+    for (const h of hs) {
+      const path = []; for (let p = h.object; p && p !== b.scene; p = p.parent) path.unshift(p.name || p.type);
+      const L = S.worldToLocal(h.point.clone());
+      log('   ', h.distance.toFixed(2), path.join('/').slice(-60), (h.object.material && h.object.material.name) || '', 'local', L.x.toFixed(2), L.y.toFixed(2), L.z.toFixed(2));
+    }
+  }
+}
+
+// THE QUARTERS, PLAYED (2026-12-11): the glass picked up off the mess table and thrown at the aft bulkhead (it breaks); the lamp knocked
+// off gently (it does not); the table walked into (it stands) and struck (it takes blows before it goes, and what stood on it falls);
+// the barricade broken and its boards on her sole, then kicked. All through the game's own code (`grab`, `throwHeld`, `onImpact`).
+export async function wreckVerify({ w, b, log, sleep }) {
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  await ev('/tools/burntest.js');
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const S = b.shipwreck, T = b.THREE, X = b.SHIP_X, Z = b.SHIP_Z, C = b.camera;
+  C.position.set(X + 4.4, 1.97, Z - 1.4); b.camBaseY = 1.97; w.__clockOn(); w.__adv(200);
+  for (let i = 0; i < 300 && !b.shipMess.length; i++) { w.__adv(5); await sleep(20); }
+  const L = (v) => { const p = S.worldToLocal(v.clone()); return p.x.toFixed(2) + ',' + p.y.toFixed(2) + ',' + p.z.toFixed(2); };
+  log('MESS items', b.shipMess.length, b.shipMess.map((m) => m.g.userData.item + '@' + L(m.g.position)).join(' '));
+  const glass = b.shipMess.find((m) => m.g.userData.item === 'glass'), lamp = b.shipMess.find((m) => m.g.userData.item === 'lamp');
+  // 1. the glass: picked up, carried, thrown aft at the bulkhead
+  b.wreckGrab(glass.prop); w.__adv(30);
+  log('HELD', b.heldProp === glass.prop, 'glass at', L(glass.g.position), 'cam', L(C.position));
+  b.look(-Math.PI / 2, 0.05); w.__adv(2);
+  b.wreckThrow(); let t = 0;
+  for (; t < 180 && !glass.prop.dead; t++) w.__adv(1);
+  log('THROWN glass dead', glass.prop.dead, 'after frames', t, 'at', L(glass.g.position));
+  // 2. the lamp: nudged off the table edge (a short drop does not break it), then picked up and thrown down hard
+  lamp.prop.vel.set(0, 0, 0.6); w.__adv(90);
+  log('LAMP nudged dead', lamp.prop.dead, 'at', L(lamp.g.position));
+  b.wreckGrab(lamp.prop); w.__adv(20); b.look(0, -1.2); w.__adv(2); b.wreckThrow();
+  for (t = 0; t < 120 && !lamp.prop.dead; t++) w.__adv(1);
+  log('LAMP thrown down dead', lamp.prop.dead, 'frames', t);
+  // 3. the tables: walked into (a walk is speed 4) — none goes; then struck
+  const tables = b.shipBrk.filter((B) => B.u.kind === 'table');
+  log('TABLES', tables.length, tables.map((B) => (B.dead ? 'dead' : 'up') + ' hp ' + B.hp).join(' | '));
+  for (const B of tables) {
+    const c = B.wbox.getCenter(new T.Vector3()), sz = B.wbox.getSize(new T.Vector3());
+    for (let k = 0; k < 40; k++) { C.position.set(c.x + (sz.x / 2 + 0.25) * Math.cos(k * 0.6), 1.97, c.z + (sz.z / 2 + 0.25) * Math.sin(k * 0.6)); b.camBaseY = 1.97; w.__adv(3); }
+    log('TABLE walked round and into', L(c), B.dead ? 'BROKE' : 'stands', 'hp', B.hp);
+    let n = 0; while (!B.dead && n < 20) { b.smashShipStore(B, 12, false); n++; w.__adv(10); }
+    log('TABLE struck', n, 'blows to break (sword 12)', B.dead ? 'broke' : 'still up');
+  }
+  // 4. the barricade: broken, its boards fall to her sole and lie still, then one is kicked
+  const BP = b.barricadeProp, n0 = b.shBoards.length;
+  if (BP) { BP.onImpact(12); }
+  log('BARRICADE broke, boards', b.shBoards.length - n0);
+  const ours = b.shBoards.slice(n0);
+  w.__adv(240);
+  const rest = ours.map((d) => { const lp = S.worldToLocal(d.pos.clone()); return { y: lp.y, sole: S.userData.nav.soleY(lp.x, lp.z), lx: lp.x, lz: lp.z, awake: d.awake, jb: !!d.jb }; });
+  log('BOARDS after 4 s', rest.map((r) => r.lx.toFixed(2) + ',' + r.lz.toFixed(2) + ' y ' + r.y.toFixed(3) + ' sole ' + (Number.isFinite(r.sole) ? r.sole.toFixed(3) : '?') + (r.awake ? ' awake' : '') + (r.jb ? ' J' : '')).join(' | '));
+  if (ours.length) {
+    const d = ours[0], p0 = d.pos.clone();
+    C.position.set(d.pos.x + 0.6, 1.97, d.pos.z); b.camBaseY = 1.97; w.__adv(2);
+    if (b.kickBoard) b.kickBoard(d); else { d.v.set(-3, 1.5, 0); d.awake = true; }
+    w.__adv(120);
+    log('BOARD kicked moved', d.pos.distanceTo(p0).toFixed(2), 'm, now', L(d.pos));
+  }
+}
+
+// THE PIER WHERE THE SPLIFF CRATE STOOD (2026-12-11, the owner: "these two parts arent level with eachother so the player gets stuck"):
+// along lines of x (keep-local) the walk's floor and the drawn boards' top (the first face down), every 5 cm, and where either steps
+export async function keepDockStep({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, T = b.THREE; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 300; i++) { b.frame(1); await sleep(5); }
+  const K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z], ms = []; b.keepWorld.traverse((o) => { if (o.isMesh && o.visible && !o.isSkinnedMesh && o.name !== 'hitProxy') ms.push(o); });
+  b.keepWorld.updateMatrixWorld(true);
+  const R = new T.Raycaster(), dn = new T.Vector3(0, -1, 0);
+  const drawn = (x, z) => { R.set(new T.Vector3(K[0] + x, K[1] + 2, K[2] + z), dn); R.far = 5; const h = R.intersectObjects(ms, false).find((h) => !/keepStore|keepCrate|rowBoat/.test(h.object.name)); return h ? h.point.y - K[1] : NaN; };
+  const xs = (q.get('xs') || '-4.6,-4.2,-3.8,-3.4,-3.1,-2.8,-2.5').split(',').map(Number), [z0, z1] = (q.get('zs') || '29.5,35').split(',').map(Number);
+  for (const x of xs) {
+    let pf = null, pd = null, out = [];
+    for (let z = z1; z >= z0 - 1e-6; z -= 0.05) {
+      const f = b.keepFloorAtS(K[0] + x, K[2] + z, K[1] + 1.5, 4), fy = f ? f.f - K[1] : NaN, dy = drawn(x, z);
+      if (pf !== null && (Math.abs(fy - pf) > 0.04 || Math.abs(dy - pd) > 0.04)) out.push('z ' + z.toFixed(2) + ' walk ' + pf.toFixed(3) + '→' + fy.toFixed(3) + ' drawn ' + pd.toFixed(3) + '→' + dy.toFixed(3));
+      pf = fy; pd = dy;
+    }
+    log('X ' + x + ' (from z ' + z1 + ' to ' + z0 + ')' + (out.length ? '\n  ' + out.join('\n  ') : ' level'));
+  }
+  // and walked: from the boat's end up the stage onto the pier, along each line, the walk's own wall test at the knee (\`keepHitsWall\`)
+  if (b.keepHitsWall) {
+    log('walls built', !!(b.keep && b.keep.walls));
+    for (const x of xs) { let stop = null; for (let z = 34.6; z > 30.2; z -= 0.1) { const f = b.keepFloorAtS(K[0] + x, K[2] + z, K[1] + 0.4, 0.62); const feet = f ? f.f : K[1]; if (b.keepHitsWall(K[0] + x, K[2] + z, K[0] + x, K[2] + z - 0.1, feet + 0.3) || b.keepHitsWall(K[0] + x, K[2] + z, K[0] + x, K[2] + z - 0.1, feet + 0.8)) { stop = z; break; } } log('WALK up x ' + x + (stop === null ? ': through' : ': WALL at z ' + stop.toFixed(2))); }
+  }
+  // the tower's crown: the highest drawn vertex, and the island's drawn box (keep-local)
+  const V = new T.Vector3(), bx = new T.Box3(); let top = null;
+  for (const o of ms) { const P = o.geometry.attributes.position; if (!P) continue; for (let i = 0; i < P.count; i += 3) { V.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); bx.expandByPoint(V); if (!top || V.y > top.y) top = V.clone(); } }
+  log('CROWN', (top.x - K[0]).toFixed(1), (top.y - K[1]).toFixed(1), (top.z - K[2]).toFixed(1), 'island box', bx.min.toArray().map((v, i) => (v - K[i]).toFixed(0)).join(','), '..', bx.max.toArray().map((v, i) => (v - K[i]).toFixed(0)).join(','));
+}
+
+// THE CROSSING'S FRAMES (2026-12-11, the owner: "make sure there is no loss of frames between transitions or when you spawn on the
+// island or back to the beach"): set sail from the beach's boat and back on the game's own loop (real rAF, no fake clock), every frame's
+// time kept with the stage it fell in; the long ones listed, and a count over 34 / 50 / 100 ms per stage. &skipOut / &skipHome skip.
+export async function sailFrames({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  try { await b.audioCtx.resume(); } catch (e) {}
+  const C = b.camera; C.position.set(0.15, 1.8, -218.05); b.camBaseY = 1.8;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); await sleep(20); }
+  for (let i = 0; i < 900 && b.bootLeft && b.bootLeft().parsing > 0; i++) await sleep(20);
+  await sleep(4000);                                  // (the game's own loop, settled)
+  const stage = () => { const R = b.rowS(), S = b.sailS(); return R ? 'row' + (R.t < 1 ? '-in' : R.black > 0.01 ? '-out' : '') : S.busy ? (S.cut ? 'land' : 'black') : S.inKeep ? 'keep' : 'beach'; };
+  const run = async (dir, after) => {
+    const F = []; let last = performance.now(), done = false, tEnd = 0;
+    const tick = () => { const n = performance.now(); F.push([n - last, stage(), b.rowS() ? b.rowS().t : null]); last = n; if (!done) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    b.startSail(dir);
+    const t0 = performance.now();
+    while (performance.now() - t0 < 70000) { await sleep(100); const S = b.sailS(); if (!S.busy) { if (!tEnd) tEnd = performance.now(); if (performance.now() - tEnd > after) break; } }
+    done = true; await sleep(50);
+    const by = {}; for (const [d, st] of F) { const o = by[st] || (by[st] = { n: 0, a: 0, b: 0, c: 0, max: 0 }); o.n++; if (d > 34) o.a++; if (d > 50) o.b++; if (d > 100) o.c++; o.max = Math.max(o.max, d); }
+    log((dir > 0 ? 'OUT' : 'HOME') + ' frames ' + F.length + ' ' + Object.entries(by).map(([k, o]) => k + ': ' + o.n + ' f, >34 ' + o.a + ', >50 ' + o.b + ', >100 ' + o.c + ', max ' + o.max.toFixed(0)).join(' | '));
+    log('  long: ' + F.map((f, i) => [i, ...f]).filter((f) => f[1] > 50).slice(0, 30).map(([i, d, st, rt]) => '#' + i + ' ' + d.toFixed(0) + 'ms ' + st + (rt !== null ? '@' + rt.toFixed(2) : '')).join(', '));
+  };
+  await run(1, 5000);
+  await sleep(3000);
+  await run(-1, 5000);
+}
+
+// WHICH MESH IS THE PIER where you land (&pts=x,z;… keep-local): the first face down, its mesh's name / parents / material and its box
+export async function keepDockWho({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, T = b.THREE; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 200; i++) { b.frame(1); await sleep(5); }
+  const K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z], ms = []; b.keepWorld.traverse((o) => { if (o.isMesh && o.visible && !o.isSkinnedMesh && o.name !== 'hitProxy') ms.push(o); });
+  b.keepWorld.updateMatrixWorld(true);
+  const R = new T.Raycaster(), dn = new T.Vector3(0, -1, 0), seen = new Set();
+  for (const p of (q.get('pts') || '-3.8,33.0;-3.8,32.0;-3.8,31.5;-3.8,31.0;-3.1,33.02;-4.6,34.0;-2.5,32.0').split(';')) {
+    const [x, z] = p.split(',').map(Number);
+    R.set(new T.Vector3(K[0] + x, K[1] + 2, K[2] + z), dn); R.far = 5;
+    const hs = R.intersectObjects(ms, false).slice(0, 3);
+    log('AT ' + p + ': ' + hs.map((h) => { const o = h.object, ch = []; for (let a = o; a && a !== b.keepWorld && ch.length < 4; a = a.parent) ch.push(a.name || a.type); return (h.point.y - K[1]).toFixed(3) + ' ' + ch.join('<') + ' [' + (o.material && o.material.name) + '] tri ' + h.faceIndex + ' n ' + h.face.normal.toArray().map((v) => v.toFixed(2)).join(','); }).join(' | '));
+    for (const h of hs) if (!seen.has(h.object)) { seen.add(h.object); const bx = new T.Box3().setFromObject(h.object); log('  MESH ' + (h.object.name || '?') + ' tris ' + (h.object.geometry.index ? h.object.geometry.index.count / 3 : h.object.geometry.attributes.position.count / 3) + ' box ' + bx.min.toArray().map((v, i) => (v - K[i]).toFixed(2)).join(',') + ' .. ' + bx.max.toArray().map((v, i) => (v - K[i]).toFixed(2)).join(',')); }
+  }
+}
+
+// THE DRAWN DECK AS A HEIGHT MAP (keep-local, &map=x0,x1,z0,z1,step): the first face down on the island's own mesh (Object_14), in cm, '~' water
+export async function keepDeckMap({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  const C = b.camera, T = b.THREE; C.position.set(6, 3.44, -215.5); b.camBaseY = 3.44;
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  b.placeInKeep(); for (let i = 0; i < 100; i++) { b.frame(1); await sleep(5); }
+  const K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z], ms = []; b.keepWorld.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'Fortress' && !o.userData.keepCP && !/keepStore|keepCrate/.test(o.name)) ms.push(o); });
+  b.keepWorld.updateMatrixWorld(true);
+  const R = new T.Raycaster(), dn = new T.Vector3(0, -1, 0);
+  const [x0, x1, z0, z1, st] = (q.get('map') || '-8,0,28,37,0.25').split(',').map(Number);
+  log('x: ' + Array.from({ length: Math.round((x1 - x0) / st) + 1 }, (_, i) => (x0 + i * st).toFixed(2)).join(' '));
+  for (let z = z1; z >= z0 - 1e-6; z -= st) {
+    const row = [];
+    for (let x = x0; x <= x1 + 1e-6; x += st) { R.set(new T.Vector3(K[0] + x, K[1] + 1.5, K[2] + z), dn); R.far = 2.3; const h = R.intersectObjects(ms, false)[0]; row.push(h ? String(Math.round((h.point.y - K[1]) * 100)).padStart(4) : '   ~'); }
+    log('z ' + z.toFixed(2).padStart(6) + ' ' + row.join(' '));
+  }
+}
+
+// THE LANDING'S PIECES: the island mesh's connected pieces (positions welded) that reach into keep-local &box=x0,x1,z0,z1 — each one's y and z span
+export async function keepLandingParts({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 900 && !(b.keepWorld && b.keep && b.keep.ready()); i++) { if (i === 10) b.loadKeep(); b.frame(1); await sleep(20); }
+  const T = b.THREE, K = [b.KEEP_X, b.KEEP_Y, b.KEEP_Z], [x0, x1, z0, z1] = (q.get('box') || '-7.6,-1.6,30.8,35.8').split(',').map(Number);
+  b.keepWorld.updateMatrixWorld(true);
+  b.keepWorld.traverse((o) => {
+    if (!o.isMesh || !o.material || o.material.name !== 'Fortress' || o.userData.keepCP) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count, at = I ? (t) => I.getX(t) : (t) => t, V = new T.Vector3();
+    const wp = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); wp[i * 3] = V.x - K[0]; wp[i * 3 + 1] = V.y - K[1]; wp[i * 3 + 2] = V.z - K[2]; }
+    const inb = (i) => wp[i * 3] > x0 && wp[i * 3] < x1 && wp[i * 3 + 2] > z0 && wp[i * 3 + 2] < z1 && wp[i * 3 + 1] > -1.6 && wp[i * 3 + 1] < 2.5;
+    const par = new Map(), find = (a) => { while (par.get(a) !== a) { par.set(a, par.get(par.get(a))); a = par.get(a); } return a; }, uni = (a, c) => { a = find(a); c = find(c); if (a !== c) par.set(a, c); };
+    const key = (i) => Math.round(wp[i * 3] * 500) + ',' + Math.round(wp[i * 3 + 1] * 500) + ',' + Math.round(wp[i * 3 + 2] * 500);
+    let tris = 0;
+    for (let t = 0; t < n; t += 3) { const a = at(t), c = at(t + 1), d = at(t + 2); if (!(inb(a) || inb(c) || inb(d))) continue; tris++; const ka = key(a), kc = key(c), kd = key(d); for (const k of [ka, kc, kd]) if (!par.has(k)) par.set(k, k); uni(ka, kc); uni(ka, kd); }
+    if (!tris) return;
+    const comp = new Map();
+    for (let t = 0; t < n; t += 3) { const a = at(t); if (!par.has(key(a))) continue; const r = find(key(a)); let C = comp.get(r); if (!C) comp.set(r, C = { t: 0, y0: 9, y1: -9, z0: 99, z1: -99, x0: 99, x1: -99 }); C.t++; for (const v of [a, at(t + 1), at(t + 2)]) { C.y0 = Math.min(C.y0, wp[v * 3 + 1]); C.y1 = Math.max(C.y1, wp[v * 3 + 1]); C.z0 = Math.min(C.z0, wp[v * 3 + 2]); C.z1 = Math.max(C.z1, wp[v * 3 + 2]); C.x0 = Math.min(C.x0, wp[v * 3]); C.x1 = Math.max(C.x1, wp[v * 3]); } }
+    log('MESH ' + o.name + ' tris in box ' + tris + ' pieces ' + comp.size + ' indexed ' + !!I);
+    const L = [...comp.values()].sort((p, r) => p.z0 - r.z0);
+    for (const C of L.slice(0, 160)) log('  t ' + String(C.t).padStart(5) + ' x ' + C.x0.toFixed(2) + '..' + C.x1.toFixed(2) + ' y ' + C.y0.toFixed(3) + '..' + C.y1.toFixed(3) + ' z ' + C.z0.toFixed(2) + '..' + C.z1.toFixed(2));
+  });
+}
+
+// THE SWING, FRAME BY FRAME (2026-12-11, the owner: "inside the shipwreck when you swing the animation goes very quick and it glitches
+// out slightly to where it goes invisible"): a katana light swing in the wreck's quarters, on its deck and on the beach, on the game's own
+// loop — each frame's dt, digT, SWALL, hitstop, the rig's visibility and whether its meshes are on screen and in front of the near plane
+export async function swingWreck({ w, b, log, sleep }) {
+  const q = new URLSearchParams(location.search);
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const it = b[q.get('item') || 'katanaItem']; if (!b.inventory.includes(it)) b.addToInventory(it); if (b.equippedS() !== it) b.toggleEquip(it);
+  const X = b.SHIP_X, Z = b.SHIP_Z, C = b.camera, T = b.THREE;
+  const spots = { quarters: [X + 4.4, 1.97, Z - 1.4, -Math.PI / 2], hold: [X - 3, 1.97, Z, -Math.PI / 2], deck: [X - 2, 4.9, Z, -Math.PI / 2], beach: [8, 1.7, -60, 0] };
+  const V = new T.Vector3();
+  for (const name of (q.get('spots') || 'beach,deck,quarters,hold').split(',')) {
+    const [x, y, z, yaw] = spots[name]; C.position.set(x, y, z); b.camBaseY = y; b.look(yaw, 0);
+    await sleep(2500);
+    const F = []; let last = performance.now(), on = true;
+    const tick = () => {
+      const n = performance.now(), D = b.digS(), S = b.swallS(), vm = b.viewmodelS();
+      let mesh = 0, front = 0, onScr = 0; const cam = b.camera; cam.updateMatrixWorld(true);
+      vm.updateMatrixWorld(true);
+      vm.traverse((o) => { if (!o.isMesh || !o.visible) return; let vis = true; for (let a = o; a; a = a.parent) if (!a.visible) { vis = false; break; } if (!vis) return; mesh++; o.getWorldPosition(V); const loc = V.clone().applyMatrix4(cam.matrixWorldInverse); if (-loc.z > cam.near) front++; V.project(cam); if (Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && V.z < 1) onScr++; });
+      F.push({ dt: n - last, t: +D[0].toFixed(3), imp: D[1], sw: S.on, hs: +b.hitstopS().toFixed(3), vis: vm.visible, mesh, front, onScr, near: +cam.near.toFixed(3), cy: +(cam.position.y).toFixed(2) });
+      last = n; if (on) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick); await sleep(300);
+    b.attackActionS(); await sleep(1400); b.attackActionS(); await sleep(1600);
+    on = false; await sleep(50);
+    const sw = F.filter((f) => f.t > 0);
+    let jumps = 0, maxJ = 0; for (let i = 1; i < sw.length; i++) { const j = sw[i].t - sw[i - 1].t; if (j > maxJ) maxJ = j; if (j > 0.12) jumps++; }
+    log(name.toUpperCase() + ' frames ' + F.length + ' swinging ' + sw.length + ' dt max ' + Math.max(...F.map((f) => f.dt)).toFixed(0) + ' digT step max ' + maxJ.toFixed(3) + ' big steps ' + jumps + ' SWALL ' + sw.filter((f) => f.sw).length + ' hitstop>0 ' + sw.filter((f) => f.hs > 0).length + ' rig hidden ' + sw.filter((f) => !f.vis).length + ' meshes off screen ' + sw.filter((f) => f.onScr < f.mesh).length + ' behind near ' + sw.filter((f) => f.front < f.mesh).length + ' near ' + F[0].near);
+    log('  ' + sw.filter((f, i) => i % 3 === 0).map((f) => f.t + (f.sw ? 'W' : '') + (f.imp ? 'I' : '') + (f.vis ? '' : 'H') + (f.onScr < f.mesh ? 'o' + f.onScr + '/' + f.mesh : '') + '@' + f.dt.toFixed(0)).join(' '));
+  }
+}
+
+// the same swing as stills (fake clock): &spots=beach,quarters &ts=0.1,0.25,... — the frames where digT first passes each
+export async function swingStills({ w, b, log, sleep, shot }) {
+  const q = new URLSearchParams(location.search);
+  const ev = async (f) => w.eval(await (await fetch(f + '?' + Date.now())).text());
+  b.settings.devMode = true;
+  for (let i = 0; i < 300 && !b.state().started; i++) { b.frame(1); await sleep(30); }
+  for (let i = 0; i < 400 && b.bootLeft && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
+  const it = b[q.get('item') || 'katanaItem']; if (!b.inventory.includes(it)) b.addToInventory(it); if (b.equippedS() !== it) b.toggleEquip(it);
+  const X = b.SHIP_X, Z = b.SHIP_Z, C = b.camera;
+  const spots = { quarters: [X + 4.4, 1.97, Z - 1.4, -Math.PI / 2], hold: [X - 3, 1.97, Z, -Math.PI / 2], deck: [X - 2, 4.9, Z, -Math.PI / 2], beach: [8, 1.7, -60, 0] };
+  await ev('/tools/burntest.js'); w.__clockOn();
+  // (the frame as the game drew it, hands' pass and all — \`shot\` draws the world alone)
+  const grabFrame = (name, W = 480) => { const src = b.renderer.domElement, c = document.createElement('canvas'); c.width = W; c.height = Math.round(W * src.height / src.width); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const d = c.toDataURL('image/jpeg', 0.85).split(',')[1], n = Math.ceil(d.length / 8000); for (let i = 0; i < n; i++) console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000)); };
+  const ts = (q.get('ts') || '0.05,0.2,0.35,0.5,0.65,0.85').split(',').map(Number);
+  for (const name of (q.get('spots') || 'beach,quarters').split(',')) {
+    const [x, y, z, yaw] = spots[name]; C.position.set(x, y, z); b.camBaseY = y; b.look(yaw, +(q.get('pitch') || 0)); w.__adv(120);
+    b.attackActionS(); let k = 0, last = 0;
+    for (let f = 0; f < 120 && k < ts.length; f++) { w.__adv(1); const t = b.digS()[0]; if (t >= ts[k] || (t === 0 && last > 0)) { grabFrame(name + '_' + ts[k]); log(name, 'frame', f, 'digT', t.toFixed(3), 'vm', b.viewmodelS().visible); k++; } last = t; }
+  }
 }

@@ -986,6 +986,9 @@ const plankMaps = () => loadedMap('plank', 'assets/wreck-plank.jpg', 'assets/wre
  * Tongue-and-groove boards standing upright, in the sea-green every one of
  * the reference boats wears, chalked by the sun and blistered back to grey
  * timber; rust out of the window corners and the screws. */
+/* (2026-12-11: drawn again — the green going in long flakes up the grain over a pale undercoat, red-oxide primer and silvered timber,
+ * where it had been flat green with orange blobs punched through it; and its lift near-neutral, `M.paint`, where it was green: a green
+ * lift greened the bare timber too and the peel vanished into the paint at night.) */
 const paintMaps = () => loadedMap('paint', 'assets/wreck-paint.jpg', 'assets/wreck-paint-n.jpg', [512, 512], false, [2, 1.4]);
 
 /* ---- INSIDE HER: THE LINING --------------------------------------------
@@ -1220,7 +1223,7 @@ export function makeShipwreck(opts = {}) {
     hull: new THREE.MeshStandardMaterial(Object.assign({ color: 0xece4d6, roughness: 0.94, metalness: 0.06, emissive: 0x8d8478, emissiveIntensity: 0.85, side: THREE.DoubleSide }, drawn(hullMaps()))),
     deck: new THREE.MeshStandardMaterial(Object.assign({ color: 0xffffff, roughness: 0.97, metalness: 0.05, emissive: 0x7d7468, emissiveIntensity: 0.44, side: THREE.DoubleSide }, drawn(deckMaps()))),
     plank: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa2988b, roughness: 0.95, metalness: 0.05, emissive: 0x6c6459, emissiveIntensity: 0.62, side: THREE.DoubleSide, flatShading: true }, drawn(plankMaps()))),
-    paint: new THREE.MeshStandardMaterial(Object.assign({ color: 0xa8b0a6, roughness: 0.93, metalness: 0.06, emissive: 0x5c6b60, emissiveIntensity: 0.62, side: THREE.DoubleSide, flatShading: true }, drawn(paintMaps()))),
+    paint: new THREE.MeshStandardMaterial(Object.assign({ color: 0xacb0a8, roughness: 0.93, metalness: 0.06, emissive: 0x626862, emissiveIntensity: 0.66, side: THREE.DoubleSide, flatShading: true }, drawn(paintMaps()))),
     inner: new THREE.MeshStandardMaterial(Object.assign({ color: 0xfff9e8, roughness: 0.96, metalness: 0, emissive: 0x8a8274, emissiveIntensity: 0.75, side: THREE.DoubleSide }, drawn(innerMaps()))),
     /* (the rusted iron, 2026-11-23: metalness 0.30 → 0 — no environment to reflect, so it only darkened her iron to black
      * and the rust in the owner's scans never showed — and lifted off its own map like her timber, `emissive` x map) */
@@ -1903,13 +1906,37 @@ export function makeShipwreck(opts = {}) {
      * its back to the wall; now it stands in the open floor between that
      * wall and the athwartship bunk on the centreline, clear of both by a
      * real gap rather than touching one of them. */
-    const STOVE_X = 6.75, STOVE_Z = -2.30;
-    HULL.add(slab(0.62, 0.72, 0.56, M.plate, STOVE_X, HOLD_Y + 0.36, STOVE_Z));
-    HULL.add(slab(0.70, 0.07, 0.64, M.plate, STOVE_X, HOLD_Y + 0.74, STOVE_Z));
-    HULL.add(cyl(0.09, 0.09, 1.9, 7, M.steel, STOVE_X, HOLD_Y + 1.72, STOVE_Z));
-    HULL.add(slab(0.26, 0.22, 0.03, M.dark, STOVE_X - 0.31, HOLD_Y + 0.36, STOVE_Z));   // its door
-    HULL.add(cyl(0.13, 0.11, 0.16, 8, M.steel, STOVE_X, HOLD_Y + 0.86, STOVE_Z + 0.16));  // kettle
-    solidLow(STOVE_X, STOVE_Z, 0.75, 0.7);
+    /* THE STOVE IS THE OWNER'S FURNACE NOW (2026-12-11: "update the furnace to be a better model; use the furnace i just gave you.
+     * make sure it connects nicely to the ship model and is in a spot where it is not colliding or messing with the movement in the
+     * room"). "Old Furnace" by Wacky (CC-BY-4.0, `tools/furnace_pack.py`): a round iron body on feet whose flue rises and ELBOWS
+     * SIDEWAYS — a cabin stove's flue that goes out through a bulkhead. So it stands in the true aft corner to port and its elbow goes
+     * AFT, into the after bulkhead (`FURN`: rotation.y π/2 turns the model's own +z flue onto +x), its end a few centimetres into the
+     * bulkhead with an iron collar where it goes through. MEASURED, NOT TYPED: the after bulkhead's face is `HOLD_X1 + 0.01` (its slab,
+     * 0.18 thick, stands at HOLD_X1 + 0.1); her last frame stands at x 6.60 (`HOLD_X0 + 0.6 + 16 × 0.875`) 0.13 square, its face 3.535
+     * out — the first try stood the body against the lining and cut 12 cm into that frame (`rayHits`), and a flue into her side there
+     * went through the frame as well. So the body stands in front of the frame, the flue goes aft, and the chair at the mess table's
+     * end (to x 6.23) and the aft bunk (from z -1.03) both keep their gap. It sits out of the floor the old slab stove stood in the
+     * middle of. Built here as the ARRANGEMENT (the group, the collar, its box); main.js fills the group when the model lands. */
+    const FURN = { H: 1.6, R: 0.375, tip: 0.376, pipeY: 1.52 };   // its height, its body's half-width, its flue's reach off its middle, the flue's end over its feet (all at H 1.6)
+    const AFT_FACE = HOLD_X1 + 0.01;
+    const FRAME_X = HOLD_X0 + 0.6 + 16 * ((HOLD_X1 - HOLD_X0 - 1.2) / 16), FRAME_FACE = Math.min(HOLD_HZ, halfAtY(FRAME_X, DECK_Y) - 0.10) - 0.10 - 0.065;
+    const STOVE_X = AFT_FACE - 0.04 - FURN.R;
+    const STOVE_Z = -(FRAME_FACE - 0.03 - FURN.R);
+    const reach = AFT_FACE - (STOVE_X + FURN.tip);               // what is left between the flue's end and the bulkhead
+    {
+      const FG = new THREE.Group(); FG.name = 'furnace';
+      FG.position.set(STOVE_X, soleY(STOVE_X, STOVE_Z) - 0.01, STOVE_Z);
+      FG.rotation.y = Math.PI / 2;                                // the model's flue goes out along its +z: turned aft
+      FG.userData.noBake = true;
+      HULL.add(FG);
+      // a sleeve of pipe from the flue's end into the bulkhead, and the collar on its face
+      const xTip = STOVE_X + FURN.tip, yP = soleY(STOVE_X, STOVE_Z) - 0.01 + FURN.pipeY;
+      if (reach > 0.005) HULL.add(cyl(0.072, 0.072, reach + 0.10, 8, M.steel, (xTip + AFT_FACE) / 2 + 0.03, yP, STOVE_Z, 0, 0, Math.PI / 2));
+      HULL.add(cyl(0.13, 0.13, 0.03, 10, M.steel, AFT_FACE - 0.012, yP, STOVE_Z, 0, 0, Math.PI / 2));
+      S.userData.furnace = { group: FG, x: STOVE_X, z: STOVE_Z, H: FURN.H, reach, frameFace: FRAME_FACE, aft: AFT_FACE };
+      S.userData.stoveBucket = { x: STOVE_X - FURN.R - 0.36, z: -(FRAME_FACE - 0.02 - 0.17) };   // (a coal bucket by it: the owner's model, placed with the others below)
+    }
+    solidLow(STOVE_X, STOVE_Z, FURN.R * 2 + 0.06, FURN.R * 2 + 0.06);
 
     /* ---- THE BARRICADE ACROSS THE QUARTERS DOOR --------------------
      * The mess table and its two stools are not standing in the middle of
@@ -1983,10 +2010,8 @@ export function makeShipwreck(opts = {}) {
       PROPS.push(bbox);
       S.userData.barricade = { group: BARRICADE, box: bbox, x: bx2 };
     }
-    // the mug and the lamp went on the deck when the table was dragged
-    HULL.add(cyl(0.055, 0.05, 0.09, 8, M.plank, 4.42, soleY(4.42, 0.62) + 0.028, 0.62, 1.4, 0, 0));
-    HULL.add(slab(0.12, 0.20, 0.12, M.glass, 4.86, soleY(4.86, -0.34) + 0.075, -0.34, 0, 0.4, 1.2));
-    HULL.add(cyl(0.08, 0.09, 0.06, 7, M.steel, 4.86, soleY(4.86, -0.34) + 0.03, -0.34));
+    /* (a mug and a lamp lay on her boards here "where they went when the table was dragged" — a second mug and lamp, the table's own
+     * still standing on it, and the lamp's glass a pale lump on the floor: the owner's "random models", 2026-12-11. Gone.) */
 
     /* ---- AND IT HAS TO LOOK LIVED IN ---------------------------------
      * Taking the mess table out to the door left the middle of her crew
@@ -2020,10 +2045,16 @@ export function makeShipwreck(opts = {}) {
       const TX = 4.75, TZ = -3.05, TOP = 0.825, ty = soleY(TX, TZ) - 0.02;
       // (in a group of their own and not baked: they go over when the table is broken — main.js `smashShipStore`)
       const TT = new THREE.Group(); TT.name = 'messTop'; TT.userData.noBake = true; HULL.add(TT);
-      TT.add(cyl(0.055, 0.05, 0.10, 8, M.plank, TX - 0.36, ty + TOP + 0.05, TZ + 0.14));
-      TT.add(slab(0.13, 0.21, 0.13, M.glass, TX + 0.32, ty + TOP + 0.14, TZ - 0.12));
-      TT.add(cyl(0.085, 0.095, 0.06, 7, M.steel, TX + 0.32, ty + TOP + 0.055, TZ - 0.12));
-      TT.add(cyl(0.02, 0.02, 0.13, 6, M.steel, TX + 0.32, ty + TOP + 0.30, TZ - 0.12));
+      /* (2026-12-11, the owner: "on the table in the quarters there is floating cups … make sure you can pick up things like the glass
+       * and throw them and break them"). Each is ONE THING now, its own group with its foot at its origin, so main.js makes each a
+       * body you can take, throw and break (`shipMessProps`): it sets each down on the table's DRAWN top, measured by a ray, and lets it
+       * fall — the typed TOP above had them a hand over it. The mug is a drinking glass (a mug of wood does not break); the lamp is
+       * its glass on its iron foot with its cap. */
+      const item = (x, z, parts, name) => { const g = new THREE.Group(); g.name = 'messItem'; g.userData.item = name; g.position.set(x, ty + TOP, z);
+        for (const m of parts) g.add(m); TT.add(g); return g; };
+      item(TX - 0.36, TZ + 0.14, [cyl(0.042, 0.035, 0.11, 9, M.glass, 0, 0.055, 0)], 'glass');
+      item(TX + 0.32, TZ - 0.12, [slab(0.13, 0.21, 0.13, M.glass, 0, 0.14, 0), cyl(0.085, 0.095, 0.06, 7, M.steel, 0, 0.03, 0),
+        cyl(0.02, 0.02, 0.13, 6, M.steel, 0, 0.30, 0)], 'lamp');
       S.userData.messTop = TT;
 
       /* ---- a sea chest, IN FRONT OF THE KEG, and it opens --------------
@@ -2128,10 +2159,9 @@ export function makeShipwreck(opts = {}) {
         return CHEST;
       };
 
-      // ---- a bucket, and a coil of line by it
-      HULL.add(cyl(0.16, 0.13, 0.28, 9, M.steel, 6.15, soleY(6.15, 1.05) + 0.14, 1.05));
-      HULL.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.05, 4, 11), M.rope)
-        .translateX(5.70).translateY(soleY(5.70, 1.35) + 0.05).translateZ(1.35).rotateX(Math.PI / 2));
+      /* (a bucket stood here half inside the aft bunk's end, and a coil of line lay by it as a flat ring of eleven sides — both gone,
+       * the owner's "random models and geometry clipping into things", 2026-12-11. The owner's bucket stands by the stove instead —
+       * its place is set with the stove's, below, between the chair at the table's end and the furnace, clear of her frame at 5.725.) */
 
       /* NO SHELF. There was one here, and its comment called it "a shelf on
        * the after bulkhead" — it was at z = -1.35 against a side at -3.60
@@ -2142,15 +2172,8 @@ export function makeShipwreck(opts = {}) {
        * wall's own coordinate (`wall(x)` here, as the oilskin hooks below
        * do), never a number typed beside it. */
 
-      // ---- oilskins on hooks, and a dead lamp off a beam
-      for (const [hx, sg2] of [[5.4, -1], [6.0, -1], [4.2, 1]]) {
-        const wzh = wall(hx);
-        HULL.add(slab(0.05, 0.06, 0.05, M.steel, hx, HOLD_Y + 1.70, sg2 * (wzh - 0.12)));
-        const coat = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 0), M.rope);
-        coat.scale.set(0.5, 1.35, 0.45);
-        coat.position.set(hx, HOLD_Y + 1.22, sg2 * (wzh - 0.18));
-        coat.rotation.y = rnd(hx) * 3; HULL.add(coat);
-      }
+      /* ---- a dead lamp off a beam (the oilskins that hung on hooks here went 2026-12-11: three lumps of twenty faces, the starboard one
+       * hanging behind the bunk where it reads as "a random model here in the back behind the bed", the port two as black ovals on the wall) */
       HULL.add(cyl(0.02, 0.02, 0.22, 5, M.steel, 5.0, DECK_Y - 0.34, 0.7));
       HULL.add(slab(0.15, 0.23, 0.15, M.glass, 5.0, DECK_Y - 0.57, 0.7));
       HULL.add(cyl(0.10, 0.11, 0.06, 7, M.steel, 5.0, DECK_Y - 0.45, 0.7));
@@ -2979,52 +3002,127 @@ export function makeShipwreck(opts = {}) {
    * She was worked hard and then she sat here a long time. Everything
    * placed here goes into PROPS, so you walk into it, not through it. */
   {
-    /* HER CRAB POTS, REBUILT (2026-11-27, the owner: "update these crabbing crates"). They were a slab and sixteen square posts.
-     * A pot is a frame of round bar — twelve edges — skinned in galvanised wire mesh gone to rust (`netTex`: diamond mesh, the
-     * air between the wires cut out), with a mesh funnel let into two opposite sides for the crab to walk in by, and a rope
-     * bridle from its top corners. Same size as before (0.62 x 0.34): every box and every stack stands where it stood. */
-    const netMat = (() => {
-      const S2 = 256, c = document.createElement('canvas'); c.width = c.height = S2; const g = c.getContext('2d');
-      g.clearRect(0, 0, S2, S2); g.lineCap = 'round';
-      const R2 = srng(4242);
-      for (let k = -S2; k <= S2 * 2; k += 32) for (const sgn of [1, -1]) {        // diamond mesh, 4 cells a tile
-        g.strokeStyle = `rgb(${88 + R2() * 30},${56 + R2() * 18},${38 + R2() * 12})`; g.lineWidth = 3.2;
-        g.beginPath(); g.moveTo(k, 0); g.lineTo(k + sgn * S2, S2); g.stroke();
+    /* HER CRAB POTS, BUILT AGAIN (2026-12-11, the owner, with two photographs of Chesapeake crab pots: "i cant find a crabbing cage so
+     * thats on you to make a decent one because the one you have now is ass … make sure the model is complete and looks like the
+     * references and that there are no missing or floating parts. or parts colliding strangely"). What they were (2026-11-27): a box
+     * of round bar skinned in a DIAMOND mesh, a cone stuck behind two of its walls (the wall's mesh ran straight across its mouth),
+     * a rope bridle standing up in the air in a triangle through the pot stacked on it, and each pot 2-3 cm over the deck or the pot
+     * under it. What a crab pot is, in the photographs:
+     *   - a cube of black-coated HEXAGONAL chicken wire on a frame of rod, wider than it is tall (61 x 61 x 34 cm here);
+     *   - an ENTRANCE FUNNEL let into each of its four sides, low down: a hole in the wall, its mesh carried inward and narrowing to
+     *     a slot — the wall is built AROUND the hole, so the funnel is joined to it and nothing crosses its mouth;
+     *   - a BAIT WELL, a narrow box of finer mesh standing in the middle from the floor to the lid;
+     *   - CULL RINGS, plastic escape rings let into the walls up high (orange in one photo, blue in the other: faded orange here);
+     *   - a line on it. Stacked, a bridle standing up would go through the pot above: only the top one of a stack has its line, and it
+     *     lies slack across its lid.
+     * Every rod is lengthened by its own radius at each end so the corners close; every panel's uv is its position over the tile, so
+     * the hex runs on unbroken from one piece of a wall to the next. Same outside as before (0.62 x 0.62 x 0.34): every stack and box
+     * stands where it stood. */
+    const POT_W = 0.62, POT_H = 0.34, POT_R = 0.011;
+    const NET_KU = 0.135, NET_KV = 0.135 * 148 / 256;        // metres a tile of mesh, across and up (a hex cell 6 cm across)
+    const hexMat = (fine) => {
+      const W = 256, H = 148, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+      g.clearRect(0, 0, W, H); g.lineCap = 'round'; g.lineJoin = 'round';
+      const R2 = srng(fine ? 5151 : 4243), A = W / 6, h3 = Math.sqrt(3) * A / 2;   // hex side (px): a flat-topped lattice, 2 x 2 cells a tile
+      const wire = () => { const k = R2(); return k < 0.18 ? `rgb(${92 + R2() * 30},${50 + R2() * 16},${30 + R2() * 10})` : `rgb(${30 + k * 14},${32 + k * 12},${30 + k * 10})`; };
+      const seg = (x0, y0, x1, y1, lw) => { for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { g.beginPath(); g.moveTo(x0 + ox, y0 + oy); g.lineTo(x1 + ox, y1 + oy); g.stroke(); } };
+      g.lineWidth = fine ? 3.2 : 4.2;
+      for (let col = 0; col < 4; col++) for (let row = -1; row < 3; row++) {
+        const cx = col * 1.5 * A, cy = row * 2 * h3 + (col % 2) * h3;
+        const P = []; for (let k = 0; k < 6; k++) { const an = k * Math.PI / 3; P.push([cx + A * Math.cos(an) * 0.98, cy + A * Math.sin(an) * 0.98 * 1.0]); }
+        for (let k = 0; k < 6; k++) { g.strokeStyle = wire(); const p0 = P[k], p1 = P[(k + 1) % 6]; seg(p0[0], p0[1], p1[0], p1[1]); }
       }
+      // the twists: where two wires meet and turn about each other, a short doubled run (the left and right sides of each cell)
+      g.lineWidth = fine ? 2 : 2.6;
+      for (let col = 0; col < 4; col++) for (let row = -1; row < 3; row++) {
+        const cx = col * 1.5 * A, cy = row * 2 * h3 + (col % 2) * h3;
+        for (const sx of [-1, 1]) { g.strokeStyle = `rgb(${46 + R2() * 20},${44 + R2() * 14},${40 + R2() * 10})`; const x = cx + sx * A, y = cy; seg(x - 3, y - 5, x + 3, y + 5); }
+      }
+      // scale and salt on the wire, by noise, not spots: rust where it has bled, pale salt where it dried (only on the wire)
       g.globalCompositeOperation = 'source-atop';
-      for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${130 + R2() * 50},${60 + R2() * 30},${25},${0.25 + R2() * 0.35})`; g.fillRect(R2() * S2, R2() * S2, 2 + R2() * 6, 2 + R2() * 6); }   // scale on the wires
+      for (let i = 0; i < 900; i++) { const x = R2() * W, y = R2() * H, rust = R2() < 0.55;
+        g.fillStyle = rust ? `rgba(${120 + R2() * 50},${58 + R2() * 26},${26 + R2() * 12},${0.20 + R2() * 0.35})` : `rgba(${150 + R2() * 40},${150 + R2() * 36},${140 + R2() * 30},${0.10 + R2() * 0.18})`;
+        g.fillRect(x, y, 1 + R2() * 4, 1 + R2() * 3); }
       g.globalCompositeOperation = 'source-over';
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-      const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, color: 0x8a8070, emissive: 0x5a4c3c, emissiveIntensity: 0.35, roughness: 0.85, metalness: 0, transparent: false, alphaTest: 0.42, side: THREE.DoubleSide });
-      m.name = 'wreck.net';
+      const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, color: 0xa29a8c, emissive: 0x6a5e50, emissiveIntensity: 0.42, roughness: 0.8, metalness: 0,
+        transparent: false, alphaTest: 0.38, side: THREE.DoubleSide });
+      m.name = fine ? 'wreck.netFine' : 'wreck.net';
       return m;
+    };
+    const netMat = hexMat(false), wellMat = hexMat(true);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xb8683a, emissive: 0x5a2c14, emissiveIntensity: 0.55, roughness: 0.7, metalness: 0, flatShading: true });
+    ringMat.name = 'wreck.cullRing';
+    // the frame is coated like the wire (black, in both photographs), the coating gone to rust in streaks: its own little map, by noise
+    const rodMat = (() => {
+      const c = document.createElement('canvas'); c.width = 16; c.height = 64; const g = c.getContext('2d'), R2 = srng(717);
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 16; x++) {
+        const n = R2() * 0.5 + 0.5 * Math.sin(y * 0.31 + Math.sin(y * 0.07) * 3) * Math.sin(x * 0.4 + y * 0.05);
+        g.fillStyle = n > 0.62 ? `rgb(${96 + R2() * 40},${52 + R2() * 18},${30 + R2() * 10})` : `rgb(${30 + R2() * 12},${31 + R2() * 10},${30 + R2() * 8})`;
+        g.fillRect(x, y, 1, 1);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+      const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, color: 0xb0a898, emissive: 0x6a5e50, emissiveIntensity: 0.42, roughness: 0.75, metalness: 0, flatShading: true });
+      m.name = 'wreck.potRod'; return m;
     })();
-    const NET_K = 0.20;                                     // metres a tile of mesh (5 cm diamonds)
-    S.userData.potMats = { net: netMat, netK: NET_K, steel: M.steel };
-    const netPlane = (w2, h2) => { const g = new THREE.PlaneGeometry(w2, h2), U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * w2 / NET_K, U.getY(i) * h2 / NET_K); return g; };
-    const basket = (x, y, z, ry) => {
+    S.userData.potMats = { net: netMat, netK: NET_KU, netKv: NET_KV, steel: rodMat };
+    // one geometry of quads, each corner's uv its own (a, b) over the tile — `uvk` 1 for the coarse mesh
+    const quadsGeo = (Q) => {
+      const P = [], U = [];
+      for (const [p0, p1, p2, p3, u0, u1, u2, u3] of Q) { P.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3); U.push(...u0, ...u1, ...u2, ...u0, ...u2, ...u3); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g;
+    };
+    const rod = (a2, b2, r, mat) => {      // a strut lengthened by its own radius at both ends, so two meeting at a corner close it
+      const d = [b2[0] - a2[0], b2[1] - a2[1], b2[2] - a2[2]], L = Math.hypot(...d), e = r / L;
+      return strut([a2[0] - d[0] * e, a2[1] - d[1] * e, a2[2] - d[2] * e], [b2[0] + d[0] * e, b2[1] + d[1] * e, b2[2] + d[2] * e], r, mat, 6);
+    };
+    const basket = (x, y, z, ry, opt = {}) => {
       const g2 = new THREE.Group(); g2.position.set(x, y, z); g2.rotation.y = ry;
-      const w = 0.62, h = 0.34, hw = w / 2 - 0.012, hh = h / 2 - 0.012, R0 = 0.011;
-      // the frame: twelve edges of round bar, each landing at its corners (invariant 12)
+      const hw = POT_W / 2 - POT_R, hh = POT_H / 2 - POT_R;
+      // the frame: twelve edges of rod
       const C = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) C.push([sx * hw, sy * hh, sz * hw]);
-      const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-      for (const [i, j] of E) g2.add(strut(C[i], C[j], R0, M.steel, 6));
-      g2.add(strut([-hw, 0, -hw], [hw, 0, -hw], R0 * 0.8, M.steel, 5)); g2.add(strut([-hw, 0, hw], [hw, 0, hw], R0 * 0.8, M.steel, 5));   // a mid rail on the funnel sides
-      // the mesh: the four sides, the top and the bottom
-      for (const s2 of [-1, 1]) {
-        const a = new THREE.Mesh(netPlane(w - 0.02, h - 0.02), netMat); a.position.set(0, 0, s2 * hw); g2.add(a);
-        const b2 = new THREE.Mesh(netPlane(w - 0.02, h - 0.02), netMat); b2.position.set(s2 * hw, 0, 0); b2.rotation.y = Math.PI / 2; g2.add(b2);
-        const c2 = new THREE.Mesh(netPlane(w - 0.02, w - 0.02), netMat); c2.position.set(0, s2 * hh, 0); c2.rotation.x = Math.PI / 2; g2.add(c2);
+      for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) g2.add(rod(C[i], C[j], POT_R, rodMat));
+      const Q = [], QW = [];
+      // a side: outward normal n, along it t; a point (u along, v up, d in from the wall)
+      const SIDES = [[[1, 0, 0], [0, 0, -1]], [[-1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0]], [[0, 0, -1], [-1, 0, 0]]];
+      const FU = 0.11, FV0 = -hh + 0.035, FV1 = -hh + 0.165, FD = 0.175, SU = 0.065, SV0 = FV0 + 0.075, SV1 = FV0 + 0.105;   // the funnel: its mouth, its depth, its slot
+      SIDES.forEach(([n, t], si) => {
+        const pt = (u, v, d = 0) => [n[0] * (hw - d) + t[0] * u, v, n[2] * (hw - d) + t[2] * u];
+        const uv = (u, v, d = 0) => [(u + d * 0.6) / NET_KU, v / NET_KV];
+        const rect = (u0, u1, v0, v1) => { if (u1 - u0 > 1e-4 && v1 - v0 > 1e-4) Q.push([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1), uv(u0, v0), uv(u1, v0), uv(u1, v1), uv(u0, v1)]); };
+        // the wall, round its funnel's mouth
+        rect(-hw, -FU, -hh, hh); rect(FU, hw, -hh, hh); rect(-FU, FU, -hh, FV0); rect(-FU, FU, FV1, hh);
+        // the funnel: four panels from the mouth inward and up to the slot
+        const M0 = [[-FU, FV0], [FU, FV0], [FU, FV1], [-FU, FV1]], S0 = [[-SU, SV0], [SU, SV0], [SU, SV1], [-SU, SV1]];
+        for (let k = 0; k < 4; k++) { const a = M0[k], b = M0[(k + 1) % 4], c = S0[(k + 1) % 4], d = S0[k];
+          Q.push([pt(a[0], a[1]), pt(b[0], b[1]), pt(c[0], c[1], FD), pt(d[0], d[1], FD), uv(a[0], a[1]), uv(b[0], b[1]), uv(c[0], c[1], FD), uv(d[0], d[1], FD)]); }
+        // its mouth and its slot bound in rod, so the cut mesh has an edge
+        for (let k = 0; k < 4; k++) { const a = M0[k], b = M0[(k + 1) % 4]; g2.add(rod(pt(a[0], a[1]), pt(b[0], b[1]), POT_R * 0.7, rodMat)); }
+        for (let k = 0; k < 4; k++) { const a = S0[k], b = S0[(k + 1) % 4]; g2.add(rod(pt(a[0], a[1], FD), pt(b[0], b[1], FD), POT_R * 0.45, rodMat)); }
+        // a cull ring up in two of its walls, at opposite corners
+        if (si === 0 || si === 2) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.0075, 5, 18), ringMat);
+          const c0 = pt(si === 0 ? hw - 0.12 : -(hw - 0.12), hh - 0.085, -0.004);
+          ring.position.set(c0[0], c0[1], c0[2]); ring.rotation.y = n[0] ? Math.PI / 2 : 0; g2.add(ring);   // (a torus's axis is its z: turned onto the wall's normal)
+        }
+      });
+      // its floor and its lid
+      for (const sy of opt.open ? [-1] : [-1, 1]) Q.push([[-hw, sy * hh, -hw], [hw, sy * hh, -hw], [hw, sy * hh, hw], [-hw, sy * hh, hw], [-hw / NET_KU, -hw / NET_KV], [hw / NET_KU, -hw / NET_KV], [hw / NET_KU, hw / NET_KV], [-hw / NET_KU, hw / NET_KV]]);
+      // the bait well: a narrow box of finer mesh from the floor to the lid, its edges in rod
+      const BW = opt.open ? 0 : 0.06;     // (the basket under the hook is open, no lid and no well: the key goes down into it)
+      if (BW) for (const [n, t] of SIDES) { const pt = (u, v) => [n[0] * BW + t[0] * u, v, n[2] * BW + t[2] * u];
+        QW.push([pt(-BW, -hh), pt(BW, -hh), pt(BW, hh), pt(-BW, hh), [-BW / 0.09, -hh / 0.052], [BW / 0.09, -hh / 0.052], [BW / 0.09, hh / 0.052], [-BW / 0.09, hh / 0.052]]); }
+      if (BW) for (const sx of [-1, 1]) for (const sz of [-1, 1]) g2.add(rod([sx * BW, -hh, sz * BW], [sx * BW, hh, sz * BW], POT_R * 0.5, rodMat));
+      if (BW) for (const yy of [-hh, hh]) for (const [p, q] of [[[-BW, -BW], [BW, -BW]], [[BW, -BW], [BW, BW]], [[BW, BW], [-BW, BW]], [[-BW, BW], [-BW, -BW]]]) g2.add(rod([p[0], yy, p[1]], [q[0], yy, q[1]], POT_R * 0.5, rodMat));
+      g2.add(new THREE.Mesh(quadsGeo(Q), netMat));
+      if (QW.length) g2.add(new THREE.Mesh(quadsGeo(QW), wellMat));
+      // its line, slack across the lid from one top corner to the other — only the top pot of a stack has one
+      if (opt.line) {
+        const y0 = hh + POT_R + 0.008, a2 = [C[3][0] * 0.97, y0, C[3][2] * 0.97], b2 = [C[6][0] * 0.97, y0, C[6][2] * 0.97];
+        const pts = []; for (let k = 0; k <= 6; k++) { const f = k / 6; pts.push([a2[0] + (b2[0] - a2[0]) * f + Math.sin(f * Math.PI) * 0.05, y0, a2[2] + (b2[2] - a2[2]) * f]); }
+        for (let k = 0; k < 6; k++) g2.add(rod(pts[k], pts[k + 1], 0.0075, M.rope));
+        g2.add(rod([C[3][0], hh, C[3][2]], a2, 0.0075, M.rope)); g2.add(rod(b2, [C[6][0], hh, C[6][2]], 0.0075, M.rope));
       }
-      // the funnels, into two opposite sides: mesh cones narrowing inward to a hard ring
-      for (const s2 of [-1, 1]) {
-        const cone = new THREE.CylinderGeometry(0.055, 0.13, 0.20, 10, 1, true), U = cone.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * 0.6 / NET_K, U.getY(i) * 0.2 / NET_K);
-        const f = new THREE.Mesh(cone, netMat); f.rotation.z = s2 * Math.PI / 2; f.position.set(s2 * (hw - 0.10), -0.02, 0); g2.add(f);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.006, 4, 12), M.steel); ring.rotation.y = Math.PI / 2; ring.position.set(s2 * (hw - 0.20), -0.02, 0); g2.add(ring);
-      }
-      // the bridle: rope from two top corners to a knot over the middle
-      const knot = [0, hh + 0.14, 0];
-      for (const k of [2, 7]) g2.add(strut([C[k][0] * 0.98, hh, C[k][2] * 0.98], knot, 0.008, M.rope, 4));
       return bakeGroup(g2);
     };
     /* NOTHING STANDS IN EITHER WAIST. The route through her is breach →
@@ -3052,8 +3150,8 @@ export function makeShipwreck(opts = {}) {
     for (const [x, z, ry, isCatch] of HOLD_BASKETS) {
       let lo = Infinity;
       for (const dx of [-0.31, 0, 0.31]) for (const dz of [-0.31, 0, 0.31]) lo = Math.min(lo, soleY(x + dx, z + dz));
-      const y = lo + 0.18;                                  // its base (0.195 under the middle) a hair into the board
-      const bk = basket(x, y, z, ry);
+      const y = lo + POT_H / 2 - 0.004;                     // its base a hair into the lowest board under it (her sole is dished)
+      const bk = basket(x, y, z, ry, { open: !!isCatch });
       HULL.add(bk);
       const span = 0.64 * (Math.abs(Math.cos(ry)) + Math.abs(Math.sin(ry)));
       solidLow(x, z, span, span);
@@ -3063,19 +3161,32 @@ export function makeShipwreck(opts = {}) {
       }
     }
 
-    S.add(cyl(0.17, 0.13, 0.30, 8, M.steel, -8.6, DECK_Y + 0.15, -2.0));            // bucket
-    S.add(new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 3, 9), M.steel)
-      .translateX(-8.6).translateY(DECK_Y + 0.30).translateZ(-2.0).rotateY(Math.PI / 2));
-
-    const coil = (x, z, r0) => {
-      const c2 = new THREE.Group(); c2.position.set(x, DECK_Y + 0.04, z);
-      for (let i = 0; i < 4; i++)
-        c2.add(new THREE.Mesh(new THREE.TorusGeometry(r0 - i * 0.055, 0.038, 4, 12), M.rope)
-          .translateY(i * 0.055).rotateX(Math.PI / 2));
-      return bakeGroup(c2);
+    /* HER BUCKET AND HER COILS ARE THE OWNER'S MODELS (2026-12-11: "replace all models that are yours like the bucket and rope with
+     * real models that i am giving you … make sure things like this arent clipping into other objects"): "Bucket" by AJAY DHUNGANA and
+     * "Rope LowPoly Model With Texture" by Md.saifulislam, both CC-BY-4.0, packed by `tools/prop_pack.py` (feet at 0, centred). They
+     * were a cylinder with a ring for a handle and four stacked rings of twelve sides. Built here as places (a group each, `S.userData
+     * .shipModels`); main.js fills each when its file lands. THE STARBOARD COIL MOVED: it lay at (-3.6, 3.6) with a steel stay standing
+     * up through its middle and a brace across it (the owner's still); at (-2.45, 3.80) the deck is clear for 0.6 m round it (`rayHits`
+     * along her deck at the rope's height). Walked over, as before: no box. */
+    S.userData.shipModels = [];
+    const shipModel = (file, x, y, z, ry, sc, parent = S) => {
+      const g = new THREE.Group(); g.name = 'shipModel'; g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(sc); g.userData.noBake = true;
+      parent.add(g); S.userData.shipModels.push({ file, group: g }); return g;
     };
-    S.add(coil(-3.6, 3.60, 0.42));
-    S.add(coil(8.4, -3.30, 0.36));
+    shipModel('assets/bucket.glb', -8.6, DECK_Y, -2.0, 0.6, 1.0);
+    shipModel('assets/rope-coil.glb', -2.45, DECK_Y + 0.005, 3.80, 0.4, 1.25);
+    shipModel('assets/rope-coil.glb', 8.4, DECK_Y + 0.005, -3.30, 2.1, 1.15);
+    { const SB = S.userData.stoveBucket; if (SB) { shipModel('assets/bucket.glb', SB.x, soleY(SB.x, SB.z) - 0.005, SB.z, 2.4, 1.0); solidLow(SB.x, SB.z, 0.36, 0.36, HOLD_Y + 0.33); } }
+    /* HER LIFE RING (2026-12-11, the owner: "put this life ring on the side of the the wheelhouse too right near the stair make sure
+     * it connects to the wall and giev it some wear to make it look old"): "Lifebuoy" by Gerhald, CC-BY-4.0, packed aged
+     * (`PP_AGE`: faded, yellowed, grimed, scuffed, mildewed — its own maps, by noise). It comes on its own Y bracket, whose three
+     * ends turn back to one plane at the ring's back (the packed model's y 0): that plane goes ON the house's door-side wall (its
+     * face at BR_HZ + 0.07), the bracket's stem up (`rotation.x` π/2: the model's +y out of the wall, its −z up). On that side the
+     * glass runs sill to head and the open door leans flat on the wall left of the doorway (x 3.69–4.79), so the solid wall nearest
+     * the steps at chest height is below the sill between the corner post (to 2.68) and the leaf: the ring (0.72) in the middle of
+     * it, 13 cm off the leaf and 12 cm under the sill. */
+    { const g = shipModel('assets/lifebuoy.glb', 3.20, DECK_Y + BR_STEP + 0.47, BR_HZ + 0.07 + 0.002, 0, 1.0); g.rotation.set(Math.PI / 2, 0, 0); S.userData.lifeRing = g; }
+    S.userData.shipModel = shipModel;
     // (the coil is walked over: 25 cm of rope at the gaff post's foot was a 0.9 m wall in the one gap round the pole)
 
     /* BUT HER POTS STAY HER POTS. She is a crab boat, and the steel pots
@@ -3089,14 +3200,17 @@ export function makeShipwreck(opts = {}) {
     for (const [x, z, n] of [[-1.4, -3.50, 3], [0.2, -3.50, 2], [9.2, -3.00, 2]]) {
       const stack = new THREE.Group(); stack.name = 'potStack'; stack.userData.noBake = true;
       for (let i = 0; i < n; i++) {
-        const px = x + (rnd(x * 2.2 + i) - 0.5) * 0.10, py = DECK_Y + 0.20 + i * 0.36, pry = rnd(z + x + i) * 1.2;
+        /* (each stood ON the deck and on the one under it: at DECK_Y + 0.20 and 0.36 apart they hung 3 cm over the deck and 2 cm over
+         * each other — the owner's "floating parts". Its frame is POT_H tall, so its middle is POT_H/2 over what it stands on. A pot on a
+         * pot is turned no more than a little, so the one above stands square on the one under it rather than over its edge.) */
+        const px = x + (rnd(x * 2.2 + i) - 0.5) * 0.06, py = DECK_Y + 0.002 + POT_H / 2 + i * POT_H, pry = (rnd(z + x + i) - 0.5) * 0.35 + (i % 2) * Math.PI / 2;
         (stack.userData.pots || (stack.userData.pots = [])).push([px, py, z, pry]);
-        const bk = basket(px, py, z, pry);
+        const bk = basket(px, py, z, pry, { line: i === n - 1 });
         bk.updateMatrix();
         for (const m of [...bk.children]) { m.geometry = m.geometry.clone().applyMatrix4(bk.matrix); stack.add(m); }
       }
       S.add(bakeGroup(stack));
-      solid(x, z, 0.8, 0.8, undefined, undefined, DECK_Y + 0.03 + n * 0.36);
+      solid(x, z, 0.8, 0.8, undefined, undefined, DECK_Y + 0.002 + n * POT_H);
       BREAKABLE.push({ kind: 'pot', group: stack, box: PROPS[PROPS.length - 1], x, z, ry: 0, floor: DECK_Y, deck: true, pots: stack.userData.pots });
     }
 
@@ -3254,7 +3368,7 @@ export function makeShipwreck(opts = {}) {
       // the owner, 2026-10-17: "take this out I get stuck on it")
       // ---- her quarters: the keg the sea chest stands in front of, and a crate by it
       ['barrel', 6.50, 3.05, 0.9, 0.62, 0.62, { s: 0.9 }],
-      ['crate', 5.75, 3.15, 2.1, 0.80, 0.80, { s: 0.95 }],
+      ['crate', 5.75, 3.08, 0.0, 0.80, 0.80, { s: 0.95 }],   // (squared to her walls, 2026-12-11: turned 2.1 its corners stood 1 cm off the bunk's post and 2 cm off the keg; 7 cm in, its back clear of her frame at 5.725, face 3.535)
       // ---- her deck: casks where her casks stood, the crate on the starboard waist
       ['barrel', -7.2, deckHalf(-7.2) - 0.70, 0.5, 0.78, 0.78, { s: 1.0, deck: true }],     // (against the rail: the starboard waist is the walk)
       ['barrel_open', -5.3, deckHalf(-5.3) - 0.64, 1.3, 0.70, 0.70, { s: 0.92, deck: true }],

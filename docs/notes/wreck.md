@@ -1858,6 +1858,107 @@ Opened on every side, the owner looked down through the deck at its edge: "i sho
   the punch: `m2 − 0.06`) is blended in by height over y 0.25–0.85 in the ocean fragment. Probe `wreckPocket`. (A backticked
   name in a GLSL comment inside a JS template literal took the page down while writing this: escape them as \`.)
 
+## 2026-12-11 — the quarters cleared, the owner's furnace, bucket and rope, new crab pots, the wheelhouse repainted
+
+- **What was clipping in the quarters** (found with probe `rayHits`, `&rays=` world rays, every hit's path, material and ship-local
+  point — a ray beats a still for "what is that"): the "model behind the bed" was an oilskin (an icosahedron in `M.rope`) hanging
+  under the starboard top bunk; the two black ovals on the port wall were the other two; a bucket stood half inside the aft bunk's
+  end; the pale disc and lumps on the sole were a mug and a lamp "fallen" there. All cut. The starboard crate was turned 2.1 rad
+  and its corners stood 1 cm off the bunk's post and 2 cm off the keg: squared (0.0) and 7 cm inboard (her frame at 5.725, face 3.535).
+- **Her frames stand 0.13 square, every 0.875 m from x −7.4, their face at |z| = lining − 0.165 (3.535 aft).** A thing laid against
+  the LINING goes 12 cm into a frame wherever one stands: measure the frame, not the lining. The after bulkhead's face is
+  `HOLD_X1 + 0.01` (7.21).
+- **The furnace** ("Old Furnace", Wacky, CC-BY-4.0; `tools/furnace_pack.py`: parts joined, feet at 0, 1.6 m, maps 128² nearest)
+  stands in the aft port corner in front of the last frame, turned π/2 so its flue elbow goes AFT into the bulkhead with a short
+  steel sleeve and a collar there; `S.userData.furnace` is the arrangement, main.js fills the group when the glb lands. Its first
+  spot (flue into her side) cut the frame. The slab stove is gone.
+- **The mess table's glass and lamp are props now** (`shipMessProps`): each a `makeProp` seated on the table's top (raycast on the
+  merged furniture), its floor that top while the table stands and it is over it, her boards after (`shipPropFloor`, the dished
+  sole); `shatterGlass` at 2.6. They were children of `messTop`, carried by the table's break as gibs. `wreckVerify` probe: the
+  glass picked up and thrown breaks, the lamp nudged along the top does not, thrown down it does.
+- **Tables, chairs and benches take blows** (`SHIP_TABLE_HP` 30, `B.hp`): a sword's 12 three times; `shipBreakWalk` passes them by,
+  so walking into one never breaks it. One blow per 120 ms (`B.knockT`): several paths report the same swing.
+- **The barricade's pieces are boards** (`debAdd` with `geoSkin` patches of their own material, the longest side turned onto x):
+  they fall onto the sole and lie on it (`wreckVerify`: 13 boards, each its half-thickness over `soleY`), and kick like staves.
+  Their pools are warmed with the pirate props. (Not saved broken — it never was.)
+- **The breaking catch basket never told the key**: the pot path's `return` came before `cb.broken = true`, so a key on its way
+  down landed on the basket's floor in the air. The basket block now runs first.
+- **The owner's bucket and rope** ("Bucket", AJAY DHUNGANA; "Rope LowPoly Model With Texture", Md.saifulislam; both CC-BY-4.0;
+  `tools/prop_pack.py <gltf> <out> <height|-width> <tex> <name> [still]`: colour to `tex`, normal to `tex/2`, metal/rough dropped):
+  places in `S.userData.shipModels` (`shipModel(file, x, y, z, ry, scale)`), filled in main.js, one fetch a file, cloned. The deck
+  coil at (−3.6, 3.6) had a steel stay standing up through its middle: it lies at (−2.45, 3.80), clear for 0.6 m.
+- **The crab pots** (the owner's two photographs of Chesapeake pots): a 0.62 × 0.62 × 0.34 cube of rod (`rod`: a strut lengthened by
+  its own radius each end, so corners close), black-coated hex wire (`hexMat`, a 256 × 148 tile = 2 × 2 hex cells, alpha-tested),
+  a FUNNEL in each side (the wall built round its mouth from four rects, the funnel four quads to a slot 17.5 cm in, rod round both),
+  a bait well of finer mesh floor to lid, faded orange cull rings high in two walls, the top pot of a stack with its line slack across
+  its lid. Every pot stands ON the deck / the pot under it (`POT_H`; they had hung 2–3 cm over). The catch basket under the hook is
+  the same pot OPEN (no lid, no well): the key goes in. `potMats` now carries `netKv` (the tile is not square) and the rod material.
+- **The wheelhouse** (`tools/ship_pack.html` `doPaint`, `&only=paint` runs just it): green lost in long flakes up the grain, off the
+  edges first; a pale undercoat and red-oxide primer round each loss; silvered timber, PALER than the paint; chalk streaks, salt,
+  mildew, grime in the seams and down from the top; nails with rust runs. Coverage logged (green 66 %, bare 25 %). Its emissive went
+  near-neutral (0x626862): the green lift greened the bare timber and the peel vanished into the paint at night. The dark-green
+  sheets on its after wall are the owner's rusted sheet set (`shipSheets`), not the paint: `view` `&hiden=shipSheets` hides them.
+
+**The blade's index (2026-12-11).** A swing aboard used to raycast all 202k triangles of the wreck 2–3 times (6–9 ms a call:
+"the animation goes very quick … it goes invisible"). `shipBladeHit` walks a grid of her static faces instead and raycasts only
+the loose things; every surface answers as what it is (`shipSurface`: sand, metal, rock, else wood). Anything new that can
+break, move or be picked up aboard must match `SHIP_DYN` (or carry `userData.item` / `prop` / `part`), or the index will keep
+its faces after it has gone. See weapons.md, "The swing that jumped in the wreck".
+
+## The life ring (2026-12-11)
+
+"Lifebuoy" by Gerhald (CC-BY-4.0, credited), packed by `tools/prop_pack.py` with `PP_AGE=1` (the owner: "give it some wear to make it
+look old" — noise-field fading, yellowed whites, grime, scuffs, mildew; nothing round). Hung on the wheelhouse wall by its door in
+`models/shipwreck.js` (`S.userData.lifeRing`, `shipModel('assets/lifebuoy.glb', 3.20, DECK_Y + BR_STEP + 0.47, BR_HZ + 0.07 + 0.002,
+0, 1.0)`, rotated π/2 about x to stand on the wall), 152 px texture budget in main.js. Checked from four cams (`view` probe, `&dev=1`).
+
+## Billy's board cut from the photo (2026-12-11)
+
+The owner: "the fish is also not even on the plaque still. it needs to be connected and be squared up with the png of the fish". The
+carved board (2026-11-24) was a shield drawn at 0.60 × 0.47 m and added as a CHILD of the picture's mesh — whose `scale.x` is the
+photo's aspect stretch (`billy.spanX`, 1.386) — so it came out 0.85 m wide behind a photo whose own plaque is 0.71 m: 7 cm of second
+board out past the tail and under the nameplate, worst seen from the side. Now `billyPlaqueOutline(img)` reads the board's outline
+from the idle photo's alpha (every 2nd row, the left/right extents; the snout, which juts off the left edge, bridged by the line
+between the edge's values at 30 % and 72 % down), in the picture's own plane units, so the same stretch lands it on the photo; the
+bevel's growth is drawn in first (x by `bev / spanX`). `billyBoardGeo` extrudes it 2.5 cm (back on the boards, face 5 mm behind the
+picture) and is swapped in when `billy-idle.png` lands; before that a shield fitted to the photo's plaque (`BILLY_PLAQUE_PX`).
+The carried Billy's backing (a box at 0.70 × 0.72 of the plane) is the same board now, stretched with its face. Measured: the board
+spans local x −0.254..0.261, y −0.256..0.251 (the photo's plaque, px 105–650 × 58–446 of 756×500).
+
+### And the same wood when he talks, and the photos squared (2026-12-11, later)
+
+- "make sure when he talks the wood texture stays the same in the back": the talk photo is another toy's board (lighter, orange
+  grain). `billyMatchTalkWood` (once both are in) rebuilds the talk frame: every WOOD pixel (hue 8–42°, sat > 0.35, value > 0.22 —
+  the fish is green/white/near-black, the nameplate pale, the rim black) takes the idle photo's pixel there, or, where the swung head
+  uncovers wood the idle fish lies on, the nearest idle wood along the same ROW (the grain runs across). 64,667 + 10,647 px, none left.
+  A colour gain on the talk wood was tried first: the grain still changed and the uncovered patch showed.
+- "make sure the plaque is lined up correctly on the sides": both photos were shot a little off square (idle left side 394 px, right
+  362, bottom 21 px uphill; talk 388 / 370), so the plaque hung crooked on the upright planks. `billyStraighten` (as each lands, 25 ms
+  for the two) finds each side's median edge over two straight stretches clear of the corners and the snout, meets them in corners,
+  and warps (homography, bilinear) onto ONE rectangle, `BILLY_PLAQUE_PX` (x 116–644.5, y 61.7–440 of 756×500), so they stay registered.
+- The board's outline is now a Moore contour of the straightened idle alpha (snout cut along the left edge's line first); the
+  row-scan version drew the top and bottom as flat lines and the board stood out past the photo in strips there — found by drawing
+  the board RED (`MeshBasicMaterial`) behind the photo: any red that shows is board out past the picture.
+- `tools/probes.js` `view`: `&billyf=0,2,…` holds Billy in that frame per view (kick and rock off).
+
+### One painted plaque for both frames (2026-12-11, last)
+
+"it still is off. make sure there is an even black border around the fishes wood board. and make sure when he talks it doesnt change
+anything but stays even throughout". Straightening was not enough: each photo has its own rim (thick down the left and bottom, thin on
+top) and its own plate, and both swapped with every word. `billyComposeFrames` (once both are in and straightened) now PAINTS one
+plaque and lays only each frame's fish on it — see its comment for the recipe. What was learned getting there:
+- The plate is darker in the photo than it looks — about RGB (140, 97, 43) — so a "pale pixels" search never found it, and the wood
+  test classed it as wood; it is a measured box (`BILLY_PLAQUE_PX.plate`), copied raw from the idle photo into both.
+- Two wood tests, on purpose. The board is built only from STRICT wood (hue 10–40°, saturation > 0.5): a looser test let the idle
+  fish's pale belly into the board, hidden in the idle frame and shown when the talking head uncovered it. The idle FISH is everything
+  that is not strict wood (so the idle frame is its photo, pixel for pixel, but for the border); the talk fish is everything that is not
+  wood at any darkness (hue 8–42°, saturation > 0.35, max ≥ 22), which drops that photo's dark shadows on its board.
+- A gap in the board (under the idle fish) filled with the NEAREST wood pixel along the row smeared one colour across it in streaks;
+  mirroring the wood beside it back and forth across the gap keeps the grain.
+- The screws (`BILLY_SCREW_UV`) are now square on the painted plaque, 150 × 130 px from its centre; at the old photo's spots they sat
+  on the border at the corners.
+- The 3D board is cut from the same points as the painted border (`billyPlaquePts` → `billyPlaqueOutline`), so their edges agree by
+  construction; the contour trace of the photo is gone.
 ## She sat on the horizon as a lit blue card (2026-12-10)
 The owner (a still from the spawn): "make sure the ships textures dont look all weird from afar … its not a natural sight of a
 boat". `tools/wreckafar.js` (`&d=`, `&tag=`; the walk view, a 22° lens, and the lens with the far detail off — identical, so

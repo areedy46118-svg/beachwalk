@@ -31,7 +31,13 @@
             if (d instanceof w.AudioDestinationNode) {
               const an = this.context.createAnalyser(); an.fftSize = 2048;
               W.__sfDests.push({ n: this, an, who: ((new Error().stack || '').split('\n')[2] || '').trim().replace(/^at /, '').split(' ')[0] });
-              oc.call(this, an); return an;
+              oc.call(this, an);
+              /* (and on to the real destination through a gain of nothing — 2026-12-11: Chrome 159 does not run a context's clock
+               * until something reaches its destination, so with every connection caught into an analyser that went nowhere,
+               * `currentTime` stayed 0 and every scenario read silence, the pushed build's too. Still nothing is heard.) */
+              const ctx = this.context; if (!ctx.__sfMute) { ctx.__sfMute = ctx.createGain(); ctx.__sfMute.gain.value = 0; oc.call(ctx.__sfMute, d); }
+              oc.call(an, ctx.__sfMute);
+              return an;
             }
             return oc.call(this, d, ...a);
           };

@@ -1101,3 +1101,12 @@ apart — 0.25 the hurts, 0.35 the phrases, so a breath inside a line keeps it w
 named beats (`stk-cut-open/reveal/throw/laugh/kick/walk/stomp`), its 0.16 s blip at 15.2 s kept with the laugh. Banks `stkAttack`
 (12), `stkHurt` (15), `stkPhrase` (8), `stkOff` (3), `stkDie`, `stkKill`, `stkCut*`. A `farmVox` role can now be closed by
 `R.when(V)` (his phrases once a plate is off).
+
+## 2026-12-11 — the music test went deaf with a Chrome update
+After the machine's Chrome updated (159.0.8154.58 on disk, the owner's own window showing "Finish update"), `tools/musictest.sh`
+failed EVERY scenario with peak 0 — `restart` too, and the last pushed commit too (run from a `git archive HEAD` copy): the songs
+"start" (`L.cur` set) but the context's clock never moves (`keepDockPosS` 0 s). Not the game. Check the pushed version the same way
+before believing a music failure. **The cause, and the fix:** `tools/silentframe.js` caught every connect to the destination into an
+analyser that went nowhere — and Chrome 159 does not run a context's clock until something actually reaches its destination (a bare
+page's context ran and was heard, headless, same flags). Each analyser now goes on through one gain of 0 to the real destination
+(`ctx.__sfMute`): the clock runs, nothing is heard. restart, keepDock, keepSail pass again (the crossing's drums at 23.86 s).

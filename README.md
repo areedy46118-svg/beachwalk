@@ -2171,5 +2171,21 @@ by [Alexei Ostapenko](https://sketchfab.com/alexanders823) licensed under
 [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the crow on the pier's
 seaward post (`assets/crow.glb`), and the giant one that takes Henry off the lighthouse's jetty.
 
+This work is based on ["Old Furnace"](https://sketchfab.com/3d-models/old-furnace-7f607b4b0d514789b97270f83a6f4a93)
+by Wacky licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the stove in the wreck's quarters
+(`assets/furnace.glb`, packed by `tools/furnace_pack.py`: its parts joined, 1.6 m tall, its maps cut to 128).
+
+This work is based on ["Bucket"](https://sketchfab.com/3d-models/bucket-213625e02be24d16944aa4aa458bff5a)
+by AJAY DHUNGANA licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the wreck's buckets, on her
+deck and by the stove (`assets/bucket.glb`, packed by `tools/prop_pack.py`).
+
+This work is based on ["Rope LowPoly Model With Texture"](https://sketchfab.com/3d-models/rope-lowpoly-model-with-texture-15977d73f37b424fa02022fa0852f6fe)
+by Md.saifulislam licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the coils of line on the
+wreck's deck (`assets/rope-coil.glb`, packed by `tools/prop_pack.py`).
+
+This work is based on ["Lifebuoy"](https://sketchfab.com/3d-models/lifebuoy-b8fb44d8be5f48b2b44d6721c19ace24)
+by [Gerhald](https://sketchfab.com/Gerhald) licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) — the life ring
+on the wreck's wheelhouse wall by its door (`assets/lifebuoy.glb`, packed by `tools/prop_pack.py`).
+
 The crows at the dock (`assets/dock-crow-*.m4a`) are cut from the owner's own "Crow Sound Effect" recording.
 - **Castle props**: "Southern Gothic Scene Props" (https://sketchfab.com/3d-models/southern-gothic-scene-props-b2191c2fd25541f1be5e2b756123d922) by PickledCactusAlan, and "Medieval Market Asset Pack" (https://sketchfab.com/3d-models/medieval-market-asset-pack-006ffc4ac5f34a1782f567b07e6605f2) by vmatthew, both CC-BY-4.0 — barrels, crates, sacks, carts, pots and produce through both castles and the throne room, all breakable (`assets/castle-props-a.glb`, `-b.glb`); and "Medieval Props" (https://sketchfab.com/3d-models/medieval-props-e69777fa47244434b337488b97cecd0e) by Daniel Vicente, CC-BY-4.0 — the first castle's two trees in their planters, its fountain, well, market stall, tub, pail, pots and bowls (`assets/castle-props-c.glb`).

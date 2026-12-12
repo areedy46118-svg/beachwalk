@@ -10,7 +10,7 @@
  * owner's checkpoint (`beachwalk.save`) itself. */
 (function () {
   const W = window, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', cellar: 'startCellarSong', keepDock: 'startKeepDockSong', cellarLoad: 'startCellarSong', scourgerLoad: 'startScourgerFight', scourgerFull: 'startScourgerFight', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', erasing: 'startEraseSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
+  const want = { call: 'go', restart: 'startMusic', checkpoint: 'startMusic', load: 'startMusic', loadTavern: 'startMusic', loadDeep: 'startMusic', marauder: 'startMarauderFight', farmers: 'startFarmersFight', tavern: 'startTavernSong', cellar: 'startCellarSong', keepDock: 'startKeepDockSong', keepSail: 'startKeepDockSong', cellarLoad: 'startCellarSong', scourgerLoad: 'startScourgerFight', scourgerFull: 'startScourgerFight', samurai: 'startSamScore', samuraiBack: 'startSamScore', church: 'startPassing', end: 'startEndSong', kingEnd: 'startEndSong', erasing: 'startEraseSong', scourger: 'startScourgerFight', mino: 'startMinoSong', skrim: 'startSkrimSong', skrimFight: 'startSkrimFightMusic' };
   /* (2026-10-24, the owner: the opening song plays on the first load into the game and NOT on a respawn) — 'checkpoint'
    * is a death's respawn and passes SILENT; 'load' is a checkpoint loaded without a death and must play it */
   /* (2026-11-14, the owner: "the very first spawn music in the game should not play when reloading any checkpoint ever only
@@ -178,6 +178,33 @@
         const after = !!b.LOOP_SONGS.keepDock.cur;
         note = 'on the pier, playing ' + on + '; in the tavern ' + (b.tavState().inTavern ? 'yes' : 'NO') + ', still playing ' + after;
         if (after) return { scenario: sc, pass: false, peak, note: note + ' — NOT SHUT OFF IN THE TAVERN' };
+      } else if (sc === 'keepSail') {
+        // (2026-12-10, the owner: "make the music for the island start fading in during the cutscene then when you actually land is
+        // when the beat kicks in with the drums") — set sail from the beach's boat, the crossing rowed in real time: the island's song
+        // must be under way during the crossing, and where it is when the landing's black begins to lift must be its drums (23.79 s)
+        const { b } = await boot(() => sessionStorage.setItem('beachwalk.skipIntro', '1'));
+        try { await b.audioCtx.resume(); } catch (e) { /* the boot helper suspends it */ }
+        b.settings.devMode = true; const RK = b.ROOM_BACK.keep; RK.load();
+        for (let i = 0; i < 600 && !RK.ready(); i++) { b.frame(2); await sleep(30); }
+        if (!RK.ready()) return { scenario: sc, pass: false, note: 'the keep never loaded' };
+        b.camera.position.set(0.15, 1.8, -218.05); b.camBaseY = 1.8; await drive(b, 20);
+        b.startSail(1);
+        let midOn = null, landPos = null, t0 = performance.now();
+        W.__mtFloor = 0.0004;
+        while (performance.now() - t0 < 50000) {   // (the crossing is the song's first 23.8 s now)
+          b.frame(1); await sleep(16);
+          const R = b.rowS(), S = b.sailS();
+          if (R && R.t > 10 && midOn === null) midOn = { on: !!b.LOOP_SONGS.keepDock.cur, at: b.keepDockPosS() };
+          if (!R && S.cut && landPos === null && parseFloat(S.black) < 0.995) landPos = b.keepDockPosS();
+          if (!S.busy && landPos !== null) break;
+        }
+        peak = await listen(want[sc], 6000);
+        // (2026-12-11, the owner: "let it play out in the scene for the whole time and sync it so when the drums come in you are on the dock":
+        // the black lifts over SAIL_IN and the drums come SAIL_DRUM_ON after it has gone — at the first light the song is that far short of them)
+        const TT = b.sailTimesS ? b.sailTimesS() : { fadeIn: 0.75, drumOn: 0.5, drop: 23.79 }, wantAt = TT.drop - TT.fadeIn - TT.drumOn;
+        const ok = midOn && midOn.on && landPos !== null && Math.abs(landPos - wantAt) < 0.4;
+        note = 'mid-crossing playing ' + (midOn && midOn.on) + ' at ' + (midOn && midOn.at) + ' s; at the landing\'s first light the song is at ' + landPos + ' s (want ' + wantAt.toFixed(2) + ': the drums ' + TT.drop + ' come ' + TT.drumOn + ' s after the black has lifted)';
+        if (!ok) return { scenario: sc, pass: false, peak, note: note + ' — OUT OF STEP' };
       } else if (sc === 'cellar') {
         // (2026-11-29, the owner's "cellar puppet scene.mp3": it starts faintly as you turn and see the puppets down there, and
         // loops until the injection or you leave) — placed in the cellar facing away, then turned onto the nearest puppet
@@ -415,7 +442,7 @@
       for (const k of ['beachwalk.load', 'beachwalk.skipIntro', 'beachwalk.died']) sessionStorage.removeItem(k);
     }
     const others = W.__sfDests.map((d) => d.who).filter((v, i, a) => a.indexOf(v) === i).join(',');
-    const floor = { skrim: 0.0012, skrimFight: 0.00025, farmers: 0.0008, tavern: 0.0008, cellar: 0.0004, cellarLoad: 0.0004, keepDock: 0.0008 }[sc] || 0.004;   // (the tavern's is low by the owner's word, and up a 2.5 s curve)   // (the farmers' comes up an 8 s curve: 0.0008 is it under way)   // (his fight's music is low and comes in over 7 s)   // (his song is played low by the owner's word: 0.55, not 1.9)
+    const floor = { skrim: 0.0012, skrimFight: 0.00025, farmers: 0.0008, tavern: 0.0008, cellar: 0.0004, cellarLoad: 0.0004, keepDock: 0.0008, keepSail: 0.0004 }[sc] || 0.004;   // (the tavern's is low by the owner's word, and up a 2.5 s curve)   // (the farmers' comes up an 8 s curve: 0.0008 is it under way)   // (his fight's music is low and comes in over 7 s)   // (his song is played low by the owner's word: 0.55, not 1.9)
     return { scenario: sc, pass: silent[sc] ? peak <= 0.004 : peak > floor, peak, who: want[sc], note: note + (silent[sc] ? ' (wants silence)' : ''), heard: others };
   };
 })();

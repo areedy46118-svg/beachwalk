@@ -3652,6 +3652,32 @@ rounds into `c13Plateau`, not in Jolt's copy); the tavern 3 rounds stopped neare
 - "the interact animation and the kick animations get cut off": `kickTick` ended the kick the moment the hand went out (`HG.on`) —
   an E mid-kick cut the leg off in the air. The leg plays on beside the hand now (a kick is still refused while the hand is out).
 
+## The swing that jumped in the wreck (2026-12-11)
+
+The owner: "inside the shipwreck … when you swing the animation goes very quick and it glitches out slightly to where it goes
+invisible". Not the animation: LONG FRAMES. `digT` advances by `dt` capped at 0.05, so a 90 ms frame moves the blade a big
+step: a strike drawn in two frames reads as "very quick", and in between it is not drawn anywhere you saw. Headless probes
+(`swingWreck`, `swingStills`) showed nothing; the real Chrome in the preview pane showed it at once (first blow 86–95 ms,
+every blow 30–40 ms in the quarters). Three causes, each fixed at its door:
+- **`nearestSolidHit` raycast the whole wreck** (`test(shipwreck)`: 150 meshes, 202k triangles; inside the hull the ray is
+  inside every big mesh's bounds, so three.js tests them all). 6–9 ms a call, 2–3 calls a swing (`aimLand` on the press,
+  twice in `digImpactCore`). Now `shipBladeHit`: the wreck's static faces in a 0.5 m grid walked by `siteBladeHit`
+  (`buildShipIdx`, 100k triangles, 30 ms, built in idle time within 70 m by `shipIdxWarm` from `updateShip`). The loose
+  things (stores, furniture, barricade, pots, key, peg, chests, bucket, coils, ring: `SHIP_DYN`, or under 1000 triangles)
+  are still raycast mesh by mesh. 0.7–2.2 ms a call. Hits land at the same distances as the raycast did.
+  And the wreck answers as what it is (`shipSurface`): it said 'rock' everywhere, so a katana on oak rang like stone and
+  threw sparks.
+- **`glassStrike` raycast every breakable prop in the game on every blow**, and three.js computes a geometry's bounds on
+  its FIRST raycast: the first blow of a session bounded the world's props at once (35.6 ms). Props past the reach + 4 m
+  (origin from `matrixWorld`, which the scene's own update keeps for hidden children too) are not asked.
+- **The hit foley was rendered on the first blow** (`gfPlay` 15.8 ms): `gfWarm` only ran with a gun in hand. It runs now
+  from `updateViewmodel` with anything in your hand.
+After: three swings from a fresh load in the quarters, no frame over 25 ms; on the beach, 19 ms.
+
+**How it was found (reusable):** in the preview pane, wrap the module's function declarations in the MIRROR's copy of
+`main.js` only (`name = function (...a) { time; return orig.apply(this, a) }`: a module-level function declaration is a
+mutable binding), record per-frame `dt` and `digT` on a rAF loop, call `__bw.attackActionS()`, read `window.__prof`.
+`renderer.info.programs` before/after tells a compile from everything else. Resync the mirror afterwards.
 ## 2026-12-10 — the reloads: recordings, real brass, and a loader you can see
 The owner: "change the reload sounds for the pistol and shotgun with something from the internet like call of duty or just
 realistic also make the reload better the bullets during a reload look like ai generated."
