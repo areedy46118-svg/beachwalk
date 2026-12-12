@@ -120813,7 +120813,7 @@ const CP_SITE_DEFS = {
       return false;
     },
     scenes: ['market', 'barrels', 'crates', 'produce', 'cart', 'pottery', 'market', 'barrels', 'crates', 'table', 'cartHand'], max: 18,   // (no well, no fountain, no sacks of seed — the owner, 2026-11-26)
-    singles: 12, single: ['barrel', 'barrel2', 'crate', 'crateOpen', 'sack1', 'sack2', 'box3', 'bucket', 'mpBarrel', 'mpCrate', 'mpPot'],
+    singles: 36, singleGap: 2.2, single: ['barrel', 'barrel2', 'crate', 'crateOpen', 'sack1', 'sack2', 'box3', 'bucket', 'mpBarrel', 'mpCrate', 'mpPot'],   // (36 a hand apart: 12 three metres apart left 24 props in the whole town and streets bare — the owner, 2026-12-12: "put all props back in every part of the castle")
     anchors: () => fortPropAnchors(),   // (and the scenes put there ON PURPOSE: barricades across the street, stores by the fires)
     /* (its walk calls the arcades and the houses' rooms open too — seen from above, half the first scenes stood under a
      * roof — so here everything stands under the sky, against a wall where one is in reach and at the street's own edge
@@ -121186,7 +121186,7 @@ function* cpBuildSteps(site) {
   for (const s of cand) {
     if (singles >= (D.singles || 0)) break;
     if (performance.now() - t0 > 2.5) { yield; t0 = performance.now(); }
-    if (site.props.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 3.0) || D.avoid(s.lx, s.lz)) continue;
+    if (site.props.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < (D.singleGap || 3.0)) || D.avoid(s.lx, s.lz)) continue;
     const k = cpPick(D.single || ['barrel', 'crate', 'sack1', 'pot3']);
     const before = site.props.length;
     const n = cpLayScene(site, s, [{ k, p: [0, CP.kinds[k] ? Math.max(CP.kinds[k].hx, CP.kinds[k].hz) + 0.12 : 0.5], yaw: cpRand() * 6.3 }]);

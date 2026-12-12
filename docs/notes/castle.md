@@ -4439,3 +4439,19 @@ go when he has full armor on make his armor a little harder to knock off too".
   from the restore of a stomped Myles, `minoApplyRestore`) lets it fall from his hand `F4R`, swaying and turning over, 0.35 m out from
   the hand, face up, `MYLES_SK_SCALE` 1.7; then the drop glow and "Take the sketch of Myles Jr." (`sfxPaperRustle`). Stepped by
   `minoSketchFall` from `minoSwordsStep`. Not saved: on a load it is laid again unless `mylesItem` is in the pack.
+
+## 2026-12-12 — "add the castle props where are they": they are there in a test game; more singles in the first castle
+The owner's still (a long street with lanterns strung over it, farmers coming) had no props, after a checkpoint load. Not reproduced
+headless, every way tried: `tools/cpcheckload.js&cp=fortIn|c13In` (a save made as the save point makes it, the page reloaded into it as
+a checkpoint, dev off) — the first castle 24-27 props built and shown ~16 s in, 17 of them within 40 m ahead of its spawn (`&shot=1`
+lists them; its still came out black — read the list, not the still); Castle XIII 70-73, shown. `tools/cpfight.js` (the first castle's
+fight, 90 s): 3 of 24 broken. Saves carry no broken props (`P.dead` is never saved). The Jolt props wait for the whole castle mesh
+(`JPH.site` is set only once every slab is in), so the paced slabs (dee964a) cannot drop them through the floor.
+- **The first castle is sparse by its own rules** (`tools/cpavoid.js`, `cpMap&site=fort`): 630 wall-strip spots, ~430-490 refused by
+  `avoid`; of the open court's cells the gate takes 495, the farmers' doors 334, the back door 105, the rest (the door wood within
+  1.5 m at 0.3-2.3 m, `cpFeatNear`, and the braziers) 426. `tools/cpdoorwood.js`: the "door" materials (acmat_14/16) are also every
+  window frame and shutter — 133k of 160k vertices at 1.5-2.5 m over the cobbles. Narrowing that test to the wood at the cobbles
+  (FORT_FLOOR + 0.05..0.85) was tried and REFUSED MORE (avoid 489, 19 props): put back.
+- **Singles** `singles` 36 (was 12), `singleGap` 2.2 (was 3.0, new on the def, `cpBuildSteps`): on a checkpoint load 24 → 27 props.
+- `[cprops] features of fort` is 636 walked in, 1283-1330 by `loadFort` + `placeInFort`: the same door mats, more of the castle in
+  the world when the set is built. Neither changes the count much.
