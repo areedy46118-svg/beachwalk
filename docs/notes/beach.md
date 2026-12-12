@@ -4354,3 +4354,12 @@ them is just a jagged mountain of water bouncing up then down … tone down the 
   30% of the time at 0.45. The surfacing burst went from 30 at 1.4 to 14 at 0.8.
   - `tools/crabwater.js` reads the WSIM render target, decoding the half floats, through the swim-in. Its highest point peaked at
     0.62. With the old wake's pushes added back (`&old=1`) it climbed to 39.9.
+
+## 2026-12-11 — where the beach and the water meet, not a ribbon
+"in general in the whole game make sure this part where the beach and water meet is less just flat color ribbon like and more dynamic
+and real" (with beach photographs), "natural with no real refined or human made shape". The ribbon was the bore — the near strip's water
+heaped 0.5-1.2 m as it runs up (`OCEAN_FINE` geometry), lit as one smooth face of reflected sky the length of the beach (found with
+`tools/probes.js shoreHit`: the unnamed fine-sea ShaderMaterial at y 0.5-1.2 just off the line). In the ocean fragment now: `faceK` =
+the breaker face (`brkLit`) or anything heaped near the shore; its water dark and green through its body, streaked down the slope,
+its share wandering along the front (`alW`), white torn into it; and the last 3 m over the sand thin — the bed showing in patches,
+torn lace lying on it.

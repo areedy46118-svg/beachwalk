@@ -1363,3 +1363,20 @@ the occlusion into the diffuse (×0.5–1.0) and scales it to one 512² JPG, `as
   gravel at uv (pc/1.7 + 0.5, pa/1.7). Within ~2 m of the junction, where three ways' `pa` meet, it fades to a world-flat sample.
   Edge noise a third of the old earth's (gravel is laid), the path 1.5 m wide. Colour ×1.1, warm tint: at ×1.35 it read as snow
   under the moon. Relief from its brightness. `isleDirtTex` (the drawn earth) is gone.
+
+## The joins cut fine (2026-12-10)
+
+"its more like these parts where a structure meets the path here where it doesnt line up. make sure they connect smoothly and all
+the collision makes sense" — from beside the ramp's foot (2.34, 22.18, −1261.46) and south of the bridge's start (6.93, 19.20).
+- The vertex grading of 12-04 could not do it: the island's rock is 1,284 triangles, metres across round the ramp's foot; graded
+  by their corners (and eased) the ground stood 23.2-23.3 at the ramp's lip, 0.4-0.5 under its last board — its edge and shadow
+  over the gravel. `isleRefineRock` now splits every UPWARD rock face (normal y > 0.3; the seams inside the rock left alone)
+  touching two boxes round the joins to 30 cm edges (`isleCutGeo`, longest-edge bisection: a shared edge is halved the same way
+  from both sides, so no T-cracks inside the boxes; the shaping fades to nothing well inside them) — 1,284 → 11,141 triangles.
+- Then `isleGradeJoins` shapes exactly (`isleGradeRock(…, lower = true)`): under the ramp's last 1.7 m a finger under its boards
+  (never through them); from its lip level with the board and easing back to the hillside over 2.6 m (a lerp to the original by
+  `smoothstep(0, 2.6, u)`), falling away east 0.55/m beyond its width (level out there it stood as a hump); round the bridge a
+  bank at deck − 0.08 either side, never over the boards' ends, the rock under the deck from 0.2 past its lip let down 0.45 under
+  its stringers (wider than the boards it showed as a black pit by the first rail post).
+- The smoothing pass (`isleSmoothRock`) is gone. Walked: onto the ramp and off, onto the bridge and off, the bank south of the bridge
+  onto its corner, the rails stop you from the side; `isleAtlas` still 14 refusals.

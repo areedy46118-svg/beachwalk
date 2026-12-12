@@ -2314,3 +2314,23 @@ program is an HLSL translation — a compile you see.
   120 materials, XIII 124 over 100 — a merge would save little and break `CASTLE_UNSEEN`'s per-mesh keys. Left.
 - `tools/musictest.js`'s tavern waits for `tavState().built` now: the hall is built a step a frame, and under a loaded machine the
   listening began before it was done (the merged suite's one music failure).
+
+## 2026-12-11 — the optimization pass over the day's additions (the wreck's props, the keep's look and landing, Billy)
+"do an optimization pass". `sh tools/loadtime.sh 3` against the last commit (`git archive HEAD` into the scratchpad, run with its
+own `tools/loadtime.sh`): playable 10.8 / 13.9 / 10.4 s there. Three things the day had added to the load, found in "blocked ms by span":
+- **`warm wreck physics mesh` 244 → 453 ms**: `jphShipBuild` bakes every drawn triangle aboard into her Jolt mesh, and the owner's
+  buckets, coils and life ring (`shipModel` groups, ~23k triangles of detail) were in it once their files had landed (132,709 →
+  155,582 triangles). Left out by name, as `shipBladeHit`'s index already did (`SHIP_DYN`); the coils are walked over and the stove's
+  bucket has its walk box. Back to 228 ms, 131,973 triangles.
+- **`keep.glb` 47–173 → ~300 ms, on a frame AFTER playable** (the keep's file comes in the far rest): ~250 ms of it was
+  `keepLookU` drawing the headland's procedural rock and grass (`hlRockMaps`, `hlGrassMaps`) on the spot. Now a 1×1 grey stands in
+  (the keep's shader divides each by its own mean, so flat is "no grain") and a warm step (`keep look maps`) draws them, paced with
+  the far rest. And `hlRockMaps`' cellular field searches the 5 × 5 cells round each pixel, not all 81 points: identical output
+  (checked pixel for pixel in the pane, both ways), 177 → 41 ms. `levelKeepLanding` skips any 'Fortress' mesh whose world box
+  misses the stage's (25 ms, logged).
+- Billy's photos are squared and composed once (`billyStraighten`, `billyComposeFrames`, ~0.1–0.2 s) when they land, early in the
+  boot under the title; left there.
+- TRAP: two of the first four runs of the new build hung in the headless Chrome — warm chain held (`warmBlock` true, "near 84 all
+  135" for minutes, no console error) — and the pane's checkpoint load of the same build came up normally. With the fixes in, 3/3
+  runs and the rerun were clean; whether it was the build or the headless GPU was not settled. If `loadtime.sh` sits on one "near"
+  count, look at the `[jolt]` and `[keep]` lines for how far it got before blaming the game.
