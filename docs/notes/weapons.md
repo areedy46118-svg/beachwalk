@@ -3760,3 +3760,12 @@ and swing way wider" · "give hammer in dev mode".
   thing's files `bwSoon` on `addToInventory`, `toggleEquip`, and a 1 s watch (a weapon in hand with no mesh); the hammer's own load is
   `bwGlb(..., urgent)` (new 4th argument → `bwParseLater`'s near chain). Note `bwSoon` only helps a file whose buffer has not arrived:
   once arrived, its parse is on the near or far chain by the reach it had then. `tools/hamckpt.js`.
+
+**THE HAMMER'S GLINT, ON THE HEAD (2026-12-12, "the glint is also wrong").** Measured (`tools/hamswing2.js`, the head's screen point
+and the glint's while the charge is held): the hammer held a hand off the butt puts its head 1.6 times the mace's distance from the
+hand, so on the mace's cock the head sat off the top right of the frame (1.53, 1.48 in NDC) through the whole charge, and the glint —
+which takes the first point of the edge in shot, then the tool below it — lit the HANDLE. Two item flags: `cockK` (0.62) draws the
+charge's cock in toward the blow (`maceCrush` which 0), so the heavy's head is held at the frame's corner (0.43, 0.94; glint 0.18
+from it, was 1.45); `glintHead` keeps the light on the head when the head is out of shot (the overhead's hold, which lifts it above
+the frame: `slamArcK` 0.72 with its own lift `slamLiftK` 2.4) instead of walking it down the wood. The swing still goes wide on the
+release (`arcK` only widens which 2).

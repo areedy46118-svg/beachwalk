@@ -4512,3 +4512,24 @@ not, its middle in mm, heading and tilt, and its screen place against a fixed po
 this loading here its bad", a still: LOADING 1% over the well man in the open): the near part of a checkpoint by its files is in
 before the count moves, so it read 1 % and faded out over the scene. `updateBootHold` now runs the count on the clock as well
 (0.92·(1−e^(−t/3 s))) and `loadPctDone` sets 100 % and clears it in 0.2 s (`#loadpct.done`). `tools/hamckpt.js` logs the card.
+
+## The snorkeler's laugh on a pass (2026-12-12, the owner: "make sure the snorkel guy laughs i sometimes dont hear it when passing")
+
+`updateSnorkLaugh`: "near" was the towel's 16 m only, and the towel is 20 m up the sand from him — walked along the waterline or run
+past, that is 2–5 s of beach, and a visit's first laugh waited 2–4.5 s for it, so it was often missed. Now near = within 16 m of the
+towel OR 20 of him; the first laugh of a visit comes at 0.4–1.0 s; the visit resets only past 28 m from the towel and 32 from him.
+`tools/snorklaugh.js` walks three lines past him and logs each laugh with its distance.
+
+## The well rope after the let-down (2026-12-12, the owner: "fix this rope after its let down", a still of the coil floating over the axle)
+
+The crank is repivoted onto its drum so the let-down can turn it (14.4 rad over `WELL_CRANK_T`). The pivot was the BOX CENTRE of the
+crank's middle, which is not the axle: turned about it the drum went round a circle 0.24 m across and was left under the coil, which
+stays on the axle line (`tools/wellcrank.js`: drum y 0.29 → 0.05, z ±0.16 through a turn). The pivot is now the axle's line itself,
+y `WELL_AXLE_Y` z 0 in the well's frame carried into the crank's — the drum stays at y 0.290 z 0.000 at every angle.
+
+## The well man's stare opens already zoomed (2026-12-12, the owner: "i see the camera jolt to his face when he appears just make it already zoomed on his face")
+
+`wellReveal` snaps the view onto `dialogHead` and sets `camera.fov = min(settings.fov, dialogFov)` (24) on the frame he appears,
+instead of letting `updateDialogCam` ease both in (slerp 3.2/s, fov rate 3.5). Measured: 24 from the first frame through the stare.
+TRAP for the probe: a jump past the crab pack's trigger starts its swim-in, and `packFov` (52) outranks the dialog lens — the stare
+read 25→52 until `&dev=1` set dev mode BEFORE the jump. `__bw.lensPartsS()` lists every input to `wantFov`.

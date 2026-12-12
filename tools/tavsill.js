@@ -3,6 +3,7 @@
  * over the hall's floor, `tavOut`, and the frame's real time (each frame rendered); back into the hall; then off the lip (dev mode puts
  * you back). Stills from the sill: left and right along the opening's cut sides, up at its head, out, down.
  *   PB_PORT=4243 PB_WAIT=900 sh tools/probe.sh 'evalFile&f=/tools/tavsill.js' <out> */
+{ const Q0 = new URLSearchParams(location.search); if (Q0.get('noclip')) w.__tavNoClip = 1; }
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
 for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }
 const RB = b.ROOM_BACK.tav; RB.load(); for (let i = 0; i < 400 && !RB.ready(); i++) { b.frame(2); await sleep(50); }
@@ -45,7 +46,7 @@ shotAt('sill_left', 1.35, 0);
 for (let f = 0; f < 60; f++) { C.position.z += 0.05; b.look(Math.PI, 0); w.__adv(1); }
 log('BACK IN: local z', (C.position.z - Z).toFixed(2), '| feet', feet().toFixed(2), '| tavOut', !!b.tavOutS());
 // off the lip
-C.position.set(X + GX, fl + 1.7, Z - 12.2); b.camBaseY = C.position.y; for (let f = 0; f < 90; f++) { C.position.z -= 0.05; b.look(0, -0.3); w.__adv(1); }
+C.position.set(X + GX, fl + 1.7, Z - 12.2); b.camBaseY = C.position.y; { const tr = []; for (let f = 0; f < 90; f++) { C.position.z -= 0.05; b.look(0, -0.3); w.__adv(1); if (f % 4 === 0) tr.push(f + ':' + (C.position.z - Z).toFixed(2) + ' f' + feet().toFixed(2) + (b.tavOutS() ? ' OUT' : '')); } log('LIP WALK', tr.join(' | ')); }
 let low = 9; for (let f = 0; f < 120; f++) { w.__adv(1); low = Math.min(low, feet()); }
 log('OFF THE LIP: lowest feet', low.toFixed(1), '| tavOut', !!b.tavOutS(), '| errors', JSON.stringify(errs.slice(0, 3)));
 log('DONE');

@@ -2357,3 +2357,47 @@ Mac (M4 Pro, headless Chrome, ANGLE Metal): the tree before the pull (`git archi
   load; `farm-weapons.glb` was not on `BW_CASTLE_FILES`, and every farmer with a tool waits on it (`kind.waitFor`), so
   the raid's four and the strong knight's victim stood bodiless. `bwUnitNeeds` now also lets the weapons through for a
   bodiless `kind.tool` unit near you. See castle.md, same date.
+
+## 2026-12-12 — before the playtest: the stalls after the black lifts
+The owner: "i am having a playtester play soon make sure performance is up to par". Measured headless (M4 Pro): standing
+(`framecost2.js`) every spot 2–7 ms CPU, no gap over 25 ms; the walk (`perfwalk.js&z1=-1150`) median 8.6 ms, over 33 ms 10
+(was 20 on 12-07), over 50 4 (was 7). Load A/B against HEAD (`git show HEAD:main.js` into a symlinked copy of the tree,
+`sh <copy>/tools/loadtime.sh 3`): the same, median ~9.5 s playable both. But every load had TWO 220–270 ms frames in the
+first seconds after you could move — older than the day's work. `LT_Q='&prof=1' sh tools/loadall.sh 1 <out> beach-60,…`
+named each; all were one-off jobs run whole as ONE warm step after playable. Each is now a slice a frame (the same work in
+the same order; a direct call still finishes it whole, from wherever the paced one got to):
+- **The wreck's Jolt mesh** (`jphShipBuild`, ~300 ms at +1.1 s): `jphShipBuildG` passes `jphMeshTrisG`'s own stops through;
+  the warm step `jphShipStep` re-queues itself. `JPH.shipG` is the one in-progress build.
+- **The headland's rock and grass maps** (`hlRockMaps`/`hlGrassMaps`, ~200 ms at +2 s, the keep's look maps): generators
+  `hlRockGen`/`hlGrassGen`, 32 rows a step.
+- **The farmers dressed together when `farm-weapons.glb` lands** (`kind.waitFor`; 212–392 ms after a load at −600): each
+  dress now waits its turn on `farmDressQ` (a `bwTurn` apart). The tavern's kind has a `waitFor` too and goes through it.
+- **The castle's wall index** (`'castle walls'`, 283 ms on a −600 load where the castle is the far rest): `fortWallsStep(10)`
+  a step, then the torches, then the dressing, each its own step. Behind the black the warm chains 55 ms of steps a frame,
+  so a load is no slower. `'castle physics mesh'` re-queues itself until the walls and torches are in (it read
+  `FORT_SITE.walls` on the spot and would have skipped the site).
+- **The castle's Jolt slabs** (100–213 ms each, pumped back to back by `setTimeout(0)`): `JPH_SITE_SLAB` 15,000 (was the
+  shared 50,000) and a frame apart once you are playing (`introDone && !bootHold`); behind the black, as fast as before.
+After: the start (`loadtime.sh 3`) 8.8–9.7 s, 0 frames over 100 ms, max 50–69 (was 2 at 220–270 every run); beach-60 max 49;
+beach-600 worst 392 → 184 (the rest is `undercroft.js` composing its corridor, `fitCorridor`'s `probe`: next).
+- **The castle's checkpoint (`fort`) is 15–35 s playable** in HEAD too (5.8–7.1 in November). The gate timeline shows
+  the black waiting first on six farmers with no model (`cast[farmer0..5:nomodel]`, to ~17 s) and then, on some loads, on
+  far warm steps (`unittex red` first) that never run — the black held to `BOOT_HOLD_ALL_MAX` (30 s). `__bw.warmDbgS()`
+  (new) and `loadall.html &dbgAt=<s>` print the queue, its reaches, `bwNearPending`'s parts and the held files then.
+- **The castle loads, fixed (2026-12-12): `fort` 23–35 s → 14.6–15.2 s, `c13` 21–23 → 11.6–12.7 s.** Two causes:
+  1. **The island's build was ~12 s of one job on the near chain.** `isleJettyFlight` laid the jetty's boards with ~16,000
+     `Raycaster`s straight down onto the deck, and `isleHouseSteps` ~2,000 more onto the walkway, every one testing every triangle
+     (log timestamps: `[isle] the flight's blocks out` → `the flight: … boards` 10 s apart). The isle (z −1164) ranks near on a
+     castle checkpoint, so the black waited on it — and a game walking past −700 paid it too. Now `vRayDownY(meshes, x, y, z, far)`:
+     each mesh's world triangles bucketed in half-metre xz cells once (`vRayGrid`, a WeakMap, rebuilt when the position attribute's
+     `version` moves), the raycaster's side culling (front/back by the xz signed area × the matrix's determinant sign) and
+     nearest-first order. `index.html?isleRayCheck` runs the old raycasts beside it: 10,120 rays, 0 differing, the same 107 boards
+     (`tools/loadall.html&game=isleRayCheck` passes a query to the game). The isle's near job: 8.8 s → 1.7 s; what is left is
+     `isleFindInnerRock`'s upward rays (~1.4 s, it reads face normals — not converted).
+  2. **A warm step queued outside any parse got reach 0 — near — wherever its thing stood.** `unittex`, `castle gold` per creature
+     and `castle props` per castle: on a castle checkpoint twenty creatures and three castles' props, each new one resetting
+     `bootLeft`. `warmStepAt(name, fn, x, z)` ranks them by their distance from you on a checkpoint (`BOOT_NEAR + d` past 100 m).
+  Instruments: `warmDbgS().nearRun` (`bwNearRun`: the near parse running and for how long) and a console line `slow near job
+  <file> <ms>` for any near job over 400 ms. Tried and reverted: ranking a castle load's non-castle files far (no clear gain).
+- `loadtime.sh` does NOT wait for another headless Chrome (probe.sh does): chain them behind `pgrep -qf -- "--headless=ne[w]"`
+  (the bracket keeps the pattern from matching its own command line).

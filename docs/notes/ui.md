@@ -1825,3 +1825,15 @@ carries the state. Probe `phoneVm` draws both through the game's own `iosScreen`
 "make shooting the merchant have the same reaction as hitting him": a round went through him as through air. `traderShot(o, d, far)`
 tests the line against the same column the blade's test uses (`traderStrike`, 0.36 m round him, his feet to his height), up to what the
 round met first; the .44's pass 0 and each pellet of the sawn-off ask it, and he is struck once (`traderStruck`): the line, then the gun.
+
+## 2026-12-12 — every merchant (the lighthouse's too)
+The owner: "make all merchant able to kill you with the dialog like i said if you attack them". The third of him, at the lighthouse's
+door (`trader3World`, 2026-11-19), was in none of the tests: a blade (`traderStrike`), a round (`traderShot`) and a boot (the kick's
+own merchant test in `kickStrike`) each looped `[1, 2]`. Now `TRADER_PLACES` [1, 2, 3], `traderW(which)` (1 the beach's, 2 the
+castle's, 3 the lighthouse's), `traderHitOf(which)` (the lighthouse's hit group kept on `trader3World.userData.hit`), and
+`traderShown(W)` (placed and every ancestor visible — the lighthouse's man exists only once the island is in). The draw carries the
+live rig into a baked man's place for 2 and 3 alike (`traderArmAim`). Probe `tools/trader3.js` (dev off, on the island): first blow →
+his card ("Trader"), second → the gun from the rig in his place, the death card 1.62 s later.
+TRAP, mine: a blanket replace of `which === 2 ? trader2World : traderWorld` with `traderW(which)` also rewrote the inside of
+`traderW` itself — it called itself, and the first blow on any merchant threw "Maximum call stack size exceeded". Replace before
+defining the helper, or exclude its own line.

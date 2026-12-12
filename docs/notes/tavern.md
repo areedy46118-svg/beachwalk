@@ -1570,3 +1570,63 @@ TABLES AND CHAIRS IN THE TAVERN PHYSICS AND LOOK NOW THAT WE HAVE JOLT IN PLACE"
   is on it) and a chair's footprint (`0.26 + r/2`, not a carried one). After 30 frames: 0.08 m into a table at worst, 0.03 into a chair.
 - **Blood out of the window**: `bloodFloorAt` asks `tavFloorOut` in the tavern; `bloodInSea` refuses a stamp over the yard's sea
   (`tools/tavbloodout.js`: 1,486 refused, 533 on the ground).
+
+## 2026-12-12 — the hall in the keep's storm light; the window's bay; nothing of the scan past the wall
+
+The owner: "make the tavern windows better represent THE outside light AND SCENE we changed the atmosphere a little. in the second
+screenshot make that tunnel make sense when seeing it from a window maybe hide it with a stone wall or something but make it seamless
+and unnoticeable." (His stills: the hall looking up at the high grated windows, shafts and haze violet; and from the window's rail
+looking left, a stone archway and flags past the window's pier with a violet wedge over it, and a grey bar with a glow overhead.)
+- **The light**: the keep went from a violet dusk to a storm on 2026-11-30 (keep.md: slate fog, a cold silver moon). The hall still
+  carried the violet in about a dozen colours: `TAV_FOG` 0x170d18 → 0x121518; the shaft's colour, the high windows' sky (slate and
+  silver), the floor pools and their shimmer, the dust, the vault haze, `tavLightU.uAmb` (0.028, 0.031, 0.038) and `uMoonC` (0.78, 0.84,
+  0.98), and the keep's copy behind the window (`buildTavKeepOutside`'s twin tint 0.74, 0.78, 0.86). The window's sky and sea are the
+  keep's own shaders, shared, so they already matched.
+- **THE "TUNNEL" IS THE HALL'S OWN CORNER.** Hall-only rays (`tools/tavarchside.js`, raycast restored, the keep's copy hidden) from the
+  rail looking left: the archway is the hall's LEFT side wall (x ≈ -7.9, `FrontSide_13`), its flags and the vault over it — seen past
+  the window's narrow left pier beside the sea, it read as a passage outside. (`tools/tavplan.js`: the walk's floor runs x -8..1 and
+  ends at z -13; the meshes' bounds out to z -24.6 are the old alcove's remains, not a wing.) The rays that hit the keep's copy 1 m
+  away were its sky dome, BackSide, invisible from there.
+- **The bay — REVERTED the same day** (the owner: "put the tunnel back the way it was in the tavern"). It was a stone wall each side of
+  the opening carrying its piers 1.2 m in (z -12.80 to -11.60) and up to 6 m, non-ghost (`tavWindowBay`); it hid the corner and he
+  wanted the corner. Removed whole; the hall's corner shows past the left pier as before.
+- **The grey bar** was the roof's ridge beam running the building's length and 11 m out past the end wall, with the moon's glare at
+  its tip (`tools/tavoutside.js`: `FrontSide_1`, 13 faces past -13.78 by their middles; cutting by a face's middle left its long faces,
+  whose middles are indoors). Now every corner of the hall's own (non-ghost) meshes past z -13.52 is pulled back onto -13.52, inside
+  the wall's thickness behind the stone face (-13.58), and any face whose middle is past -13.78 is cut. `window.__tavNoClip`
+  (a probe's) builds without them.
+- **The clip flattened the ring's bore — fixed the same day** (the owner, of the jars and the ring: "put this back to how it was with
+  the tunnel"). The bore runs on out past the end wall (x -13.8 to -11.7, to z -24.6), and the pull-back onto z -13.52 took every corner
+  of it too: the tunnel folded into the wall's plane and the jars and the ring stood in the open at its far end, a pale stepped hole. Both
+  the face cut and the pull-back now leave x under -9.5 alone (`lx > -9.5`); the bore stands to its end wall again, the jars at 7.240 on
+  its floor at 7.223, the ring between them. `tools/boreend.js` comes in as he does (the keep, then the door) and lists what the line
+  down the bore meets, with stills hiding each suspect in turn.
+- **The pale box and the three columns at the bore's end are NOT the window's work**: they are `DROP_SHINE` (every dropped thing's
+  glint, through-mark and beacon column, since 2026-10-14). The glint sprite (depth-tested, 2 m) shows as a hard-edged pale box filling
+  the bore's section — the same in the committed main.js (`boreend.js` run from a tree with `git show HEAD:main.js`, symlinks for the
+  rest). Not the fog (off: same), not the map (a fresh radial map: same). Hidden, the end is dark and blind. Left as it was; why a radial
+  sprite draws square there is open.
+- The sill: since 2026-11-28 (another session, the owner's "make it so i cant fall out the tavern window but can walk to the edge and
+  look down") `TAV_WIN_FALL` false holds you at `edge + 0.15` (-13.40) — `tools/tavsill.js`'s "off the lip" now ends on the sill by
+  design. The window kick unchanged: out at 0.45 s, on the rock 6.2 m down, still.
+- Not changed: a row of small red marks on the facade over the window outside (seen only from out there, before these changes too).
+- Probes: `tools/tavview.js` (`&ray=`, `&out=1`), `tools/tavarchside.js`, `tools/tavoutside.js`, `tools/tavplan.js`.
+- **The high windows** (the owner: "make sure the ceiling tavern windows look good too they should look real and seamless"):
+  - The glass showed a painted gradient. Now it samples the keep's real sky: `tavVistaCapture` takes a SECOND cube (192², `tavSkyRT`)
+    from 60 m over the keep (the first, beside its wall, shows the keep's own wall above — wrong for a roof light), `tavVistaU.uSky` /
+    `uHaveSky`, read in the glass along your line of sight turned into the keep's frame `(-z, y, x)`, through each quarry's wobble;
+    the moon's glow up the beam kept faint over it. The painted sky remains for a hall entered without the capture.
+  - THE PALE WEDGE WITH A HARD EDGE in every skylight was the moon SHAFT, not the glass (`tools/tavsky.js` hides each layer: the shaft
+    renderOrder 5, glass 1, halo 3, pool 2). Its box began at the skylight, and on the sloping vault its top end stood above the
+    ceiling; the depth test hid its far faces there, and where it crossed the vault drew a straight edge over the glass. The box now
+    begins `Z0` (≤ 1.2 m, 12 % of its length) down the beam, `uZ0` in its march; its sides fade over their last 30 % and it comes up
+    over 18 % of its length.
+  - The glass mesh's corners are cast up onto the vault with a 7 m reach (was 4), and a corner whose cast misses takes its hit
+    neighbours' distance (it fell back to the flat plane through the skylight — behind the vault where it curves). Kept though it was
+    not the wedge's cause.
+  - GLSL TRAP: a comment inside a shader string is inside a JS template literal — a backtick in it ends the string (it broke main.js
+    for a minute). Shader comments: names without backticks.
+- **"not flickering textures"**: `tools/tavflick.js` renders each view (the window from the hall, the rail left/right, the sill
+  up/left/right, the facade near and far, a skylight), nudges the camera 2-3 mm twice and marks every pixel that changed by more than
+  a fifth. Every view under 0.1 % (9-107 px of 129,600), all on high-contrast edges — no clumps, no faces fighting. The keep's maps are
+  mipmapped (`retroTex`: nearest-mipmap-nearest), so the window view does not shimmer at distance.

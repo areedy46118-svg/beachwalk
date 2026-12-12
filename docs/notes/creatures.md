@@ -4435,3 +4435,45 @@ through six pushes). `tools/ragsit.js &n=20&secs=12` (men kicked dead at the fir
   kind killed by mace and kick on the open beach, the worst bone and the skin's span). A knocked-down man rises from the ragdoll's pose, so
   he stood stretched. Now only a bone whose parent is itself one of the ragdoll's (`jr.segs`) is held: spans 1.6-2.45 m (lying, arms out),
   Elvédor's arm still held (4.06x, `elvragdead`), suite blows/sand/pavilion/bodies-props pass.
+
+## The well man's new moves (2026-12-12, the owner: "do 1 2 4 5 for the well guy make it good. no roar")
+
+- **The pack.** `tools/well_moves.py` → `assets/well-moves.json` (gzipped, 15 clips, 147 KB): skrim's walkL/R/B → `strafeL`/`strafeR`/
+  `walkBack`; skrim's small hits → `wHitF/B/L/R` (made ADDITIVE at load, kept in `u.wFlinch`, outside `u.clips` — `mutPlay` fades
+  every action in `u.clips`, so a flinch stored there would kill the swing it lands on); skrim's big hits → `wBigF/B/L/R`; the demon's
+  zAtk/zAtkB → `wRake`/`wRakeB`; the demon's stumble (frames 9–60) → `wStumble`; the knight's kJump → `wPounce`. Laid one clip per
+  `bwTurn()` by `wellMovesClips(u, m)` (dress, after `mutInjClips`); `measureGaits` re-run for the three gaits; `u.wellMoved` gates
+  every new branch so the fight is the old one until the pack is on him. He is `natural`: reset `_nat` and `u.natDone` after
+  replacing clips or the old wind stays.
+- **Back clips must be named `…Back` / `…WalkB`** — `(WalkB|Back)$` is how a gait is known to be backwards; `back`/`backRun` were not.
+- **Contacts measured on HIS rig, not the pack's marks** (`tools/wellmoves.js`, hand furthest forward): wRake 0.60 (pack said 0.545),
+  wRakeB 0.74 (pack said 0.333 — the start of the raise; the clip is a two-handed overhead slam, so limbs [0,1]).
+- **The pounce.** kJump on his rig carried the hips 1.5 m up, over your head: the rise is scaled to 0.6 along `R.hipUp` (the hip
+  track's up is not its y in the parent's frame — scale along the measured axis). `A.air` is recomputed from the take-off fraction
+  (`WELL_POUNCE_UP/HIT`) each time it is picked, since `naturalSwings` rewrites the wind. `wellPounceTick`: the landing thuds
+  (`sfxKillThud`, trauma, `spawnPuffs` — there is no `puffSand`); a whiff past wind+strike stumbles him for `WELL_STUMBLE` 1.45 s
+  with the token released — that is the punish window.
+- **Hit reactions.** `mutBlowSide(u, from, mine)`: behind is by position; in front it is the cut's lateral `u.blow.d` (his left is
+  (cos ry, 0, −sin ry)). Light blows absorbed by poise play the side's additive flinch (`wellFlinch`, ticked in `mutAnim` before
+  the mixer). `heavyBreak` makes any heavy blow break poise → `wBig<side>` at `rk` ×5.7 heavy / ×4.0 (≈1.0 s / 0.7 s; at ×3.2 the
+  1.4 s clip ran at 2.5× and read as a twitch).
+- **He never strafed**: the fight's circle is drawn only when he does NOT want to swing, and with his aggression that is never —
+  measured, 0 strafe frames in 30 s. Now, off the end of a string within 3.2 m: half the time a step back (`walkBack`, then
+  `backSwing` 'wA3'), most of the rest a 0.75–1.3 s circle to one side with `cool` held over it. After: 300 strafe frames, 65 back,
+  in 30 s.
+- **Stills of a creature at the well**: shoot from the sea side (−X). From +X the camera is inside the dune; up close the well's
+  posts hide him — move him 10 m down the sand for the sheet and put him back.
+
+### The well man "jumped through the floor and disappeared" (2026-12-12) — not reproduced; one real gap closed
+- Probed headless (`tools/wellmoves.js`, parts `pounce`, `hunt`, `hold`): six forced pounces from every side, a 150 s live fight
+  (dev off, 107 blows light and heavy, forced pounces, steps round the well and up the bank), his hold thrown and torn loose, the
+  old hop `wLeap`. His group never went under the sand (old hop dips 8 cm: the beach-ground ease in `updateMutant` fights
+  `wellManAir`'s hop, so it rises 0.19 m not 0.68), his hips never under 0.55 m, his body never more than 0.21 m off his origin.
+- `hunt`'s first run logged 13 s of `model.visible` false with the group visible: that was `cullUnitModels` — the probe's camera was
+  not looking at him. Keep the camera on him (`b.lookAt` on his hips each frame) or every frame off-screen reads as a vanish.
+- The real gap: `cullUnitModels`' second sphere (round the drawn hips, for a body drawn off its origin) looked for a bone named
+  `…Hips`; his is `hip_016_12`, so he only ever had the origin's sphere. It now also takes the kind's `rag.Character1_Hips` name.
+- `tools/wellcrank.js` stills: a probe that freezes the loop must set the well's ancestors `visible` itself (far-culled), or the
+  shot from under the roof is all sky.
+- **Probe-queue trap:** a waiter `while pgrep -f "x.sh"` run through the Bash tool matches ITS OWN zsh command line (the loop text
+  contains "x.sh"), so two waiters naming each other deadlock for hours. Chain probes in one script instead.

@@ -320,6 +320,7 @@ const ASSET_REACH = {
   'assets/smile.glb': 390,
   'assets/well.glb': 388,             // the well he stands over
   'assets/wellman.glb': 392,          // and what is at the bottom of it
+  'assets/well-moves.json': 392,      // and the moves he borrows (`wellMovesClips`)
   'assets/lighthouse-isle.glb': 1060 + BEACH_EXT,
   'assets/seagull.glb': 1060 + BEACH_EXT,         // and the gulls sitting on it (2026-11-29) // the lighthouse's island, behind the first castle
   'assets/mutant.glb': 610 + BEACH_EXT,
@@ -464,6 +465,8 @@ let bwParseChain = Promise.resolve(), bwParseChainFar = Promise.resolve();
  * gets on with it because there are no frames to spread over. */
 const bwChan = new MessageChannel();
 const bwTurnQ = [];
+let bwNearRun = null;   // (the near parse running now and since when: `__bw.warmDbgS`)
+let farmDressQ = Promise.resolve();   // (the farmers dressed a turn apart when their weapons land: `kind.waitFor`)
 bwChan.port1.onmessage = () => { const f = bwTurnQ.shift(); if (f) f(); };
 const bwTurn = () => new Promise((r) => {
   let done = false;
@@ -622,7 +625,7 @@ function bwParseLater(url, bufP, job, onError, urgent = false) {
     bwParsing++; if (near) bwParsingNear++;
     const fin = () => { bwParsing--; if (near) bwParsingNear--; };
     const run = () => job(buf, reach);
-    if (near) bwParseChain = bwParseChain.then(bwTurn).then(run).catch(() => {}).finally(fin);
+    if (near) bwParseChain = bwParseChain.then(bwTurn).then(() => { bwNearRun = [url, performance.now()]; return run(); }).catch(() => {}).finally(() => { if (bwNearRun && performance.now() - bwNearRun[1] > 400) console.info('[bw] slow near job ' + url.split('/').pop() + ' ' + Math.round(performance.now() - bwNearRun[1]) + ' ms'); bwNearRun = null; fin(); });
     else {
       // (asked at its turn, not when it arrived: a checkpoint's files are in before the restore has put you in a castle)
       const far = () => {
@@ -846,6 +849,17 @@ const WARM_REACH = { lh: 1180 + BEACH_EXT, pavilion: 300, wreck: 155, bunker: 33
  * rest is. The castles stand on the beach and keep the rule. */
 const WARM_ROOM_OWN = { keep: ['keep'], tav: ['tavern', 'keep'], uc: ['undercroft'], dojo: ['dojo'], cat: ['catacombs'], bunker: ['bunker'],
   whale: ['whale'], deep: ['deep'], sewer: ['sewer'], dun: ['dungeon'], thr: ['throne'], cel: ['cellar'] };
+/* (A WARM FOR SOMETHING STANDING SOMEWHERE IS AS NEAR AS IT IS — 2026-12-12, "fix castle loads": a step queued outside any parse
+ * took reach 0, so on a checkpoint every creature dressed anywhere — the castle's twenty, XIII's knights, their props — counted as
+ * near, and each new one reset the black's wait (`bootLeft`): a castle checkpoint held to the 30 s cap while they trickled in.
+ * On a checkpoint, one for a thing more than `BOOT_NEAR` from you is ranked by its distance, and is the far rest.) */
+function warmStepAt(name, fn, x, z) {
+  warmStep(name, fn);
+  const s = warmSteps[warmSteps.length - 1];
+  if (!BW_FROM || !s || s[1] !== fn || s[2] > BOOT_NEAR) return;
+  const d = Math.hypot(camera.position.x - x, camera.position.z - z);
+  if (d > BOOT_NEAR) s[2] = BOOT_NEAR + d;
+}
 function warmStep(name, fn) {
   const k = name.split(' ')[0], r = WARM_REACH[k];
   const own = BW_FROM && BW_FROM.room && WARM_ROOM_OWN[BW_FROM.room];
@@ -5265,9 +5279,14 @@ function lhSlateMaps() {
  * crown, a close dark turf with the dead grass of the year before in it.
  * Both tileable (the lattice noise repeats every 64 cells, so any scale that
  * divides 64 tiles exactly). */
-let _hlRock = null, _hlGrass = null;
-function hlRockMaps() {
-  if (_hlRock) return _hlRock;
+let _hlRock = null, _hlGrass = null, _hlRockG = null, _hlGrassG = null;
+/* (both drawn 32 rows a frame by a warm step — 2026-12-12, before the playtest: whole, the two were ONE ~200 ms frame two seconds
+ * after you could first move (`tools/loadall.sh &prof=1`, the keep's look maps). The same pixels in the same order; asked for
+ * outright, either is finished there and then, from wherever the paced one had got to.) */
+function hlRockMaps() { if (_hlRock) return _hlRock; const g = _hlRockG || (_hlRockG = hlRockGen()); while (!g.next().done) { /* whole */ } _hlRockG = null; return _hlRock; }
+function hlGrassMaps() { if (_hlGrass) return _hlGrass; const g = _hlGrassG || (_hlGrassG = hlGrassGen()); while (!g.next().done) { /* whole */ } _hlGrassG = null; return _hlGrass; }
+function* hlRockGen() {
+  if (_hlRock) return;
   const S = 512, [cc, g] = lhCanvas(S, S), [hc, hg] = lhCanvas(S, S), nz = artNoise2(5501), nz2 = artNoise2(5502);
   const img = g.createImageData(S, S), him = hg.createImageData(S, S), d = img.data, hd = him.data;
   // a cellular field: the nearest of a jittered lattice of points, tiled
@@ -5276,7 +5295,7 @@ function hlRockMaps() {
   /* (the nearest two points are always among the 5 × 5 cells round the pixel's own — a point a lattice cell jittered inside it: the
    * same map, pixel for pixel, at a quarter of the search; 177 → 41 ms, 2026-12-11, when the keep's look began to ask for it at its load) */
   const PX = pts.map((p) => p[0]), PY = pts.map((p) => p[1]), PS = pts.map((p) => p[2]);
-  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+  for (let py = 0; py < S; py++) { if (py && !(py & 31)) yield 0; for (let px = 0; px < S; px++) {
     const u = px / S, v = py / S, ci = Math.floor(u * N), cj = Math.floor(v * N);
     let d1 = 9, d2 = 9, id = 0;
     for (let dj = -2; dj <= 2; dj++) { const rj = ((cj + dj + N) % N) * N;
@@ -5290,23 +5309,25 @@ function hlRockMaps() {
     d[o] = (124 * k + 150 * lich) | 0; d[o + 1] = (126 * k + 140 * lich) | 0; d[o + 2] = (130 * k + 70 * lich) | 0; d[o + 3] = 255;
     const h = 128 + (id - 0.5) * 60 * crack + (n - 0.5) * 30 - (1 - crack) * 40;
     hd[o] = hd[o + 1] = hd[o + 2] = h; hd[o + 3] = 255;
-  }
+  } }
+  yield 0;
   g.putImageData(img, 0, 0); hg.putImageData(him, 0, 0);
   const map = new THREE.CanvasTexture(cc); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4;
   const normalMap = artNormalFrom(hc, 4.5); normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   return (_hlRock = { map, normalMap });
 }
-function hlGrassMaps() {
-  if (_hlGrass) return _hlGrass;
+function* hlGrassGen() {
+  if (_hlGrass) return;
   const S = 512, [cc, g] = lhCanvas(S, S), [hc, hg] = lhCanvas(S, S), nz = artNoise2(5601), rnd = mulberry32(5602);
   const img = g.createImageData(S, S), him = hg.createImageData(S, S), d = img.data, hd = him.data;
-  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+  for (let py = 0; py < S; py++) { if (py && !(py & 31)) yield 0; for (let px = 0; px < S; px++) {
     const u = px / S, v = py / S, n = artFbm(nz, u * 8, v * 8, 4), m = artFbm(nz, u * 32 + 3, v * 32, 3), bare = Math.max(0, n - 0.66) * 3;
     const k = 0.62 + 0.5 * m;
     const o = (py * S + px) * 4;
     d[o] = (98 * k + 100 * bare) | 0; d[o + 1] = (108 * k + 92 * bare) | 0; d[o + 2] = (70 * k + 70 * bare) | 0; d[o + 3] = 255;
     hd[o] = hd[o + 1] = hd[o + 2] = 128 + (m - 0.5) * 50; hd[o + 3] = 255;
-  }
+  } }
+  yield 0;
   g.putImageData(img, 0, 0); hg.putImageData(him, 0, 0);
   // the dead stalks: short pale strokes, leaning the same way, as wind leaves them
   for (let i = 0; i < 2600; i++) {
@@ -19959,6 +19980,9 @@ function updateGlint(dt) {
   // and when the whole edge is out of shot, light the first part of the
   // tool below it that is not — it is still on the steel, and it is where
   // the eye is, which is the job
+  /* (but not on a haft that is WOOD — `glintHead`, the strong knight's hammer, 2026-12-12, "the glint is also wrong": its overhead is
+   * held with the head above the frame, and the light walked down onto the handle. Its light stays on the head, out of shot with it.) */
+  if (!placed && equipped && equipped.glintHead) { tipGlint.position.copy(_glintP); placed = true; }
   if (!placed) {
     toolMount.getWorldPosition(_glintC);
     for (let k = 1; k <= 6 && !placed; k++) {
@@ -20759,7 +20783,7 @@ const hammerItem = {
    * creature's hit-confirm scales by (`weaponHeft`, the mace's 1.4); `impactK` is the mace's own landing — the stop, the shake, the
    * lens, the dip, the kick in the arms — times that (`hammerImpact` adds its own on top); `waveK` the slam's ring wider and
    * sooner (`maceShockwave`). */
-  noLean: true, arcK: 1.45, slamArcK: 1.12, heft: 2.4, impactK: 1.6, waveK: 1.6, reachK: 1.12,
+  noLean: true, glintHead: true, arcK: 1.45, cockK: 0.62, slamArcK: 0.72, slamLiftK: 2.4, heft: 2.4, impactK: 1.6, waveK: 1.6, reachK: 1.12,
   use: () => toggleEquip(hammerItem),
 };
 // a few steps past the drain (DRAIN_X / DRAIN_Z are declared much further
@@ -22987,7 +23011,7 @@ function maceSlamTrack(out, p, W, P) {
      * in so it hangs and then drops */
     const st = (p - W) / (S - W);
     for (let i = 0; i < 6; i++) _maceA[i] = _poseA[i];
-    const lk = 0.12 * ((equipped && equipped.slamArcK) || 1) ** 2;
+    const lk = 0.12 * ((equipped && equipped.slamLiftK) || ((equipped && equipped.slamArcK) || 1) ** 2);   /* (the hammer's: held lower for the glint, flung back further as it goes — `slamLiftK`) */
     if (st < 0.22) { const k = Math.sin((st / 0.22) * Math.PI * 0.5); poseMix(out, _poseA, _poseA, 0); out[0] += lk * k; out[1] += 0.03 * k; return out; }
     const u = (st - 0.22) / 0.78; _maceA[0] += lk; _maceA[1] += 0.03;
     return poseMix(out, _maceA, _maceL, u * u * u * (0.4 + 0.6 * u));
@@ -23078,7 +23102,13 @@ function maceCrush(out, which, P, d) {
    * out of the frame for the whole charge, so the glint (`updateGlint`, which walks the lip and then the haft for the first point in
    * shot) sat on the handle. Now only the roll — the turn about the vertical — is widened, a little behind (the head kept in shot for
    * the glint) and the most on the way out: one plane, one turn.) */
-  if (ak !== 1 && which !== 1) { const M = MACE_MK[k]; out[3] = M[3] + (out[3] - M[3]) * (which === 0 ? 1 + (ak - 1) * 0.3 : ak); }
+  if (ak !== 1 && which === 2) { const M = MACE_MK[k]; out[3] = M[3] + (out[3] - M[3]) * ak; }
+  /* (and the hammer's cock drawn in toward the blow, `cockK`: held a hand's breadth off the butt its head is 1.6 times the mace's
+   * from the hand, and on the mace's cock it sat off the top right of the frame through the whole charge (measured 1.53, 1.48
+   * on the screen) — so the charge's glint, which wants a point of the head in shot, lit nothing of it. Drawn in, the head is
+   * held at the frame's corner, in shot; the swing still goes out wide on the far side.) */
+  const ck = equipped && equipped.cockK;
+  if (ck && which === 0) { const M = MACE_MK[k]; for (let i = 0; i < 6; i++) out[i] = M[i] + (out[i] - M[i]) * ck; }
   return out;
 }
 /* THE MACE IS NOT PUT BACK; IT SWINGS BACK (2026-11-16, the owner: "you didn't even change anything with the mace … when you
@@ -25847,7 +25877,11 @@ function cullUnitModels() {
      * root-motion leap and dash (`dkRootMotion`), a rise, a shove — can stand on screen while that sphere is off it: the model hidden in
      * plain view. A second sphere round his hips bone, where the body is drawn (last frame's matrix), and hidden only if neither shows.) */
     if (!see) {
-      const hb = u.cullHips !== undefined ? u.cullHips : (u.cullHips = (() => { let f = null; m.traverse((o) => { if (!f && o.isBone && /Hips$/.test(o.name)) f = o; }); return f; })());
+      /* (and a rig whose hips are not called "Hips" — the well man's are `hip_016_12`, named in his ragdoll map — 2026-12-12, the
+       * owner: "the well guy jumped thrpugh the floor and dissapeared": his pounce draws his body metres off his origin, and with no
+       * hips found he had only the origin's sphere) */
+      const hn = u.kind.rag && u.kind.rag.Character1_Hips;
+      const hb = u.cullHips !== undefined ? u.cullHips : (u.cullHips = (() => { let f = null; m.traverse((o) => { if (!f && o.isBone && (/Hips$/.test(o.name) || o.name === hn)) f = o; }); return f; })());
       if (hb) { hb.getWorldPosition(_cuS.center); _cuS.radius = h * 0.9 + 1.2; see = _cuF.intersectsSphere(_cuS); }
     }
     m.visible = see;
@@ -33163,6 +33197,8 @@ function updateDialogCam(dt) {
   }
 }
 
+// (the probes: what each part of the lens's want is, `updateDialogCam`)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { warmDbgS: () => ({ nearRun: bwNearRun ? bwNearRun[0].split('/').pop() + ' for ' + Math.round(performance.now() - bwNearRun[1]) + ' ms' : null, steps: warmSteps.slice(0, 12).map((s) => s[0] + '@' + Math.round(s[2])), nSteps: warmSteps.length, BOOT_NEAR, nearPend: bwNearPending(), openNear: bwOpenNear, parsingNear: bwParsingNear, waitingNear: bwWaiting.filter((j) => j.reach <= BOOT_NEAR).map((j) => j.url.split('/').pop()), intro: Math.round(introHoldUntil - performance.now()), block: !!warmBlock, held: bwCastleHeld.map((f) => String(f.url).split('/').pop()), bg: bgLoadMode }), wellStruggleS: () => wellStruggle(), lensPartsS: () => ({ mutCutFov, packFov: packCut ? packFov : 0, tmpCut: !!tmpCut, keyCut: !!keyCut, thrCut: !!thrCut, crabCut: !!crabCut, wbFareCut: !!wbFareCut, peeking, hjCut: !!hjCut, dialogOpen, cineHold, dialogFov, fovKick: +fovKick.toFixed(1), speedFov: +speedFov.toFixed(1), magAim: +magAim.toFixed(2), fov: +camera.fov.toFixed(1) }) }));
 // ------------------------------------------------------------------
 // Ambient audio
 // ------------------------------------------------------------------
@@ -36631,8 +36667,8 @@ function kickStrike() {
   }
   /* THE MERCHANT (2026-11-26, the owner: "make kicking the merchant count as a real hit"): within reach in front, either of him,
    * the blow is his as a swing's is (`traderStruck`: the line, then the gun). */
-  if (!(TRADER_RAGE.busy || dying || inRoom())) for (const which of [1, 2]) {
-    const W0 = which === 2 ? trader2World : traderWorld; W0.getWorldPosition(_trA);
+  if (!(TRADER_RAGE.busy || dying || inRoom())) for (const which of TRADER_PLACES) {   // (all three: the lighthouse's too, 2026-12-12)
+    const W0 = traderW(which); if (!traderShown(W0)) continue; W0.getWorldPosition(_trA);
     const dx = _trA.x - c.x, dz = _trA.z - c.z, d = Math.hypot(dx, dz);
     if (d > KICK_REACH + 0.5 || Math.abs(_trA.y - feet) > 1.2 || ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.55 && d > 0.6)) continue;
     traderStruck(which, _kkC.set(_trA.x, _trA.y + 0.9, _trA.z)); sfxKickHit(1); addTrauma(0.3); KICK.lastTrader = which; return;
@@ -38159,7 +38195,7 @@ farProps.push({ obj: shipwreck, z: SHIP_Z, d: 240 });
  * gear, the head, the catch, the door — has been built */
 warmStep('wreck merge', () => { bakeStatic(shipwreck); collectDetail(shipwreck); });
 // (and her planking as drawn, as Jolt's static mesh: the eye's guard aboard — `jphShipBuild`, `shipEyeGuard`)
-warmStep('wreck physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('wreck physics mesh', () => { if (JPH.J) jphShipBuild(); }); warmStep('wreck physics bodies', () => { try { jphWarmRag(); } catch (e) { /* */ } }); });
+warmStep('wreck physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('wreck physics mesh', function shipSlice() { if (!jphShipStep()) warmStep('wreck physics mesh', shipSlice); }); warmStep('wreck physics bodies', () => { try { jphWarmRag(); } catch (e) { /* */ } }); });
 /* ---- FINE DETAIL IS DRAWN ONLY WHERE IT CAN BE SEEN. What the merge cannot
  * take is everything somebody holds — the helm's spokes, the lantern, the
  * fittings of the hold — and it was a hundred separate draws seen from the
@@ -44791,15 +44827,20 @@ function updateSnorkLaugh(dt) {
   const L = snorkLaugh;
   // only while he is still down there on his own: once something you threw has brought him up, he is not laughing to himself any more
   const idle = !snorkMet || snorkKey.state > 0 && !snorkKey.fly;   // alone again once the key is thrown
-  const near = idle && !inRoom() && !dialogOpen && Math.hypot(camera.position.x - CAMP_X, camera.position.z - CAMP_Z) < SNORK_LAUGH_NEAR;
+  /* (NEAR HIM TOO, AND THE FIRST ONE AT ONCE — 2026-12-12, the owner: "make sure the snorkel guy laughs i sometimes dont hear it when
+   * passing". Near was the towel's 16 m, and the towel is twenty metres up the sand from him: walked along the waterline, or at a
+   * run, that is two to five seconds of beach, and a visit's first laugh waited 2-4.5 s for it — so it was often never heard.
+   * Within 16 m of the towel or 20 of him, and the first laugh of a visit comes within a second.) */
+  const dCamp = Math.hypot(camera.position.x - CAMP_X, camera.position.z - CAMP_Z);
+  const near = idle && !inRoom() && !dialogOpen && (dCamp < SNORK_LAUGH_NEAR || Math.hypot(camera.position.x - SNORK_X, camera.position.z - SNORK_Z) < SNORK_LAUGH_NEAR + 4);
   if (!snorkFirstLaughed && near && snorkSprite.visible && Math.abs(camera.position.x - CAMP_X) < 1.2 && Math.abs(camera.position.z - CAMP_Z) < 0.75) {
     snorkFirstLaughed = true;
     L.here = true; L.left = Math.max(L.left, 3); L.next = 0.001;      // now, on the towel
   }
   if (near && !L.here) {                       // arriving at the towel: a few seconds, then the first
     L.here = true; L.left = 6 + ((Math.random() * 3) | 0);   // six to eight a visit (three or four until 2026-12-10, the owner: "make snorkelers laugh a little more frequent")
-    if (L.next < 0) L.next = 2 + Math.random() * 2.5;
-  } else if (!near && L.here && Math.hypot(camera.position.x - CAMP_X, camera.position.z - CAMP_Z) > SNORK_LAUGH_NEAR + 12) {
+    if (L.next < 0) L.next = 0.4 + Math.random() * 0.6;
+  } else if (!near && L.here && dCamp > SNORK_LAUGH_NEAR + 12 && Math.hypot(camera.position.x - SNORK_X, camera.position.z - SNORK_Z) > SNORK_LAUGH_NEAR + 16) {
     L.here = false; L.next = -1;               // walked away: the next visit starts over
   }
   if (L.t >= 0) {                              // laughing: the lift and the splashes follow the laugh
@@ -47521,6 +47562,7 @@ function mutAnim(u, dt, moving) {
     for (const a of m._actions) if (m._isActiveAction(a)) tw += a.getEffectiveWeight();
     if (tw < 0.6) { u.cur.stopFading(); u.cur.enabled = true; u.cur.setEffectiveWeight(1); }
   }
+  if (u.wFlinchOn) wellFlinchTick(u);              // (the well man's flinch over the rest: `wellFlinch`)
   u.mixer.update(u.st.impF > 0 ? dt * 0.06 : dt);   // (a blow stopped in you holds its pose a beat: `impF`)
   if (u.kind.postMix) u.kind.postMix(u, dt);          // (a kind's own last word on the pose the mixer left: Elvédor's idle, `elvIdleUpright`)
 }
@@ -47836,6 +47878,7 @@ function dressMutant(u, gltf) {
    * the clips it returns are actions like any other. */
   if (u.kind.author) for (const c of u.kind.author(u, m, gltf)) u.clips[c.name] = u.mixer.clipAction(c);
   if (u.kind.flee) mutInjClips(u, m);
+  if (u.kind.wellMoves) wellMovesClips(u, m);
   // the windows cut out of a longer clip, under the names the table uses
   for (const [src, name, t0, t1] of (u.kind.slice || [])) {
     const from = gltf.animations.find((c) => c.name === src);
@@ -47916,7 +47959,7 @@ function dressMutant(u, gltf) {
    * compiled when they were made, but their 32 maps went up to the card on the frame they were first drawn. Once a kind, as a warm step.) */
   const UTW = _unitTexWarmed || (_unitTexWarmed = new Set());
   if (!UTW.has(u.kindName || u.kind.glb)) { UTW.add(u.kindName || u.kind.glb); const M = u.model;
-    warmStep('unittex ' + (u.kindName || ''), () => { for (const t of texturesUnder(M)) { try { renderer.initTexture(t); } catch (e) { /* on first sight instead */ } } }); }
+    warmStepAt('unittex ' + (u.kindName || ''), () => { for (const t of texturesUnder(M)) { try { renderer.initTexture(t); } catch (e) { /* on first sight instead */ } } }, u.g.position.x, u.g.position.z); }
   /* AND ONLY NOW IS IT WORTH WARMING. `u.model` is set on the FIRST line of
    * this function, so anything that waits on it can run while the materials
    * are still the ones `parse` handed over — cloned, re-tinted, re-mapped and
@@ -47929,7 +47972,7 @@ function dressMutant(u, gltf) {
    * immobilized it felt sloppy". Watched on the real loop (`tools/autoplay.js`): the gold on a farmer was followed by a 321 ms frame —
    * his outline's programs on his own meshes and his shards' two-sided clones (`glassWarmFor`) compiled then, and a browser with no
    * parallel compile blocks on it. Once a kind, a castle man's shells and glass are built, compiled and put away as a warm step.) */
-  if ((u.kind.fortBody || u.kind.c13Body || u.kind.thrBody) && !fxWarmedKinds.has(u.kindName)) { fxWarmedKinds.add(u.kindName); warmStep('castle gold ' + u.kindName, () => fxWarmUnit(u)); }
+  if ((u.kind.fortBody || u.kind.c13Body || u.kind.thrBody) && !fxWarmedKinds.has(u.kindName)) { fxWarmedKinds.add(u.kindName); warmStepAt('castle gold ' + u.kindName, () => fxWarmUnit(u), u.g.position.x, u.g.position.z); }
 }
 const fxWarmedKinds = new Set();
 var _unitTexWarmed = null;   // (a `var`, made on first use: a body can be dressed before this line is read)
@@ -48079,7 +48122,10 @@ function makeMutant(x, z, kindName, y = 0) {
         const dress = () => bwSpan('dress ' + src.split('/').pop(), () => dressMutant(u, gltf));
         /* (a file of its own it is dressed with — the farmers' weapons, `farmWeaponsLoad` — waited for OUTSIDE this chain: that file
          * parses on the same one chain, behind this, and a dress that held the chain for it never came: 2026-11-23, 20 men, 0 bodies) */
-        if (u.kind.waitFor) { u.kind.waitFor(u).then(dress, dress); return null; }
+        /* (and when that file lands they are dressed a turn apart, not all on its frame — 2026-12-12, before the playtest: loaded
+         * at z −600 the farmers waiting on their weapons were dressed together, one 212–392 ms frame six seconds after you could move;
+         * `tools/loadall.sh &prof=1`) */
+        if (u.kind.waitFor) { const one = () => { farmDressQ = farmDressQ.then(() => bwTurn()).then(dress).catch(() => {}); }; u.kind.waitFor(u).then(one, one); return null; }
         return dress();
       });
   }, undefined, urgent);
@@ -49360,7 +49406,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
      * whole branch, so reading the tell is the one thing that opens him up
      * on demand, which is exactly what a parry should be worth. */
     u.st.poiseT = 0;
-    u.st.poise = (u.st.poise ?? u.kind.poise) - (light ? 1 : 3);
+    u.st.poise = (u.st.poise ?? u.kind.poise) - (light ? 1 : (u.kind.heavyBreak ? Infinity : 3));   // (`heavyBreak`: a heavy or a slam always staggers him — the well man, 2026-12-12)
     if (u.st.poise > 0) {
       u.st.hp -= dmg;
       if (u.st.hp <= 0) { u.st.killP = P; u.st.killOh = OH; u.st.killGore = toolGore(); u.st.killBloody = bloodHeld(); maceMark(u, mine); u.st.hpBefore = u.st.hp + dmg; killMutant(u); return true; }
@@ -49371,6 +49417,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
        * times the blood, thrown from the height the blade landed and along
        * the swing, and a stain under him where it falls. */
       flashMats(u.g); sfxMutHit(u.kind.voice);
+      if (u.kind.flinchSide) wellFlinch(u, mutBlowSide(u, from, mine));   // (rocked from the side it came from, on top of what he is doing)
       const BK = (mine && isBlade() ? (bloodHeld() ? 3.0 : 1.8) : 1) * (u.kind.bloodK || 1);       // a blade OPENS him, and the Bloody Blade most of all; a kind may bleed more
       bleedMutant(u, Math.round((22 + P * 14) * BK), 0.55 + P * 0.35);
       mine && bossHit(P, light ? false : true, true);
@@ -49441,6 +49488,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
   const committed = u.st.atk >= 0 && u.st.atk > A.wind * 0.55 && u.st.atk < A.wind + A.strike;
   if (!poiseBroke && committed && P < MUT_HEAVY && !OH) {
     flashMats(u.g); sfxMutHit(u.kind.voice); bleedMutant(u, 5, 0.3); mine && addTrauma(0.22);
+    if (u.kind.flinchSide) wellFlinch(u, mutBlowSide(u, from, mine));
     if (mine) camera.getWorldDirection(_hitC); else _hitC.copy(_hitFrom); sprayBlood(u.g.position.x, u.g.position.y + u.kind.h * 0.55, u.g.position.z, _hitC.x, _hitC.z, 8, 0.8);
     return false;
   }
@@ -49532,7 +49580,11 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
    * actually came at his back. */
   u.st.hitClip = null; u.st.hitFull = false;
   let rk = (u.kind.recoilK || 1);
-  if (u.clips && u.clips.hitBig) {
+  /* (BY THE SIDE IT CAME FROM — `flinchSide`, the well man, 2026-12-12: "hit reactions by side; stagger on heavies". The stagger
+   * is the large reaction from that side, and a heavy's runs half as long again as one his poise ran out under.) */
+  const _fs = u.kind.flinchSide && u.clips ? 'wBig' + mutBlowSide(u, from, mine) : null;
+  if (_fs && u.clips[_fs] && u.wellMoved) { u.st.hitClip = _fs; u.st.hitFull = true; rk *= heavyBlow ? 5.7 : 4.0; }   // (about 1.0 s and 0.7: at 0.56 the 1.4 s reaction went by at two and a half times its speed)
+  else if (u.clips && u.clips.hitBig) {
     const fwd = _flinchF.set(0, 0, 1).applyQuaternion(u.g.quaternion);
     if (mine) camera.getWorldDirection(_flinchD); else _flinchD.copy(_hitFrom);
     const fromBehind = (fwd.x * _flinchD.x + fwd.z * _flinchD.z) > 0.45;
@@ -52973,7 +53025,7 @@ function ragCut(u, boneName) {
  * velocity it still had, and a body already "done" went straight back to sleep a frame later with that velocity kept —
  * so hacking at one ratcheted it up into the air and left it hanging there. Now a blow first stills the body, then
  * gives it one capped velocity (`seed`), and a settled body is let settle again. */
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { ragHit: (u, q, P, x, z) => ragHit(u, q, P, x, z), mutRagdollS: (u, dx, dz, P) => mutRagdoll(u, dx, dz, P), worldDrawnHitS: (O, d, L, m) => worldDrawnHit(O, d, L, m), cpPlanterTopS: (P) => cpPlanterTop(P), fortBraziersS: () => fortBraziers, swallS: () => SWALL, shipIdxS: () => shipIdx && { meshes: shipIdx.meshes.size, tris: shipIdx.walls.mat.length }, shipBladeHitS: () => shipBladeHit(), digS: () => [digT, digImpacted, digPower], attackActionS: () => attackAction(), houseWorldS: () => houseWorld, elvHouseS: () => elvHouse, brazierJetS: (B, dx, dz) => { brazierTopple(B, dx, dz, 1); brazierJet(B, dx, dz); }, artImmobilizeS: (u) => artImmobilize(u), GLASSS: () => GLASS, solidRayS: (O, D, far) => { digRay.set(O, D); digRay.far = far; const t0 = performance.now(); const h = nearestSolidHit(); return { ms: performance.now() - t0, d: h ? +h.distance.toFixed(2) : null, s: h ? h.surface : null }; }, wreckS: () => shipwreck, dockS: () => dock, cpContactsS: (dt) => cpContacts(dt), cpTickS: (dt) => cpTick(dt), bladeS: () => blade, bzLogS: () => ({ log: fortLife && fortLife.bzLog, model: !!BZ_MODEL, settled: bzSettled }), bzSpotOkS: (x, z, i) => bzSpotOk(x, z, i), brazierToppleS: (B, dx, dz, k) => brazierTopple(B, dx, dz, k), keepWallNearS: (x, z, r, lo, hi) => keepWallNear(x, z, r, lo, hi, FORT_SITE), hurtMutantS: (u, d, P) => hurtMutant(u, d, P), cpBreakS: (P, sp, from) => cpBreak(P, sp, from), cpSiteDefsS: () => CP_SITE_DEFS, fortAnchorAvoidS: (x, z) => fortAnchorAvoid(x, z), cpFitsS: (D, kind, x, z, fy, yaw) => cpFits(D, kind, x, z, fy, yaw), fortGeoS: () => ({ K: FORT_K, gate: FORT_GATE, door: FORT_DOOR, X: FORT_X, Y: FORT_Y, Z: FORT_Z }), get RAG_FIXED() { return window.__ragVar ? 0 : 1; } }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { ragHit: (u, q, P, x, z) => ragHit(u, q, P, x, z), mutRagdollS: (u, dx, dz, P) => mutRagdoll(u, dx, dz, P), worldDrawnHitS: (O, d, L, m) => worldDrawnHit(O, d, L, m), cpPlanterTopS: (P) => cpPlanterTop(P), fortBraziersS: () => fortBraziers, swallS: () => SWALL, shipIdxS: () => shipIdx && { meshes: shipIdx.meshes.size, tris: shipIdx.walls.mat.length }, shipBladeHitS: () => shipBladeHit(), digSwingS: () => [digT, digImpacted, digPower], attackActionS: () => attackAction(), houseWorldS: () => houseWorld, elvHouseS: () => elvHouse, brazierJetS: (B, dx, dz) => { brazierTopple(B, dx, dz, 1); brazierJet(B, dx, dz); }, artImmobilizeS: (u) => artImmobilize(u), GLASSS: () => GLASS, solidRayS: (O, D, far) => { digRay.set(O, D); digRay.far = far; const t0 = performance.now(); const h = nearestSolidHit(); return { ms: performance.now() - t0, d: h ? +h.distance.toFixed(2) : null, s: h ? h.surface : null }; }, wreckS: () => shipwreck, dockS: () => dock, cpContactsS: (dt) => cpContacts(dt), cpTickS: (dt) => cpTick(dt), bladeS: () => blade, bzLogS: () => ({ log: fortLife && fortLife.bzLog, model: !!BZ_MODEL, settled: bzSettled }), bzSpotOkS: (x, z, i) => bzSpotOk(x, z, i), brazierToppleS: (B, dx, dz, k) => brazierTopple(B, dx, dz, k), keepWallNearS: (x, z, r, lo, hi) => keepWallNear(x, z, r, lo, hi, FORT_SITE), hurtMutantS: (u, d, P) => hurtMutant(u, d, P), cpBreakS: (P, sp, from) => cpBreak(P, sp, from), cpSiteDefsS: () => CP_SITE_DEFS, fortAnchorAvoidS: (x, z) => fortAnchorAvoid(x, z), cpFitsS: (D, kind, x, z, fy, yaw) => cpFits(D, kind, x, z, fy, yaw), fortGeoS: () => ({ K: FORT_K, gate: FORT_GATE, door: FORT_DOOR, X: FORT_X, Y: FORT_Y, Z: FORT_Z }), get RAG_FIXED() { return window.__ragVar ? 0 : 1; } }));
 function ragBlowStart(r) {
   r.asleep = false; r.hitN = (r.hitN || 0) + 1;   // (`hitN`: a probe's count of blows on this body)
   for (const o of r.parts) o.pp.copy(o.p);
@@ -54745,7 +54797,7 @@ function updateMutantUnit(u, dt) {
         u.st.back = 0;
         // only if it still has the turn — a step back is not a way round the token
         if (mutToken === u) {
-          const pick = (u.kind.use.attack4 && Math.random() < 0.7) ? 'attack4' : 'attack';
+          const pick = u.kind.backSwing || ((u.kind.use.attack4 && Math.random() < 0.7) ? 'attack4' : 'attack');   // (`backSwing`: the well man's own)
           u.st.swing = u.kind.use[pick] ? pick : Object.keys(u.kind.use)[0];
           u.st.atk = 0; u.st.chained = false; u.st.chainN = 0; u.st.wait = 0;
           sfxMutTell(dist, u.atk[u.st.swing].wind, u.kind.voice);
@@ -68641,7 +68693,7 @@ function trader3Try() {
   isleWorld.add(trader3World);
   const hit = new THREE.Mesh(new THREE.BoxGeometry(0.9, TRADER_H, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   hit.name = 'hitProxy'; hit.visible = false; hit.position.y = TRADER_H / 2;
-  const h = new THREE.Group(); h.add(hit); trader3World.add(h);
+  const h = new THREE.Group(); h.add(hit); trader3World.add(h); trader3World.userData.hit = h;
   addInteractable(h, 'Buy something', 'npc', { far: 5.0, when: () => !dialogOpen && !shopOpen && onIsle, onActivate: () => openShop(3) });
 }
 const traderHit = new THREE.Group();
@@ -68676,12 +68728,20 @@ addInteractable(trader2Hit, 'Buy something', 'npc', {
  * shot, and on the same frame as the crack the death card, no red, no fade, no fall (`playerExecuted`). He is the one
  * death dev mode does not stop: you asked for it twice. Not saved: a load forgives him. */
 const TRADER_RAGE = { n: 0, busy: false, gun: null, t: 0, which: 1 };
+/* (EVERY MERCHANT — 2026-12-12, the owner: "make all merchant able to kill you with the dialog like i said if you attack them". The
+ * third of him, at the lighthouse's door (`trader3World`, 2026-11-19), was never in the tests: a blade, a boot or a round went through
+ * him. All three places now, one temper: `traderW(which)` is the man, 1 the beach's, 2 the castle's, 3 the lighthouse's; the baked
+ * ones (2, 3) take the live rig for the draw, as the castle's always did.) */
+const TRADER_PLACES = [1, 2, 3];
+function traderW(which) { return which === 3 ? trader3World : which === 2 ? trader2World : traderWorld; }
+function traderHitOf(which) { return which === 3 ? trader3World.userData.hit : which === 2 ? trader2Hit : traderHit; }
+function traderShown(W) { if (!W || !W.parent) return false; for (let a = W; a && a !== scene; a = a.parent) if (!a.visible) return false; return true; }
 const _trA = new THREE.Vector3(), _trB = new THREE.Vector3();
 function traderStrike(P) {
   if (TRADER_RAGE.busy || dying || inRoom()) return false;
   aimRay(P);
-  for (const which of [1, 2]) {
-    const W = which === 2 ? trader2World : traderWorld;
+  for (const which of TRADER_PLACES) {
+    const W = traderW(which); if (!traderShown(W)) continue;
     W.getWorldPosition(_trA);
     const t = _trB.copy(_trA).sub(_aimO).dot(_aimD);
     if (t < 0.1 || t > digRay.far + 0.45) continue;
@@ -68700,9 +68760,8 @@ const _trS = new THREE.Vector3();
 function traderShot(o, d, far) {
   if (TRADER_RAGE.busy || dying || inRoom()) return null;
   let best = null;
-  for (const which of [1, 2]) {
-    const W = which === 2 ? trader2World : traderWorld; if (!W || !W.parent) continue;
-    let shown = true; for (let a = W; a && a !== scene; a = a.parent) if (!a.visible) { shown = false; break; } if (!shown) continue;
+  for (const which of TRADER_PLACES) {
+    const W = traderW(which); if (!traderShown(W)) continue;
     W.getWorldPosition(_trA);
     const h = Math.hypot(d.x, d.z); if (h < 1e-4) continue;
     const t = ((_trA.x - o.x) * d.x + (_trA.z - o.z) * d.z) / (h * h);   // nearest along the ground to his column
@@ -68761,9 +68820,10 @@ const _taA = new THREE.Vector3(), _taB = new THREE.Vector3(), _taX = new THREE.V
 function traderArmAim(k, kick) {
   const B = traderBones, R = TRADER_RAGE;
   if (!B || !B.upper_armR || !B.forearmR || !traderRig) return false;
-  if (R.which === 2 && traderRig.parent !== trader2World) {
-    for (const o of trader2World.children.slice()) if (o !== trader2Hit) o.visible = false;
-    trader2World.add(traderRig);
+  if (R.which !== 1 && traderRig.parent !== traderW(R.which)) {
+    const W = traderW(R.which), H = traderHitOf(R.which);
+    for (const o of W.children.slice()) if (o !== H) o.visible = false;
+    W.add(traderRig);
   }
   const ua = B.upper_armR, fa = B.forearmR, ha = B.handR;
   if (!R.arm0) R.arm0 = { ua: ua.quaternion.clone(), fa: fa.quaternion.clone(), ha: ha ? ha.quaternion.clone() : null };
@@ -68864,7 +68924,7 @@ function traderGunPose(u, kick = 0) {
     g.scale.setScalar(TRADER_RAGE.gunK);
     return;
   }
-  const W = TRADER_RAGE.which === 2 ? trader2World : traderWorld;
+  const W = traderW(TRADER_RAGE.which);
   W.getWorldPosition(_trA);
   _trB.set(cam.x - _trA.x, 0, cam.z - _trA.z).normalize();             // toward you
   const side = new THREE.Vector3(-_trB.z, 0, _trB.x);
@@ -68883,14 +68943,14 @@ function traderRageTick(dt) {
     R.lineT += dt;
     if ((digT <= 0 || R.lineT > 1.5) && !dialogOpen && !frozen() && introDone) {
       const which = R.linePending; R.linePending = 0;
-      startDialog('touch', Object.assign({}, TRADER_NPC, { sprite: which === 2 ? trader2World : traderWorld,
+      startDialog('touch', Object.assign({}, TRADER_NPC, { sprite: traderW(which),
         script: { touch: { text: "Touch me again and I'll fucking kill you.", choices: [], hint: '', end: 2600 } } }));
     } else if (R.lineT > 4) { R.linePending = 0; bossLine("Touch me again and I'll fucking kill you."); }
   }
   if (!R.busy || dying) return;
   R.t += dt;
   const tf = TRADER_DRAW + TRADER_HOLD;
-  if (!R.cocked && R.t >= TRADER_DRAW - 0.12) { R.cocked = true; const W = R.which === 2 ? trader2World : traderWorld; W.getWorldPosition(_trA); sfxAt(_trA.x, _trA.z, () => sfxMagShut(), { ref: 4 }); }
+  if (!R.cocked && R.t >= TRADER_DRAW - 0.12) { R.cocked = true; const W = traderW(R.which); W.getWorldPosition(_trA); sfxAt(_trA.x, _trA.z, () => sfxMagShut(), { ref: 4 }); }
   const kick = R.fired ? Math.sin(Math.min(1, (R.t - tf) / TRADER_KICK) * Math.PI * 0.5) : 0;
   traderGunPose(R.t / TRADER_DRAW, kick);
   if (R.t >= tf && !R.fired) {
@@ -89969,7 +90029,13 @@ function keepLookU() {
    * own mean, so flat is exactly "no grain"), and they are drawn by a warm step, paced like the rest of the far work. 2026-12-11) */
   const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); flat.needsUpdate = true;
   const U = (_keepLookU = { uKRock: { value: flat }, uKGrass: { value: flat }, uKSand: { value: sand }, uTime: oceanUniforms.uTime, uKSeaY: { value: KEEP_Y + KEEP_SEA } });
-  warmStep('keep look maps', () => {
+  warmStep('keep look maps', function keepMaps() {
+    for (const [have, G, set, gen] of [[() => _hlRock, () => _hlRockG, (g) => { _hlRockG = g; }, hlRockGen], [() => _hlGrass, () => _hlGrassG, (g) => { _hlGrassG = g; }, hlGrassGen]]) {
+      if (have()) continue;
+      const g = G() || (set(gen()), G());
+      if (g.next().done) set(null);
+      warmStep('keep look maps', keepMaps); return;
+    }
     const rock = hlRockMaps().map.clone(), grass = hlGrassMaps().map.clone(); retroTex(rock); retroTex(grass);
     U.uKRock.value = rock; U.uKGrass.value = grass;
   });
@@ -93822,7 +93888,7 @@ const TAV_STEP = 0.42;                    // a lip you walk up (three crates ont
 const TAV_AIR = 0.72;                     // in the air a floor this near your feet is caught: a jump lifts you 0.62, so 1.34 is the tallest step there is and no rung on the climb may come near it
 const TAV_BODY = 0.26;
 const TAV_SPAWN = { x: -18.7, z: 1.7, yaw: -Math.PI / 2 - 0.06, pitch: -0.04 };   // Katydid's own thumbnail: bottle rack and barrel front-left, hex crate front-centre, pedestal table front-right, the arch right of centre — matched in the pane
-const TAV_FOG = { color: new THREE.Color(0x170d18), density: 0.013 };   // the far end of the hall goes into a warm violet dusk, the keep's own
+const TAV_FOG = { color: new THREE.Color(0x121518), density: 0.013 };   // the far end of the hall goes into the keep's own dusk — slate since the keep's storm (2026-11-30; it was violet 0x170d18 until 2026-12-12)
 const TAV_OUT = 0.5, TAV_HOLD = 0.9, TAV_IN = 0.65;
 const KEEP_DOOR = { x: -2.6, y: 16.1, z: 8.6, yaw: 0 };   // the studded door on the terrace, keep-local, measured off the hoist: its face is at z 8.3 straight down the car's axis; `yaw` is the look that faces INTO it
 let tavWorld = null, tavReady = false, tavWalk = null, tavCells = null, tavWalls = null, tavBuilt = false, tavWarmed = false;
@@ -94063,17 +94129,22 @@ function buildTavMoon() {
     const common = { uTime: tavMoonU.uTime, uCloud: tavMoonU.uCloud, uStrength: tavMoonU.uStrength,
       uInv: { value: new THREE.Matrix4() }, uHW: { value: hw }, uL: { value: L } };
     /* THE SHAFT. A box in the beam's frame, drawn from inside and marched. */
-    const shaftGeo = new THREE.BoxGeometry(TAV_MOON_W, TAV_MOON_W, L).translate(0, 0, L / 2);
+    /* (AND ALL OF IT UNDER THE VAULT — 2026-12-12: the box began at the skylight itself, and where the vault slopes its top end stood above
+     * the ceiling's surface; there the depth test hid its far faces and the line where it crossed the vault was a hard edge — a pale
+     * wedge with a straight side lying over the glass. It starts `Z0` down the beam now, under the vault everywhere; the beam fades in
+     * over that stretch anyway (`fall`).) */
+    const Z0 = Math.min(1.2, L * 0.12); common.uZ0 = { value: Z0 };
+    const shaftGeo = new THREE.BoxGeometry(TAV_MOON_W, TAV_MOON_W, L - Z0).translate(0, 0, Z0 + (L - Z0) / 2);
     const shaftMat = new THREE.ShaderMaterial({
       uniforms: common, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
       vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: TAV_MOON_GLSL + `
-        uniform mat4 uInv; uniform float uHW; uniform float uL; uniform float uStrength; varying vec3 vW;
+        uniform mat4 uInv; uniform float uHW; uniform float uL; uniform float uStrength; uniform float uZ0; varying vec3 vW;
         void main() {
           vec3 ro = (uInv * vec4(cameraPosition, 1.0)).xyz;
           vec3 re = (uInv * vec4(vW, 1.0)).xyz;
           vec3 rd = normalize(re - ro);
-          vec3 bmin = vec3(-uHW, -uHW, 0.0), bmax = vec3(uHW, uHW, uL);
+          vec3 bmin = vec3(-uHW, -uHW, uZ0), bmax = vec3(uHW, uHW, uL);
           vec3 t0 = (bmin - ro) / rd, t1 = (bmax - ro) / rd;
           vec3 tn = min(t0, t1), tf = max(t0, t1);
           float a = max(max(max(tn.x, tn.y), tn.z), 0.0);
@@ -94085,11 +94156,15 @@ function buildTavMoon() {
             vec3 p = ro + rd * (a + st * (float(i) + 0.5));
             float m = mlattice(p.xy / uHW);
             float z = p.z / uL;
-            float fall = smoothstep(0.0, 0.08, z) * (1.0 - 0.45 * z) + 0.25 * smoothstep(0.85, 1.0, z);
+            // (soft at its sides and coming in slowly under the glass — 2026-12-12, the owner: "make sure the ceiling tavern windows look good too
+            // they should look real and seamless": seen from below at a slant, the box's top lay over the glass as a pale wedge with a hard
+            // edge, a flat card in the window. Light in dust has no edge: the last 30 % of each side fades, and it comes up over 18 % of its length)
+            float side = 1.0 - smoothstep(uHW * 0.7, uHW, max(abs(p.x), abs(p.y)));
+            float fall = smoothstep(0.0, 0.18, z) * (1.0 - 0.45 * z) + 0.25 * smoothstep(0.85, 1.0, z);
             float air = 0.55 + 0.45 * mnoise(p * 1.7 + vec3(0.0, uTime * 0.12, uTime * 0.05)) * mnoise(p * 0.6 - vec3(uTime * 0.04, 0.0, 0.0));
-            acc += m * fall * air * st;
+            acc += m * side * fall * air * st;
           }
-          vec3 col = vec3(0.68, 0.62, 1.0) * acc * uStrength * uCloud;
+          vec3 col = vec3(0.70, 0.78, 0.92) * acc * uStrength * uCloud;   // (the keep's cold silver moon, 2026-12-12: was violet 0.68, 0.62, 1.0)
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -94113,11 +94188,27 @@ function buildTavMoon() {
     const conform = (R, off) => {
       const pos = [], idx = [];
       const o = new THREE.Vector3(), q = new THREE.Vector3();
+      /* (AND NO CORNER OF IT BEHIND THE VAULT — 2026-12-12, the owner: "make sure the ceiling tavern windows look good too they should look
+       * real and seamless". A corner whose cast up to the ceiling missed was put on the flat plane through the skylight, and where the vault
+       * curves that plane is behind it: the vault's plaster showed through the glass as a pale wedge with a hard seam. The cast reaches
+       * further (7 m, was 4), and a corner that still misses takes the ceiling distance of the corners round it that did not.) */
+      const T = new Array((NG + 1) * (NG + 1)).fill(null), O = [];
       for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
         const x = (i / NG * 2 - 1) * R, y = (j / NG * 2 - 1) * R;
-        o.copy(S).addScaledVector(xA, x).addScaledVector(yA, y).addScaledVector(zA, 1.6);
-        const h = tavRayAny(o, up, 4.0);
-        if (h) q.copy(o).addScaledVector(up, h.t - off);
+        o.copy(S).addScaledVector(xA, x).addScaledVector(yA, y).addScaledVector(zA, 1.6);   // (from 1.6 m down the beam, as before: lower, it met the roof's beams first)
+        const h = tavRayAny(o, up, 7.0);
+        O.push(o.clone()); if (h) T[j * (NG + 1) + i] = h.t;
+      }
+      for (let pass = 0; pass < NG * 2 && T.some((t) => t === null); pass++) {
+        const T2 = T.slice();
+        for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) { const k = j * (NG + 1) + i; if (T[k] !== null) continue;
+          let sum = 0, n = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > NG || jj > NG) continue; const t = T[jj * (NG + 1) + ii]; if (t !== null) { sum += t; n++; } }
+          if (n) T2[k] = sum / n; }
+        for (let k = 0; k < T.length; k++) T[k] = T2[k];
+      }
+      for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
+        const k = j * (NG + 1) + i, x = (i / NG * 2 - 1) * R, y = (j / NG * 2 - 1) * R;
+        if (T[k] !== null) q.copy(O[k]).addScaledVector(up, T[k] - off);
         else q.copy(S).addScaledVector(xA, x).addScaledVector(yA, y).addScaledVector(zA, off);
         tavWorld.worldToLocal(q);
         pos.push(q.x, q.y, q.z);
@@ -94140,12 +94231,13 @@ function buildTavMoon() {
       if (Math.abs(_sp.x) < hw && Math.abs(_sp.y) < hw) zTop = Math.min(zTop, _sp.z);
     }
     common.uGlass = { value: zTop - 0.42 };
+    common.uCube = tavVistaU.uSky; common.uHave = tavVistaU.uHaveSky;   // (the keep's own sky, captured from high over it on the way in: `tavVistaCapture`)
     const skyMat = new THREE.ShaderMaterial({
       uniforms: common, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,     // it is ON the vault: the vault never wins
       vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: TAV_MOON_GLSL + `
-        uniform mat4 uInv; uniform float uHW; uniform float uGlass; varying vec3 vW;
+        uniform mat4 uInv; uniform float uHW; uniform float uGlass; varying vec3 vW; uniform samplerCube uCube; uniform float uHave;
         /* THE SAME LEADING, DRAWN FOR THE EYE. Thirteen metres up at the retro
          * scale a came is under a pixel, and a line under a pixel is sampled in
          * and out of existence as the camera moves: the glass shimmered and read
@@ -94196,9 +94288,19 @@ function buildTavMoon() {
           vec3 v = normalize(rd + vec3(wob * 0.06, 0.0));
           float moon = pow(max(0.0, -v.z), 60.0);                         // up the beam is where the moon is
           float glow = pow(max(0.0, -v.z), 6.0);
-          vec3 sky = mix(vec3(0.034, 0.022, 0.060), vec3(0.18, 0.13, 0.28), glow);
-          sky += vec3(0.92, 0.88, 1.0) * moon * 1.6 * uCloud;
-          sky += vec3(0.38, 0.30, 0.52) * glow * 0.6 * uCloud;
+          vec3 sky = mix(vec3(0.020, 0.025, 0.032), vec3(0.13, 0.15, 0.19), glow);   // (the storm's slate sky and silver moon, 2026-12-12: was violet)
+          sky += vec3(0.92, 0.96, 1.0) * moon * 1.6 * uCloud;
+          sky += vec3(0.30, 0.34, 0.42) * glow * 0.6 * uCloud;
+          /* (THE REAL SKY THROUGH THEM — 2026-12-12, the owner: "make sure the ceiling tavern windows look good too they should look real and
+           * seamless". The glass showed a painted gradient and a glow; the window in the end wall shows the keep's own storm. Now the glass
+           * shows the keep's sky too — the cube captured from the keep on the way in (tavVistaCapture), along the line you look up it
+           * (the hall's -Z is the keep's +X, as in tavVista), through each quarry's wobble; the moon's glow up the beam kept faint over it,
+           * as it is where the shafts come from. The painted sky stays for a hall entered without the capture.) */
+          if (uHave > 0.5) {
+            vec3 rw = normalize(normalize(vW - cameraPosition) + vec3(wob.x, 0.0, wob.y) * 0.05);
+            vec3 real = textureCube(uCube, vec3(-rw.z, rw.y, rw.x)).rgb;
+            sky = real * 1.1 + vec3(0.92, 0.96, 1.0) * moon * 0.7 * uCloud + vec3(0.30, 0.34, 0.42) * glow * 0.25 * uCloud;
+          }
           vec3 tint = mix(vec3(0.82, 0.92, 0.88), vec3(0.95, 0.97, 1.05), pane);      // each quarry its own glass
           float frost = 0.08 + 0.05 * pane;
           vec3 col = sky * tint + vec3(0.30, 0.36, 0.50) * frost * uCloud;
@@ -94224,7 +94326,7 @@ function buildTavMoon() {
           float d = max(abs(p.x), abs(p.y)) / uHW;
           if (d < 1.09) discard;
           float k = pow(smoothstep(2.4, 1.09, d), 2.0) * 0.055 * uCloud;
-          gl_FragColor = vec4(vec3(0.62, 0.56, 0.95) * k, 1.0);
+          gl_FragColor = vec4(vec3(0.62, 0.70, 0.85) * k, 1.0);
         }`,
     }));
     halo.raycast = noRay; halo.userData.bwGhost = true; halo.frustumCulled = false; halo.renderOrder = 3;
@@ -94241,7 +94343,7 @@ function buildTavMoon() {
           float m = mlattice(p.xy / uHW);
           if (m < 0.003) discard;
           float shim = 0.85 + 0.15 * mnoise(vec3(p.xy * 1.4, uTime * 0.2));
-          gl_FragColor = vec4(vec3(0.64, 0.58, 1.0) * m * shim * 0.30 * uCloud, 1.0);
+          gl_FragColor = vec4(vec3(0.64, 0.72, 0.88) * m * shim * 0.30 * uCloud, 1.0);
         }`,
     });
     const poolSz = TAV_MOON_W * 2.2;
@@ -94268,7 +94370,7 @@ function buildTavMoon() {
           gl_PointSize = clamp(22.0 / -mv.z, 1.0, 3.5);
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `varying float vK; void main() { vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(d)); if (a * vK < 0.01) discard; gl_FragColor = vec4(vec3(0.75, 0.84, 1.0) * a * vK * 0.5, 1.0); }`,
+      fragmentShader: `varying float vK; void main() { vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(d)); if (a * vK < 0.01) discard; gl_FragColor = vec4(vec3(0.76, 0.82, 0.92) * a * vK * 0.5, 1.0); }`,
     }));
     dust.matrixAutoUpdate = false; dust.frustumCulled = false; dust.raycast = noRay; dust.userData.bwGhost = true; dust.renderOrder = 6;
     // all of it in the tavern's own frame
@@ -94410,9 +94512,12 @@ const tavLightU = {
   /* THE KEEP'S NIGHT, CARRIED IN THROUGH THE DOOR. Outside is a violet dusk,
    * a silver moon and warm fire; inside was cold blue shadow and a white
    * moon. So the shadow is lilac, the moonlight silver-lilac, and the fire
-   * the keep's own rose-amber — the same three colours, indoors. */
-  uAmb: { value: new THREE.Vector3(0.036, 0.027, 0.058) },
-  uMoonC: { value: new THREE.Vector3(0.76, 0.70, 1.06) },
+   * the keep's own rose-amber — the same three colours, indoors.
+   * (AND THE KEEP'S NIGHT CHANGED — 2026-12-12, the owner: "make the tavern windows better represent THE outside light AND SCENE we
+   * changed the atmosphere a little". Since 2026-11-30 the keep is a storm: slate fog, a cold silver moon through a break in the
+   * cloud. The hall kept the old violet — its shafts, its haze, its high windows' sky. Now the shadow is slate and the moon silver.) */
+  uAmb: { value: new THREE.Vector3(0.028, 0.031, 0.038) },
+  uMoonC: { value: new THREE.Vector3(0.78, 0.84, 0.98) },
   uTorchC: { value: new THREE.Vector3(1.0, 0.47, 0.17) },
   uCloud: tavMoonU.uCloud,
   // the candles on the tables: a small warm pool each, the same falloff as a torch at a tenth of the reach
@@ -94467,7 +94572,7 @@ function tavRelight(m) {
           vec3 m = o + d * min(L, 16.0) * 0.65;
           float n = tavHN(m.xz * 0.22 + vec2(uHaze.x * 0.05, uHaze.x * 0.02)) * 0.6 + tavHN(m.xz * 0.6 - vec2(uHaze.x * 0.08, 0.0) + 3.1) * 0.4;
           tau = max(tau, 0.0) * (0.35 + 1.3 * n);
-          vec3 hc = uAmb * 1.9 + uTorchC * min(tavTorchAt(m), 2.2) * 0.14 + vec3(0.05, 0.04, 0.07) * uCloud;
+          vec3 hc = uAmb * 1.9 + uTorchC * min(tavTorchAt(m), 2.2) * 0.14 + vec3(0.04, 0.045, 0.055) * uCloud;
           return mix(col, hc, 1.0 - exp(-tau));
         }
         vec3 tavLight(vec3 w) {
@@ -94757,7 +94862,7 @@ function buildTavAtmos() {
         for (int i = 0; i < 3; i++) { vec3 a = uBeamS[i], ab = uBeamP[i] - a; if (a.y < -900.0) continue;
           float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0); vec3 dq = a + ab * t - p; moon += exp(-dot(dq, dq) / 1.2); }
         float tw = 0.55 + 0.45 * sin(uTime * (1.3 + fract(aSeed) * 2.0) + aSeed * 7.0);
-        vC = (vec3(1.0, 0.62, 0.30) * min(torch, 2.0) * 0.20 + vec3(0.78, 0.74, 1.0) * moon * 0.55 * uCloud + vec3(0.03, 0.025, 0.04)) * tw;
+        vC = (vec3(1.0, 0.62, 0.30) * min(torch, 2.0) * 0.20 + vec3(0.74, 0.80, 0.92) * moon * 0.55 * uCloud + vec3(0.025, 0.028, 0.034)) * tw;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(uPx * 0.018 / -mv.z, 1.0, 3.5);
         gl_Position = projectionMatrix * mv;
@@ -96239,7 +96344,7 @@ let tavStripped = [];
  *    the time he is out of sight (`tavFallTick`); a kick that drives a man at the window from close by always throws him (`kickMan`). */
 const TAV_WIN = { x0: -3.62, x1: 0.80, z0: -13.40, z1: -13.15, y1: 4.25, alcove: -13.45, cx: -1.42, cz: -13.27, sill: 0.2, sx0: -3.40, sx1: 0.60, stop: -12.75, edge: -13.55, drop: 12 };
 let tavVista = null, tavVistaRT = null, tavVistaCam = null;
-const tavVistaU = { uCube: { value: null }, uHave: { value: 0 }, uC: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3(0.25, 0.32, -1).normalize() } };
+const tavVistaU = { uCube: { value: null }, uHave: { value: 0 }, uSky: { value: null }, uHaveSky: { value: 0 }, uC: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3(0.25, 0.32, -1).normalize() } };
 /* (OUTSIDE IS A PLACE — 2026-11-26, the owner: "you should see outside and watch there bodies fall and hit the ground with impact and
  * ragdoll physics simply make it a window outside". Past the threshold's outer edge (`edge`) there is the foot of the keep, `drop`
  * metres down (`buildTavOutside`): that is the floor of anything out there — a body, a broken rail, you. You get out only through
@@ -96290,12 +96395,28 @@ function buildTavWindow() {
       const lx = (A.x + B.x + C.x) / 3 - TAV_X, ly = (A.y + B.y + C.y) / 3 - fl, lz = (A.z + B.z + C.z) / 3 - TAV_Z;
       const door = lz >= W.z0 && lz <= W.z1 && lx >= W.x0 && lx <= W.x1 && ly >= -0.05 && ly <= W.y1;
       const alc = lz < W.alcove && lz > -21.5 && lx > W.x0 - 0.2 && lx < W.x1 + 0.2 && ly > -0.2 && ly < W.y1;
-      if (door || alc) { any = true; cut++; continue; }
+      // (and anything of the scan's past the end wall's outer face — the alcove the window replaced left a roof beam standing 10 m out
+      // over the drop, a grey bar with the moon's glare at its tip in the window's view: 2026-12-12, `tools/tavoutside.js`)
+      const past = lz < -13.78 && lx > -9.5 && !window.__tavNoClip;   // (`__tavNoClip`: a probe's, to compare; x over -9.5: never the ring's bore, which runs on out past this wall at x -13.8 to -11.7)
+      if (door || alc || past) { any = true; cut++; continue; }
       keep.push(ia, ib, ic);
       if (!wallMat && lz > W.z1 && lz < -12.6 && (lx < W.x0 - 0.4 || lx > W.x1 + 0.4) && ly > 1.7 && ly < 3.2) wallMat = o.material;   // (the end wall's own stone, beside the arch — over the wainscot: under 1.4 m it is panelled oak)
     }
     if (any) { if (G.userData.shared) { o.geometry = G.clone(); } o.geometry.setIndex(keep); }
   });
+  /* (AND NOTHING OF THE SCAN STANDS OUT PAST THE WALL — 2026-12-12: the roof's ridge beam ran the building's whole length and on 11 m
+   * out over the drop, a grey bar with the moon's glare at its end in the window's view. Its long faces have their middles indoors, so
+   * no cut by a face's middle takes it: every corner of the hall's own meshes past the end wall's outer face is pulled back onto it —
+   * the beam ends in the wall, what overhung folds flat behind the stone face (`buildTavOutside`'s slabs), and indoors nothing moves.) */
+  if (!window.__tavNoClip) { const P0 = new THREE.Vector3(), Mi = new THREE.Matrix4(), zW = TAV_Z - 13.52, done = new Set();   // (inside the wall's thickness: the stone face stands at -13.58)
+    tavWorld.traverse((o) => {
+      if (!o.isMesh || o.userData.bwGhost || o.name === 'hitProxy' || !o.geometry || !o.geometry.attributes.position) return;
+      let G = o.geometry, P = G.attributes.position, moved = false; Mi.copy(o.matrixWorld).invert();
+      for (let i = 0; i < P.count; i++) { P0.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (P0.z >= zW || P0.x - TAV_X < -9.5) continue;
+        if (!moved) { moved = true; if (G.userData.shared || done.has(G)) { o.geometry = G = G.clone(); P = G.attributes.position; } }
+        P0.z = zW; P0.applyMatrix4(Mi); P.setXYZ(i, P0.x, P0.y, P0.z); cut++; }
+      if (moved) { P.needsUpdate = true; G.computeBoundingSphere(); G.computeBoundingBox(); done.add(G); }
+    }); }
   // the sill and its ledge, in the wall's stone at the wall's own texel density
   const stoneBox = (x0, x1, y0, y1, z0, z1) => {
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
@@ -96501,7 +96622,7 @@ function buildTavKeepOutside() {
    * one flat tint the rock was a dark teal shape with no faces to it and the pale stone a white smear. Each copy's geometry now
    * carries the moon's light baked into its vertex colours — the keep's own `MOON_DIR` in the keep's frame, a little sky from above,
    * the rest in shadow — so the rock has lit faces and dark ones and its map reads; it costs nothing a frame.) */
-  const twins = new Map(), tint = new THREE.Color().setRGB(0.70, 0.70, 0.88);
+  const twins = new Map(), tint = new THREE.Color().setRGB(0.74, 0.78, 0.86);   // (the storm's silver, 2026-12-12: was 0.70, 0.70, 0.88)
   const Lk = MOON_DIR.clone().transformDirection(inv), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
   const shade = (g, M, vc) => {
     const N = g.attributes.normal; if (!N) return g;
@@ -96711,6 +96832,7 @@ function tavRailStrike(ray, P) {
   return false;
 }
 // the keep's surroundings as seen from its door, into the view behind the window: once per entry, under the cut's black
+let tavSkyRT = null, tavSkyCam = null;
 function tavVistaCapture() {
   try {
     if (!tavVistaRT) { tavVistaRT = new THREE.WebGLCubeRenderTarget(384, { generateMipmaps: false }); tavVistaCam = new THREE.CubeCamera(0.5, 6000, tavVistaRT); scene.add(tavVistaCam); }
@@ -96720,6 +96842,15 @@ function tavVistaCapture() {
     tavVistaCam.update(renderer, scene);
     if (tavVista) tavVista.visible = tv;
     tavVistaU.uCube.value = tavVistaRT.texture; tavVistaU.uHave.value = 1;
+    /* (AND THE SKY OVER THE ROOF — 2026-12-12: up through the high windows the view above showed the keep's own wall, the capture standing
+     * a storey up beside it — a pale wedge in the glass. A second, small capture from high over the keep, where up is only the storm:
+     * the ceiling windows' sky, `buildTavMoon`'s glass.) */
+    if (!tavSkyRT) { tavSkyRT = new THREE.WebGLCubeRenderTarget(192, { generateMipmaps: false }); tavSkyCam = new THREE.CubeCamera(0.5, 6000, tavSkyRT); scene.add(tavSkyCam); }
+    tavSkyCam.position.set(KEEP_X + KEEP_DOOR.x + o[0], KEEP_Y + KEEP_DOOR.y + 60, KEEP_Z + KEEP_DOOR.z + o[2]);
+    if (tavVista) tavVista.visible = false;
+    tavSkyCam.update(renderer, scene);
+    if (tavVista) tavVista.visible = tv;
+    tavVistaU.uSky.value = tavSkyRT.texture; tavVistaU.uHaveSky.value = 1;
   } catch (e) { console.warn('[bw] tavern window: no view', e); }
 }
 // a body out of the window: he cries out as he goes, falls the keep's height, and the ground kills him — the thud, the blood, the dust
@@ -100759,9 +100890,16 @@ function loadFort() {
      * The index was built a slice a frame as you came up the beach, and the frame it finished `buildFortTorches` walked
      * each torch's wall at 5 cm steps — measured with the profiler, a 91 ms frame at z -837, on the walk past the trader.
      * As a warm step it runs before START (`startLeft` counts the steps). */
-    warmStep('castle walls', () => { while (!fortWallsStep(1e9)) { /* behind the black */ } buildFortTorches(); buildFortDress(); });
+    /* (A SLICE A STEP — 2026-12-12, before the playtest: whole, it was one 283 ms frame after you could move on a checkpoint loaded at
+     * z −600, where the castle is the far rest, not behind the black (`tools/loadall.sh &prof=1`). Behind the black the warm chains
+     * steps for 55 ms a frame, so a load is no slower; the index, then the torches, then the dressing, as before.) */
+    warmStep('castle walls', function castleWalls() {
+      if (!FORT_SITE.walls || FORT_SITE._rk) { if (!fortWallsStep(10)) { warmStep('castle walls', castleWalls); return; } }
+      if (!FORT_SITE._torched) { FORT_SITE._torched = true; buildFortTorches(); warmStep('castle walls', castleWalls); return; }
+      buildFortDress();
+    });
     // (and its stone as Jolt's static mesh, behind the same black: the engine fetched, then the mesh built — `JPH`)
-    warmStep('castle physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('castle physics mesh', () => { if (JPH.J && FORT_SITE.walls) { jphSiteBuild(FORT_SITE); warmHoldFor(() => !!JPH.site || JPH.failed || !JPH.siteJob, 12000); } }); });
+    warmStep('castle physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('castle physics mesh', function castleMesh() { if (JPH.J && !JPH.failed && (!FORT_SITE.walls || FORT_SITE._rk || !FORT_SITE._torched)) { warmStep('castle physics mesh', castleMesh); return; }   /* (the walls are paced now: wait for them) */ if (JPH.J && FORT_SITE.walls) { jphSiteBuild(FORT_SITE); warmHoldFor(() => !!JPH.site || JPH.failed || !JPH.siteJob, 12000); } }); });
   }, undefined, () => {});
 }
 loadFort();                   // queued at its reach like everything else, so it is down and built long before the walk gets there
@@ -120276,8 +120414,8 @@ function* cpBuildSteps(site) {
    * compiled four programs there — a 75 ms frame a second after a checkpoint or cut into the castle, `tools/roomcut.js&room=fort`.
    * Hidden, compiled by the warm chain (which holds the next step until the driver has them), then shown; four seconds at most.) */
   { const G = site.group; if (G) { G.visible = false; site.showBy = performance.now() + 4000;
-    warmStep('castle props ' + id, () => { const c = camera.position; warmCompileOwn([G], c.x, c.y, c.z, D.X(), D.Y() + 2, D.Z()); });
-    warmStep('castle props show ' + id, () => { G.visible = true; }); } }
+    warmStepAt('castle props ' + id, () => { const c = camera.position; warmCompileOwn([G], c.x, c.y, c.z, D.X(), D.Y() + 2, D.Z()); }, D.X(), D.Z());
+    warmStepAt('castle props show ' + id, () => { G.visible = true; }, D.X(), D.Z()); } }
   warmStep('castle breaks ' + id, () => cpBreakWarm(site));   // (every kind's fracture cut and its pieces' programs compiled before anything breaks: `cpBreakWarm`)
   site.placed = placed;
   console.log('[cprops]', id, 'scenes', placed.length, 'props', site.props.length, 'from', cand.length, 'spots', JSON.stringify(CP.why)); CP.why = {};
@@ -121131,10 +121269,12 @@ function jphSiteBuild(S) {
     // slabs along x: each triangle by its middle
     const nt = (tris.length / 9) | 0; let lo = 1e9, hi = -1e9; const cx = new Float32Array(nt);
     for (let k = 0; k < nt; k++) { const o = k * 9; cx[k] = (tris[o] + tris[o + 3] + tris[o + 6]) / 3; if (cx[k] < lo) lo = cx[k]; if (cx[k] > hi) hi = cx[k]; }
-    const ns = Math.max(1, Math.ceil(nt / JPH_SLAB)), slabs = Array.from({ length: ns }, () => []);
+    const ns = Math.max(1, Math.ceil(nt / JPH_SITE_SLAB)), slabs = Array.from({ length: ns }, () => []);
     for (let k = 0; k < nt; k++) slabs[Math.min(ns - 1, Math.floor((cx[k] - lo) / Math.max(1e-6, hi - lo) * ns))].push(k);
     JPH.siteJob = { S, tris, slabs, at: 0, bodies: [], n: nt, ms: performance.now() - t0 };
-    const pump = () => { if (JPH.siteJob && !JPH.site && !JPH.failed) { jphSiteBuild(S); if (JPH.siteJob) setTimeout(pump, 0); } };
+    /* (a frame apart once you are playing — 2026-12-12: pumped back to back by a timer, the castle's slabs were 100–213 ms frames
+     * after a checkpoint at z −600 had let you move; behind the black, as before, as fast as they come) */
+    const pump = () => { if (JPH.siteJob && !JPH.site && !JPH.failed) { jphSiteBuild(S); if (JPH.siteJob) { if (introDone && !(bootHold > 0)) requestAnimationFrame(pump); else setTimeout(pump, 0); } } };
     setTimeout(pump, 0);
     return false;
   }
@@ -121164,6 +121304,7 @@ function jphSiteBuild(S) {
   return true;
 }
 const JPH_SLAB = 50000;
+const JPH_SITE_SLAB = 15000;   // (a castle's stone in smaller slabs, each its own static body: ~3x as many builds, each a third the frame — 2026-12-12)
 /* ---- THE WRECK, AS DRAWN (2026-11-27, the owner, with a picture from inside her planking: "MAKE ME STOP CLIPPING THROUGH THE BOAT WALLS
  * ANYWHERE ON IT"). Her clamps are lines worked out from her hull's shape — her sides at the hold's floor, her deck's half-width,
  * her ends, the house's box — and the rebuilt wreck's drawn planking is not on all of them: walked by the keys (`tools/wreckclip.js`),
@@ -121302,7 +121443,13 @@ function jphTrisBody(tris) {
   const b = JPH.bi.CreateBody(cs); JPH.bi.AddBody(b.GetID(), J.EActivation_DontActivate); J.destroy(cs); J.destroy(p); J.destroy(q);
   b.nTris = nt; return b;
 }
-function jphShipBuild() {
+/* (A SLICE A FRAME — 2026-12-12, the owner: "i am having a playtester play soon make sure performance is up to par". Built whole, the
+ * wreck's mesh was ONE warm step of ~300 ms, 1.1 s after you could first move on a load (`tools/loadall.sh &prof=1`: `jphMeshTrisG`).
+ * The same triangles, gathered in the same order, a mesh or 24,000 corners a frame (`jphMeshTrisG`'s own stops); a direct call still
+ * builds it whole, finishing whatever the paced one had begun.) */
+function jphShipBuild() { const g = JPH.shipG || (JPH.shipG = jphShipBuildG()); while (!g.next().done) { /* whole */ } JPH.shipG = null; }
+function jphShipStep() { if (!JPH.J) return true; const g = JPH.shipG || (JPH.shipG = jphShipBuildG()); if (g.next().done) { JPH.shipG = null; return true; } return false; }
+function* jphShipBuildG() {
   if (!JPH.ps || JPH.ship) return;
   const t0 = performance.now();
   console.info('[jolt] before the wreck, heap free ' + jphFreeMB() + ' MB');
@@ -121313,11 +121460,13 @@ function jphShipBuild() {
    * box (they are baked into her merged meshes) — and the walk's own boxes keep you off them while they stand.) */
   const brk = (shipBrk || []).map((B) => B.wbox.clone().expandByScalar(0.03)), bar = shipBarricade && shipBarricade.group;
   const keep = (o) => { for (let a = o; a && a !== shipwreck; a = a.parent) if (a === bar || /catchBasket|potStack|messTop|shipStore|hitProxy|shipModel/.test(a.name || '')) return false; return true; };   // (shipModel: the owner's buckets, coils and life ring — 23k triangles of detail, 453 ms of build where 244 had been, 2026-12-11; walked over or boxed by the walk)
-  let tris = jphMeshTris(shipwreck, keep);
+  let tris; { const g = jphMeshTrisG(shipwreck, keep); let r; while (!(r = g.next()).done) yield 0; tris = r.value; }
+  yield 0;
   if (brk.length) { const O = JPH.o, c = new THREE.Vector3(), kept = [];
     for (let k = 0; k < tris.length; k += 9) { c.set((tris[k] + tris[k + 3] + tris[k + 6]) / 3 + O.x, (tris[k + 1] + tris[k + 4] + tris[k + 7]) / 3 + O.y, (tris[k + 2] + tris[k + 5] + tris[k + 8]) / 3 + O.z);
       if (!brk.some((b) => b.containsPoint(c))) for (let q = 0; q < 9; q++) kept.push(tris[k + q]); else JPH.shipCut = (JPH.shipCut || 0) + 1; }
-    tris = kept; }
+    tris = kept; yield 0; }
+  if (JPH.ship) return;
   JPH.ship = jphTrisBody(tris) || false;
   console.info('[jolt] the wreck: ' + (JPH.ship ? JPH.ship.nTris : 0) + ' triangles in ' + (performance.now() - t0).toFixed(0) + ' ms, heap free ' + jphFreeMB() + ' MB');
 }
@@ -124584,7 +124733,14 @@ bwGlb('assets/well.glb', (gltf) => {
     const xm = (x0 + x1) / 2, xr = (x1 - x0) * 0.3;
     for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i] - xm) < xr) { y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); z0 = Math.min(z0, pts[i + 2]); z1 = Math.max(z1, pts[i + 2]); }
     if (y1 > y0) {
+      /* (ON THE AXLE ITSELF — 2026-12-12, the owner, under the roof after the let-down: "fix this rope after its let down". The box
+       * of the middle of the crank is not the axle: turned about it, as the let-down turns it (14 rad), the drum went round a circle
+       * 0.24 m across and was left under the coil, which stays where the axle is (`tools/wellcrank.js`). The pivot is the axle's
+       * measured line — y `WELL_AXLE_Y`, z 0 in the well's own frame — carried into the crank's.) */
       const off = new THREE.Vector3(0, (y0 + y1) / 2, (z0 + z1) / 2);
+      m.updateMatrixWorld(true);
+      const ax = new THREE.Vector3(0, WELL_AXLE_Y, 0).applyMatrix4(m.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(C.matrixWorld).invert());
+      if (Number.isFinite(ax.y) && Number.isFinite(ax.z)) off.set(0, ax.y, ax.z);
       for (const ch of C.children) ch.position.sub(off);
       C.position.add(off.multiply(C.scale).applyQuaternion(C.quaternion));
     }
@@ -124804,6 +124960,24 @@ MUT_ATTACKS.wA3 = { wind: 0.55, strike: 0.10, recover: 0.70, hit: 0.50, reach: 2
  *  - THE SCREAM: between strings, now and then, from out of reach, he throws
  *    his head back and screams (`idle02`, the stand he roared from), and comes. */
 MUT_ATTACKS.wLeap = { wind: 0.95, strike: 0.14, recover: 0.85, hit: 0.50, reach: 5.6, lunge: 4.8, chain: 'wA1', chainP: 0.45, w: 0.16, dmg: 1, hold: true, minDist: 3.4, guardK: 1.7, limbs: [0, 1], stop: 1.4, rate: 1.25, landSlop: 0.35 };
+/* MORE MOVES OF HIS OWN (2026-12-12, the owner: "do 1 2 4 5 for the well guy make it good. no roar" — real strafes and a step back
+ * off a string, a pounce with a tell and an opening after one that finds nothing, flinches from the side the blow came from and a
+ * stagger on a heavy, and new swipes). The clips are borrowed off the game's own Mixamo packs and laid on his rig through his `rag`
+ * (`wellMovesClips`, `assets/well-moves.json` by `tools/well_moves.py`): the zombie pack's two rakes, the knight pack's Mutant Jump
+ * Attack, the skrim's sideways and backwards walks and its eight hit reactions. Each blow is still one point and still scored by
+ * `wellLands`. Until the pack is on him (a turn or two after he is dressed) each name is an alias onto his own two swipes.
+ *  - `wRake`: both arms up and raking down; `wRakeB`: both hands raised over his head and brought down on you, chained off it.
+ *    (Contacts measured on HIS rig, `tools/wellmoves.js` — the hand furthest forward: 0.60 and 0.74 of the clips; the pack's own
+ *    marks, 0.55 and 0.33, were the source rig's fastest end, the second the start of the raise.)
+ *  - `wPounce`: the crouch that is the tell, a leap across the gap, both fists into the ground where you stood — in its own clip,
+ *    flight and all (`air` is the clip's take-off to its contact at `rate`). If it finds nothing he lands off balance and staggers
+ *    (`wStumble`, `wellManAir`): the opening. */
+MUT_ATTACKS.wRake = { wind: 0.62, strike: 0.10, recover: 0.70, hit: 0.60, reach: 2.05, lunge: 1.5, chain: 'wRakeB', chainP: 0.62, w: 0.22, dmg: 1, guardK: 1.2, limbs: [0, 1], stop: 1.45, rate: 1.3 };
+MUT_ATTACKS.wRakeB = { wind: 0.42, strike: 0.10, recover: 0.70, hit: 0.74, reach: 2.05, lunge: 1.2, chain: 'wA1', chainP: 0.35, w: 0.10, dmg: 1, guardK: 1.1, limbs: [0, 1], stop: 1.45, rate: 1.25 };
+const WELL_POUNCE_RATE = 1.2, WELL_POUNCE_HIT = 1.52, WELL_POUNCE_UP = 0.55;   // (clip seconds: the contact as the fists land, the take-off)
+MUT_ATTACKS.wPounce = { wind: WELL_POUNCE_HIT / WELL_POUNCE_RATE, strike: 0.14, recover: 1.2, hit: WELL_POUNCE_HIT / 3.3333, reach: 5.6, lunge: 4.8,
+  air: (WELL_POUNCE_HIT - WELL_POUNCE_UP) / WELL_POUNCE_RATE, chain: null, w: 0.16, dmg: 1, hold: true, minDist: 3.4, guardK: 1.7, limbs: [0, 1], stop: 1.35,
+  rate: WELL_POUNCE_RATE, landSlop: 0.35 };
 /* THE HOLD IS OUT (2026-10-13, the owner: "take out the bite grab its awful"). `wGrab` and its
  * clinch (`wellGrab`, `wellClinch`) are left standing but nothing draws it any more. */
 MUT_KINDS.wellman = {
@@ -124848,7 +125022,8 @@ MUT_KINDS.wellman = {
    * `caution` (his crouch) and `eat` (the bite from it) are all on hands and knees — measured off the
    * clips — and none of them is played: two swipes and the lunging second one, the freeze is the
    * stand held dead still, and the roar is the stand. */
-  use: { wA1: 0.30, wA2: 0.30, wA3: 0.22, wLeap: 0.18 },
+  use: { wA1: 0.24, wA2: 0.22, wA3: 0.18, wRake: 0.22, wRakeB: 0.06, wLeap: 0.18, wPounce: 0.18 },   // (the two leaps are his own call, `wellMind`: the draw never reaches past 3.4 m)
+  wellMoves: true, flinchSide: true, heavyBreak: true, backSwing: 'wA3',   // (`wellMovesClips`; the flinch by side and a heavy's stagger, `hurtMutant`)
   dodgeClip: 'run', dodgeRate: 2.3, dodgeSide: 6.8, dodgeT: 0.30,   // the dart: out of the arc at a sprint
   mind: true, mindFn: (u, dt, dist) => wellMind(u, dt, dist),
   circle: 0.15, step: 0.26, feint: 0.08, sizeUp: 0.0, smart: 1, reacts: true, restless: true,
@@ -124868,11 +125043,13 @@ MUT_KINDS.wellman = {
          Character1_RightUpLeg: 'thigh_R_038_58', Character1_RightLeg: 'shin_R_039_59', Character1_RightFoot: 'foot_R_040_60', Character1_RightToeBase: 'toe_R_041_61',
          Character1_LeftUpLeg: 'thigh_L_034_54', Character1_LeftLeg: 'shin_L_035_55', Character1_LeftFoot: 'foot_L_036_56', Character1_LeftToeBase: 'toe_L_037_57' },
   emis: 0.10, rim: [0.08, 0.09, 0.11], gamma: 0.92,
-  anim: { idle: 'idle01', walk: 'walk01', run: 'run', roar: 'idle02', die: 'death', back: 'walk02', rate: 1.0, lean: 0.0, strafeK: 1.0 },
-  gaits: { walk: ['walk01', 'walk02'], run: ['run'], idle: ['idle01', 'idle02'], strafeL: ['walk01'], strafeR: ['walk01'] },
+  anim: { idle: 'idle01', walk: 'walk01', run: 'run', roar: 'idle02', die: 'death', back: 'walkBack', rate: 1.0, lean: 0.0, strafeK: 1.0 },
+  gaits: { walk: ['walk01', 'walk02'], run: ['run'], idle: ['idle01', 'idle02'], strafeL: ['strafeL'], strafeR: ['strafeR'] },
   alias: { idle2: 'idle02', walk2: 'walk02', run2: 'run', roar2: 'idle02', die2: 'death', calm: 'idle02',
            hit: 'damage', hitBig: 'damage', hitSide: 'damage', hitBack: 'damage', hitHead: 'damage', parry: 'damage',   // (`down` is a fall flat on his face: the owner, 2026-10-13, "stop making the well zombie fall forward")
-           strafeL: 'walk01', strafeR: 'walk01', wA1: 'attack01', wA2: 'attack02', wA3: 'attack02', wLeap: 'attack02', wGrab: 'attack01' },
+           strafeL: 'walk01', strafeR: 'walk01', wA1: 'attack01', wA2: 'attack02', wA3: 'attack02', wLeap: 'attack02', wGrab: 'attack01',
+           walkBack: 'walk02', wRake: 'attack01', wRakeB: 'attack02', wPounce: 'attack02', wStumble: 'damage',
+           wBigF: 'damage', wBigB: 'damage', wBigL: 'damage', wBigR: 'damage' },   // (until his pack is on him: `wellMovesClips`)
   stunClip: 'damage', first: 'idle01', sleepIdle: 'idle01',
   provoke: (u) => wellCharge(u),
   voice: { f: 1.35, growl: 0.5, rasp: 1.9 },
@@ -124883,6 +125060,54 @@ let wellUnit = null;
   wellUnit.g.rotation.y = Math.PI / 2;          // the scan faces +Z; turned to face up the sand toward where you will stand
   wellUnit.g.visible = false;
   wellUnit.saveKey = 'wellman';                 // so his death is a thing the save knows
+}
+/* HIS BORROWED MOVES ON HIS OWN BODY (see `MUT_ATTACKS.wRake`). Laid a clip a turn once he is dressed and the pack is in, each
+ * under the name the fight already calls (the alias it replaces stood in till then); the swings' timings are then read again off
+ * the real clips (`naturalSwings`), the gaits measured, and the eight hit reactions split: the stagger's four are clips the fight
+ * plays (`wBig*`), the small four are made ADDITIVE and kept out of `u.clips` (whose every action `mutPlay` fades out) so a flinch
+ * rides on top of whatever he is doing — a swing goes on through it (`wellFlinch`). */
+const WELL_MOVES_URL = 'assets/well-moves.json';
+let wellMoves = null;
+const wellMovesLate = [];
+bwFetch(WELL_MOVES_URL).then((buf) => {
+  try { wellMoves = JSON.parse(new TextDecoder().decode(buf)); } catch (e) { return; }
+  for (const f of wellMovesLate.splice(0)) f();
+}, () => {});
+function wellMovesClips(u, m) {
+  const R = poseRig(u, m, null, { hip: 'hip_016_12' }, {});
+  const lay = () => {
+    const names = Object.keys(wellMoves.clips), first = names[0];
+    let i = 0;
+    const step = () => {
+      if (u.retired || !u.mixer) return;
+      const nm = names[i++];
+      const sub = { fps: wellMoves.fps, clips: nm === first ? { [first]: wellMoves.clips[first] } : { [first]: wellMoves.clips[first], [nm]: wellMoves.clips[nm] } };
+      for (const c of ntarRetarget(u, m, R.bones, R.bind, R.J, R.hipUp, R.hipPos, sub)) {
+        if (c.name !== nm) continue;
+        if (/^wHit[FBLR]$/.test(nm)) {
+          THREE.AnimationUtils.makeClipAdditive(c);
+          const a = u.mixer.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
+          (u.wFlinch || (u.wFlinch = {}))[nm.slice(4)] = a;
+        } else {
+          /* (the leap a little lower: on his rig the clip carries his hips 1.5 m up off the sand, over your head. The rise is
+           * kept to 0.6 of it — the crouch and the landing as they were) */
+          if (nm === 'wPounce' && R.hipUp) {
+            const tr = c.tracks.find((t) => /^hip_016_12\.position$/.test(t.name)), H = R.hipUp, h2 = H.lengthSq();
+            if (tr && h2 > 1e-9) { const V = tr.values, up = (k) => ((V[k] - V[0]) * H.x + (V[k + 1] - V[1]) * H.y + (V[k + 2] - V[2]) * H.z) / h2;
+              for (let k = 3; k < V.length; k += 3) { const m = up(k); if (m > 0) { V[k] -= H.x * m * 0.4; V[k + 1] -= H.y * m * 0.4; V[k + 2] -= H.z * m * 0.4; } } }
+          }
+          u.clips[nm] = u.mixer.clipAction(c);
+        }
+      }
+      if (i < names.length) { bwTurn().then(step); return; }
+      for (const k of ['wRake', 'wRakeB', 'wPounce']) if (u.atk[k]) u.atk[k]._nat = false;
+      u.natDone = false;
+      try { measureGaits(u, ['strafeL', 'strafeR', 'walkBack']); } catch (e) { /* measured when he first goes sideways */ }
+      u.wellMoved = true;
+    };
+    bwTurn().then(step);
+  };
+  if (wellMoves) lay(); else wellMovesLate.push(lay);
 }
 // the charge: whatever he was doing, he comes, flat out, with no roar first — the roar is him arriving
 function wellCharge(u) {
@@ -124900,6 +125125,20 @@ const wellMindS = { dart: false, dartSeen: false, screamCool: 6 };
 function wellMind(u, dt, dist) {
   const M = wellMindS;
   M.screamCool = Math.max(0, M.screamCool - dt);
+  /* (OFF A STRING HE GIVES GROUND — 2026-12-12, the owner's "strafes and a backstep after a string": half the time a string ends
+   * close, he walks backwards a step or two (`walkBack`, the fight's own `back` beat) and comes out of it with the lunging swipe,
+   * `backSwing`. Not after the pounce, which has its own end.) */
+  const atkNow = u.st.atk >= 0;
+  if (M.atkWas && !atkNow && u.wellMoved && M.lastSw !== 'wPounce' && M.lastSw !== 'wLeap' && !(u.st.recoil > 0) && !(u.st.stun > 0)
+      && (u.st.evade || 0) <= 0 && dist < 3.2) {
+    const r = Math.random();
+    if (r < 0.5) { u.st.back = 0.55 + Math.random() * 0.4; u.st.side = 0; }
+    /* (or he circles: the fight's own circle is drawn only when he does not want to swing, which with his aggression is never —
+     * measured, not one strafe in thirty seconds. Off a string, most of the other half, a short walk round you to one side
+     * (`strafeL`/`strafeR`), his breath held over it so the swing waits for it to end.) */
+    else if (r < 0.88) { u.st.side = Math.random() < 0.5 ? -1 : 1; u.st.sideT = 0.75 + Math.random() * 0.55; u.st.cool = Math.max(u.st.cool || 0, u.st.sideT); }
+  }
+  M.atkWas = atkNow; if (atkNow) M.lastSw = u.st.swing;
   // a dart ends: half the time he comes straight back in from the side
   if (u.st.evade > 0 && !M.dartSeen) { M.dartSeen = true; M.dart = Math.random() < 0.55; }
   if ((u.st.evade || 0) <= 0 && M.dartSeen) {
@@ -124910,16 +125149,18 @@ function wellMind(u, dt, dist) {
   /* the pounce is his own decision: the fight only draws a swing once you are inside his longest reach
    * (2.9 m), and a pounce needs room (`minDist` 3.4), so the draw never reaches it */
   M.leapCool = Math.max(0, (M.leapCool ?? 2) - dt);
-  if (M.leapCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && (u.st.stun || 0) <= 0 && u.st.cool <= 0 && dist > 3.6 && dist < 6.2
+  if (M.leapCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && (u.st.stun || 0) <= 0 && !(u.st.recoil > 0) && u.st.cool <= 0 && dist > 3.6 && dist < 6.2
       && (!mutToken || mutToken === u) && !wellClinch.on && (M.leapNow || Math.random() < dt * 2.4)) {
     M.leapNow = false;
     M.leapCool = 4 + Math.random() * 4; mutToken = u;
-    u.st.swing = 'wLeap'; u.st.atk = 0; u.st.chained = false; u.st.chainN = 0; u.st.wait = 0; u.st.landed = false; u.st.feint = 0;
-    sfxMutTell(dist, u.atk.wLeap.wind, u.kind.voice);
+    const lp = u.wellMoved && u.atk.wPounce && u.clips.wPounce ? 'wPounce' : 'wLeap';   // (his own leap once the pack is on him)
+    u.st.swing = lp; u.st.atk = 0; u.st.chained = false; u.st.chainN = 0; u.st.wait = 0; u.st.landed = false; u.st.feint = 0;
+    if (lp === 'wPounce') { const A = u.atk.wPounce; A.air = A.wind * (1 - WELL_POUNCE_UP / WELL_POUNCE_HIT); }   // (off the ground on the clip's own take-off, whatever the timing came to)
+    sfxMutTell(dist, u.atk[lp].wind, u.kind.voice);
     return;
   }
   // the scream: out of reach, between strings, not often — held like his freeze (`wellStalk`), and the charge after it
-  if (M.screamCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && u.st.stun <= 0 && dist > 4.5 && dist < 11 && !wellClinch.on && Math.random() < dt * 0.5) {
+  if (M.screamCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && u.st.stun <= 0 && !(u.st.recoil > 0) && dist > 4.5 && dist < 11 && !wellClinch.on && Math.random() < dt * 0.5) {
     M.screamCool = 9 + Math.random() * 7;
     u.st.awake = false; u.holdAnim = true;
     const a = mutPlay(u, 'idle02', false); if (a) { a.timeScale = 1.7; a.time = 0.35; }
@@ -124931,7 +125172,58 @@ function wellMind(u, dt, dist) {
 /* THE POUNCE'S FLIGHT: his clips have no air in them, so the body is lifted
  * along the arc the swing's own timing gives (the coil, then `LEAP_AIR` up and
  * down onto the contact frame), and lands with a thud. Run after his chase. */
+/* (THE CLIP POUNCE, `wPounce`, 2026-12-12: the jump is in the clip, so nothing is lifted — he lands with the thud, and a pounce
+ * that has found nothing by the end of its strike is cut there into a stagger, `wStumble`, with no blow in it: the opening.) */
+function wellPounceTick(u) {
+  const A = u.st.atk >= 0 && u.st.swing === 'wPounce' ? u.atk.wPounce : null;
+  if (!A || !u.st.alive || u.rag) { u.wPLanded = false; return; }
+  const t = u.st.atk;
+  if (t < A.wind - 0.2) { u.wPLanded = false; u.wPHit = false; }
+  if (u.st.landed) u.wPHit = true;
+  if (t >= A.wind - 0.04 && !u.wPLanded) {
+    u.wPLanded = true;
+    const p = u.g.position, d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
+    try { sfxKillThud(0.7); } catch (e) { /* a sound is never fatal */ }
+    addTrauma(Math.max(0, 0.42 - d * 0.045));
+    spawnPuffs(p.x, p.z, 10, Math.sin(u.g.rotation.y), Math.cos(u.g.rotation.y), p.y + 0.06);
+  }
+  if (t >= A.wind + A.strike + 0.05 && !u.wPHit && !u.st.landed && u.clips.wStumble) {
+    u.st.atk = -1; u.st.chainAt = -1; u.st.chained = false; u.st.chainN = 0;
+    u.st.hitClip = 'wStumble'; u.st.hitFull = true; u.st.recoilT = u.st.recoil = WELL_STUMBLE;
+    u.st.cool = Math.max(u.st.cool || 0, 0.4);
+    if (mutToken === u) mutToken = null;
+  }
+}
+const WELL_STUMBLE = 1.45;   // (seconds off balance after a pounce on nothing: the clip's 1.7 s at a little over its own speed)
+/* WHICH SIDE A BLOW CAME FROM, in his own frame (he faces +Z: `faceFix` 0): from behind is where you stand; from in front, the
+ * way the edge was travelling (`u.blow.d`) — a cut going across him to his left came in on his right — and a blow with no edge to
+ * read (an overhead, a thrust, a creature's) by where it was thrown from. 'F', 'B', 'L' or 'R'. */
+function mutBlowSide(u, from, mine) {
+  const p = u.g.position, q = from && from.g ? from.g.position : camera.position, ry = u.g.rotation.y;
+  const fx = Math.sin(ry), fz = Math.cos(ry), lx = Math.cos(ry), lz = -Math.sin(ry);
+  const dx = q.x - p.x, dz = q.z - p.z, f = dx * fx + dz * fz, l = dx * lx + dz * lz;
+  if (f < -Math.abs(l) * 0.8) return 'B';
+  if (mine && blowFresh(u)) {
+    const d = u.blow.d, lat = d.x * lx + d.z * lz, len = Math.hypot(d.x, d.y, d.z) || 1;
+    return Math.abs(lat) > 0.4 * len ? (lat > 0 ? 'R' : 'L') : 'F';
+  }
+  return Math.abs(l) > f ? (l > 0 ? 'L' : 'R') : 'F';
+}
+// the small flinch, additive, over whatever he is doing (`wellMovesClips`); its weight eased in and out each frame (`wellFlinchTick`)
+function wellFlinch(u, side) {
+  const a = u.wFlinch && u.wFlinch[side];
+  if (!a || !u.st.alive) return;
+  for (const k in u.wFlinch) if (u.wFlinch[k] !== a) u.wFlinch[k].stop();
+  a.reset(); a.timeScale = 1.35; a.setEffectiveWeight(0); a.play();
+  u.wFlinchOn = a;
+}
+function wellFlinchTick(u) {
+  const a = u.wFlinchOn, d = a.getClip().duration, t = a.time;
+  if (!u.st.alive || u.rag || t >= d - 1e-3) { a.stop(); u.wFlinchOn = null; return; }
+  a.setEffectiveWeight(0.9 * Math.min(1, t / 0.05) * Math.max(0, Math.min(1, (d - t) / 0.35)));
+}
 function wellManAir(u) {
+  wellPounceTick(u);
   const p = u.g.position;
   p.y -= u.wHop || 0;
   let hop = 0;
@@ -125313,7 +125605,14 @@ function wellReveal(restaged = false) {
   cineHold = true; dialogFov = 24;                   // (34 until 2026-12-12, the owner: "have it zoomed on his face more too")
   dialogHead = (u.model && u.model.getObjectByName('head_014_16')) || null;
   dialogTarget = new THREE.Vector3(u.g.position.x, u.g.position.y + 1.62, u.g.position.z);
-  if (dialogHead) dialogHead.getWorldPosition(dialogTarget);
+  if (dialogHead) { u.g.updateMatrixWorld(true); dialogHead.getWorldPosition(dialogTarget); }
+  /* (ALREADY ON HIS FACE WHEN THE BLACK LIFTS — 2026-12-12, the owner: "i see the camera jolt to his face when he appears just make it
+   * already zoomed on his face". The lens turned onto his head (3.2/s) and closed in (3.5/s) from your own field of view after the
+   * black had gone; both are put there now, under it, and the hold only keeps them on him.) */
+  _lookM.lookAt(camera.position, dialogTarget, camera.up);
+  camera.quaternion.setFromRotationMatrix(_lookM);
+  lookEuler.setFromQuaternion(camera.quaternion, lookEuler.order);
+  camera.fov = Math.min(settings.fov, dialogFov); camera.updateProjectionMatrix();
   cineWalkAway();                                    // (step away from him and the lens lets go)
   wellStalk.stare = 2.4 + Math.random() * 0.8;       // how long he stands before he comes (3.6-7.0 s until 2026-11-28, the owner: "the zoom on the well guy is too long he should hit sooner too"; 1.3-2.1 until 2026-12-12: "the well man should look at you a lil longer before hitting")
   wellStalk.t = 0; wellStalk.next = 0; wellStalk.breathed = false;
@@ -126400,6 +126699,57 @@ const ISLE_RAIL_X = -17.94;
  * deck round it are where they were and nothing it meets moves; the merged props over its footprint (the roof's birds, the
  * chimney) come down with it. Before the walk's plan is built, so its roofs are where you jump to. */
 const ISLE_HOUSE_K = 1.0;   // (0.82 for a night; then the owner: "upscale the red house to better fit the player scale" — back to its own height)
+/* STRAIGHT-DOWN RAYS BY A GRID (2026-12-12, "fix castle loads"): the island's porch steps and jetty boards were found by
+ * ~18,000 `Raycaster`s straight down onto the walkway, each testing every triangle of it — 12 s of one job on the near chain
+ * (`warmDbgS().nearRun`, "slow near job lighthouse-isle.glb 8782 ms"), so a checkpoint in the castle held its black on them,
+ * and a game walking past -700 paid them too. The same hits from the triangles under (x, z) only: each mesh's world triangles
+ * bucketed by half-metre cells once, the raycaster's own side culling and nearest-first order. `?isleRayCheck` runs the old
+ * raycasts beside them and logs every difference. */
+const _vrGrids = new WeakMap();
+function vRayGrid(m) {
+  const gm = m.geometry, P = gm.attributes.position;
+  let G = _vrGrids.get(m);
+  if (G && G.geo === gm && G.ver === P.version) return G;
+  if (Array.isArray(m.material) || m.isSkinnedMesh || gm.morphAttributes.position || gm.drawRange.start !== 0 || gm.drawRange.count !== Infinity) return null;
+  m.updateMatrixWorld(true);
+  const I = gm.index, M = m.matrixWorld, n = ((I ? I.count : P.count) / 3) | 0, T = new Float32Array(n * 9), v = new THREE.Vector3(), C = 0.5, cells = new Map();
+  for (let t = 0; t < n; t++) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I ? I.getX(t * 3 + k) : t * 3 + k).applyMatrix4(M); const o = t * 9 + k * 3; T[o] = v.x; T[o + 1] = v.y; T[o + 2] = v.z; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); }
+    for (let cx = Math.floor(x0 / C); cx <= Math.floor(x1 / C); cx++) for (let cz = Math.floor(z0 / C); cz <= Math.floor(z1 / C); cz++) { const key = (cx + 32768) * 65536 + (cz + 32768); let L = cells.get(key); if (!L) cells.set(key, L = []); L.push(t); }
+  }
+  G = { geo: gm, ver: P.version, T, cells, C, s: M.determinant() < 0 ? -1 : 1, side: m.material.side };
+  _vrGrids.set(m, G); return G;
+}
+// the heights hit by a ray from (x, y, z) straight down, out to `far`, nearest first — as `Raycaster.intersectObjects(meshes, false)` would
+function vRayDownY(meshes, x, y, z, far) {
+  const out = [];
+  for (const m of meshes) {
+    const G = vRayGrid(m);
+    if (!G) { const r = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0), 0, far); for (const h of r.intersectObject(m, false)) out.push(h.point.y); continue; }
+    const L = G.cells.get((Math.floor(x / G.C) + 32768) * 65536 + (Math.floor(z / G.C) + 32768)); if (!L) continue;
+    const T = G.T;
+    for (const t of L) {
+      const o = t * 9, ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);   // the face normal's y: its facing to a ray straight down
+      if (ny === 0) continue;
+      const f = ny * G.s;
+      if (G.side === THREE.FrontSide ? f <= 0 : G.side === THREE.BackSide ? f >= 0 : false) continue;
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+      if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+      const hy = l1 * ay + l2 * by + l3 * cy;
+      if (hy <= y && y - hy <= far) out.push(hy);
+    }
+  }
+  out.sort((a, b) => b - a);
+  if (/[?&]isleRayCheck/.test(location.search)) {
+    const r = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0), 0, far), want = r.intersectObjects(meshes, false).map((h) => h.point.y);
+    vRayDownY.checked = (vRayDownY.checked || 0) + 1;
+    if (want.length !== out.length || want.some((w, i) => Math.abs(w - out[i]) > 1e-4)) { vRayDownY.bad = (vRayDownY.bad || 0) + 1; if (vRayDownY.bad <= 8) console.warn('[vray] differs at', x.toFixed(2), z.toFixed(2), JSON.stringify(want.map((w) => +w.toFixed(3))), JSON.stringify(out.map((w) => +w.toFixed(3)))); }
+  }
+  return out;
+}
 function isleSquashHouse() {
   let house = null, props = null;
   isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_house') house = o; if (o.isMesh && o.name === 'isle_props') props = o; });
@@ -126586,7 +126936,7 @@ function isleHouseSteps(woodMt) {
   const xA = -9.42, xB = -7.08; let zB = Infinity, ys = [];
   for (let x = xA + 0.05; x < xB; x += 0.1) {
     let zE = null;
-    for (let z = -1272.2; z < -1270.4; z += 0.02) { ray.set(new THREE.Vector3(x, 28.6, z), dn); ray.far = 1.8; const h = ray.intersectObject(walk, false)[0]; if (h && h.point.y > y0 + 0.6) { zE = z; ys.push(h.point.y); } }
+    for (let z = -1272.2; z < -1270.4; z += 0.02) { const hy = vRayDownY([walk], x, 28.6, z, 1.8)[0]; if (hy !== undefined && hy > y0 + 0.6) { zE = z; ys.push(hy); } }
     if (zE !== null) zB = Math.min(zB, zE);
   }
   if (!isFinite(zB) || !ys.length) { console.warn('[isle] the porch steps: no walk edge found'); return null; }
@@ -126744,7 +127094,7 @@ function isleJettyFlight(woodMt) {
   // the jetty's boards: rows across it, each from the deck's edge to its edge, on the deck under it
   let deck = []; isleWorld.traverse((o) => { if (o.isMesh && (o.name === 'isle_walkway' || o.name === 'isle_lambert2')) deck.push(o); });
   const ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0);
-  const deckY = (x, z) => { ray.set(new THREE.Vector3(x, 3.0, z), dn); ray.far = 4; for (const h of ray.intersectObjects(deck, false)) { if (h.point.y < 1.0 && h.point.y > 0.1) return h.point.y; } return null; };
+  const deckY = (x, z) => { for (const hy of vRayDownY(deck, x, 3.0, z, 4)) { if (hy < 1.0 && hy > 0.1) return hy; } return null; };
   let boards = 0;
   for (let z = -1235.4; z > -1261.6; z -= 0.235) {
     let xa = null, xb = null, ys = [];
@@ -126753,7 +127103,7 @@ function isleJettyFlight(woodMt) {
     const y = ys.reduce((a, c) => a + c, 0) / ys.length;
     const bd = new THREE.BoxGeometry(xb - xa + 0.08, 0.035, 0.205); bd.translate((xa + xb) / 2, y + 0.017, z); geos.push(bd); boards++;
   }
-  console.log('[isle] the flight:', nT, 'treads; the jetty:', boards, 'boards');
+  console.log('[isle] the flight:', nT, 'treads; the jetty:', boards, 'boards', vRayDownY.checked ? '(rays checked ' + vRayDownY.checked + ', differing ' + (vRayDownY.bad || 0) + ')' : '');
   if (!geos.length) return null;
   const mg = mergeGeometries(geos, false); if (!mg) return null;
   const m = new THREE.Mesh(mg, woodMt); m.name = 'isleJettyFlight';

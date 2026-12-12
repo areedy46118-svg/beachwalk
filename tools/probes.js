@@ -14053,7 +14053,7 @@ export async function swingWreck({ w, b, log, sleep }) {
     await sleep(2500);
     const F = []; let last = performance.now(), on = true;
     const tick = () => {
-      const n = performance.now(), D = b.digS(), S = b.swallS(), vm = b.viewmodelS();
+      const n = performance.now(), D = b.digSwingS(), S = b.swallS(), vm = b.viewmodelS();
       let mesh = 0, front = 0, onScr = 0; const cam = b.camera; cam.updateMatrixWorld(true);
       vm.updateMatrixWorld(true);
       vm.traverse((o) => { if (!o.isMesh || !o.visible) return; let vis = true; for (let a = o; a; a = a.parent) if (!a.visible) { vis = false; break; } if (!vis) return; mesh++; o.getWorldPosition(V); const loc = V.clone().applyMatrix4(cam.matrixWorldInverse); if (-loc.z > cam.near) front++; V.project(cam); if (Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && V.z < 1) onScr++; });
@@ -14088,6 +14088,6 @@ export async function swingStills({ w, b, log, sleep, shot }) {
   for (const name of (q.get('spots') || 'beach,quarters').split(',')) {
     const [x, y, z, yaw] = spots[name]; C.position.set(x, y, z); b.camBaseY = y; b.look(yaw, +(q.get('pitch') || 0)); w.__adv(120);
     b.attackActionS(); let k = 0, last = 0;
-    for (let f = 0; f < 120 && k < ts.length; f++) { w.__adv(1); const t = b.digS()[0]; if (t >= ts[k] || (t === 0 && last > 0)) { grabFrame(name + '_' + ts[k]); log(name, 'frame', f, 'digT', t.toFixed(3), 'vm', b.viewmodelS().visible); k++; } last = t; }
+    for (let f = 0; f < 120 && k < ts.length; f++) { w.__adv(1); const t = b.digSwingS()[0]; if (t >= ts[k] || (t === 0 && last > 0)) { grabFrame(name + '_' + ts[k]); log(name, 'frame', f, 'digT', t.toFixed(3), 'vm', b.viewmodelS().visible); k++; } last = t; }
   }
 }
