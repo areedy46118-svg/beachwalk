@@ -55089,6 +55089,7 @@ function updateMutantUnit(u, dt) {
     if (u.st.chainAt > 0 && t >= u.st.chainAt && u.atk[A.chain]) {
       u.st.swings++;
       u.st.swing = A.chain; u.st.atk = 0; u.st.chained = true; u.st.chainN++; u.st.chainAt = -1;
+      if (u.kind.sweep) u.st.lastSwing = A.chain;   // (a chained blow is his last blow too: the Scourger's, 2026-12-12 — the draw after a chain had forgotten it)
       sfxMutTell(dist, u.atk[A.chain].wind, u.kind.voice);
     } else if (t >= A.wind + A.strike + A.recover) {
       u.st.atk = -1;
@@ -55428,6 +55429,7 @@ function updateMutantUnit(u, dt) {
                * standing there holding block. */
               if (k === u.st.lastSwing) w *= 0.22;
               else if (u.st.lastSwing && clipFam(u, k) === clipFam(u, u.st.lastSwing)) w *= 0.3;   // (its mirror is the same blow to read: the final boss's backhands, 2026-11-28)
+              if (u.kind.sweep && u.st.lastSwing && u.kind.sweep[k] && u.kind.sweep[k] === u.kind.sweep[u.st.lastSwing]) w *= 0.3;   // (`kind.sweep`: a blow that comes the same way as the last reads as the same blow — the Scourger's backhands, 2026-12-12)
               if (blocking) w *= 0.45 + 0.75 * (AK.guardK || 1);
               /* AND HE REMEMBERS WHAT YOU PARRIED. A swing you have read and
                * turned twice is a swing he stops opening with: the fight
@@ -158147,7 +158149,7 @@ MUT_KINDS.king = Object.assign({}, KN_BASE, {
    * parry window under the pack's. What keeps him fair is the same as ever: every blow is the animator's own take at its own
    * speed, the tell is the wind-up you can see, and each contact can be guarded or parried on its beat. */
   h: 3.4, hp: 320, dmg: 1, hitR: 1.1,   // (320: "GIVE FINAL BOSS MORE HEALTH TOO", 2026-11-26; 230 before)   // (230: 180 until 2026-11-21, the owner: "make the final boss harder and more aggressive")
-  /* (the rest of this line was inside the comment above from 2026-11-21 to 11-22: no body, reach or lunge stop of his own) */ body: 0.65, lungeStop: 1.2, landSlop: 0.45, limbR: 0.45, foeLimbR: 0.75, closeBody: true, stopPick: 0.6, stopFloor: 0.02,   /* (stopFloor — 2026-11-26: his polearm's blows reach 1.8-4.5 m, and the plunge drawn from 3.1 m with its stand-off at 4.8 put the blade behind your head: a blow far from its own stand-off is all but never drawn) */
+  /* (the rest of this line was inside the comment above from 2026-11-21 to 11-22: no body, reach or lunge stop of his own) */ body: 0.65, lungeStop: 1.2, landSlop: 0.45, limbR: 0.45, foeLimbR: 0.75, closeBody: true, stopPick: 1.0, stopFloor: 0.02,   /* (stopFloor — 2026-11-26: his polearm's blows reach 1.8-4.5 m, and the plunge drawn from 3.1 m with its stand-off at 4.8 put the blade behind your head: a blow far from its own stand-off is all but never drawn) */
   /* (2026-11-20, round 3, the owner: "MAKE ALL HIS HITS ACTUALLY CONNECT". Studied frame by frame, `tools/kingstudy.js`: from
    * his stand-off every blow went through your face — kick 0.10 m, bicycle 0.06-0.14, uppercut 0.14-0.28 — and every miss was
    * thrown from 1.8-2.1 m with the closing starting 0.18 s before the contact at 2.6 m/s, so he arrived half a metre short.
@@ -158247,7 +158249,7 @@ const SCOURGE_HIT = { plunge: [0.612], rear: [0.52], sAtk: [0.319], sDash: [0.20
   MUT_ATTACKS.kgCutC = P('sCutC', { natHold: 0.56, cockF: 0.7, holdT: 0.22, drawArc: true, fadeIn: 0.5, rate: 0.85, limbs: [0], guardK: 1.2, chain: 'kgAtk', chainP: 0.3 });
   MUT_ATTACKS.kgCombo = P('sCombo', { natHold: 0.6, cockF: 0.7, holdT: 0.24, drawArc: true, fadeIn: 0.8, rate: 0.85, limbs: [0], guardK: 1.0, chain: 'kgPlunge', chainP: 0.25 });
   // (out of his run at you — `kingHuntStep` — the dash's cut, the gap crossed in it)
-  MUT_ATTACKS.kgDash = P('sDash', { hold: true, lunge: 4.5, minDist: 2.0, reach: 3.8, limbs: [0], guardK: 1.2, chain: 'kgCutC', chainP: 0.3 });   // (no held wind-up: it comes out of his flight at you, the flight is its tell)
+  MUT_ATTACKS.kgDash = P('sDash', { hold: true, lunge: 4.5, minDist: 2.0, reach: 3.8, limbs: [0], guardK: 1.2, chain: 'kgPlunge', chainP: 0.3 });   // (no held wind-up: it comes out of his flight at you, the flight is its tell)
   const STOP = { kgPlunge: 2.0, kgRear: 2.0, kgAtk: 2.0, kgCutB: 1.9, kgCutC: 2.0, kgCombo: 1.9, kgDash: 2.0 };
   for (const k in STOP) { const A = MUT_ATTACKS[k]; A.stop = STOP[k]; A.reach = Math.max(A.hold ? A.reach : 0, STOP[k] + 0.6); MUT_KINDS.king.alias[k] = A.clip; }
   // (the stand-offs are first guesses: `kingMeasureBlows` sets each from where the blow's own striking end reaches, once his clips are in)
@@ -158256,6 +158258,15 @@ const SCOURGE_HIT = { plunge: [0.612], rear: [0.52], sAtk: [0.319], sDash: [0.20
    * string), the low cut 5, the overhead 3, the tail and the dash all but never. The string and the low cut down, the overhead, the tail
    * and the dash (out of his run, as a blow in the fight too) up; every chain goes somewhere else, never into a cut; each cut's wind-up
    * held longer at its top and the swing itself a little slower — "impossible to read … he swings so fast".) */
+  /* (EVERY WAY, NOT ONE — 2026-12-12, the owner: "scourger just spams that backhand swing make him have variety in his moves". Measured
+   * (`kingstudy.js`, 90 s standing, the new `picks` line; `kingsweep.js`, each blow's axe head through its contact in his frame): 22 of 37
+   * blows came from his left to his right — the dash's cut, the low cut, the flat cut, the tail — often two and three running (dash, then
+   * its chained low cut, then the low cut drawn again). Every hunt ends in the dash, which chained into the low cut; inside the hunt's
+   * 4.4 m the stand-off weighting (`stopPick` 0.6) left the low cut almost alone in the draw (the plunge's and the overhead's stand-offs
+   * are 4.8-4.9 — and from 3.2-4.3 they landed 14 of 15); and a chained blow was never remembered as his last. Now: each blow's way
+   * (`sweep`: B his left to right, F right to left, D down, T the tail behind him), a blow the same way as the last weighted ×0.3; the chained blow remembered;
+   * `stopPick` 1.0; the dash chains into the plunge.) */
+  MUT_KINDS.king.sweep = { kgDash: 'B', kgCutC: 'B', kgCutB: 'B', kgRear: 'T', kgAtk: 'F', kgCombo: 'F', kgPlunge: 'D' };
   MUT_KINDS.king.use = { kgPlunge: 0.24, kgRear: 0.08, kgAtk: 0.26, kgCutB: 0.16, kgCutC: 0.12, kgCombo: 0.04, kgDash: 0 };   // (the dash only out of his run: drawn in the fight it was thrown from 4 m and missed every time; the string rare — from its stand-off its blade passes a metre off you)
 }
 /* HIS AXE'S HEAD, the right arm's striking end (`mutLimbs` reads `u.bones.tip`): the point of his axe's mesh farthest from his

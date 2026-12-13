@@ -4477,3 +4477,27 @@ through six pushes). `tools/ragsit.js &n=20&secs=12` (men kicked dead at the fir
   shot from under the roof is all sky.
 - **Probe-queue trap:** a waiter `while pgrep -f "x.sh"` run through the Bash tool matches ITS OWN zsh command line (the loop text
   contains "x.sh"), so two waiters naming each other deadlock for hours. Chain probes in one script instead.
+
+## 2026-12-12 — the Scourger's variety: one way of blow, not one blow
+The owner: "scourger just spams that backhand swing make him have variety in his moves".
+- **Which is "the backhand"? Measure the way, not the name.** `tools/kingsweep.js` poses each blow's clip (every layer) and follows
+  the axe's head in HIS frame through the contact: the dash's cut, the low cut (`kgCutC`, a diagonal from his left to his right,
+  classed "down" over the whole window but left-to-right at the contact itself — read the frames around the contact, not the
+  ends), the flat cut and the tail all come the same way; the overhead and the string the other; the plunge down.
+- **`kingstudy.js` now logs `picks`**: the count of each blow and the order (`*` chained). 90 s standing before: 22 of 37 blows
+  from his left to his right, two and three running (dash → its chained low cut → the low cut drawn again).
+- Three causes: every hunt ends in the dash (a backhand), chained into the low cut (another); inside the hunt's 4.4 m the stand-off
+  weighting (`stopPick` 0.6) left the low cut nearly alone in the draw — the plunge's and overhead's stand-offs are 4.8–4.9, yet
+  thrown from 3.2–4.3 they land (14 of 15); and the chain branch never set `u.st.lastSwing`, so the draw after a chain had forgotten
+  the chained blow.
+- Fix (his only): `kind.sweep` (each blow's way: B / F / D, and T for the tail, a whip behind him and no axe backhand — counted with
+  the backhands, it was never thrown at all) — a blow the same way as the last ×0.3 in the smart pick; with `kind.sweep` the chained
+  blow becomes `lastSwing`; his `stopPick` 1.0; `kgDash` chains into the plunge.
+- 90 s, before → after. Standing: 37 blows, backhands 59 % (low cut 8–10, overhead 8–9, dash 6), 29–31 took health → 31 blows,
+  plunge 10, dash 7, overhead 6, low cut 4, string 4 (backhands 35 %), 22–25 took health. Walking: 38, backhands 66 % (tail 8 —
+  three running, twice — low cut 7, dash 6, flat cut 4), 28 took health → 33, plunge 10, overhead 7, dash 5, low cut 3, tail 3, flat
+  cut 3, string 2 (backhands 33 %, all seven blows), 27 took health. Blows still 2–4 s apart by the tells, a breath every third;
+  fewer blows a minute (the plunge and overhead are longer takes). The standing drop in health is mostly the dash, which misses a
+  player standing still — 1 of 6 before as after — making up more of fewer blows. `kingfight.js` end to end: 0 errors.
+- Baseline for a change like this without stashing: a scratch tree of symlinks with `git show HEAD:main.js` in it, served by its
+  own `tools/probe.sh` on another port.

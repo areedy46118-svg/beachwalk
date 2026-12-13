@@ -48,6 +48,7 @@ function near(i) {
 }
 const f2 = (x) => (x >= 0 ? ' ' : '') + x.toFixed(2);
 const time = { swing: 0, stun: 0, recoil: 0, down: 0, cool: 0, move: 0, still: 0, puppet: 0 };
+const SEQ = [];   // (every blow in order: `*` chained, `^` out of his hunt or a turn — 2026-12-12)
 let cur = null, n = 0, hpLast = b.state().hp, lost = 0, lastP = u.g.position.clone();
 const sums = {}, whyStill = {}, modes = {}, ends = {};
 function closeSwing() {
@@ -87,7 +88,7 @@ for (let f = 0; f < 60 * SECS; f++) {
   lastP.copy(p);
   const hn = b.state().hp, took = hn < hpLast; if (took) lost += hpLast - hn; if (hn < 4) b.heal(); hpLast = b.state().hp;
   const A = st.atk >= 0 && u.atk ? u.atk[st.swing] : null;
-  if (A && (!cur || cur.k !== st.swing || st.atk < cur.lastT)) { closeSwing(); n++; cur = { k: st.swing, A, fr: [], wins: [A.wind, ...(A.moreT || [])], chained: !!st.chained, landed: false, took: false, lastT: 0 }; }
+  if (A && (!cur || cur.k !== st.swing || st.atk < cur.lastT)) { closeSwing(); n++; cur = { k: st.swing, A, fr: [], wins: [A.wind, ...(A.moreT || [])], chained: !!st.chained, landed: false, took: false, lastT: 0 }; SEQ.push(st.swing.replace('kg', '') + (st.chained ? '*' : b.kingS().mode !== 'fight' ? '^' : '')); }
   if (!A && cur) { const c0 = cur.wins[0]; if (cur.lastT < c0) { const why = 'feint' + (st.feint > 0) + ' recoil' + (st.recoil > 0) + ' stun' + (st.stun > 0) + ' mode ' + mode + ' cool' + (st.cool||0).toFixed(2); ends[why] = (ends[why] || 0) + 1; } }
   if (!A) closeSwing();
   if (cur && A) {
@@ -112,6 +113,7 @@ log('tells', b.KING.tells || 0, 'breaths', b.KING.breaths || 0, '| tell times (B
 log('guard: blocks', blocks, 'lowest stamina', stamLow.toFixed(2));
 log('puppet modes', JSON.stringify(modes), 'swing ends', JSON.stringify(ends));
 log('still because', JSON.stringify(whyStill), 'maxReach', u.maxReach);
+{ const cnt = {}; for (const x of SEQ) { const k = x.replace(/[*^]/, ''); cnt[k] = (cnt[k] || 0) + 1; } log('picks', JSON.stringify(cnt), '| in order', SEQ.join(' ')); }
 log('time:', Object.entries(time).map(([k, v]) => k + ' ' + (100 * v / tot).toFixed(0) + '%').join('  '), '| health taken', lost, 'swings', n, 'his hp', u.st.hp, 'errors', errs.length, errs.slice(0, 3).join(' | '));
 
 if (tiles.length) {
