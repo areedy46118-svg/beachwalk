@@ -1636,3 +1636,29 @@ looking left, a stone archway and flags past the window's pier with a violet wed
 landings keep `tavFurnHit`. **`tavTables`' `cx`, `cz`, `top`, `y0b` and a chair's `y0` are WORLD numbers** (`pushOutOfTavTables` compares
 them with the camera), though the groups sit in `tavWorld` — adding `tavWorld.position` put a probe 2 × the offset away and the splinters'
 floor in the air.
+
+## 2026-12-13 — chairs held clear of the room, and broken by a throw or one blow (all three places)
+The owner, with a still of a chair held into the wreck's stair: "make these chairs not clip through things and break when thrown or hit".
+The rule is shared by the wreck (`shipChairProps`), the tavern (`tavChairCarry`) and the throne room (`thrFurnBody`); the full entry
+is here because the tavern's chairs were first.
+- **HELD** (`furnHoldClear(g, hold)`, called by `furnCarry` and `tavChairCarry` once the chair is placed): 14 points of the chair's
+  own box (`furnHoldBox`: corners, edge and face middles, in its own frame, cached on `g.userData.holdPts`), each asked from the eye
+  AND from the chair's middle against Jolt's drawn mesh (`jphRaySolid`), plus the middle from the eye. If any is met short, the next
+  place in `FURN_HOLD_C` is tried, nearest first: drawn in toward the eye (`t`), lifted (`up`), brought in under the crosshair (`lat`),
+  and last, close at your chest and low at your side. No clear place: the one with fewest points met, kept 2 frames. ≤ 240 rays a frame
+  (`FURN_HOLD_RAYS`), and last frame's answer is asked second. `__holdClearOff`: the old hold. `FURN_HOLD_DBG`.
+- **TRAP — a throne-room piece's geometry box is the whole hall's chairs**: each piece is the hall's ONE chair geometry drawn through
+  an index of its own triangles (`tavPiece`), so `computeBoundingBox()` covers every chair in the room: 9.6 × 4.3 m. A chair "behind a
+  wall" in 78 % of poses, stuck in 97 %. `furnHoldBox` reads the vertices each piece DRAWS (0.80 × 1.60 × 0.81 m) and skips the merged
+  draw (`furnWhole`) where there are pieces.
+- **TRAP — rays from the eye only**: a corner inside a stair's block was seen from the eye through the block's open side. Asked from
+  the chair's middle too.
+- **BROKEN** (`FURN_THROWN_BRK` 2.6, `furnThrownOn/Rest/Is`): one blow of the blade breaks a chair (`tavFurnBlade`: `r || f.parts`;
+  the throne room's `r || ch`; the wreck's `smashShipStore` takes all its hp when `B.u.chair && blowHit`). A chair let go of while
+  `thrown` carries `thrownOn` until it rests (< 0.5 m/s after 0.3 s): the first impact over 2.6 m/s breaks it (the wreck's and the throne
+  room's `onImpact`; the tavern's `tavFurnTick` speed lost), and into a man it always breaks (`by === 'body'`). `thrownOn` and not the
+  game's `thrown`, because `thrownHits` clears `thrown` before it tells the chair it hit him. Tables unchanged.
+- PROBE TRAPS (`tools/chairclip.js`, `tools/chairdbg.js`): (1) under burntest's stepped clock (`__adv`) `propSettling()` can read true
+  and Jolt's impacts are not reported — throws "stayed whole" that broke at once with real frames (`b.frame` + sleeps); (2) a grid of
+  standing spots needs an INSIDE test, or it stands you on the wreck's beach and the tavern's roof; (3) bind `F.prop` late — the throne
+  room swaps its stand-ins for the chairs' own `PhysProp`s after load; (4) a Raycaster over the whole scene needs `.camera` (sprites).

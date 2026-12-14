@@ -16,7 +16,7 @@ for (const kv of new URLSearchParams(location.search).getAll('ls')) { const i = 
 f.src = '/index.html';
 let w = null; for (let i = 0; i < 400; i++) { await sleep(50); try { w = f.contentWindow; if (w.__bw) break; } catch (e) {} }
 const b = w.__bw;
-for (let i = 0; i < 200 && !b.state().started; i++) { try { b.beginGame(); } catch (e) {} await sleep(250); }
+if (!new URLSearchParams(location.search).get('nostart')) for (let i = 0; i < 200 && !b.state().started; i++) { try { b.beginGame(); } catch (e) {} await sleep(250); }   // (&nostart=1: the title left alone — `tools/sandbox.js`)
 try { await b.audioCtx.suspend(); } catch (e) {}
 const shot = (name, W = 640, gain = 1) => {
   b.renderer.render(b.scene, b.camera);

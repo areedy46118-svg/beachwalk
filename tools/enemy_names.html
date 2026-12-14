@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enemy Log — names</title>
+<!-- THE ENEMY LOG'S NAMES (2026-12-13, the owner: "show me all enemies that show up in the enemy log and give me a way to rename each
+     then save to game"). Every kind the log can hold (tools/elog-pics/index.json and its pictures, made by tools/elognames.js), a box
+     for its name, and "Save to game": a POST to assets/enemy-names.json (serve.py lets that one file be written from this machine),
+     which the game reads at boot (`elogNamesLoad`). A server started before that file was allowed refuses it (403): the names go to
+     tools/poses/enemy-names.json instead, which the game also reads on localhost. Blank or ??? = unnamed. -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #121317; color: #e6e2d6; font: 15px Georgia, serif; }
+  header { position: sticky; top: 0; z-index: 2; background: #121317ee; border-bottom: 1px solid #2a2d35; padding: 14px 22px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.04em; }
+  .hint { color: #8f96a3; font-size: 13px; }
+  button { font: inherit; background: #e6e2d6; color: #121317; border: 0; padding: 8px 18px; cursor: pointer; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #status { font-size: 13px; color: #8f96a3; min-width: 16em; }
+  #status.ok { color: #9fd49a; } #status.bad { color: #e08a7a; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 18px 22px 40px; }
+  .card { background: #1b1d22; border: 1px solid #2a2d35; display: flex; flex-direction: column; }
+  .card.changed { border-color: #c9b98a; }
+  .card img, .card .nopic { width: 100%; aspect-ratio: 220 / 260; object-fit: cover; display: block; background: #1b1d22; }
+  .card .nopic { display: grid; place-items: center; color: #5b616c; font-size: 13px; }
+  .card .num { position: absolute; margin: 6px 8px; color: #8f96a3; font-size: 12px; }
+  .card .body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .card .key { font: 11px ui-monospace, monospace; color: #8f96a3; }
+  .card input { font: inherit; background: #121317; color: #e6e2d6; border: 1px solid #3a3e48; padding: 6px 8px; width: 100%; box-sizing: border-box; }
+  .card input:focus { outline: none; border-color: #c9b98a; }
+  .card input::placeholder { color: #5b616c; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Enemy Log — names</h1>
+  <span class="hint">Type a name under each. Leave it blank (or ???) to keep it unnamed.</span>
+  <span style="flex:1"></span>
+  <span id="status"></span>
+  <button id="save" disabled>Save to game</button>
+</header>
+<main id="grid"></main>
+<script>
+const grid = document.getElementById('grid'), saveBtn = document.getElementById('save'), statusEl = document.getElementById('status');
+let saved = {};   // the names as last saved (or as loaded)
+const get = (u) => fetch(u + '?' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const clean = (v) => { const t = (v || '').trim().slice(0, 40); return t === '???' ? '' : t; };
+function say(t, cls = '') { statusEl.textContent = t; statusEl.className = cls; }
+function names() { const o = {}; for (const i of grid.querySelectorAll('input')) o[i.dataset.key] = clean(i.value); return o; }
+function dirty() {
+  let n = 0;
+  for (const i of grid.querySelectorAll('input')) { const ch = clean(i.value) !== (saved[i.dataset.key] || ''); i.closest('.card').classList.toggle('changed', ch); if (ch) n++; }
+  saveBtn.disabled = n === 0; if (n) say(n + ' unsaved'); return n;
+}
+(async () => {
+  const idx = await get('/tools/elog-pics/index.json');
+  if (!idx) { say('No list yet: tools/elog-pics/index.json is missing.', 'bad'); return; }
+  const a = await get('/assets/enemy-names.json'), b = await get('/tools/poses/enemy-names.json');
+  for (const e of idx) saved[e.key] = clean(e.name);                 // the names the game had when the pictures were made
+  for (const N of [a, b]) if (N) for (const [k, v] of Object.entries(N)) saved[k] = clean(v);
+  idx.forEach((e, i) => {
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = '<span class="num"></span>' + (e.pic ? '<img alt="">' : '<div class="nopic">no picture</div>') + '<div class="body"><div class="key"></div><input maxlength="40" placeholder="???"></div>';
+    c.querySelector('.num').textContent = i + 1;
+    if (e.pic) { const im = c.querySelector('img'); im.src = '/tools/elog-pics/' + e.key + '.jpg'; im.alt = e.key; }
+    c.querySelector('.key').textContent = e.key;
+    const inp = c.querySelector('input'); inp.dataset.key = e.key; inp.value = saved[e.key] || '';
+    inp.addEventListener('input', dirty);
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { const all = [...grid.querySelectorAll('input')]; const nx = all[all.indexOf(inp) + 1]; if (nx) nx.focus(); } });
+    grid.appendChild(c);
+  });
+  say(idx.length + ' enemies');
+})();
+saveBtn.addEventListener('click', async () => {
+  const body = JSON.stringify(names(), null, 1);
+  saveBtn.disabled = true; say('Saving…');
+  const post = (u) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).then((r) => r.status).catch(() => 0);
+  let st = await post('/assets/enemy-names.json'), where = 'the game';
+  if (st !== 204 && st !== 200) { st = await post('/tools/poses/enemy-names.json'); where = 'tools/poses (the server needs a restart to write the game file; the game reads this one on your machine meanwhile)'; }
+  if (st === 204 || st === 200) {
+    saved = JSON.parse(body); dirty();
+    try { localStorage.setItem('beachwalk.elogNamesAt', String(Date.now())); } catch (e) { /* */ }
+    say('Saved to ' + where + '.', 'ok');
+  } else { say('Could not save (' + st + ').', 'bad'); saveBtn.disabled = false; }
+});
+window.addEventListener('beforeunload', (e) => { if (!saveBtn.disabled) { e.preventDefault(); e.returnValue = ''; } });
+</script>
+</body>
+</html>

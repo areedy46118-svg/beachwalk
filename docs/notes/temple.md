@@ -1056,3 +1056,72 @@ up to 10 cm below the carried points). Points: every ~17th vertex (the wings and
 heaviest bone, read once when his fight is set up (`u.kdf`; 5 ms if read on the frame he falls). After: knocked down -1..+12 cm,
 torn down +1..+2, at the very end of the rise a finger 5 cm under (the fix is off once he is up); 0.30 ms a frame, worst 1.5.
 The poser does not have this layer: lying down there he still goes under the grid.
+
+## 2026-12-13 — the Front Flip back, for the Scourger
+"the old final boss had one move when he front flipped over you do we still have this? … use that move for scourger too". It went
+with the king (2026-11-25: gone from `kingChoose`, not in `KING_KEEP`); `kingFlipStart`/`kingFlipStep`/`kingTurnStart` and the clip
+(`king-moves.json` `flip`, 1.67 s) were still there. Now `KING_KEEP` takes `flip` (retargeted onto him with the other kept moves) and
+`kingChoose` asks it again the king's way: from 3.5–8 m, 0.4 a chance, a failed chance 2.5 s, a flip 13–19 s (`KING.cd`).
+- **His clock ran only in 'fight'**, which the Scourger is in for a few frames between a run and a blow (60 s: hunt 3314 frames, fight
+  286, free of a blow 4): 0 flips a minute. It counts down in every mode but the flip and the turn now.
+- **Near the podium's edge** 4.5 m behind you is off it: 3 m behind, or no flip (`KING.flipAsk`/`flipOut`).
+- `tools/kingflip.js`: three forced from 6 m — 1.55–1.58 s in the air, hips up to 5.35 m, his hips within 1–3 cm of the root the
+  game carries (the clip's own 6.5 m travel is not added on), landed 4.50 m behind you, feet on the floor, round to you in 1.33 s;
+  then 60 s of the fight (stood still, a step back toward the middle to 6 m every 4 s): 2 flips, 0 refused, 0 errors. Stills: crouch,
+  over flat at the top, down inverted, the landing. `__kingNoFlip` turns it off.
+
+## The gun reaches the Scourger in his own moves (2026-12-13)
+
+The owner: "THE GUN JUST DIDNT EFFECT THE FINAL BOSS WHEN I SHOT HIM FIRST IN THE FIGHT IT SHOULD HIT BUT HE SHOULD BLOCK SOME."
+`hurtMutantCore` returned false for any `st.puppet`, and the Scourger is a puppet in every move of his own (hunt, run, leap, perch,
+turn, slamRec, ready, descend — and now stalk and back). Out of the fight's opening he hunts, so the first shots did nothing.
+`KING_HURT_MODES` + `kingMoveHurt`: in those modes a hit lands (hp floored at 1 so a move never ends in a death it cannot play out;
+the fight-mode hit kills), with a chance of his guard when he faces you (`KING_MOVE_GUARD` 0.25; `KING_STALK_GUARD` 0.45 while he
+circles you): sparks, a metal ring, a short hitstop, `u.kgGuarded`. flip, climb, dying, gone, torn and wait stay untouchable.
+`tools/kinggun.js` shoots the .44 ×12 and the shotgun ×6 at his Spine2 from 7 m: fight, hunt and run all hurt now (−16 a .44 hit,
+−5 a pellet); aim at the bone, not his box — the box is mostly wing.
+
+## The Scourger sizes you up (2026-12-13)
+
+The owner: "the scourger gets stuck in a loop of the same move he flies to you then the backhand swing make him smarter and make
+space for attacks and block and be dynamic … make him size you up and have speed and lunge … his backhand swing is so fast let him
+cock it longer and have good glints … i want this fight to last longer."
+
+The loop: `kingChoose` hunted from 4.4 m, and the hunt always ends in `kgDash` (the backhand); his polearm fights from ~4.2 m, so
+every step back you took was a flight and a backhand. Also the fight-mode branch let a blow go when you stepped out of it and
+hunted. Measured before: hunt 3314 frames vs fight 286 in 60 s.
+
+Now (`__kingOldAI` restores the old choice):
+- The hunt is for a man who is AWAY: past `KING_FAR` (9 m), running from him (`st.recede` > 3.2 at > 5 m), or behind stone.
+- Between 3.6 m and 9 m he **stalks** (`kingStalkStart/Step`): his walk at 1.25×, heading two-thirds round from the line to you
+  (more tangential inside 4.2 m), the side flipped mostly each time, stone ahead turns him the other way. 2.4 s the first time,
+  1-2.6 s after. You coming inside 3.1 m: he meets you (a blow at once 55 %). You running: the hunt. Shot or cut while circling:
+  half the time he answers at once.
+- Out of a stalk (`kingStalkOut`): the flip (18 %, its own cooldown), the lunge — `kgDash` from where it lands (42 %, 60 % if
+  stung) — or a walk-in: the fight's own chase and blows, no circling again for 2.4-3.8 s (`KING.walkInT`).
+- **Making space** (`kingBackStart/Step`): after a blow ends with you inside 5.2 m, 50 % (70 % in his breath after three blows),
+  `sDodgeB` 2.6 m straight back facing you, then a stalk. 2.5-4.5 s apart; refused if stone or the podium's edge is there.
+- A blow stepped out of at middle range now goes to a stalk, not the hunt.
+- The backhand is cocked: `kgDash` got `natHold: 0.5, cockF: 0.55, rate 0.9` (it was the one blow of his with no held wind-up,
+  striking 0.20 s into its clip). The glint (`kingTell`) comes earlier and lasts longer: `KING_TELL_LEAD` 0.28 → 0.42,
+  `KING_TELL_LIFE` 0.52 (was 0.34), larger and shimmering.
+- hp 320 → 440 (the fight longer; and the gun now reaches him).
+- TRAP: `kingChoose` returns early whenever he is mid-blow (≈ 70 % of the fight). Any clock in it must tick ABOVE that return —
+  the first try's cooldowns only ran between blows and he stepped back 2-3 times in 90 s instead of 8. The blow-ended edge
+  (`KING.lastAtk`) is also recorded above it.
+
+`tools/kingstudy.js` prints his choices (stalks, lunges, walk-ins, steps back, hunts, struck in moves). 90 s, `&walk=1&guard=1`:
+before, swing 73 %, 5 stalks, no steps back; after, swing ~60 %, 14 stalks, 8 steps back, 6 walk-ins, 7 lunges, 0 health lost
+with the guard up (22 blocks).
+
+## 2026-12-14 — the Scourger faster and more menacing; the pillar run like fleeing; the descent on you; 520 health
+- The owner: "scourger needs to move around faster and better he needs to be more menacing … when scourger flies to the pillars to run up
+  he should be fast like hes fleeing. make his flight down in the start moves less exaggerated … looking right at you too. make him feel
+  more calculated and quick in the fight keep the swings timing how they are though". His blows' clips and timings are untouched.
+  - The stalk: `KING_STALK.sp` 1.25 -> 1.7, his turn 4.5 -> 7.5 rad/s (`yawR`), the step back's clip ×1.35 (`backK`), the sizing-up
+    shorter (first 2.4 -> 1.8 s, then 0.7–1.9 s). kingstudy 90 s walk+guard: stalks 14, steps back 11, walk-ins 13, swing time 64 %, 0 errors.
+  - The pillar run: 15 m/s (eased in over ~0.25 s; the sprint's own 8.5 was a jog for a flight), turn rate 12, the swoop's beat ×1.35,
+    up the face at 0.8 of the wall run's pace (was 0.55).
+  - The descent: out of the cloud facing you (was 0.9 rad off, turned at 0.42/s) and held on you (`kingFace` rate 6); the hover's wing beat
+    0.85 -> 0.62. `tools/kingdesc.js`: 0° off you the whole way; stills.
+  - `MUT_KINDS.king` hp 440 -> 520.

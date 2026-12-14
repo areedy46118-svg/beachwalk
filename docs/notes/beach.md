@@ -4533,3 +4533,92 @@ y `WELL_AXLE_Y` z 0 in the well's frame carried into the crank's — the drum st
 instead of letting `updateDialogCam` ease both in (slerp 3.2/s, fov rate 3.5). Measured: 24 from the first frame through the stare.
 TRAP for the probe: a jump past the crab pack's trigger starts its swim-in, and `packFov` (52) outranks the dialog lens — the stare
 read 25→52 until `&dev=1` set dev mode BEFORE the jump. `__bw.lensPartsS()` lists every input to `wantFov`.
+
+## 2026-12-13 — mutants no longer stand half in the gully's banks
+- The owner, in the gully to Elvédor's house: "ENEMIES CLIP THROUGH THE SAND RIGHT HERE IN THE SANDWALL". `elvUnitClamp` asked
+  only a creature's CENTRE for a floor, so on the 3 m floor a body walked with its side in the bank. `tools/elvclip.js` (as a
+  game, dev off, hp topped up; you stood at the mouth, the bend, mid, top, the yard; the three nearby mutants awake) measures the
+  visible ground (`elvGround`, hook `elvGroundS`) at 8 points 0.72 m round each body against its feet: 1.13 / 0.39 / 1.24 m before.
+- Now `legal()` also asks six points at `rb` = body × 0.65 (0.3–0.65) through `elvLandFloorAt`: more than `ELV_BODY_IN` (0.55 m)
+  of bank against a side is refused (a ring point off the land and past `CLIFF_BLOCK_X + 0.5` is the dune: refused), unless it
+  is less than where it already stood (a body already pressed in may ease out), and never inside the house box (its stairs).
+  After: 0.39 / 0.68 / 0.65 m at 0.72 m, centres on the floor, all three still reach you in the yard.
+- Crabs have no wall rule at all (`updateCrabUnit`, leashed 90 m from home) — neither the pack's nor the loner's home is
+  within reach of the gully, so they never get there.
+
+## 2026-12-13 — a thrown crate's glowstick falls
+- "after i through the crate high up the glowstick should fall to the ground": `breakCrate` takes a lifted crate's place off its
+  group (`crateLiftable`), so one broken against the cliff 3 m up set `dropGlowstick` at that height and it hung in the air. A prop
+  crate's light now falls (`glowFalls`, `updateGlowFalls` beside `updateGibs`): gravity, one small bounce with a knock, the ground glow
+  following it, to `groundUnder(x, z, y + 0.3)` (rooms answer it); on the beach x is held between the surf and the cliff's face as
+  `dropPoint` holds a dropped item. Taking it mid-fall takes it out of the list. Its boards had the same fault (`rest: c.y`) and now
+  ask the floor under them (`crateRestAt` → the gib's `restAt`). `tools/glowfall.js`: 3.26 → 0.055 in ~0.5 s.
+
+## 2026-12-13 — the sand wall's foot is ground (`cliffToeAt`)
+"make sure things arent clipping through where the sandwall blends to the beach" (a still: a gun kill's piece half sunk in the slope).
+The wall rises out of the beach on a 5.5 m talus (`makeCliff`: flat for most of it, 0.55 m at the face's foot) and `groundUnder` /
+`beachGroundAt` — what blood, gibs, every dropped and thrown thing and the Jolt sand patch under bodies (`jbsSandAt`) stand on — knew
+only the flat sand there. `cliffToeAt(x, z, atY)` is the drawn tile's surface worked out the way `makeCliff` lofts it: the same 22 rows,
+the same 2 m columns (the runnels and lumps repeat in `CLIFF_PERIOD`, the tile recentres by whole periods, so world z reads it right),
+each column's row points lerped to z and the highest stretch over x taken. The face leans OUT at its top (the lip ~0.3 m seaward of
+its foot), so under the lip a caller giving `atY` gets the slope below, not the top. `groundUnder` takes it whole (the face is a wall
+to a body thrown at it); `beachGroundAt` only the slope (< 1.2 m, as `cliffTalusY`). Not where the wall is not drawn: rooms, castles
+(`fortMaskAt`), and the cuts (`cliffToeClear`: the drain, the pavilion, the wreck, the well, the gully up to Elvédor's house).
+`tools/cliffsink.js`: against rays down onto the tile over 80 m × 656 points, mean 0.5 cm off (the worst is behind the lip, where a ray
+down meets the top); four farmers shot dead at the wall's foot: every joint within 2–4 cm of the slope; a severed head lay at y 0 on a
+0.23 m slope until `beachGroundAt` had it too.
+
+## 2026-12-13 — the well man sank into the sand wall's slope
+"the well guy jumps then clips through the sand right here and dissapears this is game breaking". Two faults, both measured by
+`tools/wellslope.js` (the fight staged as `wellfight.js` stages it; you stood up the slope at the wall's foot):
+- **Nothing set his height.** The beach creatures' ground-follow in `updateMutantUnit` never moved him: set on a 0.46 m rise he
+  stayed at y 0.00 for 30 frames. `wellManAir(u, dt)` (his own per-frame step, after the chase) now eases him onto `beachGroundAt`
+  and the wall's foot (`cliffToeAt` asked from his own height + 0.6, so the face's overhanging lip is never his floor), at the beach
+  creatures' rates; his hop (`wHop`) rides on top. `__wellGroundOff` turns it off. On the rise: 0.46 on 0.46.
+- **The well was wrongly left out of the wall's foot** (`cliffToeKeep` had `[WELL_Z, 6]`): nothing cuts the wall there. Rayed onto the
+  drawn tile beside the well, the slope stood 0.2–0.4 m over the ground (x 14–15), so everything there sank into it. Gone from the
+  list: the drawn slope against the ground beside the well now within 1 cm.
+- After: you up the slope beside the well (well −2, +3, −8, +9 m) and him coming, his worst under the sand 0.00 m; three pounces up
+  onto the slope from 5 m below, landed on it (0.00). `wellfight.js` unchanged (swings land).
+
+## 2026-12-14 — the well man's reveal: stood up before the eye is placed
+"the camera is zoomed lower when you first see him then it glitches up". `wellReveal` set the eye from `playerEye()` (which follows
+the eased `crouchT`: 1.7 stood, 0.85 crouched) and only THEN set `crouching = false`. Crouched as you leaned over the rim you were
+set down at 1.13 m instead of 1.97, held there through the fade (`camera.position.copy(L.to)` in the 'reveal' phase), the lens at
+24° unable to tilt up to his face (on screen y 1.76-1.84: off the top), and the frame the black was gone the walk took you back up
+0.84 m. Now `crouching = false; crouchT = 0` first. `tools/wellreveal.js` (`&crouch=1`; `&full=1` the whole lean, the voice
+answered by `wellLetUp()` — the choices only show once the line has typed, on a real clock; `&dev=0` to see the pack trap):
+crouched, 1.98 m and the face centred from frame 0 through the fade. A checkpoint load of the stare (`tools/wellcpload.js`, the
+page's own frames) was already steady. TRAP again: a teleport past the crab pack's trigger starts its swim-in, and its lens (52°,
+turned onto the crabs) takes the fade and hands back when the black goes — a probe artifact only (the well is 175 m past it).
+
+## 2026-12-14 — the well man's stumble no longer yanks him off the map
+"fight him yourself he glitches out the map sometimes". The recoil branch of `updateMutantUnit` places a creature at
+`hitFrom + hitDir × …` every frame; `wellPounceTick`'s stumble (a pounce that met nothing) set `st.recoil` without them, so he
+went back to wherever he was last struck — 10-20 m in a frame — or, never struck, to the world origin: 384 m off, hidden 18 s,
+then walking back. Every other recoil sets both beside it (checked: crab, sgStagger, the flinch, the kick). Now the stumble sets
+`hitFrom` to where he is and `hitDir` zero. `tools/wellbot.js` fights him 3 min as a player (circling, backing off to bait leaps,
+at the wall's foot, in the surf, round the well; guards half his blows; katana) and counts every frame out of the map (past the
+wall clamp, out to sea, under the sand, up in the air outside a leap, a >1.5 m jump, NaN, hidden alive), with stack traps on his
+position and visibility. Before: 9 teleports and one 1060-frame vanish; after: none, x -2.57..14.19, feet ≥ -0.05.
+
+## 2026-12-14 — the well man's face gets the lair's scare; Elvédor's fence is solid and boarded; the cellar's pieces on Jolt
+- **The scare on his face**: `updateWell`'s black -> reveal sets `L.scare`; 0.3 s into 'reveal' `playSample('lairRat', 0.8)` (the bone mace
+  door's sting). Never on a checkpoint load (`wellReveal(true)` stages the stare without the black, so no `L.scare`), nor under
+  `applyingSave`/`replaying`. Measured: `wellreveal.js` 1 play, `wellcpload.js` 0.
+- **THE FENCE** (the owner, a shot from inside a picket: "i shouldnt be able to clip through this fence at elvedors and texture it better"):
+  the pickets stand ON `elvYardD` = 0 and the walk let your eye to it. `elvFenceBand(x, z)`: within `ELV_FENCE_PAD` (0.42) of the edge
+  and not over the gully (`elvPathNear` ≥ HW + 0.35) a step outward is refused in `updateElvLand`'s `legal` (inward always allowed).
+  `tools/elvfence.js`: 92 runs (walk, sprint, jump, slant into it every 15°): the eye's closest 0.42 m, 0 frames within 0.2 m, 0 out.
+  Its boards: `elvFenceTextures()` (64×256 canvas, grain, knots, splits from the top, rot and lichen at the foot, worn edges,
+  quantised) — `fenceV` (grain up: pickets, posts, the fallen panel) and `fenceH` (the same turned: the rails); the merge keeps their
+  uvs (`key.startsWith('fence')`). The green in his shot was his glow stick, not the wood.
+- **THE CELLAR'S PIECES ON JOLT** (the owner: "make sure the cellar puppets dont clip through any walls or their pieces dont either they
+  should bounce around off walls use jolt"): `JROOM_MORE.cel` makes the cellar's Jolt copy on entry (the same moving list `CEL_JOLT`
+  had) for what flies in it ONLY — `jroomHere` does not name it, `ROOM_JCHAR` is off, so your walk stays the grid's (the 2026-11-28
+  finding stands) and its bodies and props are as they were. `cpGibJolt`: a broken puppet's pieces and splinters (`cpGibConfine`
+  gibs) become swept boxes the size of the piece (`g.jx`/`g.jo` off its meshes), thrown as before, e 0.32; drawn where the body is;
+  asleep = `settled`; `cpKick` wakes the body; a splinter that sleeps leaves Jolt to be folded into the rubble; off the copy, out past
+  the room's two open ends or under the floor, back to the old way (`cpGibOff`). `__cpGibJoltOff` for an A/B.
+  `tools/pupfight.js` (now counts every piece's move against the walls each frame, and kicks every piece at them): old way 8 through a
+  wall in 50,105 piece-frames, Jolt 0 (208 bodies); the thrown puppets' own bodies 0 of 1,050 frames off the floor either way.

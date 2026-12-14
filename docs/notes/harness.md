@@ -717,3 +717,10 @@ where it happened and how long it lasted, the spots where you are stuck, and the
 - `cullWorldInHall` hides anything over 1.5 km from you in a room — including helpers that live at the ORIGIN (the waterFx Points):
   `userData.hallKeep = true` for those.
 - A headless wall-clock frame of 300 ms with no game frame over 50 inside it is the scheduler, not the game: time `b.frame(1)` alone.
+
+## 2026-12-12 — two `__bw` hooks with one name: the later one wins, silently (`digS` / `digSwingS`)
+The harness hooks are laid by many `Object.assign(window.__bw, {...})` calls through `main.js`; a name used twice is overwritten by
+whichever runs last, with no warning. The wreck's swing probe (`swingWreck`, `swingStills` in `tools/probes.js`) added
+`digS: () => [digT, digImpacted, digPower]` and it replaced the dig-marks hook `digS()` (`recs`, `show`, `load`…), so the suite's
+`dig-keep` threw "Cannot set properties of undefined (setting 'length')". The swing's hook is now `digSwingS`. Before adding a hook,
+`grep -c 'nameS:' main.js` — it must be 0.

@@ -2401,3 +2401,38 @@ beach-600 worst 392 → 184 (the rest is `undercroft.js` composing its corridor,
   <file> <ms>` for any near job over 400 ms. Tried and reverted: ranking a castle load's non-castle files far (no clear gain).
 - `loadtime.sh` does NOT wait for another headless Chrome (probe.sh does): chain them behind `pgrep -qf -- "--headless=ne[w]"`
   (the bracket keeps the pattern from matching its own command line).
+
+## 2026-12-13 — the full optimisation pass ("slim down anything … do not make things look much different at all")
+
+- **404.0 → 386.5 MB shipped**, nothing drawn differently:
+  - `tools/gz_assets.py --write`: 11 models added since the last pass stored gzipped (coal 8.5 → 5.7, fossil-shell 4.6 → 2.9,
+    seagull, tuna, the props …), −4.9 MB, byte for byte the same once `bwGunzip` inflates them. Its SKIP list now names every file
+    read WITHOUT `bwFetch`: the log's shadows/names and the HUD hands (plain `fetch().json()`), the posers' anims files
+    (`*-anims.json`, `strong-hold.json` — tools/*_pose.html read them raw and "Save to the game" writes them raw: gzipped, a
+    poser would load nothing and could save its defaults over the owner's moves) and `strong-knight.glb` (stk_pose loads it raw).
+    `tools/fossilview.html` now inflates its file.
+  - `tools/glb_texslim.py --write` (new): every PNG inside a model → LOSSLESS WebP (`EXT_texture_webp`, as gem-ring already was),
+    every JPEG through `jpegtran -optimize -copy all` (baseline still: a progressive one decodes slower). Each picture decoded and
+    compared pixel for pixel (alpha too) before it is kept; PNGs with a colour profile/gamma and non-8-bit ones left. −12.6 MB
+    (courtyard −3.5, umbra −2.0, keep −0.9, crawler −0.8, the isle −0.7, minotaur −0.6 …); nearly every JPEG was already optimal.
+  - TRIED, NOT DONE: the intro video (1080p, 11.5 Mbps) re-encoded at CRF 16/18/20 came out 39/33/27 MB (the glitter needs the
+    bits); the music is ~160 kbps AAC already (the owner's, left); normals as int16 (`glbquant.py --only=NORMAL`) saves ~15 % of a
+    big scene model (castle 8.3 → 7.0) but every quantized model must be turned back into floats in JS at its parse (`bwDequant`,
+    only on `bwGlb`'s path) — load time traded for bytes, so not done.
+- **`isleFindInnerRock`'s upward rays by the grid** (`vRayUpHits`, beside `vRayDownY`): the island's near job's last big piece
+  (~1.4 s of every first START and castle checkpoint). `?isleRayCheck` (`loadall.html&game=isleRayCheck`) runs both: 1,851 rays,
+  0 differing, the same 729 slivers.
+
+## 2026-12-13 — the castle's checkpoint 34 s → 10 s: near warms under the black are not paced
+`loadall.sh` of every checkpoint after the texture slim: 22 of 23 playable in 5.5–9.5 s, the castle street (`fort`) 34.3–34.5 s.
+`&dbgAt=10,20,28` (`warmDbgS`): 14–17 NEAR steps at the head of the queue (`unittex farmerN@0`, `castle gold farmerN@0` — the
+garrison dressed after the black's first pass), nothing pending (`nearPend` false), no block, `bg: true`. The far-rest pacing
+(`bgLoadMode`, set the moment the black's first look is done) runs a step only when `bgLoadOk()` — no awake man within 30 m — and the
+street is full of them; the black waits for the near steps (`bootLeft`), so both waited for the 30 s cap. Now the warm gate lets a
+near step at the head of the queue run while the black is still fully up (`bootHold >= 1`): behind it nobody is fighting.
+After: `fort` 10.1–10.3 s, nothing over 50 ms in the 8 s after.
+Every checkpoint after the slim (one run each, `loadall.sh`, s playable): beach-60 7.66, -300 6.52, -600 7.71, -900 6.59, -1000 7.35,
+bunker 8.25, uc 7.45, ucFar 6.58, sewer 5.76, dun 5.47, dojo 6.02, cat 6.67, whale 6.68, keep 6.99, keepDoor 7.21, tav 9.48,
+fort 34.46 → 10.1–10.3 (above), c13 8.72, thr 7.29, deep 7.85, tmp 7.14, tmpKing 6.83, cel 6.78. No console error, no 404, no
+"did not load" in any (the slimmed WebP textures all decode). TRAP: `loadall` reads main.js fresh for every page — an edit that is
+briefly a syntax error mid-run kills the next checkpoint (`[LA] FAILED … reading 'devRoom'`): rerun the rest with `only=`.

@@ -2406,12 +2406,22 @@ export async function gargFight({ w, b, log, sleep, shot }) {
   const tally = {};
   while (G.phase < 2 && t < 150) {
     for (let i = 0; i < 30; i++) {
+      /* (`gargFightChase`: you go AT the nearest one hanging back — 4.5 m/s, stopping 1.6 m off it, the court's floor only — and
+       * how near you get to one wheeling or backing off is what "run away" is) */
+      if (w.__ggChase) {
+        let best = null, bd = 1e9;
+        for (const u of G.units) { if (!u.st.alive || !u.gp || u.gp.tgt || !['ring', 'back'].includes(u.gp.mode)) continue; const d = Math.hypot(u.g.position.x - home[0], u.g.position.z - home[1]); if (d < bd) { bd = d; best = u; } }
+        if (best && bd > 1.6) { const k = Math.min(1, 4.5 / 60 / bd), nx = home[0] + (best.g.position.x - home[0]) * k, nz = home[1] + (best.g.position.z - home[1]) * k; if (b.c13CourtAt(nx, nz) !== null) { home[0] = nx; home[1] = nz; } }
+        if (best) { const C = (w.__ggCh = w.__ggCh || { n: 0, s: 0, near: 0 }); C.n++; C.s += bd; if (bd < 2.6) C.near++; }
+      }
       cam.x = home[0]; cam.z = home[1]; w.__c13Step(1); t += 1 / 60;
       if (b.state().hp < hp0) hurts++; hp0 = b.state().hp;
       for (const u of G.units) {
         if (!u.st.alive || !u.gp) continue;
         tally[u.gp.mode] = (tally[u.gp.mode] || 0) + 1;
         const d = Math.hypot(u.g.position.x - cam.x, u.g.position.z - cam.z);
+        // (how far off they keep in the fight — 2026-12-13, "run away less": every frame of one on you, past its drop)
+        if (!u.gp.tgt && !['perch', 'wake', 'drop', 'script', 'dead'].includes(u.gp.mode)) { const R = (w.__ggRange = w.__ggRange || { n: 0, s: 0, far: 0 }); R.n++; R.s += d; if (d > 5) R.far++; }
         // (you answer in its opening: a blow as it hangs in front of you after its lunge — `w.__ggIdle` stands and takes it)
         if (!w.__ggIdle && u.gp.mode === 'recover' && !u.gp.tgt && d < 2.8 && u.gp.t > 0.15 && !hitOn.has(u)) { b.hurtMutantTest(u, 2); hits++; hitOn.add(u); }
         if (u.gp.mode !== 'recover' && u.gp.mode !== 'reel') hitOn.delete(u);
@@ -2437,6 +2447,8 @@ export async function gargFight({ w, b, log, sleep, shot }) {
   log('pieces', JSON.stringify(G.units.map((u) => u.gp.mode)), 'door locked', b.gargLockedS && b.gargLockedS());
   if (w.__ggDbg) { const D = w.__ggDbg.filter((r) => r[7] === 'Y'); log('strikes on you', D.length, 'hit', D.filter((r) => r[6]).length, JSON.stringify(D.slice(0, 24))); }
   log('their blows landed on you', w.__ggLanded || 0, '| most any spine/neck bone was off its rest (rad):', (w.__ggDrift || 0).toFixed(2));
+  if (w.__ggCh) log('chasing the nearest hanging back: mean', (w.__ggCh.s / w.__ggCh.n).toFixed(2), 'm | within 2.6 m (a blow reaches)', (100 * w.__ggCh.near / w.__ggCh.n).toFixed(0) + '% of', w.__ggCh.n, 'frames');
+  if (w.__ggRange) log('how far off they keep: mean', (w.__ggRange.s / w.__ggRange.n).toFixed(2), 'm | over 5 m', (100 * w.__ggRange.far / w.__ggRange.n).toFixed(0) + '% of the time');
 }
 
 // THROUGH THE ARCH DOOR WITH HIM (2026-10-29, the owner: "the minotaur needs to step through the door he keeps getting stuck
@@ -2471,6 +2483,7 @@ export async function minoArch({ w, b, log, sleep }) {
 // THE LOCKED DOOR WITH HIM (2026-10-29, the owner: "when you go to open the locked door make the player spin around and
 // enter dialog with the minotaur in the angle i provided … 'FUCK its locked...'"): you at the arch door facing it, him a
 // few strides behind; tried: does the view swing round onto him, level and wide, the line up, and do they come down after?
+export async function gargFightChase(ctx) { ctx.w.__ggChase = true; return gargFight(ctx); }
 export async function gargDoor({ w, b, log, sleep, shot }) {
   w.eval(await (await fetch('/tools/minotaur.js?' + Date.now())).text());
   w.__ggBoot(); for (let i = 0; i < 120 && !w.__ggBooted; i++) await sleep(1000);
@@ -12313,6 +12326,39 @@ async function stkCourt(w, b, log, sleep) {
   if (u) log('his clips', Object.keys(u.clips).filter((n) => /^g|^s|knock|getUp/.test(n)).join(' '));
   return u;
 }
+/* THE GUNS ON HIS PLATE (2026-12-13, the owner: "the gun shouldnt hurt the strong knight as much when his armors on", "both guns"):
+ * a .44 round (`MAG_DMG`) and a close sawn-off charge (nine pellets) through the game's own gun door (`gunHitS`, `gunRound`), aimed at
+ * each piece in turn: what he loses while the piece stands, and once it is off. Beside it a katana heavy (3) on the same plate. */
+export async function stkGun({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  const A = b.stkS().arm, V = b.camera.position.constructor, cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y, PC = b.STK_PIECES;
+  cam.set(P.x + Math.sin(yaw) * 4, P.y + 1.7, P.z + Math.cos(yaw) * 4); b.camBaseY = P.y + 1.7;
+  const mag = b.MAG_DMG, sg = Math.round(b.SG_PELLETS * b.SG_PELLET_DMG);
+  log('a .44 round', mag, '| a close charge', sg, '| gun share through plate', b.STK_PLATE_GUN_K);
+  // one hit on piece i: what he lost, and which piece took it (the plate whose hp moved, or 'bare')
+  const shot = (i, dmg, gun) => {
+    const at = b.stkMidS(i, new V()); b.lookAt(at.x, at.y, at.z);
+    u.blow = u.blow || { off: new V(), d: new V(1, 0, 0), at: 0 }; u.blow.off.copy(at).sub(P); u.blow.at = performance.now(); u.blow.P = 0.5;
+    u.st.hp = 150; u.st.alive = true; u.st.struck = 0;
+    const hp0 = A.hp.slice(), g0 = A.gone.slice();
+    if (gun) b.gunHitS(u, dmg, 0.5); else b.hurtMutantTest(u, dmg, 0.5);
+    let on = -1; for (let k = 0; k < PC.length; k++) if (A.hp[k] !== hp0[k] || A.gone[k] !== g0[k]) on = k;
+    return { lost: +(150 - u.st.hp).toFixed(2), on: on >= 0 ? PC[on].n : 'bare', broke: on >= 0 && !g0[on] && A.gone[on] };
+  };
+  const whole = () => { for (let k = 0; k < PC.length; k++) if (!A.gone[k]) A.hp[k] = PC[k].hp; };
+  for (const [i, gun, dmg, nm] of [[1, true, mag, '.44'], [0, true, mag, '.44'], [2, true, sg, 'charge'], [1, true, sg, 'charge']]) {
+    if (A.gone[i]) { log(PC[i].n, 'already off'); continue; }
+    whole();
+    const kat = shot(i, 3, false); whole();
+    const seq = []; let n = 0;
+    while (!A.gone[i] && n < 30) { const r = shot(i, dmg, gun); seq.push(r.lost + (r.on !== PC[i].n ? '@' + r.on : '')); n++; }
+    const bare = shot(i, dmg, gun);
+    log(PC[i].n + ' (' + PC[i].hp + ' hp) | katana heavy on it ' + kat.lost + ' | ' + nm + 's to knock it off ' + n + ' [' + seq.join(' ') + '] | then a ' + nm + ' on the bare ' + bare.lost + (bare.on !== 'bare' ? ' (took ' + bare.on + ')' : ''));
+    w.__c13Step(2); await sleep(20);
+  }
+}
 export async function stkCut({ w, b, log, sleep }) {
   const u = await stkCourt(w, b, log, sleep);
   if (!u) { log('no strong knight'); return; }
@@ -14497,3 +14543,5 @@ export async function markShots({ w, b, log, sleep, shot }) {
     C.position.copy(mp).addScaledVector(n, 1.1).add(new T.Vector3(0, 0.5, 0)); C.lookAt(mp); C.updateMatrixWorld(true); b.renderer.render(b.scene, C); shot(id + '_markw' + k, 640, 1.9);
   }
 }
+
+export async function catCeilTrace(ctx) { ctx.w.__ccTrace = true; const src = await (await fetch('/tools/catceil.js?' + Date.now())).text(); await new (Object.getPrototypeOf(async function () {}).constructor)('w', 'b', 'log', 'sleep', 'shot', src)(ctx.w, ctx.b, ctx.log, ctx.sleep, ctx.shot); }

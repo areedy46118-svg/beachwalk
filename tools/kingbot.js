@@ -6,8 +6,9 @@
  * hits taken, his staggers — and how long he took to kill, or what he had left. `&secs=` the cap.
  * Run: PB_PORT=4266 PB_WAIT=700 sh tools/probe.sh 'evalFile&f=/tools/kingbot.js&skill=0.6&miss=0.1' <out> */
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
-const Q = new URLSearchParams(location.search), SECS = +(Q.get('secs') || 180), SKILL = +(Q.get('skill') ?? 0.6), MISS = +(Q.get('miss') ?? 0.1), HOOK = !!+(Q.get('hook') || 0);
+const Q = new URLSearchParams(location.search), SECS = +(Q.get('secs') || 180), SKILL = +(Q.get('skill') ?? 0.6), MISS = +(Q.get('miss') ?? 0.1), HOOK = !!+(Q.get('hook') || 0), PRESS = !!+(Q.get('press') || 0);
 b.settings.devMode = false;
+for (const [k, v] of Q) if (k.startsWith('w_')) w[k.slice(2)] = +v;   // (page switches: `&w___kingOldAI=1`)
 const errs = []; w.addEventListener('error', (e) => errs.push('uncaught ' + e.message));
 for (let i = 0; i < 300 && !b.state; i++) await sleep(50);
 b.devTeleportTemple();
@@ -33,6 +34,9 @@ for (let f = 0; f < 60 * SECS; f++) {
   const dx = C.position.x - p.x, dz = C.position.z - p.z, d = Math.hypot(dx, dz) || 1;
   // you: holding your ground at 1.6-2.4 m
   if (M === 'fight') { const want = d > 2.6 ? 2.2 : d < 1.4 ? 1.7 : d; C.position.x = p.x + dx / d * (d + (want - d) * 0.05); C.position.z = p.z + dz / d * (d + (want - d) * 0.05); C.position.y = Y + b.tmpFloorAt(C.position.x - X, C.position.z - Z) + 1.7; }
+  // (`&press=1`, 2026-12-14: you go after him while he circles you or steps back — walking, 3.2 m/s — and cut him there too: a player
+  // presses; the old bot stood and waited for him to come back into the fight)
+  if (PRESS && (M === 'stalk' || M === 'back') && d > 2.0) { const s = 3.2 / 60; C.position.x -= dx / d * s; C.position.z -= dz / d * s; C.position.y = Y + b.tmpFloorAt(C.position.x - X, C.position.z - Z) + 1.7; }
   b.lookAt(p.x, p.y + 1.7, p.z);
   // his contacts: each decided once — parry it, block it, or miss it
   const A = st.atk >= 0 && u.atk ? u.atk[st.swing] : null;
@@ -53,7 +57,7 @@ for (let f = 0; f < 60 * SECS; f++) {
   }
   if (guard && !b.blockingS()) b.setGuardTest(true, 0); else if (!guard && b.blockingS()) b.setGuardTest(false);
   // your cuts in his openings
-  const open = M === 'fight' && st.atk < 0 && d < 2.5;
+  const open = (M === 'fight' || (PRESS && (M === 'stalk' || M === 'back'))) && st.atk < 0 && d < 2.5;
   if (!guard && open && (cutT -= 1 / 60) <= 0 && !(b.state().digT > 0)) { b.startDig(0); cuts++; cutT = 0.42; }
   // the hook from range
   if (HOOK && M === 'fight' && st.atk < 0 && d > 5 && d < 10 && b.HK.st === 'idle' && Math.random() < 0.02) {

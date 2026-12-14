@@ -48,6 +48,7 @@ function near(i) {
 }
 const f2 = (x) => (x >= 0 ? ' ' : '') + x.toFixed(2);
 const time = { swing: 0, stun: 0, recoil: 0, down: 0, cool: 0, move: 0, still: 0, puppet: 0 };
+let huntN = 0, prevMode = '';
 const SEQ = [];   // (every blow in order: `*` chained, `^` out of his hunt or a turn — 2026-12-12)
 let cur = null, n = 0, hpLast = b.state().hp, lost = 0, lastP = u.g.position.clone();
 const sums = {}, whyStill = {}, modes = {}, ends = {};
@@ -82,6 +83,7 @@ for (let f = 0; f < 60 * SECS; f++) {
   if (GUARD && b.state().stamina < stam0 - 0.05) blocks++;
   stamLow = Math.min(stamLow, b.state().stamina);
   const mode = b.kingS().mode;
+  if (mode === 'hunt' && prevMode !== 'hunt') huntN++; prevMode = mode;
   if (mode !== 'fight') { time.puppet++; modes[mode] = (modes[mode] || 0) + 1; }
   else if (st.atk >= 0) time.swing++; else if (st.stun > 0) time.stun++; else if (st.recoil > 0) time.recoil++; else if ((st.down || 0) > 0) time.down++;
   else { const v = Math.hypot(p.x - lastP.x, p.z - lastP.z) * 60; if (v > 0.4) time.move++; else if (st.cool > 0) time.cool++; else { time.still++; const dd = Math.hypot(C.position.x - p.x, C.position.z - p.z); const key = 'tok' + (b.mutTokenS() === u ? 'Me' : b.mutTokenS() ? 'Other' : 'None') + ' near' + (dd <= (u.maxReach || 9)) + ' side' + st.side + ' back' + (st.back > 0) + ' struck' + !!st.struck + ' roar' + (st.roar > 0); whyStill[key] = (whyStill[key] || 0) + 1; } }
@@ -111,6 +113,7 @@ for (const k in sums) { const r = sums[k]; log(k.padEnd(8), 'swings', r.n, 'test
 const tot = Object.values(time).reduce((a, b2) => a + b2, 0);
 log('tells', b.KING.tells || 0, 'breaths', b.KING.breaths || 0, '| tell times (B a breath):', JSON.stringify((w.__kingTellLog || []).slice(0, 40)));
 log('guard: blocks', blocks, 'lowest stamina', stamLow.toFixed(2));
+log('his choices: stalks', b.KING.stalks || 0, 'lunges', b.KING.lunges || 0, 'walk-ins', b.KING.walkIns || 0, 'flips out of a stalk', b.KING.outs || 0, 'steps back', b.KING.backs || 0, 'ends', b.KING.ends, 'far', b.KING.endsFar, 'cd', b.KING.endsCd, 'blk', b.KING.endsBlk, 'refused', b.KING.backNo, 'hunts', huntN, '| struck in his moves', u.kgMoveHits || 0, 'guarded', u.kgGuarded || 0);
 log('puppet modes', JSON.stringify(modes), 'swing ends', JSON.stringify(ends));
 log('still because', JSON.stringify(whyStill), 'maxReach', u.maxReach);
 { const cnt = {}; for (const x of SEQ) { const k = x.replace(/[*^]/, ''); cnt[k] = (cnt[k] || 0) + 1; } log('picks', JSON.stringify(cnt), '| in order', SEQ.join(' ')); }

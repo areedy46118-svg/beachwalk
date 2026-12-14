@@ -21,7 +21,7 @@ for (let i = 0; i < keys.length; i++) {
   const root = S.root; root.traverse((o) => { if (!o.isMesh && !o.isSprite && !o.isPoints && !o.isLight) o.visible = true; });
   while (turn.children.length) turn.remove(turn.children[0]);
   turn.add(root); root.position.set(0, 0, 0);
-  if (S.clip) { const mx = new T.AnimationMixer(root); mx.clipAction(S.clip).play(); mx.update(0.5); }
+  if (S.clip) { const mx = new T.AnimationMixer(root); mx.clipAction(S.clip).play(); mx.update(0.5); } if (b.elogS.dress) b.elogS.dress(S);
   // the turn whose outline is narrowest for its height, the box's own first turn (0.5) unless it is much wider (a spear across him)
   let best = null;
   for (const yaw of [0.5, 0.95, 0.1, 1.35, -0.35, 1.9]) {

@@ -1,0 +1,187 @@
+[
+ {
+  "key": "crab",
+  "name": "Crab",
+  "pic": true
+ },
+ {
+  "key": "gull",
+  "name": "Seagull",
+  "pic": true
+ },
+ {
+  "key": "pale",
+  "name": "Mutant 1",
+  "pic": true
+ },
+ {
+  "key": "red",
+  "name": "Mutant 2",
+  "pic": true
+ },
+ {
+  "key": "dark",
+  "name": "Mutant 3",
+  "pic": true
+ },
+ {
+  "key": "hulk",
+  "name": "Mutant 4",
+  "pic": true
+ },
+ {
+  "key": "spindle",
+  "name": "Mutant 5",
+  "pic": true
+ },
+ {
+  "key": "runt",
+  "name": "Mutant 6",
+  "pic": true
+ },
+ {
+  "key": "crooked",
+  "name": "Mutant 7",
+  "pic": true
+ },
+ {
+  "key": "bloat",
+  "name": "Mutant 8",
+  "pic": true
+ },
+ {
+  "key": "dealer",
+  "name": "Blue Blood Dealer",
+  "pic": true
+ },
+ {
+  "key": "knight",
+  "name": "Brawler",
+  "pic": true
+ },
+ {
+  "key": "samurai",
+  "name": "Samurai",
+  "pic": true
+ },
+ {
+  "key": "crawler",
+  "name": "Catacombs Beast",
+  "pic": true
+ },
+ {
+  "key": "crawlerBaby",
+  "name": "Baby Beast",
+  "pic": true
+ },
+ {
+  "key": "wong",
+  "name": "Wong",
+  "pic": true
+ },
+ {
+  "key": "drunk",
+  "name": "Drunk",
+  "pic": true
+ },
+ {
+  "key": "orc",
+  "name": "Orc",
+  "pic": true
+ },
+ {
+  "key": "umbra",
+  "name": "Umbra",
+  "pic": true
+ },
+ {
+  "key": "darkKnight",
+  "name": "Dark Knight",
+  "pic": true
+ },
+ {
+  "key": "knStrong",
+  "name": "Brutus",
+  "pic": true
+ },
+ {
+  "key": "gargoyle",
+  "name": "Gargoyle",
+  "pic": true
+ },
+ {
+  "key": "dante",
+  "name": "Dante",
+  "pic": true
+ },
+ {
+  "key": "wellman",
+  "name": "Unknown Man",
+  "pic": true
+ },
+ {
+  "key": "skrim",
+  "name": "Skrim",
+  "pic": true
+ },
+ {
+  "key": "farm_ka",
+  "name": "Knight 1",
+  "pic": true
+ },
+ {
+  "key": "farm_hd",
+  "name": "Knight 2",
+  "pic": true
+ },
+ {
+  "key": "farm_ol",
+  "name": "Knight 3",
+  "pic": true
+ },
+ {
+  "key": "farm_kn",
+  "name": "Knight 4",
+  "pic": true
+ },
+ {
+  "key": "farm_kw",
+  "name": "Knight 5",
+  "pic": true
+ },
+ {
+  "key": "elvedor",
+  "name": "Elvédor Basquiant",
+  "pic": true
+ },
+ {
+  "key": "cpup",
+  "name": "Puppet",
+  "pic": true
+ },
+ {
+  "key": "king",
+  "name": "Demigod",
+  "pic": true
+ },
+ {
+  "key": "epup",
+  "name": "???",
+  "pic": true
+ },
+ {
+  "key": "pliosaur",
+  "name": "Pliosaur",
+  "pic": true
+ },
+ {
+  "key": "sewmon",
+  "name": "Sewer Dweller",
+  "pic": true
+ },
+ {
+  "key": "cry",
+  "name": "Mutated Tick",
+  "pic": true
+ }
+]

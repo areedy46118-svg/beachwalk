@@ -1649,3 +1649,21 @@ foot lifts it (`cliffTalusY`); `dropItem`'s put-down point is clamped to the fac
 level / looking down / at z -60, the stone is held 1.07–1.15 m ahead of you (its full `holdDist`), the face 15.7–16.0.
 PROBE TRAP: `b.frame()` in a tight loop is ~6 ms of game time a frame even with `performance.now` advanced, so a held thing grabbed
 from 15 m away is still on its way after 60 frames and reads as "held behind you". Start it at your hand.
+
+## 2026-12-13 — the fang black in the pack; the shock ring sells
+- **"model of the fang is showing up black in the pack".** NOT reproduced: headless and in the owner's pane the pack's turning
+  fang (`pvLook`), the pack itself (`pvShot`), after holding it, after a dropped one is taken, and its slot icon
+  (`renderItemIcon`) all read a mean of ~92 (`tools/fangpv.js`, `tools/fangicon.js`). What is particular to it: its colour AND its
+  glow are one map (`emissiveMap = map`), so a map that fails to take is a wholly black tooth; and that map (512 px) was an
+  ImageBitmap that `imgRel` swaps 20 s after upload for a worker-made half copy, which the pack's renderer (another WebGL
+  context) uploads the first time it draws it. Fix by belief: the map drawn into a plain canvas at load (as `bwCapTextures` does
+  for big ones; `imgRel` never touches a canvas), and `iconV: 2` so any icon kept black in localStorage is drawn again. Re-checked:
+  the same ~92. If he sees it again: ask which browser/machine, and read `beachwalk.icon.v12.fang*` there.
+- **The Shock Ring sells** for what any ring does (3 jars): it was missing from `SELL_ROWS`' ring list; the generic `r.ring` sale
+  takes it off a finger or out of the pack.
+
+## Brutus's War Hammer (2026-12-13)
+
+"The Strong Knight's Hammer" renamed (the owner: call it "brutus's war hammer"); `ITEM_RENAMED` carries old saves over. Its sandbox
+tile showed a placeholder because its icon was built only when the knight's model first loaded; `sbOpen` now calls
+`stkHammerEnsure()` so the real model is scanned at the title (`tools/sandbox.js`: pictures 24/24).

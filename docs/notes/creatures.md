@@ -4501,3 +4501,24 @@ The owner: "scourger just spams that backhand swing make him have variety in his
   player standing still — 1 of 6 before as after — making up more of fewer blows. `kingfight.js` end to end: 0 errors.
 - Baseline for a change like this without stashing: a scratch tree of symlinks with `git show HEAD:main.js` in it, served by its
   own `tools/probe.sh` on another port.
+
+**THE CRAB REPAINTED (2026-12-13, the owner, with artofmickey's store render of CRAB 001 beside it: "can we texture that first crab
+model so it looks better and have it like that in the log").** The scan's albedo in `crab.glb` is a washed-out grey-beige (the
+store renders are a red-brown shell, darker creases, pale speckles), so the crab read as bone-white in the log and pale on the
+sand. `tools/crab_retex.py --src <the original> --out assets/crab.glb` repaints it with PIL alone: the albedo's broad light
+squeezed into a narrow band (so the legs, the scan's palest, stay brown with the shell), its fine detail laid back on at ×1.9
+(the speckles), through a brown ramp (34,20,13 → 116,74,52 → 208,172,136; the game's emissive tint adds its own rust, so it is
+muted), 18 % of the scan's own hue multiplied in, creases from the normal map's tilt darkened; and the roughness map lifted to
+150 + 0.41 v (it shone like wet plastic). Maps written at 2048 (`TEX_CAP` capped them anyway). The original is kept in the
+session scratchpad (`crab/crab.glb.orig`); git has it too. 4.67 → 3.73 MB. The pack's `PACK_LOOK` tones multiply over it as
+before. Log still: `tools/elognames.js&only=crab`.
+
+## 2026-12-13 — the crab, repainted again ("it looks cheap")
+`tools/crab_retex.py` round two: the first was one flat brown ramp. Now: an orange-brown ramp (40,16,8)/(150,74,40)/(212,150,98); a slow
+darker, redder MOTTLE over half of it (the scan's broad light at S/40, ×(170,120,105)); the scan's own hue multiplied in at 15 %; the
+fine detail split: bright specks painted CREAM (230,204,160), dark pits near-black brown; creases from the normal map's blue (<238)
+darkened. Final ramp (36,20,12)/(132,84,56)/(214,172,128), mottle ×(172,138,122): the first try at (150,74,40) read red-orange.
+- **TRAP — don't undo the game's lift in the map**: `dressCrab` draws it through `reexpose(mm, 0.52)` (pow on the diffuse), so
+  pre-darkening the map by the inverse (`--lift 0.52`) looked right on paper — and came out near black, because the map is ALSO its
+  `emissiveMap` (×0.68, tint 0x3a1a0e) and the lift never touches the emissive. `--lift` stays at 1. 3.77 MB. The scan's original is in
+git and at the scratchpad's `crab/crab.glb.orig`.

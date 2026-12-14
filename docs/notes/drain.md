@@ -1473,3 +1473,15 @@ knew it. `drainPropWall` (called from `worldPropWall`, which now takes the body'
 face (x −0.06 in the drain's frame, ±3.7, to the coping's 4.43) or the stepped wings (fronts +0.04, 3.3/2.3/1.35 high over 1.0/0.9/0.9
 m), never across the bore's hole (`BORE_R` on `PIPE_CY`), turns it back off at 0.3 and knocks (`sfxPropHit` 'rock'). `tools/drainrock.js`:
 face beside and over the hole, both wings — stopped at −0.13..−0.01; into the bore — in, 9 m down the pipe.
+
+## 2026-12-14 — the bone mace door without a hitch
+- The owner: "make sure it doesnt lag when you open the bone mace door". Measured (`tools/lairlag.js`: in the sewer, door2 shut, the key,
+  dev off — the frames standing at it, the unlock, the swing, the walk down the passage, the threshold's scare): three costs.
+  - `lair dress` was ONE warm step of 230 ms, run just after the black lifts on a sewer checkpoint. A generator now (`lairDress`), a
+    section a warm step (`yield` between heap, nest, bones, dead, grime, walls, gouges, poster, flies, bake): worst 10–16 ms.
+    `__bw.runWarm(pre)` loops until no step of that name is left (a generator queues its next slice as it runs).
+  - THE RAT was the threshold's 33–74 ms: `makeLairRat()` built it, and its fur (vertex colours + flat + map) and whiskers (LineSegments)
+    compiled, on the very frame it jumped. Built now while the door swings (`sewP.ratReady`, hidden on `LAIR_RAT_PATH[0]`), with the
+    room's programs sent to the driver (`warmCompileOwn([sewWorld], …)` at `sewDoor2Swing` > 0.15): the scare frame 5 ms.
+  - `lairlag.js` lists the programs a stage compiled and the meshes that use them (`new programs used by`) — a hidden mesh's first draw
+    is what to look for; a `who.push` inside a hand-patched traverse is easy to put outside its `if`.

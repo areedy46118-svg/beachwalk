@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- a still of SANDBOX MODE's menu (2026-12-13): the game in a frame at the title, the menu opened and one tile clicked, for
+     headless Chrome's --screenshot (`tools/sbshot.sh`). &step=title: only the title; &step=ask: the yes/no question; &step=dialog: a talk's marked answer. -->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style></head>
+<body><iframe id="g"></iframe>
+<script type="module">
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const q = new URLSearchParams(location.search);
+for (const k of ['beachwalk.load', 'beachwalk.died', 'beachwalk.skipIntro', 'beachwalk.sandbox']) sessionStorage.removeItem(k);
+const f = document.getElementById('g'); f.src = '/index.html';
+let w = null; for (let i = 0; i < 600; i++) { await sleep(100); try { w = f.contentWindow; if (w.__bw) break; } catch (e) {} }
+const D = w.document, st = D.querySelector('#overlay .start');
+for (let i = 0; i < 1200 && st.classList.contains('loading'); i++) await sleep(100);
+await sleep(1500);
+if (q.get('step') === 'dialog') {   // (&step=dialog: a three-answer talk, the mouse on the second — the one mark's glow, 2026-12-13)
+  const b = w.__bw;
+  for (let i = 0; i < 80 && !b.state().started; i++) { try { b.beginGame(); } catch (e) { /* */ } await sleep(250); }
+  for (let i = 0; i < 900 && !b.state().introDone; i++) { b.frame(1); await sleep(20); }
+  const spr = new b.THREE.Object3D(); spr.position.set(b.camera.position.x, b.camera.position.y, b.camera.position.z - 2); b.scene.add(spr);
+  b.startDialog('q', { name: 'Test', sprite: spr, script: { q: { text: 'Which one?', choices: [{ label: 'The first answer', to: 'q' }, { label: 'The second answer', to: 'q' }, { label: 'The third answer', to: 'q' }] } } });
+  for (let i = 0; i < 300 && !D.querySelectorAll('#dialog button.choice').length; i++) { b.frame(1); await sleep(20); }
+  const c = D.querySelectorAll('#dialog button.choice')[+(q.get('mark') || 1)], r = c.getBoundingClientRect();
+  c.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: r.left + 30, clientY: r.top + r.height / 2 }));
+  await sleep(800);
+  console.log('[SB] glow', w.getComputedStyle(c).textShadow);
+} else if (q.get('step') !== 'title') {
+  D.querySelector('#overlay .sandbox').click(); await sleep(300);
+  if (q.get('step') !== 'ask') { D.querySelector('#sandbox .sb-yes').click(); await sleep(300); }   // (&step=ask: the question before the list)
+  for (const k of (q.get('pick') || 'katana,magnum,gemring,flameArt,jumpUp').split(',')) { const t = D.querySelector(`.sb-tile[data-k=${k}]`); if (t) t.click(); }
+  await sleep(6000);
+  const t = D.querySelector(`.sb-tile[data-k=${q.get('look') || 'katana'}]`); if (t) { t.click(); t.click(); }
+  await sleep(800);
+}
+document.title = 'READY';
+console.log('[SB] READY');
+</script></body></html>
