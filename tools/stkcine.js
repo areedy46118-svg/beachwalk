@@ -42,7 +42,7 @@ const C0 = b.stkS().cut;
 log('scene', C0 ? 'began, vic ' + C0.vic : 'NEVER BEGAN');
 log('pyre at start', JSON.stringify(b.stkPyreS ? b.stkPyreS() : null));
 if (!C0) { log('DONE'); throw 0; }
-const from = +(Q.get('from') || 0); w.__stompDbg = [];
+const from = +(Q.get('from') || 0); w.__stompDbg = []; w.__stkVicLog = []; w.__stkCamLog = [];
 const marks = [[0.3, 'b01_snap'], [1.4, 'b02_back'], [4.7, 'b03_eyes'], [7.9, 'b04_turning'], [9.8, 'b05_hold']].filter((m) => m[0] >= from);
 const every = +(Q.get('every') || 0.2);
 let mi = 0, lastPh = '', nextT = 10.2, phN = 0, hitN = -1;
@@ -93,9 +93,12 @@ while (b.stkS().cut && mi < 9000) {
     for (const [nm, dx, dy, dz] of [['n_side', 1.1, 0.5, 0.2], ['n_other', -1.0, 0.6, -0.4], ['n_top', 0.25, 1.4, 0.3], ['n_end', 0.2, 0.45, 1.2], ['n_end2', -0.2, 0.45, -1.2]]) {
       const cam = new TB.PerspectiveCamera(42, b.camera.aspect, 0.05, 400); cam.position.set(N.x + dx, N.y + dy, N.z + dz); cam.lookAt(N); cam.updateMatrixWorld(true); b.renderer.render(b.scene, cam); grab(nm); }
   }
+  if (c.lie && (c.ph === 'lie' || c.ph === 'turn') && (mi % 20 === 0)) log('lie d', c.ph, (c.pt || 0).toFixed(2), Math.hypot(P.x - c.lie.p.x, P.z - c.lie.p.z).toFixed(2), 'walking', !!c.walking, 'knight', P.x.toFixed(1), P.z.toFixed(1));
   if (ph !== lastPh) { lastPh = ph; phN = 0; grab('p_' + ph + '_0'); log('phase', ph, 't', t.toFixed(2)); }
   else if (ph) { phN++; const k = { charge: 20, fly: 8, lie: 60, turn: 30, myles: 15, stand: 25, myles_walk: 30, myles_raise: 12, myles_stomp: 2, myles_grind: 6, myles_lift: 12, myles_look: 15, myles_wait: 15, myles_down: 20, myles_rag: 10 }[ph] || 30; if (phN % k === 0) grab('p_' + ph + '_' + phN); }
 }
+log('heap', w.__stkHeapInfo);
+log('viclog', JSON.stringify(w.__stkVicLog), JSON.stringify(w.__stkCamLog));
 log('sketch', JSON.stringify(b.MINO.skDrop ? { t: +b.MINO.skDrop.t.toFixed(2), inter: !!b.MINO.skDrop.inter, at: b.MINO.skDrop.w.position.toArray().map((v) => +v.toFixed(2)), vis: b.MINO.skDrop.w.visible, kids: b.MINO.skDrop.w.children.length } : null));
 log('voice', JSON.stringify(w.__stkVox || null), 'banks', ['stkCutOpen','stkCutThrow','stkCutStomp','stkPhrase','stkAttack'].map((k) => k + ':' + ((b.sampleBanksS && b.sampleBanksS()[k]) || []).filter(Boolean).length).join(' '));
 log('pyre', JSON.stringify(b.stkPyreS ? b.stkPyreS() : null));
