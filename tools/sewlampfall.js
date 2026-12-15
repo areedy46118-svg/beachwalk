@@ -78,9 +78,15 @@ for (let t = 0, NF = +(Q.get('falls') || 0); t < NF; t++) {
 // (stood off its -x side, a little toward the wall if there is room, facing `dir` (a heading, 0 = along +x, + toward the water) and looking down)
 const kickFrom = async (dir, lab, film) => {
   const B = P.body, sx = B.P.x - 0.85, sz = Math.max(S.T_Z - 2.4, Math.min(S.T_Z - 1.3, B.P.z - 0.15)), fx = Math.cos(dir), fz = Math.sin(dir);
-  b.sewSet(sx, sz, Math.atan2(-fx, -fz), -0.5); w.__adv(1); b.sewSet(sx, sz, Math.atan2(-fx, -fz), -0.5); w.__adv(1);
+  b.sewSet(sx, sz, Math.atan2(-fx, -fz), -0.5); w.__adv(1);
+  // (the wall pushes you off a spot too near it: aim from where you really stand, the lamp kept 40° inside the kick's 60° cone)
+  const ax = b.camera.position.x - X, az = b.camera.position.z - Z, la = Math.atan2(B.P.z - az, B.P.x - ax), hd = Math.max(la - 0.7, Math.min(la + 0.7, dir));
+  b.sewSet(ax, az, Math.atan2(-Math.cos(hd), -Math.sin(hd)), -0.5); w.__adv(1);
   const p0 = B.P.clone(), shock0 = P.shockT || 0, cam = b.camera.position.clone(), q = b.camera.quaternion.clone();
   key('KeyQ', true); w.__adv(1); key('KeyQ', false);
+  { const c = b.camera.position, lx = c.x - X, lz = c.z - Z, D = b.camera.getWorldDirection(new T.Vector3()); D.y = 0; D.normalize();
+    const dx = B.P.x - lx, dz = B.P.z - lz, d = Math.hypot(dx, dz), K = b.kickS();
+    log(lab, 'at the press: stand', lx.toFixed(2), lz.toFixed(2), 'wanted', sx.toFixed(2), sz.toFixed(2), 'lamp', B.P.x.toFixed(2), B.P.y.toFixed(2), B.P.z.toFixed(2), 'd', d.toFixed(2), 'dot', ((dx * D.x + dz * D.z) / d).toFixed(2), 'feet', (c.y - Y - b.playerEyeS()).toFixed(2), 'kick on', K.on, 'cd', (+K.cd).toFixed(2)); }
   let hitF = -1, wetF = -1, shocked = false, out = [];
   for (let f = 0; f < 300; f++) {
     if (film === 'eye') { b.camera.position.copy(cam); b.camera.quaternion.copy(q); } else if (film === 'side' && f > 8) side();
