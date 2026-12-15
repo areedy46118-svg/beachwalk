@@ -1744,10 +1744,19 @@ export function makeShipwreck(opts = {}) {
      * 0.25 m high ran right across her deck abaft the wheelhouse that
      * nothing collided with: you walked through it to the knee (found by
      * the sweep's "standing on something not under you", 2026-10-14). */
+    /* (2026-12-14, the owner, a still from the sand by her stern: "make this piece not stick out like this".) Each was a
+     * rectangle as wide as her DECK (±3.54 at x −8.1), but she turns in below it — 2.9 a side at her sole there — so its
+     * ends stood 0.6 m out through her planking from the sand up, a plank on edge down her quarter. Now its outline follows
+     * her section: at every height as wide as she is there (inside both its faces) less a hand. */
     for (const x of [HOLD_X1 + 0.1, HOLD_X0 - 0.1]) {
-      const hz = Math.min(HOLD_HZ, halfAtY(x, DECK_Y) - 0.10);
-      const y0 = HOLD_Y - 0.25, y1 = DECK_Y - 0.03;
-      HULL.add(slab(0.18, y1 - y0, hz * 2, M.inner, x, (y0 + y1) / 2, 0));
+      const y0 = HOLD_Y - 0.25, y1 = DECK_Y - 0.03, T = 0.18;
+      const hzAt = (y) => Math.max(0.05, Math.min(HOLD_HZ, halfAtY(x - T / 2, y), halfAtY(x + T / 2, y)) - 0.10);
+      const sh = new THREE.Shape(), N = 16;
+      for (let i = 0; i <= N; i++) { const y = y0 + (y1 - y0) * i / N; if (i === 0) sh.moveTo(hzAt(y), y); else sh.lineTo(hzAt(y), y); }
+      for (let i = N; i >= 0; i--) { const y = y0 + (y1 - y0) * i / N; sh.lineTo(-hzAt(y), y); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
+      g.translate(0, 0, -T / 2); g.rotateY(Math.PI / 2);      // its thickness along her length
+      const m = new THREE.Mesh(g, M.inner); m.position.set(x, 0, 0); HULL.add(m);
     }
     /* Frames and deck beams, each cut to the planking at its own station,
      * and NONE standing across the opening you walk in through — fifteen
@@ -1764,7 +1773,13 @@ export function makeShipwreck(opts = {}) {
         const hz = Math.min(HOLD_HZ, halfAtY(x, DECK_Y) - 0.10) - 0.10;
         // their tops stop 2 cm under the deck: flush with DECK_Y they were 13 cm
         // squares in the walking surface's own plane, fighting it (the owner's flicker)
-        HULL.add(slab(0.13, DECK_Y - 0.02 - HOLD_Y, 0.13, M.wood, x, (HOLD_Y + DECK_Y - 0.02) / 2, sg * hz));
+        /* AND NONE STANDING OUT THROUGH HER BILGE (2026-12-14, the owner: "random pieces of wood/geometry … sticking out of the
+         * boat"). `hz` is off her half at the DECK; toward her ends she turns in lower down (x −7.4: 3.96 at the deck, 3.13 at the hold's
+         * floor), and the frame at z 3.6 stood 1.2 m out through the planking from the sand up. Each starts where her side is outboard
+         * of its outer face (a hand of planking and lining over it): it lands on the turn of the bilge, as a frame does. */
+        let y0 = HOLD_Y;
+        while (y0 < DECK_Y - 0.6 && halfAtY(x, y0) < hz + 0.065 + 0.06) y0 += 0.02;
+        HULL.add(slab(0.13, DECK_Y - 0.02 - y0, 0.13, M.wood, x, (y0 + DECK_Y - 0.02) / 2, sg * hz));
       }
       /* AND NO BEAM ACROSS THE COMPANION WELL. Two of these landed at
        * x = -0.4 and x = 1.35, straight over the ladder — measured, 1.89 m
@@ -3697,14 +3712,16 @@ export function makeShipwreck(opts = {}) {
       [11, flat(WF + BR_H + 0.135), BR_X1 - 0.25, -1.45, { h: 1, a: 0.06, deck: 1 }],
       [15, flat(WF + BR_H + 0.155), BR_X1 - 0.10, -0.62, { h: 1, a: -0.10, deck: 1 }],
       // (none lying loose on her open deck: two did, for no reason a man would leave one there)
-      // ---- her sides, over the rot
-      [10, sideOut(1), -8.75, 2.15, { a: 0.04, c: 0.12, deck: 1 }],
+      // ---- her sides, over the rot. (2026-12-14, the owner, from the sand by her stern: "make this piece not stick out like
+      // this". FLAT SHEETS ONLY OUT HERE: a bent one (10 up) laid onto her curve keeps its own bend on top of hers, and on her
+      // quarter that stood its edge off her side as a flap. 10, 14, 12, 18 → their flat twins 0, 4, 2, 8; the curls halved.)
+      [0, sideOut(1), -8.75, 2.15, { a: 0.04, c: 0.05, deck: 1 }],
       [6, sideOut(1), 1.9, 2.30, { h: 1, a: -0.03, deck: 1 }],
-      [14, sideOut(1), 3.5, 2.25, { h: 1, a: 0.05, c: 0.10, deck: 1 }],
-      [3, sideOut(1), 7.45, 1.45, { a: -0.06, deck: 1 }],
-      [12, sideOut(-1), 5.05, 1.60, { a: 0.05, c: 0.10, deck: 1 }],
-      [18, sideOut(-1), -4.6, 2.30, { h: 1, deck: 1 }],
-      [2, sideOut(-1), 10.35, 2.15, { a: 0.03, deck: 1 }],
+      [4, sideOut(1), 3.5, 2.25, { h: 1, a: 0.05, c: 0.05, deck: 1 }],
+      // (2026-12-14, the owner, from (12.04, −160): "a floating piece of sheet metal just floating over this hole in the side of the ship. just
+      // get rid of it". Sheet 12 at x 5.05 on her −z side stood over a hole in her planking (`holed`), nothing under it: gone — and with it
+      // the two that lay half and more over holes, 3 at x 7.45 (+z, 50 %) and 2 at x 10.35 (−z, 60 %): `tools/wreckstray.js &sheets=1`.)
+      [8, sideOut(-1), -4.6, 2.30, { h: 1, deck: 1 }],
     ];
     // and along her rail, wherever two courses or more are gone, on the stanchions inside
     {

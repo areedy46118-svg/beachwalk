@@ -730,3 +730,9 @@ whichever runs last, with no warning. The wreck's swing probe (`swingWreck`, `sw
 `digS: () => [digT, digImpacted, digPower]` and it replaced the dig-marks hook `digS()` (`recs`, `show`, `load`…), so the suite's
 `dig-keep` threw "Cannot set properties of undefined (setting 'length')". The swing's hook is now `digSwingS`. Before adding a hook,
 `grep -c 'nameS:' main.js` — it must be 0.
+
+## 2026-12-14 — a lifted piece's object box is the whole mesh's (`tavPiece`)
+A piece lifted out of a merged mesh (`tavPiece`: the keep crate, the tavern's tables, the stores) keeps the SOURCE geometry's vertices
+and takes only its own triangles in the index, so `Box3.setFromObject(piece)` is the bounds of the whole island (−21..20 × −24..30 for
+the spliff crate). Use the thing's own `box` (kept and moved by `moveKeepThing`). And a probe that rays down through the island's big
+meshes has no BVH: 2,500 rays took minutes — keep the grid small (0.1 m over a 5 × 5 m patch).
