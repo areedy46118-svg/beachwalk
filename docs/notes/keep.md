@@ -1263,12 +1263,16 @@ proportion to the lag (lag / 0.6 s): smooth (p99 4.2-4.7), and keepSail 22.58 s,
   that, thinning to nothing over the last 0.9 m, and the cards reach 2.2 m under the mean so no level edge shows over a trough. As the
   crossing's banks have done since 2026-12-12.
 
-## 2026-12-15 — the dead tree through the hoist fence
+## 2026-12-15 — the dead tree through the hoist fence: removed
 The owner, at feet (0.36, 17.62) looking 2.76 rad: "make sure this tree doesnt go through the fence like this". A dead trunk baked into
-the island (`Object_16`, Environment, 192 tris, box -4.08,-0.43,17.9 .. 2.52,0.55,22.5) lies across the gap the rock-to-hoist fence
-closes; its top is 0.51 m where it crosses the line (u 0.82-0.87), through the last span's bottom rail (0.27-0.58). It can't be moved:
-it is in the baked walk, so you would stand on air. So that rail is left off (`broke: [[span, h]]` on the fence in `KEEP_FENCES`; the
-trunk passes under the middle rail at 0.69). The rails left off are in `keepFence.userData.gaps`. A cast down each rail's band to find
-such clashes was tried first: it found the trunk, and also grass and the rock's foot at three rails of the fence to the hay. The
-fence data is measured, never found (as the fence's own notes say). `tools/keeptree.js` names every piece in a view
-(`&x &z &yaw &pitch`), and `&cross=1` measures the trunk's height under the fence line.
+the island (`Object_16`, Environment, one welded run of 192 tris, box -4.08,-0.43,17.9 .. 2.52,0.55,22.5) lay across the gap the
+rock-to-hoist fence closes, its top 0.51 m where it crossed, through the last span's bottom rail. First that rail was left off; the owner:
+"no just get rid of the branch or whatever it is entirely". So `removeKeepTrunk()` (a `KEEP_BUILD` step before the fence and the walls)
+finds it by triangle count and box middle (`KEEP_TRUNK`, the stores' way, `meshIslands`) and drops it from the index. The walk grid was
+baked WITH it (its top was a floor), so under every cell it lay over (rayed against the lifted piece at the middle and four corners) the
+storeys between the drawn ground left there (+0.12) and its top go, and the ground is laid as a floor if the cell has none: 144 cells,
+143 storeys dropped; stand height along where it lay now matches the drawn sand within 0.01. Don't dispose a `tavPiece`: its buffers
+are the island's own. A piece never added to the scene has no parent, so give it the source's `matrixWorld` directly before raying it.
+A cast down each rail's band to find clashes was tried: it found the trunk, and also grass and the rock's foot at three rails of the
+fence to the hay. `tools/keeptree.js` names every piece in a view (`&x &z &yaw &pitch`); `&walk=1` reads drawn vs stand heights along
+where the trunk lay; `&cross=1` measured its height under the fence line (only while it still exists).

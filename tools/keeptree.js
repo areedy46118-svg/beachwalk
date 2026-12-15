@@ -36,6 +36,7 @@ for (let ny = -0.9; ny <= 0.9; ny += 0.15) for (let nx = -0.9; nx <= 0.9; nx += 
   if (!seen.has(k)) seen.set(k, { n: 0, at: L(h.point), p }); seen.get(k).n++;
 }
 for (const [k, s] of [...seen].sort((a, b2) => b2[1].n - a[1].n)) log('PIECE', s.n, s.p.mesh, s.p.mat, 'tris', s.p.tris, 'box', s.p.box, 'eg', s.at);
+
 // (&cross=1) the trunk's own triangles, and how high it stands under the fence's line, a to b
 if (Q.get('cross') === '1') {
   const F = b.keepFences()[1], tgt = new T.Vector3(KX + 2.13, KY + 0.34, KZ + 18.57);
@@ -55,6 +56,17 @@ if (Q.get('cross') === '1') {
   const all = []; b.scene.traverse((o) => { if (o.isMesh && o.visible && o !== h.object && /Object_16/.test(o.name)) all.push(o); });
   if (best) { ray.set(new T.Vector3(KX + best.x, KY + 5, KZ + best.z), new T.Vector3(0, -1, 0)); const hs = ray.intersectObject(h.object, false).map((q) => +(q.point.y - KY).toFixed(2)); log('ALL HEIGHTS of Object_16 down there', hs.join(' ')); }
 }
-{ let fg = null; b.scene.traverse((o) => { if (o.name === 'keepFence') fg = o; }); log('GAPS', JSON.stringify(fg && fg.userData.gaps)); }
+log('TRUNK GONE', JSON.stringify(b.keepTrunkInfo && b.keepTrunkInfo()));
+// (&walk=1) the walk's floor along where the trunk lay: the stand height under a foot at each point, and the drawn ground there
+if (Q.get('walk') === '1') {
+  const rows = [];
+  for (const [x, z] of [[-3.5, 18.3], [-2.5, 18.9], [-1.5, 19.4], [-0.6, 19.9], [-0.27, 18.3], [0.5, 20.5], [1.2, 21.2], [2.0, 21.9], [0.36, 17.62]]) {
+    ray.set(new T.Vector3(KX + x, KY + 3, KZ + z), new T.Vector3(0, -1, 0)); ray.far = 6;
+    const h = ray.intersectObjects(b.scene.children, true).find((q) => q.object.visible && q.object.isMesh && q.object.name !== 'hitProxy');
+    const st = b.keepStandAtS ? b.keepStandAtS(KX + x, KZ + z, KY + 0.3, 0.6) : null;
+    rows.push(x + ',' + z + ' drawn ' + (h ? (h.point.y - KY).toFixed(2) : '-') + ' stand ' + (st ? (st.f - KY).toFixed(2) : '-'));
+  }
+  log('WALK', rows.join(' | '));
+}
 log('FENCES', JSON.stringify(b.keepFences ? b.keepFences() : null));
 log('DONE');

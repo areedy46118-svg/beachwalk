@@ -92189,7 +92189,7 @@ function loadKeep() {
 const KEEP_FENCES = [
   // a/b: the posts, a hand short of what each end meets; walk: where a body stops, which is the line refused
   { a: [-11.34, 9.99], b: [-13.51, 8.86], y: 0.01, walk: [[-10.76, 10.29], [-14.0, 8.6]] },   // from the rock to the hay
-  { a: [1.06, 21.20], b: [-0.51, 17.79], y: -0.05, walk: [[1.64, 22.45], [-0.62, 17.55]], broke: [[2, 0.40]] },  // from the rock to the hoist (a dead tree lies through its last span's bottom rail: broken off)
+  { a: [1.06, 21.20], b: [-0.51, 17.79], y: -0.05, walk: [[1.64, 22.45], [-0.62, 17.55]] },  // from the rock to the hoist
 ];
 /* AND THE HAY IS PART OF THE FENCE. The bales are 0.74 m of hay that the
  * walk steps up onto, so measured, a walk at the fence from the owner's own
@@ -92305,6 +92305,59 @@ function buildKeepTides() {
   }
 }
 const FENCE_UV = { u0: 0.689, u1: 0.896, v0: 0.1433, v1: 0.1632 };
+/* THE DEAD TREE BY THE HOIST IS GONE (2026-12-15, the owner, at feet (0.36, 17.62) looking down at the fence from the rock to the hoist:
+ * "make sure this tree doesnt go through the fence like this", then, of a rail left off for it: "no just get rid of the branch or
+ * whatever it is entirely"). It is the island's own: one welded run of the `Environment` mesh, 192 triangles, its box keep-local
+ * (-4.08, -0.43, 17.90)..(2.52, 0.55, 22.50), lying through the fence's last bottom rail. Found by its count and its middle, the
+ * store's way, and dropped from the index. The walk grid was baked with it, so its top (to 0.51 m) was a floor: under where it lay,
+ * each cell's storeys between the drawn ground left there and its top go, and the ground is laid as a floor if the cell has none. */
+const KEEP_TRUNK = { x: -0.78, y: 0.06, z: 20.20, n: 192 };    // its box's middle, keep-local, and its triangles
+let keepTrunkGone = false;
+function removeKeepTrunk() {
+  if (keepTrunkGone || !keepWorld) return;
+  keepTrunkGone = true;
+  keepWorld.updateMatrixWorld(true);
+  const want = new THREE.Vector3(KEEP_X + KEEP_TRUNK.x, KEEP_Y + KEEP_TRUNK.y, KEEP_Z + KEEP_TRUNK.z), c = new THREE.Vector3();
+  let best = null, bestD = 0.5;
+  keepWorld.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.index || !o.material || o.material.name !== 'Environment') return;
+    const I = meshIslands(o), cnt = new Map();
+    for (let t = 0; t < I.roots.length; t++) cnt.set(I.roots[t], (cnt.get(I.roots[t]) || 0) + 1);
+    for (const [r, e] of I.box) { if (cnt.get(r) !== KEEP_TRUNK.n) continue; e.getCenter(c); const d = c.distanceTo(want); if (d < bestD) { bestD = d; best = { o, r, I, box: e.clone() }; } }
+  });
+  if (!best) { console.warn('[keep] the dead trunk by the hoist was not found'); return; }
+  const { o, r, I, box } = best, idx = o.geometry.index, keep = [], mine = [];
+  for (let q = 0; q < I.roots.length; q++) (I.roots[q] === r ? mine : keep).push(idx.getX(q * 3), idx.getX(q * 3 + 1), idx.getX(q * 3 + 2));
+  const trunk = tavPiece(o, mine, keepWorld); trunk.matrixWorld.copy(o.matrixWorld);    // (held a moment, to ask where it lay; never added)
+  o.geometry.setIndex(keep);
+  const w = keepWalk; if (!w || !keepCells) return;
+  const solids = []; keepWorld.traverse((m) => { if (m.isMesh && m.visible && m.material && (m.material.name === 'Environment' || m.material.name === 'Fortress')) solids.push(m); });
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), p = new THREE.Vector3(), C = w.cell, top = box.max.y - KEEP_Y;
+  const i0 = Math.floor((box.min.x - KEEP_X - w.x0) / C), i1 = Math.floor((box.max.x - KEEP_X - w.x0) / C);
+  const j0 = Math.floor((box.min.z - KEEP_Z - w.z0) / C), j1 = Math.floor((box.max.z - KEEP_Z - w.z0) / C);
+  let cells = 0, dropped = 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const cx = KEEP_X + w.x0 + (i + 0.5) * C, cz = KEEP_Z + w.z0 + (j + 0.5) * C;
+    let under = false;                              // (did it lie over this cell: its middle or a corner a hand in)
+    for (const [ox, oz] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
+      ray.set(p.set(cx + ox * C, KEEP_Y + top + 1, cz + oz * C), down); ray.far = 3;
+      if (ray.intersectObject(trunk, false).length) { under = true; break; }
+    }
+    if (!under) continue;
+    ray.set(p.set(cx, KEEP_Y + top + 1, cz), down); ray.far = 4;
+    const h = ray.intersectObjects(solids, false)[0]; if (!h) continue;
+    const g = h.point.y - KEEP_Y, key = j * w.gw + i;
+    let fl = keepCells.get(key); if (!fl) { fl = []; keepCells.set(key, fl); }
+    for (let k = fl.length - 3; k >= 0; k -= 3) if (fl[k] > g + 0.12 && fl[k] <= top + 0.05) { fl.splice(k, 3); dropped++; }
+    let has = false, at = fl.length;
+    for (let k = 0; k < fl.length; k += 3) { if (Math.abs(fl[k] - g) < 0.12) has = true; if (fl[k] > g && at === fl.length) at = k; }
+    if (!has) fl.splice(at, 0, g, 0, 99);
+    cells++;
+  }
+  // (not disposed: its buffers are the island's own)
+  keepTrunkInfo = { cells, dropped };
+}
+let keepTrunkInfo = null;
 function buildKeepFences() {
   if (!keepWorld) return;
   let wood = null;
@@ -92349,7 +92402,6 @@ function buildKeepFences() {
   const woodGeos = [], sandGeos = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   let sandMat = null;
-  const gaps = [];                                   // (the rails left off, for the probes: `fence.userData.gaps`)
   /* A FENCE STOPS AT THE THING IT MEETS, AND WHERE IS MEASURED, NOT FOUND.
    * The ends were walked, which says where a BODY stops — a hand short of the
    * rock or past the lip of it — and a fence built to those ran its rails into
@@ -92427,13 +92479,6 @@ function buildKeepFences() {
       for (const h of [0.40, 0.78, 1.18]) {
         const j = (rnd() - 0.5) * 0.03;
         const ya = A.base + h + j, yb = B.base + h + j;
-        /* A RAIL SOMETHING LIES THROUGH IS NOT THERE (2026-12-15, the owner, from the hoist's end: "make sure this tree doesnt go through
-         * the fence like this"). A dead trunk of the island's own lies across the gap the rock-to-hoist fence closes, its top at 0.51 m
-         * where it crosses (u 0.82-0.87 of the line), through the third span's bottom rail (0.27-0.58). The fence cannot go round it (the
-         * trunk spans the whole gap) and the trunk cannot sink (it is in the baked walk: you would stand on air over it). So that rail is
-         * broken off — the tree came down on it — and the trunk passes under the middle one. DATA, `broke` on the fence, not found: a
-         * cast down each rail's band found the trunk, and also grass and the rock's foot at three rails of the fence to the hay. */
-        if (F.broke && F.broke.some(([sp, bh]) => sp === i && bh === h)) { gaps.push({ fence: KEEP_FENCES.indexOf(F), span: i, h }); continue; }
         const geo = board(span, 0.18, 0.05);
         const tilt = Math.atan2(yb - ya, Math.hypot(B.x - A.x, B.z - A.z));
         e.set(0, yaw, tilt, 'YXZ'); q.setFromEuler(e);
@@ -92445,7 +92490,6 @@ function buildKeepFences() {
   }
   const fence = new THREE.Mesh(mergeGeometries(woodGeos.map((g) => (g.index ? g.toNonIndexed() : g)), false), wood);
   fence.name = 'keepFence';
-  fence.userData.gaps = gaps;
   keepWorld.add(fence);
   if (sandGeos.length) {
     solids.forEach((o) => { if (!sandMat && o.material.name === 'Environment') sandMat = o.material; });
@@ -92463,6 +92507,7 @@ function buildKeepFences() {
 let keepBuilt = false, keepBuildI = 0;
 const KEEP_BUILD = [
   () => repairKeepGround(),
+  () => removeKeepTrunk(),           // before the fence (it stood through it) and the walls
   () => buildKeepFences(),           // before the walls: a fence is a wall like anything drawn
   () => extractKeepCrate(),          // lifted out of the island's mesh, still a wall until it breaks
   () => extractKeepStores(),         // the pier's barrels and crates: the castle's stood in, the lifted ones still walls until they break
@@ -158744,6 +158789,7 @@ Object.assign(window.__bw, { farmCobble, farmUnits, farmFight, farmDoors, farmSe
   sharpMat, skyUniforms, SKYLINE, city, blowHeightOK, blowFacing, critters,
   FOG_MOON,
   keepFences: () => KEEP_FENCES,
+  keepTrunkInfo: () => keepTrunkInfo,
   keepTideAt, keepBlockCrossed, KEEP_TIDES, KEEP_BACK_CUT,
   stompBreakables, ucInChurch, shipBrk, smashShipStore, SN, shipPropFloor, jphRayStill, get JPHs() { return JPH; }, shipFurnKnock, shipFurnKick, furnJoltS: (pr) => furnJolt(pr), keepIsSandS: (x, z, f, r) => keepIsSand(x, z, f, r), keepFootS: () => keepFoot, keepWallsS: () => keepWalls, keepWallWhoS: (x, z, r, lo, hi) => { const W = KEEP_SITE.walls; if (!W) return 'no walls'; const out = []; const ic = Math.floor((x - KEEP_SITE.X) / W.cell), jc = Math.floor((z - KEEP_SITE.Z) / W.cell);
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const id of (W.map.get(W.key(ic + di, jc + dj)) || [])) { if (!W.steep[id] || W.yhi[id] <= lo || W.ylo[id] >= hi) continue; const o = id * 9, v = W.v;
