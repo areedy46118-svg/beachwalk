@@ -1518,3 +1518,11 @@ and the E proxy are gone. Now:
     room's programs sent to the driver (`warmCompileOwn([sewWorld], …)` at `sewDoor2Swing` > 0.15): the scare frame 5 ms.
   - `lairlag.js` lists the programs a stage compiled and the meshes that use them (`new programs used by`) — a hidden mesh's first draw
     is what to look for; a `who.push` inside a hand-patched traverse is easy to put outside its `if`.
+
+## 2026-12-15 — the fallen lamp's "Q Kick" hint (`sewLampKickHint`)
+Owner, before a playtest: "what about the prompt that says q to kick in sewer" — the E "Kick the lamp" prompt went with the E kick on
+12-13 and nothing told a player the lamp could be kicked. `sewLampKickHint()` (beside `sewLampKick`) is asked by `updateHover` after the
+hovered thing (a real interactable still wins): the lamp on the walk (`sewLL` 1, not falling, not yet `B.kicked`), within the kick's
+reach and height band (the same `KICK_REACH + 0.3` and ±1.0/−0.9 as the kick), and the view within ~32° of its centre (cos 0.85,
+stricter than the kick's 60° cone, so the hint never promises a kick that misses). Shows `kbd('Q') + 'Kick'`. Gone once kicked, even
+if the kick leaves it on the walk. `tools/sewlamphint.js`: near and looking "Q Kick"; looking away, from 3.4 m and after the kick none.

@@ -15873,6 +15873,10 @@ function updateHover() {
     if (packFullFor(best)) { setPrompt('Inventory Full', best.mid); return; }
     setPrompt((br ? lbl : kbd('E') + lbl)
       + (alt ? ' &nbsp;&nbsp; ' + kbd('LMB') + alt : ''), best.mid);
+  } else if (sewLampKickHint()) {
+    // (the fallen lamp in the sewer: nothing said it could be kicked — 2026-12-15, the owner, before a playtest)
+    crosshair.className = 'active';
+    setPrompt(kbd('Q') + 'Kick');
   } else if (canWearHeld(equipped)) {
     crosshair.className = 'active';
     setPrompt(kbd('LMB') + 'Put it on');
@@ -118773,6 +118777,17 @@ function sewLampKick(c, Dk, feet, k = 1) {
   sewLampSparks(10, true);
   if (sewGenOn) sewArc(_elA.set(x0, B.P.y + 0.08, z0), _elB.set(x0 + 0.15, SEW.WALK + 0.01, z0 + 0.1), { w: 0.006, life: 0.12, k: 0.8 });
   return true;
+}
+/* ITS HINT: "Q Kick" while it lies on the walk within the kick's reach and you are looking at it, until it is kicked (2026-12-15, the
+ * owner: the E prompt went with the E kick on 12-13 and nothing told a player the lamp could be kicked at all). */
+const _lpHint = new THREE.Vector3();
+function sewLampKickHint() {
+  const B = sewP.body; if (!inSewer || !B || sewLL !== 1 || B.falling || B.kicked) return false;
+  const c = camera.position, lf = c.y - playerEye() - SEW_Y;
+  const dx = SEW_X + B.P.x - c.x, dz = SEW_Z + B.P.z - c.z, d = Math.hypot(dx, dz);
+  if (d > KICK_REACH + 0.3 || B.P.y > lf + 1.0 || B.P.y < lf - 0.9) return false;
+  const F = camera.getWorldDirection(_lpHint), dy = SEW_Y + B.P.y - c.y;
+  return (F.x * dx + F.y * dy + F.z * dz) / (Math.hypot(d, dy) || 1) > 0.85;
 }
 // (the harness's kick: from where you stand, the way you look — `__bw.sewKickLamp`)
 function sewKickLamp() {
