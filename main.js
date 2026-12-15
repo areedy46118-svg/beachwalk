@@ -15873,6 +15873,10 @@ function updateHover() {
     if (packFullFor(best)) { setPrompt('Inventory Full', best.mid); return; }
     setPrompt((br ? lbl : kbd('E') + lbl)
       + (alt ? ' &nbsp;&nbsp; ' + kbd('LMB') + alt : ''), best.mid);
+  } else if (sewLampKickHint()) {
+    // (the fallen lamp in the sewer: nothing said it could be kicked — 2026-12-15, the owner, before a playtest)
+    crosshair.className = 'active';
+    setPrompt(kbd('Q') + 'to kick');   // (the owner's words, 2026-12-15)
   } else if (canWearHeld(equipped)) {
     crosshair.className = 'active';
     setPrompt(kbd('LMB') + 'Put it on');
@@ -117111,22 +117115,6 @@ float swN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0
   {   // (what the falling lamp needs once it is down: something to kick, its cable, the flash of its sparks)
     /* (no "Kick the lamp" prompt on E any more — 2026-12-13, the owner: "make it so the player has to press Q and use the actual kick in
      * the game": the boot's own strike finds it, `sewLampKick` from `kickStrike`) */
-    /* (2026-12-15, the owner: "make it so it says 'Q to kick' when you look at the lamp in the sewer". A prompt only — E does nothing, the
-     * kick is the boot's. Aimed by a ball over the lamp's middle (`hitProxy`), moved to the body each time the hover asks, so it is there
-     * wherever it skidded or rolled; shown while it lies on the walk to be kicked, as `sewLampKick` takes it, and in kick's reach.) */
-    if (sewP.fallLamp && sewP.fallLamp.hold && sewP.fallLamp.hold.parent) {
-      const kp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial());
-      kp.name = 'hitProxy'; kp.visible = false; sewP.fallLamp.hold.parent.add(kp);
-      addInteractable(kp, kbd('Q') + 'to kick', 'default', {
-        bare: true, far: KICK_REACH + 1.4,
-        when: () => {
-          const B = sewP.body;
-          if (!inSewer || !B || sewLL !== 1 || B.falling || sewPull) return false;
-          kp.position.copy(B.P); kp.updateMatrixWorld(true); return true;
-        },
-        onActivate: () => {},
-      });
-    }
     sewP.lampCable = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x121211, roughness: 0.55, metalness: 0 }));
     sewP.lampCable.visible = false; sewP.lampCable.raycast = () => {}; W.add(sewP.lampCable);
     // (its chain once it is off the rod: links along a rope, `sewChainDraw`)
@@ -118798,6 +118786,17 @@ function sewLampKick(c, Dk, feet, k = 1) {
   sewLampSparks(10, true);
   if (sewGenOn) sewArc(_elA.set(x0, B.P.y + 0.08, z0), _elB.set(x0 + 0.15, SEW.WALK + 0.01, z0 + 0.1), { w: 0.006, life: 0.12, k: 0.8 });
   return true;
+}
+/* ITS HINT: "Q Kick" while it lies on the walk within the kick's reach and you are looking at it, until it is kicked (2026-12-15, the
+ * owner: the E prompt went with the E kick on 12-13 and nothing told a player the lamp could be kicked at all). */
+const _lpHint = new THREE.Vector3();
+function sewLampKickHint() {
+  const B = sewP.body; if (!inSewer || !B || sewLL !== 1 || B.falling || B.kicked) return false;
+  const c = camera.position, lf = c.y - playerEye() - SEW_Y;
+  const dx = SEW_X + B.P.x - c.x, dz = SEW_Z + B.P.z - c.z, d = Math.hypot(dx, dz);
+  if (d > KICK_REACH + 0.3 || B.P.y > lf + 1.0 || B.P.y < lf - 0.9) return false;
+  const F = camera.getWorldDirection(_lpHint), dy = SEW_Y + B.P.y - c.y;
+  return (F.x * dx + F.y * dy + F.z * dz) / (Math.hypot(d, dy) || 1) > 0.85;
 }
 // (the harness's kick: from where you stand, the way you look — `__bw.sewKickLamp`)
 function sewKickLamp() {

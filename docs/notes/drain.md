@@ -1519,9 +1519,13 @@ and the E proxy are gone. Now:
   - `lairlag.js` lists the programs a stage compiled and the meshes that use them (`new programs used by`) — a hidden mesh's first draw
     is what to look for; a `who.push` inside a hand-patched traverse is easy to put outside its `if`.
 
-## 2026-12-15 — the lamp says "Q to kick"
-The owner: "make it so it says 'Q to kick' when you look at the lamp in the sewer". A prompt only (`bare`, E does nothing: the kick is
-the boot's, `kickStrike` -> `sewLampKick`), on an invisible ball (`hitProxy`, r 0.42) in the lamp's parent frame, moved to the body
-(`sewP.body.P`) inside the interactable's `when` each time the hover asks — so it follows the lamp wherever it skidded — and shown only
-while it lies on the walk (`sewLL` 1, not falling, not during a lever pull). `far` KICK_REACH + 1.4: seen from 3 m, the boot reaches 2.3.
-`tools/sewlampprompt.js` reads the prompt at 1.2/2.2/3/4 m, looking away, hanging and in the water.
+## 2026-12-15 — the fallen lamp's "Q Kick" hint (`sewLampKickHint`)
+Owner, before a playtest: "what about the prompt that says q to kick in sewer" — the E "Kick the lamp" prompt went with the E kick on
+12-13 and nothing told a player the lamp could be kicked. `sewLampKickHint()` (beside `sewLampKick`) is asked by `updateHover` after the
+hovered thing (a real interactable still wins): the lamp on the walk (`sewLL` 1, not falling, not yet `B.kicked`), within the kick's
+reach and height band (the same `KICK_REACH + 0.3` and ±1.0/−0.9 as the kick), and the view within ~32° of its centre (cos 0.85,
+stricter than the kick's 60° cone, so the hint never promises a kick that misses). Shows `kbd('Q') + 'Kick'`. Gone once kicked, even
+if the kick leaves it on the walk. `tools/sewlamphint.js`: near and looking "Q Kick"; looking away, from 3.4 m and after the kick none.
+Merged 2026-12-15 with a second build of the same prompt made the same day on another branch (an invisible ball as a `bare`
+interactable over the lamp's body, seen from 3 m): that one was taken out so the lamp has one prompt; this one stays, its words
+changed to the owner's "Q to kick" (`kbd('Q') + 'to kick'`).
