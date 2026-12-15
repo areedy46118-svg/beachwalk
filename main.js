@@ -92185,7 +92185,7 @@ function loadKeep() {
 const KEEP_FENCES = [
   // a/b: the posts, a hand short of what each end meets; walk: where a body stops, which is the line refused
   { a: [-11.34, 9.99], b: [-13.51, 8.86], y: 0.01, walk: [[-10.76, 10.29], [-14.0, 8.6]] },   // from the rock to the hay
-  { a: [1.06, 21.20], b: [-0.51, 17.79], y: -0.05, walk: [[1.64, 22.45], [-0.62, 17.55]] },  // from the rock to the hoist
+  { a: [1.06, 21.20], b: [-0.51, 17.79], y: -0.05, walk: [[1.64, 22.45], [-0.62, 17.55]], broke: [[2, 0.40]] },  // from the rock to the hoist (a dead tree lies through its last span's bottom rail: broken off)
 ];
 /* AND THE HAY IS PART OF THE FENCE. The bales are 0.74 m of hay that the
  * walk steps up onto, so measured, a walk at the fence from the owner's own
@@ -92345,6 +92345,7 @@ function buildKeepFences() {
   const woodGeos = [], sandGeos = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   let sandMat = null;
+  const gaps = [];                                   // (the rails left off, for the probes: `fence.userData.gaps`)
   /* A FENCE STOPS AT THE THING IT MEETS, AND WHERE IS MEASURED, NOT FOUND.
    * The ends were walked, which says where a BODY stops — a hand short of the
    * rock or past the lip of it — and a fence built to those ran its rails into
@@ -92422,6 +92423,13 @@ function buildKeepFences() {
       for (const h of [0.40, 0.78, 1.18]) {
         const j = (rnd() - 0.5) * 0.03;
         const ya = A.base + h + j, yb = B.base + h + j;
+        /* A RAIL SOMETHING LIES THROUGH IS NOT THERE (2026-12-15, the owner, from the hoist's end: "make sure this tree doesnt go through
+         * the fence like this"). A dead trunk of the island's own lies across the gap the rock-to-hoist fence closes, its top at 0.51 m
+         * where it crosses (u 0.82-0.87 of the line), through the third span's bottom rail (0.27-0.58). The fence cannot go round it (the
+         * trunk spans the whole gap) and the trunk cannot sink (it is in the baked walk: you would stand on air over it). So that rail is
+         * broken off — the tree came down on it — and the trunk passes under the middle one. DATA, `broke` on the fence, not found: a
+         * cast down each rail's band found the trunk, and also grass and the rock's foot at three rails of the fence to the hay. */
+        if (F.broke && F.broke.some(([sp, bh]) => sp === i && bh === h)) { gaps.push({ fence: KEEP_FENCES.indexOf(F), span: i, h }); continue; }
         const geo = board(span, 0.18, 0.05);
         const tilt = Math.atan2(yb - ya, Math.hypot(B.x - A.x, B.z - A.z));
         e.set(0, yaw, tilt, 'YXZ'); q.setFromEuler(e);
@@ -92433,6 +92441,7 @@ function buildKeepFences() {
   }
   const fence = new THREE.Mesh(mergeGeometries(woodGeos.map((g) => (g.index ? g.toNonIndexed() : g)), false), wood);
   fence.name = 'keepFence';
+  fence.userData.gaps = gaps;
   keepWorld.add(fence);
   if (sandGeos.length) {
     solids.forEach((o) => { if (!sandMat && o.material.name === 'Environment') sandMat = o.material; });

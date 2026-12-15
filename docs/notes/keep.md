@@ -1262,3 +1262,13 @@ proportion to the lag (lag / 0.6 s): smooth (p99 4.2-4.7), and keepSail 22.58 s,
   clock `oceanUniforms.uTime` — NOT the sky's, which the fog's own drift runs on — and the shore field), the density is laid from
   that, thinning to nothing over the last 0.9 m, and the cards reach 2.2 m under the mean so no level edge shows over a trough. As the
   crossing's banks have done since 2026-12-12.
+
+## 2026-12-15 — the dead tree through the hoist fence
+The owner, at feet (0.36, 17.62) looking 2.76 rad: "make sure this tree doesnt go through the fence like this". A dead trunk baked into
+the island (`Object_16`, Environment, 192 tris, box -4.08,-0.43,17.9 .. 2.52,0.55,22.5) lies across the gap the rock-to-hoist fence
+closes; its top is 0.51 m where it crosses the line (u 0.82-0.87), through the last span's bottom rail (0.27-0.58). It can't be moved:
+it is in the baked walk, so you would stand on air. So that rail is left off (`broke: [[span, h]]` on the fence in `KEEP_FENCES`; the
+trunk passes under the middle rail at 0.69). The rails left off are in `keepFence.userData.gaps`. A cast down each rail's band to find
+such clashes was tried first: it found the trunk, and also grass and the rock's foot at three rails of the fence to the hay. The
+fence data is measured, never found (as the fence's own notes say). `tools/keeptree.js` names every piece in a view
+(`&x &z &yaw &pitch`), and `&cross=1` measures the trunk's height under the fence line.
