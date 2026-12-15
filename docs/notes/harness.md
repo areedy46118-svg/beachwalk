@@ -717,3 +717,9 @@ where it happened and how long it lasted, the spots where you are stuck, and the
 - `cullWorldInHall` hides anything over 1.5 km from you in a room — including helpers that live at the ORIGIN (the waterFx Points):
   `userData.hallKeep = true` for those.
 - A headless wall-clock frame of 300 ms with no game frame over 50 inside it is the scheduler, not the game: time `b.frame(1)` alone.
+
+## 2026-12-13 — `playDrain` through the grate again
+- Since 2026-11-23 the last screw leaves the outlet's grate loose ("Pull the grate off", `pullGrate`): the probe aimed for "Crawl"
+  straight after the screws, got the pull prompt, never entered the pipe, and died at the levers on `P.levers[i]` undefined (no
+  sewer). It pulls it now, puts it down (E), then crawls. Run to `&upto=key&dev=1`: drain → levers → the lamp falls as you walk
+  down the branch → one Q kick from beside it → the thing dead in the water → the key, no issues, 105 s of game.

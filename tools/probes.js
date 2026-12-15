@@ -8760,6 +8760,12 @@ export async function playDrain({ w, b, log, sleep }) {
   await adv(120);
   grab('the grate off?');
   log('grate screws', b.state && JSON.stringify(b.state().inv));
+  // (since 2026-11-23 the last screw leaves it loose: pull it off by hand, then put down what you hold — `pullGrate`)
+  if (String(await aim(F.localToWorld(new T.Vector3(0, -0.05, 0.1)))).toLowerCase().includes('pull')) {
+    await use(F.localToWorld(new T.Vector3(0, -0.05, 0.1)), 'Pull'); await adv(90);
+    b.look(Math.PI / 2, -0.6); await adv(4); key('KeyE', true); await adv(2); key('KeyE', false); await adv(90);
+    log('grate pulled, held still', JSON.stringify(b.state().held || null));
+  }
   await use(F.localToWorld(new T.Vector3(0, -0.05, 0.1)), 'Crawl');
   for (let i = 0; i < 60 * 60 && !(b.sewS && b.sewS().inSewer); i++) { await adv(1); if (i % 3 === 0) await sleep(10); if (i % 600 === 0) log('crawling', (i / 60).toFixed(0), 's: sewer ready', b.sewS().ready); }
   log('in the sewer', b.sewS().inSewer, 'at t', clock.toFixed(1), 'local', b.sewS().lx, b.sewS().lz);
@@ -8793,13 +8799,19 @@ export async function playDrain({ w, b, log, sleep }) {
   grab('the lamp down');
   if (done('lamp')) return finish();
   // ---- KICK IT IN WHEN THE THING IS IN THE WATER
-  const lp = SG().P.fallLamp; lp.hold.updateWorldMatrix(true, true); const lpp = lp.hold.getWorldPosition(new T.Vector3());
-  await walk(lpp.x - SG().SEW_X - 1.0, lpp.z - SG().SEW_Z, { sew: true, label: 'up to the fallen lamp', r: 0.3 });
+  // (with the boot, Q — 2026-12-13: there is no E prompt on it any more. From the wall side of it, toward the water.)
+  const lampAt = () => { const B = SG().P.body; return new T.Vector3(B.P.x + SG().SEW_X, B.P.y + SG().SEW_Y, B.P.z + SG().SEW_Z); };
   let kicked = false, tries = 0;
   for (let f = 0; f < 60 * 60 && !b.sewLampS().dead; f++) {
     const m = b.sewMonS();
-    if (!kicked && tries < 4 && f % 30 === 0) {
-      tries++; const h = await use(lpp.clone().add(new T.Vector3(0, 0.05, 0)), 'Kick'); kicked = String(h).toLowerCase().includes('kick'); if (kicked) { log('kicked when it was', m && m.st, 'at', m && m.x, m && m.z); grab('the kick'); }
+    if (!kicked && tries < 6 && f % 50 === 0 && !b.sewLampS().kick) {
+      tries++; const L = lampAt(), lx = L.x - SG().SEW_X, lz = L.z - SG().SEW_Z, Tz = SG().SEW.T_Z;
+      // (stood off its near side, a little toward the wall if there is room, and the kick thrown at the water past it)
+      await walk(lx - 0.85, Math.max(Tz - 2.4, Math.min(Tz - 1.3, lz - 0.15)), { sew: true, label: 'beside the fallen lamp', r: 0.2 });
+      b.look(Math.atan2(-Math.cos(0.9), -Math.sin(0.9)), -0.5); await adv(2);
+      key('KeyQ', true); await adv(2); key('KeyQ', false); await adv(70);
+      kicked = b.sewLampS().ll === 2; log('Q kick', tries, '-> lamp', JSON.stringify(b.sewLampS().body), 'll', b.sewLampS().ll);
+      if (kicked) { log('kicked in when it was', m && m.st, 'at', m && m.x, m && m.z); grab('the kick'); }
     }
     await adv(1);
     if (b.state().dying) { issues.push('died waiting to kick the lamp'); grab('dead'); return finish(); }

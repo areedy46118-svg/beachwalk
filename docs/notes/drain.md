@@ -1473,3 +1473,36 @@ knew it. `drainPropWall` (called from `worldPropWall`, which now takes the body'
 face (x −0.06 in the drain's frame, ±3.7, to the coping's 4.43) or the stepped wings (fronts +0.04, 3.3/2.3/1.35 high over 1.0/0.9/0.9
 m), never across the bore's hole (`BORE_R` on `PIPE_CY`), turns it back off at 0.3 and knocks (`sfxPropHit` 'rock'). `tools/drainrock.js`:
 face beside and over the hole, both wings — stopped at −0.13..−0.01; into the bore — in, 9 m down the pipe.
+
+## 2026-12-13 — the falling lamp under gravity, kicked with Q (`sewP.body`, `sewP.cord`, `sewP.chn`, `sewLampKick`)
+Owner: "make the light falling in the sewer a better more smooth and natural animation … drops and bounces … then sits with a stiff
+cord … when you kick it it just lifts up and goes into the water like some imaginary force did it. make it all have weight and
+gravity", and "instead of pressing e to kick it … press Q and use the actual kick". The tweens (`sewP.fall`, `sewP.kick`, `SEW_KICK`)
+and the E proxy are gone. Now:
+- **The lamp is a rigid body** (`sewP.body`: `P` its centre of mass, `V`, `W`, `Q`; `sewBodyStep`): gravity, impulse contacts with
+  friction (`SLB.MU` 0.65) and a little bounce (`SLB.E` 0.12) against `sewSolids` (the walks' top, the lip's face, the channel's bed at
+  −1.47, the walls, the grate at `BR2`, the branch's mouth), rolling resistance (`SLB.ROLL` 4), and in the water held up (sinks at a
+  third of g) and dragged. It sleeps when still for 0.5 s. `__bw.sewLampPhysS(dt)` steps it alone.
+- **What touches is the model's own outline** (`sewLampDims`): of its vertices, the furthest out in 12 slices × 7 bands. Eight
+  hand-placed rim/brim points let it sink 5–6 cm between them (the hood is a dome); with the outline it is within 1 cm of the walk.
+- **The model's chain is not the lamp.** `assets/sewer-lamp.glb` has a separate `Chain link` mesh 1.04 m long over a 0.555 m lamp
+  (w 0.232): taken into the body it fell as one rigid stick. It is hidden once the lamp lets go and drawn as a `SLB.KN`-link rope
+  (`sewP.chn`, an `InstancedMesh` of tori, alternate links turned 90°) held at the lamp's top, its end free.
+- **The cable** (`sewP.cord`, `SLB.CN` 36 links, Verlet + 10 constraint passes, `sewRopeStep`) runs from the rod's end to the lamp's
+  top, paid out as the lamp goes, never more than `SLB.CORD` 6.5 m. At 4.2 m it went taut and HELD THE KICKED LAMP OVER THE WATER
+  (dangling 25 cm above it, then a pendulum back to the walk): make it reach the far side of the channel's bed.
+- **A rope's rest**: a link resting on the walk reports g·dt² of motion every step (the floor puts it back), so "moved" is measured
+  after the solve (X − Xp), not from the Verlet velocity. A slow sway took 14 s to die under air drag alone; drag is stronger when
+  a link moves slowly (0.975 vs 0.995 a substep), and a rope sleeps 0.5 s after it stills, or 6 s after the lamp sleeps whatever.
+  Cost while it all moves: ~0.6 ms a frame (headless), nothing asleep.
+- **The fall must not end in the water.** Tipped either way at random, 6 of 16 falls rolled off the lip by themselves (and a lamp
+  in before the thing is spends the shock). It swings its top to the wall now (its fitting gives on the water side), and until it is
+  kicked (`B.kicked`) a lamp rolling within 0.4 m of the lip is caught (horizontal speed and spin damped): 31 of 31 falls on the walk.
+- **The kick** is the boot's: `kickStrike` → `sewLampKick(c, dir, feet, k)` before the tavern's furniture; the lamp in front within
+  `KICK_REACH` + 0.3 takes `SLB.KICK` 3.3 m/s along your facing and 1.35 up (× 1.25 a jump kick, × `KICK.mom`) at the side of it
+  nearest you, a little low, so it skids and tumbles. No aim help: kicked along the walk it goes along the walk (1.5 m), kick it
+  again. From beside it at 50° toward the water it is in at 0.65–1.0 s, `sewLL` 2, `sewElectrocute`. `__bw.sewKickLamp()` kicks
+  from the camera for the harness.
+- **Restores** (`sewLampPose`) put it in the old poses and let the body settle 3 s silently, then the ropes 3 s, all asleep.
+- Probe: `tools/sewlampfall.js` (`&falls=N` rest spots, `&shots=0`): the fall, Q kicks from your eyes and from across, along the
+  walk, both restores, the cost. `playDrain` kicks with Q from beside it now.

@@ -36866,6 +36866,7 @@ function kickStrike() {
     traderStruck(which, _kkC.set(_trA.x, _trA.y + 0.9, _trA.z)); sfxKickHit(1); addTrauma(0.3); KICK.lastTrader = which; return;
   }
   if (inTavern && tavRailKick(c, _kkD)) { sfxKickHit(0.9); addTrauma(0.2); return; }   // (the tavern window's railing: `tavRailKick`)
+  if (inSewer && sewLampKick(c, _kkD, feet, (KICK.air ? 1.25 : 1) * (KICK.mom || 1))) { sfxKickHit(0.85); addTrauma(0.2); KICK.lastSewLamp = true; return; }   // (the fallen lamp in the sewer: `sewLampKick`)
   // (a brazier in front within reach: over, the way you kicked it — "they can be kicked in")
   for (const B of allBraziers()) { if (!B.up || !bzActive(B)) continue; const dx = B.o.X + B.x - c.x, dz = B.o.Z + B.z - c.z, d = Math.hypot(dx, dz);
     if (d > KICK_REACH + 0.3 || ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.55 && d > 0.5)) continue;
@@ -114772,10 +114773,14 @@ float swN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0
     }
   }
   {   // (what the falling lamp needs once it is down: something to kick, its cable, the flash of its sparks)
-    const lp = sewP.fallLamp, hp = sewProxy(0.55, 0.45, 0.55); hp.position.set(0, 0.2, 0); lp.hold.add(hp);
-    addInteractable(hp, 'Kick the lamp into the water', 'default', { far: 2.3, when: () => inSewer && sewLL === 1 && !sewP.fall && !sewP.kick, onActivate: sewKickLamp });
+    /* (no "Kick the lamp" prompt on E any more — 2026-12-13, the owner: "make it so the player has to press Q and use the actual kick in
+     * the game": the boot's own strike finds it, `sewLampKick` from `kickStrike`) */
     sewP.lampCable = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x121211, roughness: 0.55, metalness: 0 }));
     sewP.lampCable.visible = false; sewP.lampCable.raycast = () => {}; W.add(sewP.lampCable);
+    // (its chain once it is off the rod: links along a rope, `sewChainDraw`)
+    const lg = new THREE.TorusGeometry(0.5, 0.16, 4, 8);
+    sewP.chainMesh = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ color: 0x2c2925, roughness: 0.6, metalness: 0, flatShading: true }), SLB.KN);
+    sewP.chainMesh.visible = false; sewP.chainMesh.frustumCulled = false; sewP.chainMesh.raycast = () => {}; W.add(sewP.chainMesh);
     sewP.lampSpark = sewGlow(0xa8d4ff, 0.55); sewP.lampSpark.renderOrder = 6; W.add(sewP.lampSpark);
   }
   /* REAL WOOD AND REAL STEEL (2026-11-22, the owner: "give these bridges realistic wood textures they look ai generated it should
@@ -115370,7 +115375,7 @@ function sewApplyState() {
   if (sewP.genLamp) sewP.genLamp.want = sewP.genLamp.lvl = sewGenOn ? 1 : 0;
   if (sewP.ladderLamp) sewP.ladderLamp.want = sewP.ladderLamp.lvl = sewGenOn ? 1 : 0;
   for (const lp of sewP.emerg || []) { lp.want = lp.lvl = sewLampOn(lp) ? 1 : 0; lp.wakeIn = null; }   // (by the levers down, `need`; a dead one never)
-  sewP.fall = null; sewP.fallIn = 0; sewP.kick = null; sewP.shockT = 0;
+  sewP.body = null; sewP.cord = null; sewP.chn = null; sewP.fallIn = 0; sewP.shockT = 0;
   if (sewP.scare) { sewP.scare.rat.removeFromParent(); sewP.scare = null; } sewP.flyBurst = 0; if (sewP.lairLight) sewP.lairLight.intensity = 1.35;   // (a scare cut short by a restore)
   sewDoor2Swing = sewDoor2Open ? 1 : 0; if (sewP.door2) sewP.door2.rotation.y = SEW_DOOR2_OPEN * sewDoor2Swing;
   if (sewP.maceWorld) sewP.maceWorld.visible = !sewMaceTaken;
@@ -116169,48 +116174,314 @@ function sewFlash(k) {
 }
 // (a flash dies like light, fast and then a tail — exponential, half gone in 0.13 s — not a straight ramp: the VFX pass, 2026-11-27)
 function sewFlashTick(dt) { if (sewFlashEl && +sewFlashEl.style.opacity > 0) { const o = +sewFlashEl.style.opacity * Math.exp(-dt * 5.2); sewFlashEl.style.opacity = o < 0.004 ? '0' : o.toFixed(4); } }
-function sewLampTop(out) {
-  const lp = sewP.fallLamp; lp.hold.updateMatrixWorld(true);
-  out.set(0, lp.lampH / lp.hold.scale.x, 0); lp.hold.localToWorld(out);
-  return out.set(out.x - SEW_X, out.y - SEW_Y, out.z - SEW_Z);
+// the lamp's top — its broken socket, where the cable goes in (not the top of its chain: that is a rope of its own once it is down)
+function sewLampTop(out) { return sewLampCapLocal(out); }
+/* THE LAMP AND ITS CORD UNDER GRAVITY (2026-12-13, the owner: "make the light falling in the sewer a better more smooth and natural
+ * animation. right now it just drops and bounces on the ground then sits with a stiff cord on the ground. then when you kick it it just
+ * lifts up and goes into the water like some imaginary force did it. make it all have weight and gravity and make sense"). The fall,
+ * the landing and the kick were three tweens to set poses, and the cord a fixed curve from the rod to the lamp's top. Now:
+ *   THE LAMP is a rigid body (`sewP.body`: its middle `P`, `V`, its spin `W`, `Q`) with a cylinder's inertia off its own box, touching
+ *   the branch through rings of points on its rim and its cap (`sewSolids`: the walks, the lip's face, the channel's bed, the walls, the
+ *   grates) by impulses with friction and a little bounce, rolling resistance on the ground, and in the water held up and dragged (it
+ *   sinks at a third of g onto the bed). It sleeps when it is still and wakes when it is kicked.
+ *   THE CORD is a rope of `SLB.CN` links (Verlet): fixed at the rod's end, its last link held to the lamp's cap, paid out of the
+ *   fitting as the lamp goes (never more than `SLB.CORD`), hanging under gravity, lying on the walk with friction, down over the lip
+ *   and trailing in the water. A cord pulled straight holds the lamp back.
+ *   THE KICK is the boot's (`kickStrike` -> `sewLampKick`): the lamp in front of you within reach takes the kick's push at the side of it
+ *   nearest you, low, so it skids and tumbles the way you kicked it — into the water if that is where you kicked it, along the walk if
+ *   not (kick it again). In the water it is `sewLL` 2 and the line is live (`sewElectrocute`). */
+const SLB = { G: 9.8, SUB: 4, ITER: 5, E: 0.12, MU: 0.65, BED: -1.47, SINK: 0.33, LDRAG: 3.4, ADRAG: 3.8, ROLL: 4.0, CORD: 6.5, CN: 36, CR: 0.011, KN: 9, KICK: 3.3, KUP: 1.35 };
+const _lpA = new THREE.Vector3(), _lpB = new THREE.Vector3(), _lpC = new THREE.Vector3(), _lpD = new THREE.Vector3(), _lpR = new THREE.Vector3(), _lpN = new THREE.Vector3();
+const _lpQ = new THREE.Quaternion(), _lpQi = new THREE.Quaternion(), _lpCon = [], _lpM = new THREE.Matrix4();
+// the branch's solids at a point: each one it is inside, with how far and the way out (the sewer's own frame)
+function sewSolids(x, y, z, r, out) {
+  out.length = 0;
+  const T = SEW.T_Z, az = Math.abs(z - T), sz = z < T ? -1 : 1;
+  if (az > SEW.WALL - r) out.push(az - (SEW.WALL - r), 0, 0, -sz);                                  // the wall
+  if (az < SEW.LIP + r && y < SLB.BED + r) out.push(SLB.BED + r - y, 0, 1, 0);                     // the channel's bed
+  if (az > SEW.LIP - r && y < SEW.WALK + r) {                                                      // a walk: its top, or the lip's face
+    const up = SEW.WALK + r - y, side = az - (SEW.LIP - r);
+    if (up <= side || y > SEW.WALK - 0.02) out.push(up, 0, 1, 0); else out.push(side, 0, 0, -sz);
+  }
+  if (x > SEW.BR2 - 0.07 - r) out.push(x - (SEW.BR2 - 0.07 - r), -1, 0, 0);                        // the grate across the branch's end
+  if (x < SEW.BR_END + 0.6 + r) out.push(SEW.BR_END + 0.6 + r - x, 1, 0, 0);
+  return out;
 }
+// the world's inverse inertia times a vector, for a body turned by Q (its own is a diagonal)
+function sewIw(B, v, out) { _lpQi.copy(B.Q).invert(); out.copy(v).applyQuaternion(_lpQi); out.x *= B.Ii.x; out.y *= B.Ii.y; out.z *= B.Ii.z; return out.applyQuaternion(B.Q); }
+function sewLampDims(lp) {
+  if (lp.dim) return lp.dim;
+  const H = lp.hold, q0 = H.quaternion.clone(), p0 = H.position.clone();
+  H.quaternion.identity(); H.position.set(0, 0, 0); H.updateMatrixWorld(true);
+  // (the model's own chain is not the lamp: it is let go of as a chain, `sewP.chn` — the body is the cage and its top)
+  let chain = null; H.traverse((o) => { if (o.isMesh && !chain && /chain/i.test(o.name)) chain = o; });
+  const box = new THREE.Box3(), cbox = new THREE.Box3(), wp = H.parent.getWorldPosition(new THREE.Vector3());
+  H.traverse((o) => { if (o.isMesh) (o === chain ? cbox : box).expandByObject(o, true); });
+  for (const b of [box, cbox]) if (!b.isEmpty()) { b.min.sub(wp); b.max.sub(wp); }
+  H.quaternion.copy(q0); H.position.copy(p0); H.updateMatrixWorld(true);
+  const h = Math.max(0.12, box.max.y - box.min.y), w = Math.max(0.06, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2);
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2, y0 = box.min.y;
+  /* (what touches is the lamp's own outline: of its vertices, the furthest out in each of 12 slices round it in each of 7 bands up it
+   * — the foot ring, the cage, the hood's brim and its dome — so it lies on the walk on what it is made of) */
+  const BN = 7, SN = 12, far = new Array(BN * SN).fill(null), rr = new Float32Array(BN * SN), v = new THREE.Vector3();
+  H.quaternion.identity(); H.position.set(0, 0, 0); H.updateMatrixWorld(true);
+  H.traverse((o) => { if (!o.isMesh || o === chain) return; const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).sub(wp);
+      const dx = v.x - cx, dz = v.z - cz, r = Math.hypot(dx, dz), bi = Math.min(BN - 1, Math.max(0, Math.floor((v.y - y0) / h * BN))), si = Math.floor(((Math.atan2(dz, dx) / (Math.PI * 2)) + 1) % 1 * SN) % SN, k = bi * SN + si;
+      const ends = v.y - y0 < h * 0.02 || y0 + h - v.y < h * 0.02;   // (the very foot and the very top count whatever their reach)
+      if (r > rr[k] || (!far[k] && ends)) { rr[k] = r; far[k] = v.clone(); }
+    } });
+  H.quaternion.copy(q0); H.position.copy(p0); H.updateMatrixWorld(true);
+  const pts = far.filter((q) => q);
+  pts.push(new THREE.Vector3(cx, y0 + h, cz));
+  const com = new THREE.Vector3(cx, y0 + h * 0.55, cz);   // (the iron hood is the weight of it)
+  const Ix = (3 * w * w + h * h) / 12, Iy = w * w / 2;
+  const cl = cbox.isEmpty() ? 0.3 : Math.max(0.1, cbox.max.y - box.max.y), cw = cbox.isEmpty() ? 0.03 : Math.max(0.012, (cbox.max.x - cbox.min.x) / 2);
+  lp.dim = { h, w, pts, com, Ii: new THREE.Vector3(1 / Ix, 1 / Iy, 1 / Ix), top: new THREE.Vector3(cx, y0 + h, cz), chain, cl, cw };
+  return lp.dim;
+}
+// a body for the lamp as it is now (asleep or not)
+function sewBodyFromHold(sleep) {
+  const lp = sewP.fallLamp, D = sewLampDims(lp), H = lp.hold;
+  const B = { P: new THREE.Vector3(), V: new THREE.Vector3(), W: new THREE.Vector3(), Q: H.quaternion.clone(), Ii: D.Ii, sleep, still: 0, falling: false, wet: sewLL === 2, hitAt: 0, landed: sewLL > 0 };
+  B.P.copy(D.com).applyQuaternion(B.Q).add(H.position);
+  sewP.body = B; return B;
+}
+function sewBodyPlace(B) {
+  const lp = sewP.fallLamp, D = lp.dim;
+  lp.hold.quaternion.copy(B.Q);
+  lp.hold.position.copy(D.com).applyQuaternion(B.Q).negate().add(B.P);
+}
+function sewBodyStep(B, dt) {
+  const D = sewP.fallLamp.dim;
+  const sub = THREE.MathUtils.clamp((SEW.WATER - (B.P.y - D.h * 0.3)) / (D.h * 0.6), 0, 1) * (Math.abs(B.P.z - SEW.T_Z) < SEW.LIP ? 1 : 0);
+  B.V.y -= SLB.G * dt * (1 - sub * (1 - SLB.SINK));
+  if (sub > 0) { B.V.multiplyScalar(Math.exp(-SLB.LDRAG * sub * dt)); B.W.multiplyScalar(Math.exp(-SLB.ADRAG * sub * dt)); }
+  B.P.addScaledVector(B.V, dt);
+  const wl = B.W.length();
+  if (wl > 1e-6) { _lpQ.setFromAxisAngle(_lpA.copy(B.W).multiplyScalar(1 / wl), wl * dt); B.Q.premultiply(_lpQ).normalize(); }
+  // the cord, pulled straight, holds it back by its cap
+  { const lp = sewP.fallLamp, A = _lpB.set(lp.home.x, lp.rodY - 0.02, lp.home.z), tp = _lpC.copy(D.top).sub(D.com).applyQuaternion(B.Q).add(B.P);
+    const dx = tp.x - A.x, dy = tp.y - A.y, dz = tp.z - A.z, L = Math.hypot(dx, dy, dz);
+    if (L > SLB.CORD) { _lpN.set(-dx / L, -dy / L, -dz / L); const r = _lpR.copy(tp).sub(B.P), vp = _lpD.copy(B.W).cross(r).add(B.V), vn = vp.dot(_lpN);
+      if (vn < 0) { const rn = _lpA.copy(r).cross(_lpN), k = 1 + sewIw(B, rn, _lpD).cross(r).dot(_lpN), j = -vn / k; B.V.addScaledVector(_lpN, j); B.W.add(sewIw(B, rn.multiplyScalar(j), _lpD)); }
+      B.P.addScaledVector(_lpN, (L - SLB.CORD) * 0.5); } }
+  let touched = false, hardest = 0;
+  for (let it = 0; it < SLB.ITER; it++) {
+    let push = 0; _lpD.set(0, 0, 0);
+    for (const o of D.pts) {
+      const r = _lpR.copy(o).sub(D.com).applyQuaternion(B.Q), x = B.P.x + r.x, y = B.P.y + r.y, z = B.P.z + r.z;
+      const C = sewSolids(x, y, z, 0.004, _lpCon);
+      for (let c = 0; c < C.length; c += 4) {
+        const d = C[c]; _lpN.set(C[c + 1], C[c + 2], C[c + 3]); touched = true;
+        const vp = _lpA.copy(B.W).cross(r).add(B.V), vn = vp.dot(_lpN);
+        if (vn < 0) {
+          const rn = _lpB.copy(r).cross(_lpN), k = 1 + sewIw(B, rn, _lpC).cross(r).dot(_lpN);
+          const e = vn < -0.6 && it === 0 ? SLB.E * (1 - sub) : 0, j = -(1 + e) * vn / k;
+          if (it === 0) hardest = Math.max(hardest, -vn);
+          B.V.addScaledVector(_lpN, j); B.W.add(sewIw(B, rn.multiplyScalar(j), _lpC));
+          // friction, against the slide at that point, no more than MU of the push
+          const vp2 = _lpA.copy(B.W).cross(r).add(B.V), vt = vp2.addScaledVector(_lpN, -vp2.dot(_lpN)), vtl = vt.length();
+          if (vtl > 1e-5) {
+            vt.multiplyScalar(1 / vtl); const rt = _lpB.copy(r).cross(vt), kt = 1 + sewIw(B, rt, _lpC).cross(r).dot(vt);
+            const jt = Math.min(vtl / kt, SLB.MU * j * (1 - sub * 0.4));
+            B.V.addScaledVector(vt, -jt); B.W.add(sewIw(B, rt.multiplyScalar(-jt), _lpC));
+          }
+        }
+        if (d > push) { push = d; _lpD.copy(_lpN); }
+      }
+    }
+    if (push > 0) B.P.addScaledVector(_lpD, push * 0.8);
+  }
+  if (touched) B.W.multiplyScalar(Math.exp(-SLB.ROLL * dt));
+  /* (until you kick it, the grimed edge of the walk catches what rolls to it: it fetches up short of the lip — measured, a fall left to
+   * itself went in 1 time in 24 without this, and the lamp in the water before the thing is in it spends the shock for nothing) */
+  if (touched && !B.kicked && B.landed && Math.abs(B.P.z - SEW.T_Z) < SEW.LIP + 0.4 && B.P.y > SEW.WALK) {
+    const k = Math.exp(-9 * dt); B.V.x *= k; B.V.z *= k; B.W.multiplyScalar(k); }
+  return { touched, hardest, sub };
+}
+// the cord: a rope from the rod's end to the lamp's cap
+function sewCordInit(straight) {
+  const lp = sewP.fallLamp, N = SLB.CN, A = _lpA.set(lp.home.x, lp.rodY - 0.02, lp.home.z), E = sewLampCapLocal(_lpB);
+  const C = sewP.cord = { X: new Float32Array((N + 1) * 3), Xp: new Float32Array((N + 1) * 3), len: 0, still: 0, sleep: false };
+  const d = A.distanceTo(E);
+  C.len = straight ? Math.min(SLB.CORD, d * 1.2 + 0.25) : Math.max(0.02, d);
+  for (let i = 0; i <= N; i++) { const t = i / N; C.X[i * 3] = A.x + (E.x - A.x) * t; C.X[i * 3 + 1] = A.y + (E.y - A.y) * t; C.X[i * 3 + 2] = A.z + (E.z - A.z) * t; }
+  C.Xp.set(C.X);
+  return C;
+}
+function sewLampCapLocal(out) { const lp = sewP.fallLamp, D = sewLampDims(lp); return out.copy(D.top).applyQuaternion(lp.hold.quaternion).add(lp.hold.position); }
+function sewRopeStep(X, Xp, N, seg, dt, A, E, r) {
+  const g = SLB.G * dt * dt; let moved = 0;
+  for (let i = 0; i <= N; i++) {
+    if ((i === 0 && A) || (i === N && E)) { const o = i * 3; Xp[o] = X[o]; Xp[o + 1] = X[o + 1]; Xp[o + 2] = X[o + 2]; continue; }
+    const o = i * 3, wet = X[o + 1] < SEW.WATER && Math.abs(X[o + 2] - SEW.T_Z) < SEW.LIP;
+    let vx = X[o] - Xp[o], vy = X[o + 1] - Xp[o + 1], vz = X[o + 2] - Xp[o + 2];
+    // (a heavy cable: falling it falls, but a slow sway is soon spent — the drag is strong when it is slow, and in the water)
+    const k = wet ? 0.9 : Math.abs(vx) + Math.abs(vy) + Math.abs(vz) < 0.0025 ? 0.975 : 0.995; vx *= k; vy *= k; vz *= k;
+    Xp[o] = X[o]; Xp[o + 1] = X[o + 1]; Xp[o + 2] = X[o + 2];
+    X[o] += vx; X[o + 1] += vy - g * (wet ? 0.35 : 1); X[o + 2] += vz;
+    moved = Math.max(moved, Math.abs(vx) + Math.abs(vy) + Math.abs(vz));
+  }
+  if (A) { X[0] = A.x; X[1] = A.y; X[2] = A.z; }
+  if (E) { X[N * 3] = E.x; X[N * 3 + 1] = E.y; X[N * 3 + 2] = E.z; }
+  for (let it = 0; it < 10; it++) {
+    for (let i = 0; i < N; i++) {
+      const a = i * 3, b = a + 3, ia = i === 0 && A ? 0 : 1, ib = i + 1 === N && E ? 0 : 1; if (!(ia + ib)) continue;
+      const dx = X[b] - X[a], dy = X[b + 1] - X[a + 1], dz = X[b + 2] - X[a + 2], L = Math.hypot(dx, dy, dz) || 1e-6;
+      const f = (L - seg) / L, wa = ia / (ia + ib), wb = ib / (ia + ib);
+      X[a] += dx * f * wa; X[a + 1] += dy * f * wa; X[a + 2] += dz * f * wa;
+      X[b] -= dx * f * wb; X[b + 1] -= dy * f * wb; X[b + 2] -= dz * f * wb;
+    }
+    for (let i = 0; i <= N; i++) {
+      if ((i === 0 && A) || (i === N && E)) continue;
+      const o = i * 3, Cn = sewSolids(X[o], X[o + 1], X[o + 2], r, _lpCon);
+      for (let c = 0; c < Cn.length; c += 4) {
+        X[o] += Cn[c + 1] * Cn[c]; X[o + 1] += Cn[c + 2] * Cn[c]; X[o + 2] += Cn[c + 3] * Cn[c];
+        if (Cn[c + 2] > 0.5) { Xp[o] += (X[o] - Xp[o]) * 0.3; Xp[o + 2] += (X[o + 2] - Xp[o + 2]) * 0.3; }   // (lying on it: it grips)
+      }
+    }
+  }
+  // (what it really moved this step: a link resting on the walk, put back each step where it was, has not)
+  moved = 0;
+  for (let i = 0; i <= N; i++) { const o = i * 3; moved = Math.max(moved, Math.abs(X[o] - Xp[o]) + Math.abs(X[o + 1] - Xp[o + 1]) + Math.abs(X[o + 2] - Xp[o + 2])); }
+  return moved;
+}
+function sewCordStep(C, dt, payout) {
+  const lp = sewP.fallLamp, A = _lpA.set(lp.home.x, lp.rodY - 0.02, lp.home.z), E = sewLampCapLocal(_lpB);
+  // paid out of the fitting as the lamp goes, a little slack to it, never more than it has
+  const want = Math.min(SLB.CORD, A.distanceTo(E) * (payout ? 1.04 : 1.22) + (payout ? 0 : 0.25));
+  if (want > C.len) C.len = Math.min(want, C.len + 6 * dt);
+  return sewRopeStep(C.X, C.Xp, SLB.CN, C.len / SLB.CN, dt, A, E, SLB.CR);
+}
+function sewCordDraw() {
+  const C = sewP.cord, M = sewP.lampCable; if (!M) return;
+  M.visible = !!C && (sewLL > 0 || !!(sewP.body && sewP.body.falling));
+  if (!M.visible) return;
+  const pts = []; for (let i = 0; i <= SLB.CN; i++) pts.push(new THREE.Vector3(C.X[i * 3], C.X[i * 3 + 1], C.X[i * 3 + 2]));
+  M.geometry.dispose(); M.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), SLB.CN * 2, SLB.CR, 5, false);
+}
+// the lamp's own chain, let go of with it: held at the top of the lamp, its other end loose
+function sewChainInit() {
+  const lp = sewP.fallLamp, D = sewLampDims(lp), N = SLB.KN, E = sewLampCapLocal(_lpA), up = _lpB.set(0, 1, 0).applyQuaternion(lp.hold.quaternion);
+  const K = sewP.chn = { X: new Float32Array((N + 1) * 3), Xp: new Float32Array((N + 1) * 3), seg: D.cl / N, still: 0, sleep: false };
+  for (let i = 0; i <= N; i++) { const t = D.cl * i / N; K.X[i * 3] = E.x + up.x * t; K.X[i * 3 + 1] = E.y + up.y * t; K.X[i * 3 + 2] = E.z + up.z * t; }
+  K.Xp.set(K.X);
+  if (D.chain) D.chain.visible = false;
+  return K;
+}
+function sewChainStep(K, dt) { return sewRopeStep(K.X, K.Xp, SLB.KN, K.seg, dt, sewLampCapLocal(_lpA), null, sewP.fallLamp.dim.cw); }
+function sewChainDraw() {
+  const K = sewP.chn, M = sewP.chainMesh; if (!M) return;
+  M.visible = !!K; if (!K) return;
+  const D = sewP.fallLamp.dim, X = K.X;
+  for (let i = 0; i < SLB.KN; i++) {
+    const a = i * 3, b = a + 3;
+    _lpC.set(X[a], X[a + 1], X[a + 2]); _lpD.set(X[b] - X[a], X[b + 1] - X[a + 1], X[b + 2] - X[a + 2]); const L = _lpD.length() || 1e-6;
+    _lpQ.setFromUnitVectors(_lpN.set(0, 1, 0), _lpD.multiplyScalar(1 / L));
+    if (i & 1) _lpQ.multiply(_lpQi.setFromAxisAngle(_lpN.set(0, 1, 0), Math.PI / 2));
+    _lpC.addScaledVector(_lpD, L * 0.5);
+    _lpM.compose(_lpC, _lpQ, _lpR.set(D.cw * 1.6, L * 0.75, D.cw * 1.6));
+    M.setMatrixAt(i, _lpM);
+  }
+  M.instanceMatrix.needsUpdate = true;
+}
+// laid down from a pose (a restore): the body asleep where the pose put it, the cord let fall into its lie at once
 function sewLampCable() {
-  const lp = sewP.fallLamp, C = sewP.lampCable; if (!lp || !C) return;
-  C.visible = sewLL > 0 || !!sewP.fall;
-  if (!C.visible) return;
-  // from the end of the rod it hung on, slack, to the top of the lamp wherever it lies
-  const a = _sewLA.set(lp.home.x, lp.rodY - 0.02, lp.home.z), e = sewLampTop(_sewLT), d = a.distanceTo(e);
-  const m1 = a.clone().lerp(e, 0.35), m2 = a.clone().lerp(e, 0.72); m1.y -= d * 0.1; m2.y -= d * 0.08;
-  C.geometry.dispose(); C.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a.clone(), m1, m2, e.clone()]), 24, 0.011, 5, false);
+  const lp = sewP.fallLamp; if (!lp || !sewP.lampCable) return;
+  const D = sewLampDims(lp);
+  if (!sewLL) { sewP.cord = null; sewP.chn = null; sewP.lampCable.visible = false; if (D.chain) D.chain.visible = true; sewChainDraw(); return; }
+  const C = sewCordInit(true), K = sewChainInit();
+  for (let k = 0; k < 360; k++) { sewCordStep(C, 1 / 120, false); sewChainStep(K, 1 / 120); }
+  C.sleep = true; K.sleep = true; sewCordDraw(); sewChainDraw();
 }
 function sewLampPose() {
   const lp = sewP.fallLamp; if (!lp || !lp.hold) return;
   const H = lp.hold, h = lp.home, D = SEW_LAMP_DOWN, Wt = SEW_LAMP_WET;
-  if (sewLL === 0) { H.position.copy(h); H.rotation.set(0, 0, 0, 'XYZ'); }
+  if (sewLL === 0) { H.position.copy(h); H.rotation.set(0, 0, 0, 'XYZ'); sewP.body = null; }
   else if (sewLL === 1) { H.position.set(h.x + D.dx, SEW.WALK + D.y, h.z + D.dz); H.rotation.set(D.rx, D.ry, 0, 'YXZ'); }
   else { H.position.set(h.x + Wt.dx, SEW.WATER + Wt.y, Wt.z); H.rotation.set(Wt.rx, Wt.ry, 0, 'YXZ'); }
-  if (sewLL) { lp.want = lp.lvl = 0; lp.dead = true; lp.bad = false; lp.flick = 0; for (const m of lp.mats) m.emissiveIntensity = 0; }
-  else { lp.dead = false; lp.bad = true; lp.want = lp.lvl = sewGenOn ? 1 : 0; }
+  if (sewLL) {
+    // (and let it lie as it would: the pose settled under gravity, silently, before the cord is laid to it)
+    const B = sewBodyFromHold(false); B.landed = true; B.wet = sewLL === 2;
+    for (let k = 0; k < 360; k++) sewBodyStep(B, 1 / 120);
+    B.V.set(0, 0, 0); B.W.set(0, 0, 0); B.sleep = true; sewBodyPlace(B); sewLampDead();
+  } else { lp.dead = false; lp.bad = true; lp.want = lp.lvl = sewLampOn(lp) ? 1 : 0; }
   sewLampCable();
 }
+function sewLampDead() { const lp = sewP.fallLamp; lp.want = lp.lvl = 0; lp.dead = true; lp.bad = false; lp.flick = 0; for (const m of lp.mats) m.emissiveIntensity = 0; }
 function sewLampSparks(n, big = false) {
   if (!sewMon) return;
-  const p = sewLampTop(_sewLT), wet = sewLL === 2 && !sewP.kick, y = wet ? SEW.WATER + 0.03 : p.y;
+  const p = sewLampTop(_sewLT), wet = sewLL === 2, y = wet ? SEW.WATER + 0.03 : p.y;
   for (let k = 0; k < n; k++) {
     const a = Math.random() * 6.283, v = (big ? 1.2 : 0.6) + Math.random() * 1.6;
     sewDrop(p.x, y + 0.02, p.z, Math.cos(a) * v, 0.5 + Math.random() * (big ? 2.2 : 1.4), Math.sin(a) * v, 0.004 + Math.random() * 0.005, 0.15 + Math.random() * 0.3, true);
   }
   if (sewP.lampSpark) { sewP.lampSpark.position.set(p.x, y + 0.04, p.z); sewP.lampSpark.material.opacity = big ? 1 : 0.85; sewP.lampSpark.scale.setScalar(0.3 + Math.random() * (big ? 0.7 : 0.35)); }
 }
-function sewKickLamp() {
-  if (sewLL !== 1 || sewP.kick || sewP.fall) return;
-  hovered = null; sewP.kick = { t: 0, hit: false, wet: false };     // (a beat, then the lamp goes: `SEW_KICK`)
+/* THE BOOT ON IT (`kickStrike`, the sole out): the lamp on the walk in front of you within reach. The push goes in at the side of it
+ * nearest you, a little under its middle — so it skids, turns and tips over the way you kicked it; a run or a jump kick behind it more. */
+function sewLampKick(c, Dk, feet, k = 1) {
+  const B = sewP.body; if (!inSewer || !B || sewLL !== 1 || B.falling) return false;
+  const lx = c.x - SEW_X, lz = c.z - SEW_Z, lf = feet - SEW_Y;
+  const dx = B.P.x - lx, dz = B.P.z - lz, d = Math.hypot(dx, dz);
+  if (d > KICK_REACH + 0.3 || B.P.y > lf + 1.0 || B.P.y < lf - 0.9) return false;
+  if ((dx * Dk.x + dz * Dk.z) / (d || 1) < 0.5 && d > 0.45) return false;
+  const lp = sewP.fallLamp, w = lp.dim.w;
+  const r = _lpR.set(-Dk.x * w * 0.9, -lp.dim.h * 0.12, -Dk.z * w * 0.9);
+  const J = _lpA.set(Dk.x * SLB.KICK * k, SLB.KUP * Math.min(1.3, k), Dk.z * SLB.KICK * k);
+  B.V.add(J); B.W.add(sewIw(B, _lpB.copy(r).cross(J), _lpC)); B.kicked = true;
+  B.sleep = false; B.still = 0; for (const R of [sewP.cord, sewP.chn]) if (R) { R.sleep = false; R.still = 0; R.late = 0; }
+  const x0 = B.P.x, z0 = B.P.z;
+  sfxAt(SEW_X + x0, SEW_Z + z0, () => { sfxPropHit('metal', 2.8); sfxPropHit('glass', 0.8); });
+  sewLampSparks(10, true);
+  if (sewGenOn) sewArc(_elA.set(x0, B.P.y + 0.08, z0), _elB.set(x0 + 0.15, SEW.WALK + 0.01, z0 + 0.1), { w: 0.006, life: 0.12, k: 0.8 });
+  return true;
 }
-/* THE KICK (2026-11-15, the owner: "more smooth and natural … not as stiff"; the boot and trouser leg that swung up into the
- * frame were taken out again the same day on his word). A beat (HIT, the view dips with it), then the lamp is thrown — a real arc under gravity solved to land in the water at FLY seconds,
- * scraping along the walk for its first hand's breadth, tumbling end over end and slewing round as it goes — splashes,
- * goes under past where it rests, and bobs back up to it on a spring, rocking, with its cable dragged after it. */
-const SEW_KICK = { HIT: 0.08, FLY: 0.52, SETTLE: 1.1 };
+// (the harness's kick: from where you stand, the way you look — `__bw.sewKickLamp`)
+function sewKickLamp() {
+  const D = camera.getWorldDirection(new THREE.Vector3()); D.y = 0; D.normalize();
+  return sewLampKick(camera.position, D, camera.position.y - playerEye());
+}
+// the lamp and its cord, a frame: stepped while either moves; the landing's crash, the water's splash
+function sewLampPhys(dt) {
+  const B = sewP.body, C = sewP.cord, K = sewP.chn, lp = sewP.fallLamp; if (!B || !lp) return;
+  if (B.sleep && (!C || C.sleep) && (!K || K.sleep)) return;
+  const t0 = performance.now();
+  const h = Math.min(dt, 1 / 20) / SLB.SUB;
+  let moved = 0, kmoved = 0;
+  for (let k = 0; k < SLB.SUB; k++) {
+    if (!B.sleep) {
+      const R = sewBodyStep(B, h);
+      if (R.hardest > 0.9 && performance.now() - B.hitAt > 110) {
+        B.hitAt = performance.now(); const x = B.P.x, z = B.P.z, v = Math.min(1, R.hardest / 5);
+        if (!B.landed) { B.landed = true; B.falling = false; sewLL = 1; sewLampDead(); addTrauma(0.1); sewLampSparks(14, true);
+          sfxAt(SEW_X + x, SEW_Z + z, () => { sfxPropHit('glass', 4); sfxPropHit('metal', 3); }, { ref: 3, far: 60 }); }
+        else if (R.sub < 0.3) sfxAt(SEW_X + x, SEW_Z + z, () => sfxPropHit('metal', 0.6 + 2.2 * v), { ref: 3, far: 40 });
+      }
+      // into the water: the splash where it goes in, and the line is in it
+      if (!B.wet && sewLL <= 1 && B.P.y < SEW.WATER + 0.02 && Math.abs(B.P.z - SEW.T_Z) < SEW.LIP) {
+        if (!B.landed) { B.landed = true; B.falling = false; sewLampDead(); }   // (straight in off its rod: not seen in 31 falls, but never stuck at `sewLL` 0)
+        B.wet = true; sewLL = 2; const x = B.P.x, z = B.P.z;
+        sewMonPlay('sewSplash', x, SEW.WATER, z, 0.55, 1.1); sewMonRing(x, z, 1.0); sewMonSpray(x, z, 0.55);
+        if (sewGenOn) sewElectrocute(); else sfxAt(SEW_X + x, SEW_Z + z, () => sfxPropHit('metal', 0.7));
+      }
+      if (B.falling) lp.want = 0;
+      const still = R.touched && B.V.length() < 0.05 && B.W.length() < 0.15;
+      B.still = still ? B.still + h : 0;
+      if (B.still > 0.5) { B.sleep = true; B.V.set(0, 0, 0); B.W.set(0, 0, 0); }
+      sewBodyPlace(B);
+    }
+    if (C && !C.sleep) moved = Math.max(moved, sewCordStep(C, h, B.falling));
+    if (K && !K.sleep) kmoved = Math.max(kmoved, sewChainStep(K, h));
+  }
+  // (a rope still for a while, and the lamp still, sleeps: nothing is stepped or rebuilt until it is kicked)
+  if (C && !C.sleep) { C.mv = moved; C.still = moved < 0.00012 && B.sleep ? C.still + dt : 0; C.late = B.sleep ? (C.late || 0) + dt : 0; if (C.still > 0.5 || C.late > 6) C.sleep = true; sewCordDraw(); }
+  if (K && !K.sleep) { K.mv = kmoved; K.still = kmoved < 0.00012 && B.sleep ? K.still + dt : 0; K.late = B.sleep ? (K.late || 0) + dt : 0; if (K.still > 0.5 || K.late > 6) K.sleep = true; sewChainDraw(); }
+  if (!B.sleep && Math.random() < 0.3 && sewGenOn) sewLampSparks(1);
+  sewP.physMs = Math.max((sewP.physMs || 0) * 0.98, performance.now() - t0);   // (a probe's: the worst frame of it lately)
+}
 /* THE LINE IN THE WATER, LIVE: the channel lit blue and crackling from end to end for a couple of seconds, sparks over all of
  * it, and the thing in it — wherever it was, stalking you, under the water — dies screaming and comes up afterward, face
  * down, where it was. (Dead already: just the water and the sparks.) */
@@ -116327,64 +116598,27 @@ function sewMonDeadTick(dt) {
 }
 function sewLampTick(dt) {
   const lp = sewP.fallLamp; if (!lp || !lp.hold) return;
-  const D = SEW_LAMP_DOWN, Wt = SEW_LAMP_WET, h = lp.home;
+  const h = lp.home;
   // you come along the walk to it: it flickers hard, cracks, and drops off its rod in front of you
-  if (!sewLL && !sewP.fall && !(sewP.fallIn > 0)) {
+  if (!sewLL && !(sewP.body && sewP.body.falling) && !(sewP.fallIn > 0)) {
     const cx = camera.position.x - SEW_X, cz = camera.position.z - SEW_Z;
     if (cx > SEW.BR_END + 0.8 && Math.abs(cz - SEW.T_Z) < SEW.BR_HW && Math.hypot(cx - h.x, cz - h.z) < SEW_FALL_NEAR) { sewP.fallIn = 0.45; lp.flick = 0.45; }
   }
   if (sewP.fallIn > 0 && (sewP.fallIn -= dt) <= 0) {
-    sewP.fall = { t: 0 }; lp.flick = 0.25;
+    lp.flick = 0.25;
     sfxAt(SEW_X + h.x, SEW_Z + h.z, () => { sfxSewZap(0.45); sfxPropHit('metal', 1.4); }, { ref: 3, far: 60 });
+    // (it lets go of its rod: a body from where it hung, a twist and a lean off the snap, and the cord coming out of the fitting)
+    const B = sewBodyFromHold(false); B.falling = true; B.landed = false;
+    /* (the fitting gives on its water side first, so it swings its top to the wall as it goes and lies across the walk, its foot to the
+     * water, and comes to rest rolling along the walk, not off it: measured, 16 falls of 16 on the walk, `tools/sewlampfall.js &falls=`;
+     * tipped the other way, 6 of 16 rolled off the lip into the water by themselves. The twist and the lean are the snap's own.) */
+    B.W.set(-(1.5 + Math.random() * 1.1), (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.8);
+    B.V.set((Math.random() - 0.5) * 0.3, -0.2, (Math.random() - 0.5) * 0.3);
+    sewCordInit(false); sewChainInit();
   }
-  if (sewP.fall) {
-    const F = sewP.fall; F.t += dt;
-    const u = Math.min(1, F.t / 0.5), g = u * u;
-    lp.hold.position.set(h.x + D.dx * u, h.y + (SEW.WALK + D.y - h.y) * g, h.z + D.dz * u);
-    lp.hold.rotation.set(D.rx * Math.min(1, g * 1.25), D.ry * u, 0, 'YXZ');
-    lp.want = 0;
-    if (u >= 1) {
-      sewP.fall = null; sewLL = 1; sewLampPose(); addTrauma(0.1); sewLampSparks(14, true);
-      sfxAt(SEW_X + h.x, SEW_Z + h.z, () => { sfxPropHit('glass', 4); sfxPropHit('metal', 3); }, { ref: 3, far: 60 });
-    } else sewLampCable();
-  }
-  // kicked: the boot, the throw, the water
-  if (sewP.kick) {
-    const K = sewP.kick; K.t += dt;
-    const x0 = h.x + D.dx, y0 = SEW.WALK + D.y, z0 = h.z + D.dz, x1 = h.x + Wt.dx, y1 = SEW.WATER + Wt.y, z1 = Wt.z;
-    const tf = K.t - SEW_KICK.HIT, T = SEW_KICK.FLY, G = 9.8;
-    if (tf >= 0 && !K.hit) {
-      K.hit = true; slamDip = Math.max(slamDip, 0.035); addTrauma(0.08);
-      sfxAt(SEW_X + x0, SEW_Z + z0, () => { sfxPropHit('metal', 2.8); sfxPropHit('glass', 0.8); });
-      sewLampSparks(10, true);
-      if (sewGenOn) sewArc(_elA.set(x0, y0 + 0.08, z0), _elB.set(x0 + 0.15, SEW.WALK + 0.01, z0 + 0.1), { w: 0.006, life: 0.12, k: 0.8 });
-    }
-    if (tf < 0) { slamDip = Math.max(slamDip, 0.02 * (K.t / SEW_KICK.HIT)); }   // (you shift your weight into it)
-    else if (tf < T) {
-      const t = tf, vy = ((y1 - y0) + 0.5 * G * T * T) / T;
-      const sk = Math.min(1, t / 0.07);                 // (its first hand's breadth is dragged along the walk, not flown)
-      lp.hold.position.set(x0 + (x1 - x0) * t / T, Math.max(y0 + (vy * t - 0.5 * G * t * t) * sk, y1 - 0.02), z0 + (z1 - z0) * (t / T) * (0.85 + 0.15 * (t / T)));
-      const u = t / T, tumble = Math.sin(u * Math.PI) * 1.1;   // end over end past where it will lie, slewing as it goes
-      lp.hold.rotation.set(D.rx + (Wt.rx - D.rx) * u + tumble, D.ry + (Wt.ry - D.ry) * (u * u * (3 - 2 * u)) + Math.sin(u * Math.PI) * 0.35, Math.sin(u * Math.PI * 2) * 0.2, 'YXZ');
-      if (Math.random() < 0.5) sewLampSparks(1);
-      sewLampCable();
-    } else {
-      if (!K.wet) {
-        K.wet = true;
-        sewMonPlay('sewSplash', x1, SEW.WATER, z1, 0.55, 1.1); sewMonRing(x1, z1, 1.0); sewMonSpray(x1, z1, 0.55);
-        if (sewGenOn) sewElectrocute();
-        else sfxAt(SEW_X + x1, SEW_Z + z1, () => sfxPropHit('metal', 0.7));
-      }
-      // under, past its rest, and back up on a spring, rocking
-      const s = tf - T, damp = Math.exp(-s * 5.5);
-      lp.hold.position.set(x1, y1 - 0.09 * Math.cos(s * 11) * damp, z1);
-      lp.hold.rotation.set(Wt.rx + 0.25 * Math.sin(s * 9) * damp, Wt.ry + 0.12 * Math.sin(s * 6.3) * damp, 0.1 * Math.sin(s * 8) * damp, 'YXZ');
-      sewLampCable();
-      if (s >= SEW_KICK.SETTLE) { sewP.kick = null; sewLL = 2; sewLampPose(); }
-    }
-  }
+  sewLampPhys(dt);
   // while the line is live it spits sparks — on the walk, or fizzing at the water where it went in
-  if (sewLL > 0 && sewGenOn && !sewP.fall && !sewP.kick) {
+  if (sewLL > 0 && sewGenOn && !(sewP.body && !sewP.body.sleep)) {
     sewP.lsIn = (sewP.lsIn || 0) - dt;
     if (sewP.lsIn <= 0) {
       sewP.lsIn = 0.08 + Math.random() * (sewLL === 2 ? 0.45 : 0.9);
@@ -116429,7 +116663,7 @@ function sewLampTick(dt) {
    * and the generator runs, the web keeps crawling over the water from where it went in, the whole channel keeps its
    * current (`uLive`, below) and bolts keep running over it — weaker than the burst, never gone. The generator's button is
    * what ends it (`sewGenOn`). Read off the state every frame, so a restore with the lamp in and the power on is live too. */
-  const sewLive = sewLL === 2 && sewGenOn && !sewP.kick && !sewP.fall;
+  const sewLive = sewLL === 2 && sewGenOn;
   if (sewLive && !(sewP.shockT > 0)) {
     const lt = sewLampTop(_sewLT), f = (Math.random() < 0.6 ? 1 : 0.45) * (0.30 + 0.06 * Math.sin(performance.now() * 0.0037));
     sewP.waterMat.emissive.setRGB(0.012 * f, 0.03 * f, 0.08 * f);
@@ -155318,7 +155552,7 @@ Object.assign(window.__bw, { farmCobble, farmUnits, farmFight, farmDoors, farmSe
   recBufs: () => Object.fromEntries(Object.entries(lazyBufs).map(([k, v]) => [k, v.buf ? +v.buf.duration.toFixed(2) : v.busy ? 'loading' : 'failed'])),
   startWreckTheme,
   audioDbg: () => ({ forest: forestBed && +forestBed.g.gain.value.toFixed(4), ben: benBr && benBr.g && +benBr.g.gain.value.toFixed(4), sand: (sampleBanks.sandStep || []).filter(Boolean).length, benBuf: (sampleBanks.benBreath || []).filter(Boolean).length, bedK: beachBedK() }),
-  c13Dbg: () => ({ arch: c13Arch, archOpen: c13ArchOpen, inThrone, thrBusy, thrReady: !!thrWalk }), openC13Arch, ISLE_HOUSE, startThrone, placeInThrone, thrFurn, smashThrFurn, danteU: () => danteUnit, mutClipTimeS: (t, d, A) => mutClipTime(t, d, A), mutArcInvS: (arc, x) => mutArcInv(arc, x), wellU: () => wellUnit, wellLook, placeOnIsle, loadIsle, isleStartCut, ISLE_SITE, ISLE_AXIS, ISLE_SPAWN, ISLE_SPAWN_LOOK, ISLE_FLOOR, ISLE_GALLERY, ISLE_DOOR_A, ISLE_TOP, isleW, isleFloorAt, isleS: () => ({ ready: isleReady, onIsle, insideTower, gallery: isleOnGallery, walls: !!ISLE_SITE.walls, door: isleDoorOpen, swing: +isleDoorSwing.toFixed(2), turns: +stairTurns.toFixed(3), groundY: +groundY.toFixed(2) }), isleWorldG: () => isleWorld, ISLE_RAMPS, isleTrunks: () => isleTrunks, isleBarkS: () => isleBark, isleBarkPush, isleRampAt, C13_SITE, c13CourtAt, C13_X, C13_Z, setIsleDoor: (v) => { isleDoorOpen = v; }, isleReset: () => { onIsle = false; insideTower = false; isleOnGallery = false; isleLastFloor = null; }, isleLast: () => ({ x: isleLastSpot.x, z: isleLastSpot.z, f: isleLastFloor }), isleSetLast: (x, z, f) => { onIsle = true; insideTower = false; isleOnGallery = false; isleLastFloor = f; isleLastSpot.x = x; isleLastSpot.z = z; isleGood.ok = false; }, wellS: () => ({ phase: wellPhase, dread: wellDread, mist: wellMistK }), placeInC13, devRoom: () => saveRoom() || 'beach', devLeaveRooms, placeInDungeon, wellReveal, wellStalkS: () => ({ stare: +wellStalk.stare.toFixed(2), awake: !!(wellUnit && wellUnit.st.awake), hold: !!(wellUnit && wellUnit.holdAnim), cine: cineHold }), wellAudS: () => ({ aud: !!(wellAud && wellAud.ctx === audioCtx), prep: !!wellPrep, buf: !!(wellPrep && wellPrep.buf), drone: !!wellDroneNodes, air: +wellAirK.toFixed(3) }), wellLookStart, wellLetUp, wellLeave, endDialog, WELL_X, WELL_Z, wellG, wellSetBucket, sharpenFrame, startCrabCut, hornItem, hornLie, startWakeCut, wakeS: () => ({ t: wakeCut ? +wakeCut.t.toFixed(2) : -1, built: !!wakeSet, seated: wakeSet ? wakeSet.seated : null, ended }), wakeG: () => ({ scene: wakeScene, cam: wakeCam, set: wakeSet }), WAKE_T, crabS: () => ({ t: crabCut ? +crabCut.t.toFixed(2) : -1, giant: !!crabGiant, y: crabGiant ? +crabGiant.position.y.toFixed(1) : null, horn: hornState, ended }), CRAB_T, thrHeadToCamera, isleMagicS: () => ({ k: isleMagicK, top: isleTopK, fog: scene.fog.density, keep: FOG_KEEP.w }), wellPartsS: () => wellParts, rockSurfS: () => rockSurfList, crabUnit, cellKeyS: () => ({ ...cellKey, world: !!cellKey.world, prop: !!cellKey.prop }), henryFreeS: () => ({ henryFree, phase: henry && henry.free ? henry.free.phase : null, ring: henryRingTaken, t: henry && henry.free ? +henry.free.t.toFixed(2) : -1 }), henryRingW: () => henryRingWorld, takeHenryRing, goldRingItem, hjS: () => ({ taken: hjTaken, loaded: !!hj, bird: !!hjBird, mode: hj ? hj.mode : null, cut: hjCut ? hjCut.phase : null, t: hjCut ? +hjCut.t.toFixed(2) : -1 }), hjG: () => ({ hj, bird: hjBird, cut: hjCut }), loadJettyHenry, hjTalk, startHenrySnatch, isleRestoreAt, bootLeft: () => ({ n: startLeft(), open: bwOpen, waiting: bwWaiting.map((j) => j.url.split('/').pop()), parsing: bwParsing, warm: warmSteps.map((w) => w[0]).slice(0, 12), nWarm: warmSteps.length, tex: (texUp.q.length + texUp.wait.length), drain: drainWarmed, mush: mushWarmed, bunker: bunkerWarmed, rooms: bootRoomsAsked }), henryMocap, henryPlay, henrySample, setHenryFree: (v) => { henryFree = v; }, HJ_SPOT, cellKeyItem, cellKeyLie, dealerDropsCellKey, SEWMON, sewMonS: () => sewMon && ({ st: sewMon.st, t: +sewMon.t.toFixed(2), h: +sewMon.h.toFixed(2), x: +sewMon.x.toFixed(2), z: +sewMon.z.toFixed(2), next: +(sewMon.nextIn || 0).toFixed(2), barred: sewMon.barred, scare: !!sewScare, vis: sewMon.g.visible }), sewMon: () => sewMon, sewMonPick, sewMonSeen, sewMonLeap, sfxSewScream, sewS: () => ({ ready: sewReady, inSewer, levers: sewLevers, gen: sewGenOn, offT: +sewGenOffT.toFixed(2), gate: sewGateOpen, chest: sewChestOpen, loot: sewLootTaken, glow: sewGlowTaken, bridge: sewOnBridge(), lx: +(camera.position.x - SEW_X).toFixed(2), lz: +(camera.position.z - SEW_Z).toFixed(2) }), sewG: () => ({ world: sewWorld, P: sewP, SEW, SEW_X, SEW_Y, SEW_Z }), loadSewer, placeInSewer, placeOutOfSewer, sewGroan, sewThuds, sewRats, sfxSewZap, sewPullLever, sewPullLeverNow, sewPullS: () => sewPull && { i: sewPull.i, t: +sewPull.t.toFixed(2) }, sewPressButton, sewRestore, sewZap, sewKickLamp, sewElectrocute, sewLampS: () => ({ ll: sewLL, dead: sewMonDead, at: sewMonDeadAt, gen: sewGenOn, fall: !!sewP.fall, kick: !!sewP.kick, kt: sewKeyTaken, d2: sewDoor2Open, swing: +sewDoor2Swing.toFixed(2), mt: sewMaceTaken }), sewKeyItem, maceItem, openKeyChain, closeKeyChain, kcState: () => kc && { sel: kc.sel, n: kc.items.length, open: kcOpen }, kcG: () => kc, kcFrame, kcStep, shockRingItem, wearRing, shockGemsS: () => shockGems, shockArcsS: () => shockArcs, shockRingProc, openInspect, vmSceneS: () => vmScene, sewSet: (lx, lz, yaw = 0, pitch = 0) => { camera.position.set(SEW_X + lx, SEW_Y + SEW.WALK + playerEye(), SEW_Z + lz); camBaseY = camera.position.y; lookEuler.set(pitch, yaw, 0, lookEuler.order); camera.quaternion.setFromEuler(lookEuler); _preMove.set(camera.position.x, 0, camera.position.z); }, dunS: () => ({ ready: dunReady, inDun, busy: dunBusy, door: !!dunDoorMesh, doorR: dunDoorMesh ? dunDoorMesh.userData.r : null, henry: !!henry, walls: !!dunWalls }), dunG: () => ({ world: dunWorld, door: dunDoorMesh, henry, HENRY_POSE }), startDungeon, loadDungeon, henryPose, DUN_X, DUN_Y, DUN_Z, rockCrabS: () => ({ taken: rockCrabTaken, at: rockCrabW ? rockCrabW.position.toArray().map((v) => +v.toFixed(2)) : null, fill: window.__bwRockFill }), WELL_RIM_Y, wellClinch, wellGrab, wellMindS, wellPhotoItem, wellPhotoS: () => ({ taken: wellPhotoTaken, onTable: !!wellPhotoOnTable }), traderSell, setWellPhase: (v) => { wellPhase = v; }, sampleBanks, lhWallMaps, lhAshlarMaps, hlRockMaps, hlGrassMaps, headlandAt, headlandSlope, lhBeamFind, lhSearchS: () => lhSearch, lhDress, lhGround, openBeachMap, drawBeachMap, beachMapItemS: () => beachMapItem, giveFishingRod, tavStoreS: () => tavStore, openTavStore, tavChestS: () => ({ open: tavChestOpen, taken: tavChestTaken }), tavPlankMaps, catHear, catSoundField, catAboveStep, catDustAt, catDustS: () => catDust, thrSceneS: () => thrScene, thrChainS: () => thrChain, thrCutS: () => thrCut, startThrCutChain, startThrCutRise, thrStandY, THR_X, THR_Y, THR_Z, DANTE_SPOT, DANTE_RING, C13_ARCH, C13_THR_DOOR,
+  c13Dbg: () => ({ arch: c13Arch, archOpen: c13ArchOpen, inThrone, thrBusy, thrReady: !!thrWalk }), openC13Arch, ISLE_HOUSE, startThrone, placeInThrone, thrFurn, smashThrFurn, danteU: () => danteUnit, mutClipTimeS: (t, d, A) => mutClipTime(t, d, A), mutArcInvS: (arc, x) => mutArcInv(arc, x), wellU: () => wellUnit, wellLook, placeOnIsle, loadIsle, isleStartCut, ISLE_SITE, ISLE_AXIS, ISLE_SPAWN, ISLE_SPAWN_LOOK, ISLE_FLOOR, ISLE_GALLERY, ISLE_DOOR_A, ISLE_TOP, isleW, isleFloorAt, isleS: () => ({ ready: isleReady, onIsle, insideTower, gallery: isleOnGallery, walls: !!ISLE_SITE.walls, door: isleDoorOpen, swing: +isleDoorSwing.toFixed(2), turns: +stairTurns.toFixed(3), groundY: +groundY.toFixed(2) }), isleWorldG: () => isleWorld, ISLE_RAMPS, isleTrunks: () => isleTrunks, isleBarkS: () => isleBark, isleBarkPush, isleRampAt, C13_SITE, c13CourtAt, C13_X, C13_Z, setIsleDoor: (v) => { isleDoorOpen = v; }, isleReset: () => { onIsle = false; insideTower = false; isleOnGallery = false; isleLastFloor = null; }, isleLast: () => ({ x: isleLastSpot.x, z: isleLastSpot.z, f: isleLastFloor }), isleSetLast: (x, z, f) => { onIsle = true; insideTower = false; isleOnGallery = false; isleLastFloor = f; isleLastSpot.x = x; isleLastSpot.z = z; isleGood.ok = false; }, wellS: () => ({ phase: wellPhase, dread: wellDread, mist: wellMistK }), placeInC13, devRoom: () => saveRoom() || 'beach', devLeaveRooms, placeInDungeon, wellReveal, wellStalkS: () => ({ stare: +wellStalk.stare.toFixed(2), awake: !!(wellUnit && wellUnit.st.awake), hold: !!(wellUnit && wellUnit.holdAnim), cine: cineHold }), wellAudS: () => ({ aud: !!(wellAud && wellAud.ctx === audioCtx), prep: !!wellPrep, buf: !!(wellPrep && wellPrep.buf), drone: !!wellDroneNodes, air: +wellAirK.toFixed(3) }), wellLookStart, wellLetUp, wellLeave, endDialog, WELL_X, WELL_Z, wellG, wellSetBucket, sharpenFrame, startCrabCut, hornItem, hornLie, startWakeCut, wakeS: () => ({ t: wakeCut ? +wakeCut.t.toFixed(2) : -1, built: !!wakeSet, seated: wakeSet ? wakeSet.seated : null, ended }), wakeG: () => ({ scene: wakeScene, cam: wakeCam, set: wakeSet }), WAKE_T, crabS: () => ({ t: crabCut ? +crabCut.t.toFixed(2) : -1, giant: !!crabGiant, y: crabGiant ? +crabGiant.position.y.toFixed(1) : null, horn: hornState, ended }), CRAB_T, thrHeadToCamera, isleMagicS: () => ({ k: isleMagicK, top: isleTopK, fog: scene.fog.density, keep: FOG_KEEP.w }), wellPartsS: () => wellParts, rockSurfS: () => rockSurfList, crabUnit, cellKeyS: () => ({ ...cellKey, world: !!cellKey.world, prop: !!cellKey.prop }), henryFreeS: () => ({ henryFree, phase: henry && henry.free ? henry.free.phase : null, ring: henryRingTaken, t: henry && henry.free ? +henry.free.t.toFixed(2) : -1 }), henryRingW: () => henryRingWorld, takeHenryRing, goldRingItem, hjS: () => ({ taken: hjTaken, loaded: !!hj, bird: !!hjBird, mode: hj ? hj.mode : null, cut: hjCut ? hjCut.phase : null, t: hjCut ? +hjCut.t.toFixed(2) : -1 }), hjG: () => ({ hj, bird: hjBird, cut: hjCut }), loadJettyHenry, hjTalk, startHenrySnatch, isleRestoreAt, bootLeft: () => ({ n: startLeft(), open: bwOpen, waiting: bwWaiting.map((j) => j.url.split('/').pop()), parsing: bwParsing, warm: warmSteps.map((w) => w[0]).slice(0, 12), nWarm: warmSteps.length, tex: (texUp.q.length + texUp.wait.length), drain: drainWarmed, mush: mushWarmed, bunker: bunkerWarmed, rooms: bootRoomsAsked }), henryMocap, henryPlay, henrySample, setHenryFree: (v) => { henryFree = v; }, HJ_SPOT, cellKeyItem, cellKeyLie, dealerDropsCellKey, SEWMON, sewMonS: () => sewMon && ({ st: sewMon.st, t: +sewMon.t.toFixed(2), h: +sewMon.h.toFixed(2), x: +sewMon.x.toFixed(2), z: +sewMon.z.toFixed(2), next: +(sewMon.nextIn || 0).toFixed(2), barred: sewMon.barred, scare: !!sewScare, vis: sewMon.g.visible }), sewMon: () => sewMon, sewMonPick, sewMonSeen, sewMonLeap, sfxSewScream, sewS: () => ({ ready: sewReady, inSewer, levers: sewLevers, gen: sewGenOn, offT: +sewGenOffT.toFixed(2), gate: sewGateOpen, chest: sewChestOpen, loot: sewLootTaken, glow: sewGlowTaken, bridge: sewOnBridge(), lx: +(camera.position.x - SEW_X).toFixed(2), lz: +(camera.position.z - SEW_Z).toFixed(2) }), sewG: () => ({ world: sewWorld, P: sewP, SEW, SEW_X, SEW_Y, SEW_Z }), loadSewer, placeInSewer, placeOutOfSewer, sewGroan, sewThuds, sewRats, sfxSewZap, sewPullLever, sewPullLeverNow, sewPullS: () => sewPull && { i: sewPull.i, t: +sewPull.t.toFixed(2) }, sewPressButton, sewRestore, sewZap, sewKickLamp, sewLampPhysS: (dt) => sewLampPhys(dt), sewElectrocute, sewLampS: () => ({ ll: sewLL, dead: sewMonDead, at: sewMonDeadAt, gen: sewGenOn, fall: !!(sewP.body && sewP.body.falling), kick: !!(sewP.body && !sewP.body.sleep && !sewP.body.falling), body: sewP.body ? { x: +sewP.body.P.x.toFixed(3), y: +sewP.body.P.y.toFixed(3), z: +sewP.body.P.z.toFixed(3), v: +sewP.body.V.length().toFixed(3), sleep: sewP.body.sleep } : null, kt: sewKeyTaken, d2: sewDoor2Open, swing: +sewDoor2Swing.toFixed(2), mt: sewMaceTaken }), sewKeyItem, maceItem, openKeyChain, closeKeyChain, kcState: () => kc && { sel: kc.sel, n: kc.items.length, open: kcOpen }, kcG: () => kc, kcFrame, kcStep, shockRingItem, wearRing, shockGemsS: () => shockGems, shockArcsS: () => shockArcs, shockRingProc, openInspect, vmSceneS: () => vmScene, sewSet: (lx, lz, yaw = 0, pitch = 0) => { camera.position.set(SEW_X + lx, SEW_Y + SEW.WALK + playerEye(), SEW_Z + lz); camBaseY = camera.position.y; lookEuler.set(pitch, yaw, 0, lookEuler.order); camera.quaternion.setFromEuler(lookEuler); _preMove.set(camera.position.x, 0, camera.position.z); }, dunS: () => ({ ready: dunReady, inDun, busy: dunBusy, door: !!dunDoorMesh, doorR: dunDoorMesh ? dunDoorMesh.userData.r : null, henry: !!henry, walls: !!dunWalls }), dunG: () => ({ world: dunWorld, door: dunDoorMesh, henry, HENRY_POSE }), startDungeon, loadDungeon, henryPose, DUN_X, DUN_Y, DUN_Z, rockCrabS: () => ({ taken: rockCrabTaken, at: rockCrabW ? rockCrabW.position.toArray().map((v) => +v.toFixed(2)) : null, fill: window.__bwRockFill }), WELL_RIM_Y, wellClinch, wellGrab, wellMindS, wellPhotoItem, wellPhotoS: () => ({ taken: wellPhotoTaken, onTable: !!wellPhotoOnTable }), traderSell, setWellPhase: (v) => { wellPhase = v; }, sampleBanks, lhWallMaps, lhAshlarMaps, hlRockMaps, hlGrassMaps, headlandAt, headlandSlope, lhBeamFind, lhSearchS: () => lhSearch, lhDress, lhGround, openBeachMap, drawBeachMap, beachMapItemS: () => beachMapItem, giveFishingRod, tavStoreS: () => tavStore, openTavStore, tavChestS: () => ({ open: tavChestOpen, taken: tavChestTaken }), tavPlankMaps, catHear, catSoundField, catAboveStep, catDustAt, catDustS: () => catDust, thrSceneS: () => thrScene, thrChainS: () => thrChain, thrCutS: () => thrCut, startThrCutChain, startThrCutRise, thrStandY, THR_X, THR_Y, THR_Z, DANTE_SPOT, DANTE_RING, C13_ARCH, C13_THR_DOOR,
   c13State: () => ({ inC13, ready: c13Ready, walls: !!c13Walls, life: !!c13Life, torches: !!(c13Life && c13Life.torches), mask: !!C13_M.data,
     thrive: c13Thrive && { done: c13Thrive.done, jobs: c13Jobs.length, torches: (c13Thrive.torchAt || []).length, banners: c13Thrive.banners.length, lanterns: c13Thrive.lanterns.length, stalls: c13Thrive.stalls.length, towers: (c13Thrive.towers || []).length, lines: (c13Thrive.lines || []).length, windows: (c13Thrive.windows || []).length, fountain: c13Thrive.fountain && [c13Thrive.fountain.x, c13Thrive.fountain.z], door: c13Thrive.door, solids: c13Solids.length, flowers: c13Thrive.flowers, snd: c13Snd && { fountain: !!c13Snd.fsrc, fg: c13Snd.fg && +c13Snd.fg.gain.value.toFixed(3), lute: c13Snd.playing, lg: +c13Snd.lute.gain.value.toFixed(3) } } }),
   c13Thrive: () => c13Thrive, c13Solids, c13Open, c13RunJobs, placeInC13, C13_SITE, C13_X, C13_Y, C13_Z,
