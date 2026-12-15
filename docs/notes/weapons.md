@@ -3769,3 +3769,79 @@ and swing way wider" · "give hammer in dev mode".
   thing's files `bwSoon` on `addToInventory`, `toggleEquip`, and a 1 s watch (a weapon in hand with no mesh); the hammer's own load is
   `bwGlb(..., urgent)` (new 4th argument → `bwParseLater`'s near chain). Note `bwSoon` only helps a file whose buffer has not arrived:
   once arrived, its parse is on the near or far chain by the reach it had then. `tools/hamckpt.js`.
+
+**THE HAMMER'S GLINT, ON THE HEAD (2026-12-12, "the glint is also wrong").** Measured (`tools/hamswing2.js`, the head's screen point
+and the glint's while the charge is held): the hammer held a hand off the butt puts its head 1.6 times the mace's distance from the
+hand, so on the mace's cock the head sat off the top right of the frame (1.53, 1.48 in NDC) through the whole charge, and the glint —
+which takes the first point of the edge in shot, then the tool below it — lit the HANDLE. Two item flags: `cockK` (0.62) draws the
+charge's cock in toward the blow (`maceCrush` which 0), so the heavy's head is held at the frame's corner (0.43, 0.94; glint 0.18
+from it, was 1.45); `glintHead` keeps the light on the head when the head is out of shot (the overhead's hold, which lifts it above
+the frame: `slamArcK` 0.72 with its own lift `slamLiftK` 2.4) instead of walking it down the wood. The swing still goes wide on the
+release (`arcK` only widens which 2).
+
+## 2026-12-13 — kicking a gull as it dives at you
+- "make kicking the seagulls work better when they dive at you": the boot asked once, on the strike frame, where each bird WAS. A stoop
+  comes in at `GULL.DIVE_V` 10.5 m/s, so a bird 3–5 m out on that frame was at your face 0.2 s later with the leg still out, and hit
+  you through it. `tools/gulldive.js` (a gull rearing 5 m in front, 1.2 m over your eyes; the kick pressed `lead` s into the stoop,
+  0..0.6 s; `&old=1` = `__gullKickOld`): old boot 3/13 kicked (a 0.15 s window), 10 hit you; new 10/13 kicked, the 3 misses are
+  presses after the beak was already at your face.
+- Now (`kickGulls`, split out of `kickStrike`): the sole asks again every frame it is out (`kickGullTick`, `KICK.gullDone` once it
+  has one); a bird in `wind`/`dive` is asked where it will be over the next 0.05 s, 0.6 m further out, up to your eyes + 0.3, cone
+  0.2; and a stoop that reaches you (`gullContact`) from the press until the leg is down, from in front, is booted instead of hurting
+  you (`kickCatchesGull`). Look-ahead 0.12 s / +1.3 m killed birds 3.2 m off the sole — cut back; kills now 0.8–2.5 m (KICK_REACH is 2.0).
+- The fixed-clock probe needs the bird in OPEN AIR: put in front of you facing +X from near the wreck it was inside the cliff and
+  went straight to `stun`. Only three gulls exist — the probe revives the same one (`alive`, `hp`, `rd.on = false`) between goes.
+
+## 2026-12-13 — where the round went in (`gunWound`)
+- The owner: "make the gun shots show where they hit more like if i shoot a farmer in the leg … theyre leg should get blown off or
+  they receive the impact from where they are shot". The skin test already sorted his faces into boxes BY BONE (`pbBoxes`); the
+  box a line meets now records its bone (`pbRayBone` → `projHitBone` → `magTraceSkin`'s `h.bone`). `limbPartOfBone` (shared with
+  the blade's `blowCutParts`) reads it as a piece; `gunPartOf` makes a THIGH the whole leg at the hip (`GUN_THIGH`, the gun's only —
+  `Character1_*UpLeg` is in `RAG_CHAIN`, so the alias and `bakeLimb` take it).
+- A round he lives through: `gunWound` turns the hit bone, its parent and grandparent (0.62/0.34/0.16 rad × what the round carries)
+  about the axis lever × the round's line, in 0.05 s, out by 0.55 s, after the clip (`gunWoundTick`, right after `farmCarryAll`);
+  undone each frame before it is put on again (a bone the clip does not key would keep it). A leg wound drops his hips 9 cm in the
+  world (the farmers' hips bone is `mixamorigHips_hd`: `/Hips(_[a-z]+)?$/`). Measured: 33° at the bone, hips 8–17 cm down.
+- A round that kills: `st.gunNext` (set before `hurtMutant`, cleared if he lives) → `finishMutantCore` takes exactly that piece
+  (`mutSever` 1.35 + a spray and a spurt off the wound), the head bursts if it was the head, the torso takes nothing; no zombie death
+  on a limb, no random/`cutApart` pieces besides. `mutRagdoll` throws from the wound (`st.gunWoundP`: the parts near it kicked most,
+  and spun about his middle).
+- AND THE HEAD IS THE BONE'S WORD: `h.head` was height alone (> 0.74 h), so a round into the upper arm at shoulder height was a
+  headshot and burst his head. An arm/forearm/leg bone is never the head; a Head/Neck bone always is.
+- `tools/gunwound.js` (&t=LeftLeg,LeftUpLeg,… &k=farmer1|pale): down the sights (`b.magAiming`, `b.magAim = 1` — hip spread
+  scatters the aim); each kill on a FRESH body (the first round's reel carries him off the aim). The probe aims at bone midpoints,
+  which on the farmers' rig can land on a neighbour's skin (a right-arm aim read the left shoulder) — the game reads the skin it hit,
+  so what comes off is what was struck. `__gunWoundOff` the old way. The sawn-off unchanged (its charge already `blastApart`s).
+- (same day, the owner: "do the same for the shotgun. i want the bodies to react more like if a leg is shot his top half whips down
+  because of the inertia … being shot in the shoulder your shoulder would whip back because of the force") `gunWound(u, hits, dir, k)`
+  is now a set of TURNS (bone, angle, lag, envelope), summed per bone and written once in the parent's frame, parents first:
+  the hit bone/parent/grandparent (0.95/0.55/0.28 rad, the trunk's own wound half; never above the hips, the hips ×0.3 — the
+  rig's root turned him about his feet: a chest round put his head 72 cm down) by the lever × the line, on `gwWhip` (in by 0.045 s,
+  a damped swing past and back by 0.9 s); every spine bone and the neck `GUN_WOUND_SPINE` 0.24 a beat behind
+  (`GUN_WOUND_LAG`), by the same push from where each is (a shoulder round twists and wrenches that side, a chest round bends him
+  back); a leg: hips down `GUN_WOUND_DROP` 0.17 m and the spine pitched toward you 0.3 rad a bone and to that side 0.12 on
+  `gwFall` (down in 0.2 s, held, up by 0.9). Measured on the .44 (`gunwound.js &strip=1`, side stills at 0.02–0.67 s): the hit part
+  back 25–50 cm (7–14 before), his head down 26 cm on a shoulder, 42 on a thigh.
+- THE SHOTGUN: every pellet's `magTraceSkin` already ran; `take` keeps `A.hits` (bone, point, pass k). `sgWounds` groups them by
+  `gunPartOf` into weighted wounds; one he lives through → `gunWound` all at once (k 0.55 + 0.9 × the charge's share + blast);
+  one that kills → `st.sgHit` read by `blastApart`: the pieces the pellets struck, most-struck first (a piece with ≥1.5 pellets or
+  a fifth of the charge, any at point-blank k > 0.5), the head only if it was struck (twice, or once close), the trunk opened only
+  if half the charge went there; thrown from the charge's middle (`st.sgHitP` → `gunWoundP`). Old at 8 m: the part hit moved 0.3 cm
+  (its big flinch clip alone, head 73 cm down, is unchanged), a kill took 5–6 random pieces with the head; now 18–40 cm, and 3
+  pieces where it struck. `&gun=sg&d=8`.
+- SANDBOX: the shotgun starts with both barrels and 6 spare (was 2).
+
+## 2026-12-13 — a gun is held tight when you look around
+"make the gun move around less when looking around it should feel like a good shooter like call of duty". The view model's trail of
+a turn (`vmLagX/Y` in `updateViewmodel`) is a club's: 1.15 of the turn's angle, clamped at 0.30/0.24 rad (17°/14°), settling at 11 a
+second. With a gun in hand (`magHeld()`: the .44, the shotgun) it trails `VM_GUN_LAG` 0.27 of that, settles 1.5× as fast and is
+clamped at a quarter (~4°/3.4°); the walk bob is 0.6 of a blade's. Down the sights (`adsSteady`) both were already faded further.
+Melee weapons untouched.
+`tools/gunsway.js` (`&old=1`: `__vmGunLagOld`): a 40° flick in 0.1 s, the arm's yaw off rest at its peak 17.2° → 4.3° (.44 and
+shotgun alike), back to 0.0 within 0.25 s; a slow 90° pan over 1.5 s, peak 4.6° → 0.7°; the katana 17.2° / 4.6° both ways.
+
+## 2026-12-13 — the shotgun's pattern a third tighter
+"also make the shotgun spray less its too wide". Both cones: the nine pellets `SG_SPREAD` 0.085 → 0.055 rad from the hip (85 → 55 cm
+across at 10 m), `SG_SPREAD_ADS` 0.055 → 0.036 down the rib; the charge's wave (everything alive in the cone within `SG_WAVE_R` 9 m
+takes its share — the courtyard's three-abreast) `SG_WAVE_A` 0.34 → 0.22, `SG_WAVE_A_ADS` 0.21 → 0.14. Damage, range, pellets as they
+were. The crosshair's shotgun gap (7 px) stays wider than the .44's.

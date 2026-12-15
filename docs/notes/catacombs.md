@@ -941,3 +941,28 @@ The owner: "if catacombs monster is killed he shouldnt come back". A death reloa
 alive in it. `catPutDown` now calls `saveMarkDead(key)`: his key put into the stored save's `flags.deadUnits` (and `flags.stats.kill`),
 nothing else touched. `finishMutantCore` also marks an `undying` kind dead. `tools/catstaydead.js`: checkpoint, kill, reload as a
 checkpoint load → retired.
+
+## 2026-12-13 — kicking up high: the fall net and a ceiling
+- The owner: "when kicking up high in the catacombs you spawn and glitch back down to the ground just make a ceiling collider you
+  hit". THE GLITCH WAS THE FALL NET: off the floor > 1.25 s (`catAirT`) puts you back on `catGroundSpot`, and a chain of landed
+  air kicks (`KICK_POGO` each) holds you up past that. The clock now runs only on the way DOWN (reset while `vy > 0`).
+- AND A CEILING: the walk's roof (`catFloorSmooth().c`) is the packer's guess and has none over a trusted drawn floor
+  (`catFloorP` `drawn`, c = Y+99) or a missed vault. The drawn faces over the head are a roof too (`catRoofOver`, five points
+  across the head, `keepDrawnRoof` — the lowest non-steep face in a band from 0.25 under the eye to 0.5 over it, so a ledge you jump
+  onto is under you). Measured (`tools/catceil.js`: 161 spots, a 4-kick chain each): eye through the roof 0, put back 0.
+- `buildKeepWalls` leaves out triangles over 400 cells and faces neither wall nor floor (slanted vault sides), so the drawn index
+  can miss a big vault's ceiling. Checked: the 65 of 161 spots with no roof in either are OPEN — a ray up at the drawn model meets
+  nothing within 60 m of any of them (the chain tops out there at 2.4-3.1 m over the floor). No spot lets the head into stone.
+- PROBE TRAPS: a teleport keeps `catLastFloor` (the feet are lifted to the last spot's floor and the lookup takes the storey
+  above — read as "the eye 13 m over the roof"); `__bw.jumpS(v, base)` sets the floor with the eye. And `w.__x`, not `window.__x`.
+
+## 2026-12-13 — the young one bites the leg's torn end
+- "make it look like he holds the leg right and biting it everythings clipped through eachother": `babyHoldLeg` laid the leg along
+  the line between its two fists, and in `babyEat` the fists are either side of its face — the leg went across the face and through
+  the head. Now the torn end (the leg's least z) sits just inside its lips (`babyMouthBones`: `DEF-lip[TB][LR]`, `BABY_BITE_IN`),
+  and the leg runs down and out in front (`BABY_BITE_OUT` 0.78 / `BABY_BITE_DOWN` 0.64, ~40° under level), leaning as its fists lean
+  across it, so the fists close on the shin and it clears chest and knees. `__babyLegOld` the old way; a rig without lips falls back
+  to it. Aiming the leg AT the fists' midpoint stood it out level and sideways: they are only ~4 cm under the lips through the chew.
+- The log's copy also curls its fingers as the game does (`elogCurl`: the live unit's `life.fingers` axes on the likeness's bones
+  of the same names, undone before each re-apply). `tools/babyleg.js` (log copy, `&t=`, close and wide stills),
+  `tools/babygame.js` (the real one in the catacombs: keep the camera near it while frames run, or the game hides its model).

@@ -73,7 +73,8 @@ const DOCK_BIRDS = { near: 8, far: 34, tau: 1.2, crowGain: 4.5, ref: 10, hear: 4
     // (near 24 / far 80 / hear 60 until 2026-11-15: "i heard it too far away")   // (2.6 measured 0.02-0.04 at the speakers against the surf and music at 0.08: unheard)
 const DOCKB = { wc: 0, tc: 0, clock: 0, log: null, src: null };
 const ITEM_RENAMED = { 'Gem Stone Ring': 'Lucky bastards ring', 'The Lucky Ring': 'Lucky bastards ring',   // ("The Lucky Ring" 2026-11-13 → 2026-11-15: "make the lucky ring be called 'Lucky bastards ring'")
-  "Captain's Key": "Captain's Chest Key", 'Sand shovel': 'Toy Shovel', 'Bleeding syringe': 'Syringe' };   // (and its pickup: `PICKUP_RENAMED`; the shovel and the syringe renamed 2026-11-21)
+  "Captain's Key": "Captain's Chest Key", 'Sand shovel': 'Toy Shovel', 'Bleeding syringe': 'Syringe',
+  "The Strong Knight's Hammer": "Brutus's War Hammer" };   // (2026-12-13, the owner: 'call it "brutus's war hammer"')   // (and its pickup: `PICKUP_RENAMED`; the shovel and the syringe renamed 2026-11-21)
 const PICKUP_RENAMED = [["Take the Captain's Key@", "Take the Captain's Chest Key@"], ['Take the sand shovel@', 'Take the toy shovel@'], ['Take the sand shovel#', 'Take the toy shovel#']];
 function migrateItemNames(d) {
   const re = (n) => (typeof n === 'string' && ITEM_RENAMED[n]) || n;
@@ -220,7 +221,7 @@ const PACK_FILES = {
   'Spare fancy house gate key': 'key.glb', 'Fancy house gate key': 'key.glb', 'Castle door key': 'key.glb', "Henry's cell key": 'key.glb', 'Tavern storage key': 'key.glb',   // (the names since 2026-11-17)
   // (the strong knight's hammer is built out of HIS file, ranked by his court a kilometre down the beach: loaded at the well man, its
   // parse waited for you to walk there and the hammer in your hand was an empty group — 2026-12-12)
-  "The Strong Knight's Hammer": 'strong-knight.glb',
+  "Brutus's War Hammer": 'strong-knight.glb',
 };
 const BW_FROM = (() => {
   try {
@@ -320,6 +321,7 @@ const ASSET_REACH = {
   'assets/smile.glb': 390,
   'assets/well.glb': 388,             // the well he stands over
   'assets/wellman.glb': 392,          // and what is at the bottom of it
+  'assets/well-moves.json': 392,      // and the moves he borrows (`wellMovesClips`)
   'assets/lighthouse-isle.glb': 1060 + BEACH_EXT,
   'assets/seagull.glb': 1060 + BEACH_EXT,         // and the gulls sitting on it (2026-11-29) // the lighthouse's island, behind the first castle
   'assets/mutant.glb': 610 + BEACH_EXT,
@@ -363,8 +365,6 @@ const ASSET_REACH = {
   'assets/paladin-knight.glb': 1005 + BEACH_EXT,  // the dark knight in the first castle's street — DJMaesen's paladin since 2026-11-16 (`dark-knight.glb` no longer fetched)
   'assets/minotaur.glb': 980 + BEACH_EXT,        // and the minotaur waiting at its gate (2026-10-28)
   'assets/gargoyle.glb': 1060 + BEACH_EXT,       // and the four on the walls of Castle XIII's east court (2026-10-28)
-  'assets/knight-man.glb': 1085 + BEACH_EXT,       // and the two swordsmen who hold its west court (the flail knight's, 2026-10-19)
-  'assets/knight-iron.glb': 1085 + BEACH_EXT,
   'assets/strong-knight.glb': 1085 + BEACH_EXT,    // and the strong knight between them (2026-11-29)
   'assets/strong-moves.json': 1085 + BEACH_EXT,
   'assets/strong-anims.json': 1085 + BEACH_EXT,    // his moves as the owner shaped and saved them in tools/stk_pose.html (2026-11-30)
@@ -464,6 +464,8 @@ let bwParseChain = Promise.resolve(), bwParseChainFar = Promise.resolve();
  * gets on with it because there are no frames to spread over. */
 const bwChan = new MessageChannel();
 const bwTurnQ = [];
+let bwNearRun = null;   // (the near parse running now and since when: `__bw.warmDbgS`)
+let farmDressQ = Promise.resolve();   // (the farmers dressed a turn apart when their weapons land: `kind.waitFor`)
 bwChan.port1.onmessage = () => { const f = bwTurnQ.shift(); if (f) f(); };
 const bwTurn = () => new Promise((r) => {
   let done = false;
@@ -622,7 +624,7 @@ function bwParseLater(url, bufP, job, onError, urgent = false) {
     bwParsing++; if (near) bwParsingNear++;
     const fin = () => { bwParsing--; if (near) bwParsingNear--; };
     const run = () => job(buf, reach);
-    if (near) bwParseChain = bwParseChain.then(bwTurn).then(run).catch(() => {}).finally(fin);
+    if (near) bwParseChain = bwParseChain.then(bwTurn).then(() => { bwNearRun = [url, performance.now()]; return run(); }).catch(() => {}).finally(() => { if (bwNearRun && performance.now() - bwNearRun[1] > 400) console.info('[bw] slow near job ' + url.split('/').pop() + ' ' + Math.round(performance.now() - bwNearRun[1]) + ' ms'); bwNearRun = null; fin(); });
     else {
       // (asked at its turn, not when it arrived: a checkpoint's files are in before the restore has put you in a castle)
       const far = () => {
@@ -846,6 +848,17 @@ const WARM_REACH = { lh: 1180 + BEACH_EXT, pavilion: 300, wreck: 155, bunker: 33
  * rest is. The castles stand on the beach and keep the rule. */
 const WARM_ROOM_OWN = { keep: ['keep'], tav: ['tavern', 'keep'], uc: ['undercroft'], dojo: ['dojo'], cat: ['catacombs'], bunker: ['bunker'],
   whale: ['whale'], deep: ['deep'], sewer: ['sewer'], dun: ['dungeon'], thr: ['throne'], cel: ['cellar'] };
+/* (A WARM FOR SOMETHING STANDING SOMEWHERE IS AS NEAR AS IT IS — 2026-12-12, "fix castle loads": a step queued outside any parse
+ * took reach 0, so on a checkpoint every creature dressed anywhere — the castle's twenty, XIII's knights, their props — counted as
+ * near, and each new one reset the black's wait (`bootLeft`): a castle checkpoint held to the 30 s cap while they trickled in.
+ * On a checkpoint, one for a thing more than `BOOT_NEAR` from you is ranked by its distance, and is the far rest.) */
+function warmStepAt(name, fn, x, z) {
+  warmStep(name, fn);
+  const s = warmSteps[warmSteps.length - 1];
+  if (!BW_FROM || !s || s[1] !== fn || s[2] > BOOT_NEAR) return;
+  const d = Math.hypot(camera.position.x - x, camera.position.z - z);
+  if (d > BOOT_NEAR) s[2] = BOOT_NEAR + d;
+}
 function warmStep(name, fn) {
   const k = name.split(' ')[0], r = WARM_REACH[k];
   const own = BW_FROM && BW_FROM.room && WARM_ROOM_OWN[BW_FROM.room];
@@ -5265,9 +5278,14 @@ function lhSlateMaps() {
  * crown, a close dark turf with the dead grass of the year before in it.
  * Both tileable (the lattice noise repeats every 64 cells, so any scale that
  * divides 64 tiles exactly). */
-let _hlRock = null, _hlGrass = null;
-function hlRockMaps() {
-  if (_hlRock) return _hlRock;
+let _hlRock = null, _hlGrass = null, _hlRockG = null, _hlGrassG = null;
+/* (both drawn 32 rows a frame by a warm step — 2026-12-12, before the playtest: whole, the two were ONE ~200 ms frame two seconds
+ * after you could first move (`tools/loadall.sh &prof=1`, the keep's look maps). The same pixels in the same order; asked for
+ * outright, either is finished there and then, from wherever the paced one had got to.) */
+function hlRockMaps() { if (_hlRock) return _hlRock; const g = _hlRockG || (_hlRockG = hlRockGen()); while (!g.next().done) { /* whole */ } _hlRockG = null; return _hlRock; }
+function hlGrassMaps() { if (_hlGrass) return _hlGrass; const g = _hlGrassG || (_hlGrassG = hlGrassGen()); while (!g.next().done) { /* whole */ } _hlGrassG = null; return _hlGrass; }
+function* hlRockGen() {
+  if (_hlRock) return;
   const S = 512, [cc, g] = lhCanvas(S, S), [hc, hg] = lhCanvas(S, S), nz = artNoise2(5501), nz2 = artNoise2(5502);
   const img = g.createImageData(S, S), him = hg.createImageData(S, S), d = img.data, hd = him.data;
   // a cellular field: the nearest of a jittered lattice of points, tiled
@@ -5276,7 +5294,7 @@ function hlRockMaps() {
   /* (the nearest two points are always among the 5 × 5 cells round the pixel's own — a point a lattice cell jittered inside it: the
    * same map, pixel for pixel, at a quarter of the search; 177 → 41 ms, 2026-12-11, when the keep's look began to ask for it at its load) */
   const PX = pts.map((p) => p[0]), PY = pts.map((p) => p[1]), PS = pts.map((p) => p[2]);
-  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+  for (let py = 0; py < S; py++) { if (py && !(py & 31)) yield 0; for (let px = 0; px < S; px++) {
     const u = px / S, v = py / S, ci = Math.floor(u * N), cj = Math.floor(v * N);
     let d1 = 9, d2 = 9, id = 0;
     for (let dj = -2; dj <= 2; dj++) { const rj = ((cj + dj + N) % N) * N;
@@ -5290,23 +5308,25 @@ function hlRockMaps() {
     d[o] = (124 * k + 150 * lich) | 0; d[o + 1] = (126 * k + 140 * lich) | 0; d[o + 2] = (130 * k + 70 * lich) | 0; d[o + 3] = 255;
     const h = 128 + (id - 0.5) * 60 * crack + (n - 0.5) * 30 - (1 - crack) * 40;
     hd[o] = hd[o + 1] = hd[o + 2] = h; hd[o + 3] = 255;
-  }
+  } }
+  yield 0;
   g.putImageData(img, 0, 0); hg.putImageData(him, 0, 0);
   const map = new THREE.CanvasTexture(cc); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4;
   const normalMap = artNormalFrom(hc, 4.5); normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   return (_hlRock = { map, normalMap });
 }
-function hlGrassMaps() {
-  if (_hlGrass) return _hlGrass;
+function* hlGrassGen() {
+  if (_hlGrass) return;
   const S = 512, [cc, g] = lhCanvas(S, S), [hc, hg] = lhCanvas(S, S), nz = artNoise2(5601), rnd = mulberry32(5602);
   const img = g.createImageData(S, S), him = hg.createImageData(S, S), d = img.data, hd = him.data;
-  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+  for (let py = 0; py < S; py++) { if (py && !(py & 31)) yield 0; for (let px = 0; px < S; px++) {
     const u = px / S, v = py / S, n = artFbm(nz, u * 8, v * 8, 4), m = artFbm(nz, u * 32 + 3, v * 32, 3), bare = Math.max(0, n - 0.66) * 3;
     const k = 0.62 + 0.5 * m;
     const o = (py * S + px) * 4;
     d[o] = (98 * k + 100 * bare) | 0; d[o + 1] = (108 * k + 92 * bare) | 0; d[o + 2] = (70 * k + 70 * bare) | 0; d[o + 3] = 255;
     hd[o] = hd[o + 1] = hd[o + 2] = 128 + (m - 0.5) * 50; hd[o + 3] = 255;
-  }
+  } }
+  yield 0;
   g.putImageData(img, 0, 0); hg.putImageData(him, 0, 0);
   // the dead stalks: short pale strokes, leaning the same way, as wind leaves them
   for (let i = 0; i < 2600; i++) {
@@ -7016,6 +7036,7 @@ function beachGroundAt(x, z) {
   const d = driftAt(x, z); if (d > y) y = d;
   const h = headlandAt(x, z); if (h > y) y = h;
   if (ISLE_M.floorAt) { const f = ISLE_M.floorAt(x, z); if (f !== null && f > y) y = f; }   // the lighthouse island's rock and decks
+  if (x > CLIFF_X - 5.6) { let c = -Infinity; try { c = cliffToeAt(x, z); } catch (e) { /* asked before the wall is made */ } if (c > y && c < 1.2) y = c; }   // the sand wall's foot (its slope only, as `cliffTalusY`: a severed head lay at 0 on a 0.23 slope, `tools/cliffsink.js`)
   return y;
 }
 function beachRestY(x, z, sink) {
@@ -13023,6 +13044,8 @@ document.addEventListener('pointerlockchange', () => {
      * run. The lock going while either is up IS that Escape. */
     if (shopOpen) { closeShop(); return; }
     if (invOpen) { closePack(); if (started && !fallbackLook) regainLook(); return; }
+    // (and a conversation, the same way — 2026-12-13, the owner: "when in dialog make esc leave conversation": it keeps the lock too)
+    if (dialogOpen) { endDialog(); if (started && !fallbackLook && !locked) regainLook(); return; }
     // an intentional exit (note / menu / dialogue / death) is handled by
     // those; a stray exit while still playing means the user hit Esc → menu
     /* (and in a cutscene too, which the menu now holds still — 2026-11-20, the owner: "make the cutscene freeze when entering
@@ -13145,6 +13168,7 @@ const INTRO_LINES = [
   'The tide keeps its own counsel.',
 ];
 let introStarted = false;
+let introSkipOn = false;   // (the intro's Enter is listening: `skipHintTick`)
 
 // coming back from a death: straight into the walk, no opening card
 let skipIntro = false;
@@ -13532,6 +13556,7 @@ function beginGame() {
    * itself asked for — and only the menu's own checkbox ever granted the
    * gear, so coming back you were in dev mode with empty hands. */
   if (settings.devMode) devGrantWeapons();
+  try { sbGrant(); } catch (e) { console.warn('[sandbox] grant', e); }   // (SANDBOX MODE's picks, a fresh start only: `sbGrant`)
   requestLock();                                   // fires on the click gesture, when there was one
 
   if (skipIntro) {
@@ -13640,7 +13665,7 @@ function runIntro(early = null) {        // (`early`: the song already begun on 
     if (done) return; done = true;
     introQuiet = false;                           // the song is over and the screen is black: anything held runs now
     introSongNow = null;
-    window.removeEventListener('keydown', skip, true);
+    window.removeEventListener('keydown', skip, true); introSkipOn = false;
     warmLensBlood();                              // painted and encoded here, in the black, not on the reveal's first frame (233 ms, measured)
     /* the world is still loading? then the black simply holds until it is —
      * ALL of it now, since the rest of the game loads under the intro rather
@@ -13721,7 +13746,7 @@ function runIntro(early = null) {        // (`early`: the song already begun on 
   const skip = (e) => {
     if (done || skipped || e.repeat || (e.code !== 'Enter' && e.code !== 'NumpadEnter')) return;
     if (performance.now() - pressAt < 300) return;
-    skipped = true;
+    skipped = true; introSkipOn = false;
     for (const id of timers) clearTimeout(id);
     overlay.classList.add('hidden'); leaveTitle();
     introTitleEl.className = '';
@@ -13731,7 +13756,7 @@ function runIntro(early = null) {        // (`early`: the song already begun on 
     else if (introSong) introSong.dead = true;     // it was still decoding: never let it start
     setTimeout(finish, INTRO_CUE.skip * 1000 + 250);
   };
-  window.addEventListener('keydown', skip, true);
+  window.addEventListener('keydown', skip, true); introSkipOn = true;
 }
 /* WHILE HIS SONG PLAYS, THE BEACH IS QUIET. The sea and the wind ride the
  * master bus and the song does not, so the bed comes down under the song and
@@ -14005,6 +14030,7 @@ function updateStartGate() {
   if ((startIdleT && performance.now() - startIdleT > 1000) || performance.now() - BOOT_T0 > 40000) {
     startReady = true; window.__startReadyAt = performance.now() - BOOT_T0;
     if (btn) { btn.classList.remove('loading'); btn.textContent = 'Start Game'; }
+    { const sb = overlay.querySelector('.sandbox'); if (sb && !instantStart && !skipIntro) sb.hidden = false; }   // (SANDBOX MODE under it: `sbOpen`)
     /* (and the storm heard as it says it — 2026-11-21, the owner: "HAVE THE RAIN AND THUNDER PLAYING WHEN IT SAYS 'START GAME'": they
      * waited for the first press, which is what made the audio. Made here instead: where the browser lets a page sound
      * without a press (the app's own pane, a site it has learnt you play), the room's rain and thunder are on now; where it
@@ -14060,9 +14086,10 @@ window.addEventListener('keydown', (e) => {
   // the whale's farewell is long: Enter lets you out of it once it is on the sand
   if (wbFareCut && wbFareCut.cue && wbFareCut.cue.cut && !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter')) { wbFareCut.skip = true; return; }
   if (introStarted) return;
-  if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') beginGame();
+  if (sbEl && !sbEl.hidden) { if (e.code === 'Escape') sbClose(); return; }   // (SANDBOX MODE's menu is open: its own buttons)
+  if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') { if (!skipIntro && startReady) sbClear(); beginGame(); }
 });
-overlay.querySelector('.start').addEventListener('click', (e) => { e.stopPropagation(); beginGame(); });
+overlay.querySelector('.start').addEventListener('click', (e) => { e.stopPropagation(); if (!skipIntro) sbClear(); beginGame(); });
 /* Surf under the title card. Browsers won't let an AudioContext start
  * without a gesture, so we arm it on the first move or key the player makes
  * over the menu and let the sea come up behind the title. */
@@ -14165,6 +14192,19 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'Tab') { e.preventDefault(); shopCycleMode(1); return; }
     if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); shopConfirm(); return; }
     if (e.code === 'Escape') { closeShop(); return; }
+  }
+  /* THE ANSWERS BY THE KEYS TOO (2026-12-13, the owner: "make w and s scroll through dialog options too and you can hit enter on one you
+   * want as another option besides clicking"): W/S or the arrows walk a mark down the choices (`.choice.sel`, drawn as the hover is),
+   * Enter or E says the marked one. With nothing marked Enter and E do what they did. */
+  if (dialogOpen && !ended) {
+    const bs = [...dialogChoicesEl.querySelectorAll('button.choice')];
+    const up = e.code === 'ArrowUp' || e.code === 'KeyW', down = e.code === 'ArrowDown' || e.code === 'KeyS';
+    if (bs.length && (up || down)) {
+      e.preventDefault();
+      dialogMark(dialogSel < 0 || dialogSel >= bs.length ? (down ? 0 : bs.length - 1) : (dialogSel + (down ? 1 : -1) + bs.length) % bs.length);
+      return;
+    }
+    if (bs.length && dialogSel >= 0 && bs[dialogSel] && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyE')) { e.preventDefault(); bs[dialogSel].click(); return; }
   }
   if (e.code === 'Escape') {
     if (ended) return;
@@ -14487,6 +14527,255 @@ window.addEventListener('beforeunload', (e) => {
   e.preventDefault();
   e.returnValue = '';
 });
+/* ---- SANDBOX MODE (2026-12-13, the owner: 'under "Start game" have "SANDBOX MODE" A LITTLE SMALLER then the start game when
+ * clicking this have a menu that says "choose items to start game with". have all rings artifacts and weapons and upgrades that you
+ * can choose to start with in this mode. make the game play exactly how it is normally you just can start with these items. any
+ * changes i make to the game should be in sandbox mode as well it should be exactly like the normal game.')
+ *
+ * So it is NOT a second game: it is this one, started from the same `beginGame`, with one thing more — what you picked is handed
+ * to you on a fresh start (`sbGrant`, beside dev mode's own grant), the way the world would have handed it: the pack, the worn
+ * rings, the trader's upgrades as if bought (`TRADER_STOCK` at 0 — which is also how a checkpoint brings them back), a gun with its
+ * rounds. Nothing in the world is changed: the katana is still on its stand, the artifacts still wait where they are (taking a
+ * thing you already have adds nothing, as for dev mode), every room, fight and save the normal game's. A checkpoint carries what
+ * you have like any other; a fresh restart off a death (`reloadInto('fresh')`) hands the picks over again — they ride in
+ * sessionStorage (`SB_KEY`) as dev mode's flag does — and START GAME clears them. */
+const SB_KEY = 'beachwalk.sandbox';
+let sbPicks = null;
+try { const v = sessionStorage.getItem(SB_KEY); if (v) sbPicks = JSON.parse(v); } catch (e) { sbPicks = null; }
+/* (HOW MUCH AMMO — 2026-12-13, the owner: "let you choose amount of ammo for the guns as well in sandbox up to 30 max for each". The
+ * spare rounds in the pack, 0 to 30, for each gun; the gun itself still comes loaded, as the trader sells it. Six each until moved.) */
+const SB_AMMO_MAX = 30, SB_AMMO_KEY = 'beachwalk.sandbox.ammo', SB_AMMO_DEF = { magnum: 6, shotgun: 6 };
+let sbAmmo = { ...SB_AMMO_DEF };
+try { const v = sessionStorage.getItem(SB_AMMO_KEY); if (v) sbAmmo = { ...SB_AMMO_DEF, ...JSON.parse(v) }; } catch (e) { sbAmmo = { ...SB_AMMO_DEF }; }
+const sbAmmoOf = (k) => Math.max(0, Math.min(SB_AMMO_MAX, Math.round(+sbAmmo[k]) || 0));
+function sbCatalog() {
+  const I = (k, f) => ({ k, it: f });
+  return [
+    { h: 'Weapons', L: [I('shovel', () => shovelItem), I('military', () => militaryItem), I('peg', () => pegItem), I('katana', () => katanaItem), I('blood', () => bloodItem),
+      I('mace', () => maceItem), I('hook', () => hookItem), I('hammer', () => hammerItem), I('rod', () => fishingRodItem), I('magnum', () => magnumItem), I('shotgun', () => shotgunItem)] },
+    { h: 'Rings', ring: true, L: [I('ring', () => ringItem), I('wedring', () => weddingItem), I('gemring', () => gemItem), I('oldring', () => oldRingItem), I('goldring', () => goldRingItem),
+      I('connring', () => connRingItem), I('shockring', () => shockRingItem)] },
+    { h: 'Artifacts', L: [I('whaleArt', () => whaleArtItem), I('flameArt', () => flameArtItem), I('seaArt', () => seaArtItem)] },
+    { h: 'Upgrades', up: true, L: UPGRADE_ROWS.map((r) => ({ k: r.key, it: r.item, name: r.name, desc: r.desc || r.sum })) },
+  ];
+}
+const sbItem = (e) => { try { return e.it ? e.it() : null; } catch (er) { return null; } };
+// how many pack slots the picks take: weapons and artifacts, and the rings past the fingers you have
+/* (and when that is more than the pack holds — everything picked is 18 in 16 — the artifacts are set in weapons, one each, as you
+ * would set them yourself: `setIn` of them, so all of it can be had at once) */
+function sbNeeds(P) {
+  const C = sbCatalog(); let nw = 0, na = 0, nr = 0;
+  for (const g of C) for (const e of g.L) if (P.has(e.k) && !g.up) { if (g.ring) nr++; else if (g.h === 'Artifacts') na++; else nw++; }
+  const slots = P.has('ringSlot') ? 3 : 2, cap = P.has('packSpace') ? 16 : 12;
+  let have = 0; try { have = packCount(); } catch (e) { /* */ }   // (what a new game starts with — the syringe — has its slot too)
+  const base = have + nw + na + Math.max(0, nr - slots), setIn = base > cap ? Math.min(na, nw, base - cap) : 0;
+  return { n: base - setIn, cap, setIn };
+}
+function sbGrant() {
+  if (!sbPicks || !sbPicks.length || (loadMode === 'checkpoint' && hasCheckpoint())) return;
+  const P = new Set(sbPicks), C = sbCatalog();
+  const was = sfxHush; statHush = true; sfxHush = true;   // (no tally, no jingle, no ring's clink at the title; the Old Ring's fill is done below)
+  const got = [];
+  try {
+    if (P.has('packSpace') && INV_MAX <= 12) { INV_MAX = 16; TRADER_STOCK.packSpace = 0; }
+    if (P.has('ringSlot') && RING_SLOTS < 3) { RING_SLOTS = 3; TRADER_STOCK.ringSlot = 0; }
+    if (P.has('jumpUp')) { jumpUp = true; TRADER_STOCK.jumpUp = 0; }
+    for (const g of C) {
+      if (g.up) continue;
+      for (const e of g.L) {
+        if (!P.has(e.k)) continue;
+        const it = sbItem(e); if (!it) continue;
+        if (g.ring) { if (!rings.includes(it)) { if (rings.length < RING_SLOTS) wearRing(it); else addToInventory(it, true); } ringsFound = true; continue; }
+        if (!inventory.includes(it)) addToInventory(it, true);
+        got.push(it);
+      }
+    }
+    // a gun comes as the trader sells it, loaded, and the trader's one is then sold
+    if (P.has('magnum')) { magAmmo = MAG_CAP; magSpare = sbAmmoOf('magnum'); TRADER_STOCK.gun = 0; }   // (the spare rounds you chose: `sbAmmo`)
+    if (P.has('shotgun')) { sgCh = [1, 1]; sgSpare = sbAmmoOf('shotgun'); TRADER_STOCK.shotgun = 0; }   // (two in the barrels and six spare — 2026-12-13, the owner)
+    if (P.has('oldring')) TRADER_STOCK.ring = 0;
+    // the artifacts the pack has no room for, set in weapons (quietly, as a checkpoint sets them back: `flameRestoreTick`)
+    let setIn = sbNeeds(P).setIn;
+    if (setIn > 0) {
+      const arts = [whaleArtItem, flameArtItem, seaArtItem].filter((a) => a && inventory.includes(a));
+      const ws = got.filter((it) => it.viewmodel && isArtWeapon(it) && !it.artifact && !it.ring).reverse();   // (the heavier ones first: the end of the list)
+      ws.sort((x, y) => (x.gun ? 1 : 0) - (y.gun ? 1 : 0));                                                 // (a blade before a gun)
+      for (const a of arts) {
+        if (setIn <= 0) break;
+        const wpn = ws.shift(); if (!wpn) break;
+        inventory.splice(inventory.indexOf(a), 1); clearSlot(a); wpn.artifact = a; a.on = wpn; setIn--;
+        const gi = got.indexOf(a); if (gi >= 0) got.splice(gi, 1);
+      }
+      try { artWarm(); } catch (e) { /* */ }
+      if (seaArtItem && seaArtItem.on) try { seaWarm(); } catch (e) { /* */ }
+    }
+  } finally { statHush = false; sfxHush = was; }
+  if (rings.includes(oldRingItem) && oldRingItem.onWear) try { oldRingItem.onWear(); } catch (e) { /* */ }
+  // what fights goes in the strip, as dev mode puts it there (`devGrantWeapons`)
+  const fight = got.filter((it) => it.viewmodel && slotOf(it) >= 0);
+  const H = hotbarN();
+  for (let i = 0; i < H && fight.length; i++) {
+    if (fight.includes(packSlots[i])) { fight.splice(fight.indexOf(packSlots[i]), 1); continue; }
+    const it = fight.find((f) => slotOf(f) >= H); if (!it) break;
+    const from = slotOf(it); packSlots[from] = packSlots[i]; packSlots[i] = it; fight.splice(fight.indexOf(it), 1);
+  }
+  if (P.has('mace')) bwSoon('assets/bone-mace.glb');
+  renderRings(); renderHotbar(); renderPack(); refreshUI();
+  window.__sbGranted = { items: got.length, rings: rings.length, invMax: INV_MAX, ringSlots: RING_SLOTS, jumpUp };
+}
+// ---- its menu
+const sbEl = document.getElementById('sandbox'), sbBtn = overlay.querySelector('.sandbox');
+/* (PICTURES, AND WHAT EACH IS ON A CLICK — 2026-12-13, the owner: "HAVE THE SANDBOX MODE SHOW IMAGES OF THE ITEMS THEN WHEN CLICKED IT
+ * GIVES YOU THE DESCRIPTION". Each thing is a tile with the pack's own picture of it (`itemIcon`, the scan through the icon lens; its
+ * drawing while the scan is still coming, and asked again until it lands — `heldFilesSoon` sends for the models); a click picks it or
+ * puts it back AND shows it large on the right with the game's own words for it (`desc`, the upgrades' from the shop's rows).) */
+const sbIconOf = (it) => { let u = ''; try { u = itemIcon(it) || ''; } catch (e) { u = ''; } if (!u && typeof it.icon === 'string') u = it.icon; else if (!u && it.icon && it.icon.toDataURL) u = it.icon.toDataURL(); return u; };
+let sbIconT = 0;
+function sbOpen() {
+  if (introStarted || !sbEl) return;
+  const box = sbEl.querySelector('.sb-groups'); box.textContent = '';
+  const want = new Set(), all = [];   // (nothing ticked when it opens, whatever was picked last time — 2026-12-13, the owner)
+  sbAmmo = { ...SB_AMMO_DEF };        // (and the ammo back to six each)
+  for (const g of sbCatalog()) {
+    const d = document.createElement('div'); d.className = 'sb-group';
+    const h = document.createElement('h3'); h.textContent = g.h; d.appendChild(h);
+    const T = document.createElement('div'); T.className = 'sb-tiles'; d.appendChild(T);
+    for (const e of g.L) {
+      const it = sbItem(e); if (!it) continue;
+      all.push(it);
+      const t = document.createElement('div'); t.className = 'sb-tile' + (want.has(e.k) ? ' sel' : ''); t.dataset.k = e.k;
+      const im = document.createElement('img'); im.alt = ''; im.draggable = false; const u = sbIconOf(it); if (u) im.src = u;
+      const nm = document.createElement('span'); nm.textContent = g.up ? e.name : it.name;
+      const tk = document.createElement('span'); tk.className = 'tick'; tk.textContent = '\u2713';
+      const bx = document.createElement('span'); bx.className = 'sb-box'; bx.appendChild(im);   // (the picture in its drawn box: the pack's marker, `index.html`)
+      t.append(tk, bx, nm);
+      t._sb = { it, e, g };
+      t.addEventListener('click', () => { t.classList.toggle('sel'); sbDescribe(t); sbCount(); });
+      T.appendChild(t);
+    }
+    box.appendChild(d);
+  }
+  try { heldFilesSoon(all); } catch (e) { /* */ }
+  /* (and Brutus's war hammer's own picture: it is made from the strong knight's file once that is parsed, which only a save holding it
+   * or his court asked for — at the title its tile kept the drawing, the one tile in 24 never scanned. 2026-12-13, the owner: "double
+   * check the strong knights hammer icon is its actual model") */
+  try { stkHammerEnsure(); } catch (e) { /* */ }
+  let note = sbEl.querySelector('.sb-note');
+  if (!note) { note = document.createElement('p'); note.className = 'sb-note'; note.style.cssText = 'text-align:center;margin:0.6rem 0 0;font-size:1rem;opacity:0.8'; sbEl.querySelector('.sb-opts').before(note); }
+  sbEl.hidden = false; sbCount();
+  sbDescribe(box.querySelector('.sb-tile'));
+  // the pictures whose scans had not landed, asked for again until they have
+  clearInterval(sbIconT);
+  sbIconT = setInterval(() => {
+    if (sbEl.hidden) { clearInterval(sbIconT); return; }
+    let left = 0;
+    for (const t of sbEl.querySelectorAll('.sb-tile')) {
+      const im = t.querySelector('img'); if (im.dataset.scan) continue;
+      let u = ''; try { u = itemIcon(t._sb.it) || ''; } catch (e) { u = ''; }
+      if (u) { im.src = u; im.dataset.scan = '1'; if (t.classList.contains('look')) sbDescribe(t); } else if (!t._sb.g.up && (t._sb.it.iconModel || t._sb.it.inspectModel)) left++;
+      else im.dataset.scan = '1';
+    }
+    if (!left) clearInterval(sbIconT);
+  }, 500);
+}
+function sbDescribe(t) {
+  if (!t) return;
+  for (const o of sbEl.querySelectorAll('.sb-tile.look')) o.classList.remove('look');
+  t.classList.add('look');
+  const { it, e, g } = t._sb, D = sbEl.querySelector('.sb-desc');
+  const big = D.querySelector('.sb-dimg'); big.textContent = ''; const src = t.querySelector('img').src; if (src) { const im = document.createElement('img'); im.src = src; big.appendChild(im); }
+  D.querySelector('h4').textContent = g.up ? e.name : it.name;
+  D.querySelector('p').textContent = (g.up ? e.desc : it.desc) || '';
+  D.querySelector('.sb-dstate').textContent = t.classList.contains('sel') ? '' : 'Click to start with it';   // (no "Starting with it" — 2026-12-14, the owner: "take out that text"; the tile's own mark says it)
+  sbAmmoRow(e.k in SB_AMMO_DEF && t.classList.contains('sel') ? e.k : null);
+}
+// the gun's ammo, under its words while it is picked: a slider, 0 to 30 spare rounds
+function sbAmmoRow(k) {
+  const D = sbEl.querySelector('.sb-desc'); let R = D.querySelector('.sb-ammo');
+  if (!R) {
+    R = document.createElement('div'); R.className = 'sb-ammo';
+    const lb = document.createElement('label'), n = document.createElement('b'), r = document.createElement('input');
+    r.type = 'range'; r.min = '0'; r.max = String(SB_AMMO_MAX); r.step = '1';
+    lb.append(document.createElement('span'), n); R.append(lb, r); D.appendChild(R);
+    r.addEventListener('input', () => { const kk = R.dataset.k; if (!kk) return; sbAmmo[kk] = +r.value; n.textContent = String(sbAmmoOf(kk)); });
+    r.addEventListener('click', (ev) => ev.stopPropagation());
+  }
+  R.hidden = !k; if (!k) { R.dataset.k = ''; return; }
+  R.dataset.k = k;
+  R.querySelector('span').textContent = 'Ammo';   // ("Ammo", not "spare rounds" — 2026-12-13, the owner)
+  R.querySelector('input').value = String(sbAmmoOf(k)); R.querySelector('b').textContent = String(sbAmmoOf(k));
+}
+function sbChosen() { return [...sbEl.querySelectorAll('.sb-tile.sel')].map((t) => t.dataset.k); }
+function sbCount() {
+  const N = sbNeeds(new Set(sbChosen())), note = sbEl.querySelector('.sb-note'), go = sbEl.querySelector('.sb-go'), over = N.n > N.cap;
+  note.textContent = over ? `Too many for the pack: ${N.n} of ${N.cap} slots — take off a few, or pick the Bigger Pack`
+    : `Pack: ${N.n} of ${N.cap} slots` + (N.setIn ? ` (${N.setIn === 1 ? 'one artifact' : N.setIn + ' artifacts'} set in a weapon to fit)` : '');
+  note.style.color = over ? '#e08a7a' : '';
+  go.disabled = over; go.style.opacity = over ? '0.4' : '';
+}
+function sbClose() { if (sbEl) sbEl.hidden = true; }
+function sbClear() { sbPicks = null; sbAmmo = { ...SB_AMMO_DEF }; try { sessionStorage.removeItem(SB_KEY); sessionStorage.removeItem(SB_AMMO_KEY); } catch (e) { /* */ } }
+if (sbEl) {
+  const sbAllTo = (on) => { for (const t of sbEl.querySelectorAll('.sb-tile')) t.classList.toggle('sel', on); sbDescribe(sbEl.querySelector('.sb-tile.look')); sbCount(); };
+  sbEl.querySelector('.sb-all').addEventListener('click', () => sbAllTo(true));
+  sbEl.querySelector('.sb-none').addEventListener('click', () => sbAllTo(false));
+  sbEl.querySelector('.sb-back').addEventListener('click', sbClose);
+  sbEl.querySelector('.sb-go').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const P = sbChosen(), N = sbNeeds(new Set(P)); if (N.n > N.cap) return;
+    sbPicks = P; try { sessionStorage.setItem(SB_KEY, JSON.stringify(P)); sessionStorage.setItem(SB_AMMO_KEY, JSON.stringify(sbAmmo)); } catch (er) { /* */ }
+    sbClose(); if (sbBtn) sbBtn.hidden = true;
+    beginGame();
+  });
+  sbEl.addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.stopPropagation(); sbEl.classList.remove('asking'); sbClose(); } });
+}
+/* (asked first — 2026-12-13, the owner: "when you click sandbox mode make it say 'sandbox mode will reveal all in game items and let
+ * you choose which to start with; would you like to proceed?' then have yes or no". Yes opens the list, No goes back to the title.) */
+function sbAsk() {
+  if (introStarted || !sbEl) return;
+  sbEl.classList.add('asking'); sbEl.hidden = false;
+  const y = sbEl.querySelector('.sb-yes'); if (y) y.focus();
+}
+if (sbEl) {
+  const y = sbEl.querySelector('.sb-yes'), n = sbEl.querySelector('.sb-no');
+  if (y) y.addEventListener('click', (e) => { e.stopPropagation(); sbEl.classList.remove('asking'); sbOpen(); });
+  if (n) n.addEventListener('click', (e) => { e.stopPropagation(); sbEl.classList.remove('asking'); sbClose(); });
+}
+if (sbBtn) sbBtn.addEventListener('click', (e) => { e.stopPropagation(); sbAsk(); });
+/* "ENTER TO SKIP" (2026-12-13, the owner: "have a small text in bottom right that says "enter to skip" on skippable cutscenes have it
+ * fade in a little bit into the cutscene"). Every cutscene Enter skips, asked as its own skip asks it — the call at the desk (`IC`),
+ * the intro (`introSkipOn`), the crossing by boat (`rowCut`, any key), the whale's farewell once it may be left (`wbFareCut.cue.cut`),
+ * the Demigod's descent (`KING.skipKey`) — and the words come up `SKIP_HINT_IN` s into it, gone the moment it ends or is skipped.
+ * Its own clock, not the frame loop's: the intro and the call hold the world's loop quiet. */
+const SKIP_HINT_IN = 2.0;
+/* (EACH CUTSCENE FADES IT IN OF ITS OWN — the owner, the same day: "ENTER TO SKIP SHOULD FADE IN NOT BE THERE INSTANTLY MAKE IT SMALLER
+ * TOO": the call runs straight into the intro, both skippable, and the words stood on from the one into the other — the intro
+ * opened with them already there. `skipHintWant` names the scene; a new name drops them at once and they come up again
+ * `SKIP_HINT_IN` s into it, over 2.2 s, smaller.) */
+let skipHintScene = '';
+const skipHintEl = document.getElementById('skiphint');
+let skipHintSince = 0;
+function skipHintWant() {
+  if (menuOpen) return '';
+  if (typeof IC !== 'undefined' && IC.on && !IC.ended && IC.skipKey) return 'call';
+  if (introSkipOn) return 'intro';
+  if (rowCut && !rowCut.skip) return 'row';
+  if (wbFareCut && wbFareCut.cue && wbFareCut.cue.cut && !wbFareCut.skip) return 'whale';
+  if (KING.mode === 'descend' && KING.u && KING.skipKey) return 'king';
+  return '';
+}
+function skipHintTick() {
+  if (!skipHintEl) return;
+  let want = ''; try { want = skipHintWant() || ''; } catch (e) { want = ''; }
+  const now = performance.now();
+  if (want !== skipHintScene) {   // (another scene, or none: gone at once, no fade out across the cut)
+    skipHintScene = want; skipHintSince = want ? now : 0;
+    if (skipHintEl.classList.contains('on')) { skipHintEl.classList.add('cut'); skipHintEl.classList.remove('on'); void skipHintEl.offsetWidth; skipHintEl.classList.remove('cut'); }
+  }
+  const on = !!want && now - skipHintSince > SKIP_HINT_IN * 1000;
+  if (skipHintEl.classList.contains('on') !== on) skipHintEl.classList.toggle('on', on);
+}
+setInterval(skipHintTick, 100);
 function reloadInto(mode) {
   leavingOnPurpose = true;
   try {
@@ -16517,6 +16806,58 @@ function dropItem(item, jitter = 0) {
  * crosshair meets within arm's reach, else the ground in front of you. */
 const _dropRay = new THREE.Raycaster();
 const _dropPt = new THREE.Vector3();
+/* THE SAND WALL'S FOOT IS GROUND (2026-12-13, the owner, a still of a gun kill's piece half sunk in it: "make sure things arent
+ * clipping through where the sandwall blends to the beach"). The wall rises out of the beach on a 5.5 m slope (`makeCliff`'s talus:
+ * flat for most of it, 0.55 m at the face's foot) and then the face — and `groundUnder`, which the blood, the gibs, every thrown and
+ * dropped thing and the Jolt sand under the bodies (`jbsSandAt`) all stand on, knew only the flat sand there: anything knocked past
+ * the line the creatures keep to sank into the slope. This is the drawn tile's own surface under (x, z), worked out the way
+ * `makeCliff` lofts it — the same 22 rows, the same 2 m columns (the tile recentres by whole `CLIFF_PERIOD`s and its runnels and
+ * lumps repeat in it, so world z reads it right, as `cliffLipX` does), each column's row points lerped to z and the highest
+ * stretch of the section over x taken (the face is near upright: that is the wall's height, so a body thrown at it meets it). Not
+ * where the wall is not drawn: in rooms and castles, past the headland, and where a place is cut through it (the drain, the
+ * pavilion, the wreck, the gully up to the house: `cliffToeClear`; the castles' own mask: `fortMaskAt`). */
+let cliffToeKeep = null;
+function cliffToeClear(z) {
+  if (!cliffToeKeep) {
+    /* (NOT the well — 2026-12-13: nothing cuts the wall there; rayed beside it the drawn slope stood 0.2-0.4 m over the ground this
+     * left it, and the well man sank into it: `tools/wellslope.js`) */
+    try { cliffToeKeep = [[DRAIN_Z, 4.5], [MUSH_Z, 9], [SHIP_Z, SN.HALF + 4], [ELV_GAP_Z, 9]]; } catch (e) { return false; }
+  }
+  for (const [kz, r] of cliffToeKeep) if (Math.abs(z - kz) < r) return false;
+  return true;
+}
+const _ctR = 22, _ctX = new Float32Array(23), _ctY = new Float32Array(23);
+function cliffToeCol(zc, X, Y, w, first) {
+  const k = (2 * Math.PI) / CLIFF_PERIOD, L = THREE.MathUtils.lerp, cl = THREE.MathUtils.clamp;
+  const gr = 0.50 * Math.sin(zc * k) + 0.28 * Math.sin(zc * k * 3 + 1.7) + 0.16 * Math.sin(zc * k * 5 + 3.9) + 0.09 * Math.sin(zc * k * 7 + 5.1);
+  const lump = 0.6 * Math.sin(zc * k * 2 + 2.3) + 0.3 * Math.sin(zc * k + 1.1), wob = Math.sin(zc * k * 2 + 0.6);
+  for (let i = 0; i <= _ctR; i++) {
+    const u = i / _ctR; let cx, cy;
+    if (u < 0.22) { const t = u / 0.22; cx = L(CLIFF_X - 5.5, CLIFF_X - 0.25, t); cy = -0.12 + 0.67 * t * t * t; }
+    else if (u < 0.62) { const t = (u - 0.22) / 0.40; cx = L(CLIFF_X - 0.25, CLIFF_X - 0.55, t); cy = L(0.55, CLIFF_H, t); }
+    else { const t = (u - 0.62) / 0.38; cx = L(CLIFF_X - 0.55, CLIFF_X + 30.0, t * t); cy = L(CLIFF_H, CLIFF_H + 0.9, t); }
+    const fm = cl((u - 0.15) / 0.2, 0, 1) * cl((0.68 - u) / 0.15, 0, 1);
+    cx += (gr * 0.85 + Math.abs(gr) * 0.45) * fm + lump * 0.45 * (u > 0.2 ? 1 : u / 0.2);
+    cy += wob * 0.16 * fm - gr * 0.12 * fm;
+    if (first) { X[i] = cx * w; Y[i] = cy * w; } else { X[i] += cx * w; Y[i] += cy * w; }
+  }
+}
+// the wall's surface under (x, z), or -Infinity where it is not (seaward of its toe, or not drawn). The face leans out a little at
+// its top (the lip 0.3 m seaward of its foot): under the lip, a thing asking from below (`atY`) gets the slope under it, not the top.
+function cliffToeAt(x, z, atY) {
+  if (x < CLIFF_X - 5.6 || window.__cliffToeOff || typeof cliff === 'undefined' || !cliff || !cliff.visible || inRoom() || bwInCastle() || !cliffToeClear(z) || fortMaskAt(x, z)) return -Infinity;
+  const z0 = Math.floor(z / 2) * 2, f = (z - z0) / 2;
+  cliffToeCol(z0, _ctX, _ctY, 1 - f, true); cliffToeCol(z0 + 2, _ctX, _ctY, f, false);
+  let best = -Infinity, low = Infinity;
+  for (let i = 0; i < _ctR; i++) {
+    const xa = _ctX[i], xb = _ctX[i + 1], lo = Math.min(xa, xb), hi = Math.max(xa, xb);
+    if (x < lo || x > hi) continue;
+    const y = hi - lo < 1e-6 ? Math.max(_ctY[i], _ctY[i + 1]) : _ctY[i] + (_ctY[i + 1] - _ctY[i]) * (x - xa) / (xb - xa);
+    if (atY !== undefined && y > atY + 0.5) { if (y < low) low = y; continue; }
+    if (y > best) best = y;
+  }
+  return best > -Infinity ? best : low < Infinity ? low : best;
+}
 function groundUnder(x, z, atY) {
   /* AND IT IS NOT ALWAYS THE BEACH. `bunkerFloorAt` is this game's general
    * "what is the floor here" — the bunker, the hall, the dojo and the
@@ -16532,6 +16873,7 @@ function groundUnder(x, z, atY) {
   if (elvLand && !inRoom() && atY !== undefined) { const f = elvLandFloorAt(x, z, atY, 0.1); if (f !== null) return f; }
   let y = driftAt(x, z);                       // the banks are terrain
   if (!inRoom()) { const m = sandMoundAt(x, z), b = wbBermAt(x, z); if (m > y) y = m; if (b > y) y = b; }
+  if (x > CLIFF_X - 5.6) { const c = cliffToeAt(x, z, atY); if (c > y) y = c; }   // (the sand wall's foot and face: `cliffToeAt`)
   const deck = dockDeckAt(x, z);
   if (deck !== null && deck > y) y = deck;     // and the boards are a floor
   const rk = rockGroundAt(x, z, y + 0.6);
@@ -20127,6 +20469,9 @@ function updateGlint(dt) {
   // and when the whole edge is out of shot, light the first part of the
   // tool below it that is not — it is still on the steel, and it is where
   // the eye is, which is the job
+  /* (but not on a haft that is WOOD — `glintHead`, the strong knight's hammer, 2026-12-12, "the glint is also wrong": its overhead is
+   * held with the head above the frame, and the light walked down onto the handle. Its light stays on the head, out of shot with it.) */
+  if (!placed && equipped && equipped.glintHead) { tipGlint.position.copy(_glintP); placed = true; }
   if (!placed) {
     toolMount.getWorldPosition(_glintC);
     for (let k = 1; k <= 6 && !placed; k++) {
@@ -20915,7 +21260,7 @@ function makeHammerIcon() {
   return c.toDataURL();
 }
 const hammerItem = {
-  id: 'stkHammer', name: "The Strong Knight's Hammer", desc: 'His maul, out of his dead hand. The mace\'s weight and swing, and it breaks what it meets.', icon: makeHammerIcon(),
+  id: 'stkHammer', name: "Brutus's War Hammer", desc: 'His maul, out of his dead hand. The mace\'s weight and swing, and it breaks what it meets.', icon: makeHammerIcon(),
   onDig: true, viewmodel: hammerVM, inspectModel: hammerInspect, iconModel: hammerIcon, iconV: 3, iconRot: { rotX: -0.35, rotY: 1.2, flip: true },   /* (flip: the head top right — 2026-12-12, "make the head of the hammer be top right corner in the icon") */
   lip: HAMMER_LIP, gripY: HAMMER_GRIP_Y, gripModel: hammerModel,
   /* (slower than the mace — 2026-12-12, "have the hammer swing a little slower and heavier": the whole swing 1.5 → 1.8 of a spade's, the
@@ -20927,7 +21272,7 @@ const hammerItem = {
    * creature's hit-confirm scales by (`weaponHeft`, the mace's 1.4); `impactK` is the mace's own landing — the stop, the shake, the
    * lens, the dip, the kick in the arms — times that (`hammerImpact` adds its own on top); `waveK` the slam's ring wider and
    * sooner (`maceShockwave`). */
-  noLean: true, arcK: 1.45, slamArcK: 1.12, heft: 2.4, impactK: 1.6, waveK: 1.6, reachK: 1.12,
+  noLean: true, glintHead: true, arcK: 1.45, cockK: 0.62, slamArcK: 0.72, slamLiftK: 2.4, heft: 2.4, impactK: 1.6, waveK: 1.6, reachK: 1.12,
   use: () => toggleEquip(hammerItem),
 };
 // a few steps past the drain (DRAIN_X / DRAIN_Z are declared much further
@@ -23155,7 +23500,7 @@ function maceSlamTrack(out, p, W, P) {
      * in so it hangs and then drops */
     const st = (p - W) / (S - W);
     for (let i = 0; i < 6; i++) _maceA[i] = _poseA[i];
-    const lk = 0.12 * ((equipped && equipped.slamArcK) || 1) ** 2;
+    const lk = 0.12 * ((equipped && equipped.slamLiftK) || ((equipped && equipped.slamArcK) || 1) ** 2);   /* (the hammer's: held lower for the glint, flung back further as it goes — `slamLiftK`) */
     if (st < 0.22) { const k = Math.sin((st / 0.22) * Math.PI * 0.5); poseMix(out, _poseA, _poseA, 0); out[0] += lk * k; out[1] += 0.03 * k; return out; }
     const u = (st - 0.22) / 0.78; _maceA[0] += lk; _maceA[1] += 0.03;
     return poseMix(out, _maceA, _maceL, u * u * u * (0.4 + 0.6 * u));
@@ -23246,7 +23591,13 @@ function maceCrush(out, which, P, d) {
    * out of the frame for the whole charge, so the glint (`updateGlint`, which walks the lip and then the haft for the first point in
    * shot) sat on the handle. Now only the roll — the turn about the vertical — is widened, a little behind (the head kept in shot for
    * the glint) and the most on the way out: one plane, one turn.) */
-  if (ak !== 1 && which !== 1) { const M = MACE_MK[k]; out[3] = M[3] + (out[3] - M[3]) * (which === 0 ? 1 + (ak - 1) * 0.3 : ak); }
+  if (ak !== 1 && which === 2) { const M = MACE_MK[k]; out[3] = M[3] + (out[3] - M[3]) * ak; }
+  /* (and the hammer's cock drawn in toward the blow, `cockK`: held a hand's breadth off the butt its head is 1.6 times the mace's
+   * from the hand, and on the mace's cock it sat off the top right of the frame through the whole charge (measured 1.53, 1.48
+   * on the screen) — so the charge's glint, which wants a point of the head in shot, lit nothing of it. Drawn in, the head is
+   * held at the frame's corner, in shot; the swing still goes out wide on the far side.) */
+  const ck = equipped && equipped.cockK;
+  if (ck && which === 0) { const M = MACE_MK[k]; for (let i = 0; i < 6; i++) out[i] = M[i] + (out[i] - M[i]) * ck; }
   return out;
 }
 /* THE MACE IS NOT PUT BACK; IT SWINGS BACK (2026-11-16, the owner: "you didn't even change anything with the mace … when you
@@ -24105,7 +24456,7 @@ function pbBoxes(T) {
   const by = new Map(), n = T.length / 9;
   for (let i = 0; i < n; i++) { const bn = T.bones ? T.bones[i] : null; let L = by.get(bn); if (!L) by.set(bn, L = []); L.push(i); }
   const F = new Float32Array(T.length), B = []; let o = 0;
-  for (const L of by.values()) for (let c = 0; c < L.length; c += 96) {
+  for (const [bn, L] of by) for (let c = 0; c < L.length; c += 96) {
     const k0 = o; let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let j = c; j < Math.min(L.length, c + 96); j++) {
       const s9 = L[j] * 9;
@@ -24115,13 +24466,14 @@ function pbBoxes(T) {
       }
       o += 9;
     }
-    B.push({ k0, k1: o, x0, y0, z0, x1, y1, z1 });
+    B.push({ k0, k1: o, x0, y0, z0, x1, y1, z1, bone: bn });
   }
   return (T.boxes = { F, B });
 }
 // the nearest face of the boxes' a line from O meets within len, or -1; `grow` widens the boxes (the early turn-away)
+let pbRayBone = null, projHitBone = null;   // (the bone whose faces the last line met: a round's wound — `gunPartOf`)
 function pbBoxRay(X, O, D, len, grow, faces) {
-  _pbRay.set(O, D); let best = -1;
+  _pbRay.set(O, D); let best = -1; pbRayBone = null;
   for (const b of X.B) {
     _pbBox.min.set(b.x0 - grow, b.y0 - grow, b.z0 - grow); _pbBox.max.set(b.x1 + grow, b.y1 + grow, b.z1 + grow);
     if (!_pbRay.intersectBox(_pbBox, _pbX)) continue;
@@ -24131,7 +24483,7 @@ function pbBoxRay(X, O, D, len, grow, faces) {
     for (let k = b.k0; k < b.k1; k += 9) {
       _cutA.set(F[k], F[k + 1], F[k + 2]); _cutB.set(F[k + 3], F[k + 4], F[k + 5]); _cutC.set(F[k + 6], F[k + 7], F[k + 8]);
       if (!_pbRay.intersectTriangle(_cutA, _cutB, _cutC, false, _pbX)) continue;
-      const t = _pbX.distanceTo(O); if (t <= len && (best < 0 || t < best)) best = t;
+      const t = _pbX.distanceTo(O); if (t <= len && (best < 0 || t < best)) { best = t; pbRayBone = b.bone; }
     }
   }
   return best;
@@ -24142,12 +24494,12 @@ function projBodyHit(u, O, D, len, rad) {
   const X = pbBoxes(T);
   if (pbBoxRay(X, O, D, len + rad, rad + 0.01, false) < 0) return null;
   _pbS.set(-D.z, 0, D.x); if (_pbS.lengthSq() < 1e-6) _pbS.set(1, 0, 0); _pbS.normalize(); _pbU.crossVectors(_pbS, D).normalize();
-  let best = null;
+  let best = null; projHitBone = null;
   for (const [a, b2] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
     if (rad <= 0 && (a || b2)) break;
     _pbO.copy(O).addScaledVector(_pbS, a * rad * 0.75).addScaledVector(_pbU, b2 * rad * 0.75);
     const t = pbBoxRay(X, _pbO, D, len, 0, true);
-    if (t >= 0 && (best === null || t < best)) best = t;
+    if (t >= 0 && (best === null || t < best)) { best = t; projHitBone = pbRayBone; }
   }
   return best;
 }
@@ -25661,6 +26013,7 @@ const bladeRate = (p, P) => {
   return equipped.recoverK * (katBack() ? 1.8 : 1) * (1 - 0.55 * P);
 };
 let vmLagX = 0, vmLagY = 0, vmPrevYaw = 0, vmPrevPitch = 0;
+const VM_GUN_LAG = 0.27;   // a gun's share of the turn's trail (a club's is 1): `updateViewmodel`
 let vmSpringY = 0, vmSpringV = 0;
 let vmNudgeP = 0, vmNudgeY = 0;   // a gun's own turn of the look this frame, which the follow-through must not trail (`gunNudge`)
 const _vmEuler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -26065,7 +26418,11 @@ function cullUnitModels() {
      * root-motion leap and dash (`dkRootMotion`), a rise, a shove — can stand on screen while that sphere is off it: the model hidden in
      * plain view. A second sphere round his hips bone, where the body is drawn (last frame's matrix), and hidden only if neither shows.) */
     if (!see) {
-      const hb = u.cullHips !== undefined ? u.cullHips : (u.cullHips = (() => { let f = null; m.traverse((o) => { if (!f && o.isBone && /Hips$/.test(o.name)) f = o; }); return f; })());
+      /* (and a rig whose hips are not called "Hips" — the well man's are `hip_016_12`, named in his ragdoll map — 2026-12-12, the
+       * owner: "the well guy jumped thrpugh the floor and dissapeared": his pounce draws his body metres off his origin, and with no
+       * hips found he had only the origin's sphere) */
+      const hn = u.kind.rag && u.kind.rag.Character1_Hips;
+      const hb = u.cullHips !== undefined ? u.cullHips : (u.cullHips = (() => { let f = null; m.traverse((o) => { if (!f && o.isBone && (/Hips$/.test(o.name) || o.name === hn)) f = o; }); return f; })());
       if (hb) { hb.getWorldPosition(_cuS.center); _cuS.radius = h * 0.9 + 1.2; see = _cuF.intersectsSphere(_cuS); }
     }
     m.visible = see;
@@ -26116,8 +26473,9 @@ function updateViewmodel(dt) {
    * 12 % (and it settles twice as fast), the idle clip held still. What is left is the recoil, which is the
    * gun's to have, and it springs back onto the sights. */
   const ads = adsSteady();
-  const bx = Math.sin(vmSway) * 0.010 * moveAmt * (1 - 0.92 * ads);
-  const by = Math.abs(Math.sin(vmSway)) * -0.014 * moveAmt * (1 - 0.92 * ads);
+  const bobK = magHeld() && !window.__vmGunLagOld ? 0.6 : 1;   // (a gun's walk bob, held tighter: `VM_GUN_LAG` below)
+  const bx = Math.sin(vmSway) * 0.010 * bobK * moveAmt * (1 - 0.92 * ads);
+  const by = Math.abs(Math.sin(vmSway)) * -0.014 * bobK * moveAmt * (1 - 0.92 * ads);
 
   // --- follow through: the tool trails the turn, then catches up ------
   _vmEuler.setFromQuaternion(camera.quaternion);
@@ -26132,12 +26490,17 @@ function updateViewmodel(dt) {
    * frame. A nudge made with `quiet` is taken back out here. */
   dPitch -= vmNudgeP; dYaw -= vmNudgeY; vmNudgeP = 0; vmNudgeY = 0;
   if (frozen()) { vmLagX = vmLagY = 0; }           // don't trail scripted camera moves
-  else { const hv = equipped && equipped.heavyVM ? 1.5 : 1; vmLagY += dYaw * 1.15 * hv * (1 - 0.88 * ads); vmLagX += dPitch * 1.15 * hv * (1 - 0.88 * ads); }
+  /* (A GUN IS HELD TIGHT — 2026-12-13, the owner: "make the gun move around less when looking around it should feel like a good shooter
+   * like call of duty". The trail of a turn is a club's: 1.15 of the turn, up to 17°, settling at 11 a second. A gun at the hip now
+   * trails a quarter of that, settles half again as fast and never past ~4° (`VM_GUN_LAG`); its walk bob is 0.6 of a blade's.) */
+  const gunK = magHeld() && !window.__vmGunLagOld ? VM_GUN_LAG : 1;
+  if (frozen()) { /* (above) */ }
+  else { const hv = equipped && equipped.heavyVM ? 1.5 : 1; vmLagY += dYaw * 1.15 * hv * gunK * (1 - 0.88 * ads); vmLagX += dPitch * 1.15 * hv * gunK * (1 - 0.88 * ads); }
   // (a heavy club trails your turns further and comes round after them slower: its weight in your wrists)
-  const settle = Math.min(1, (11 + 11 * ads) * (equipped && equipped.heavyVM ? 0.6 : 1) * dt);
+  const settle = Math.min(1, (11 + 11 * ads) * (equipped && equipped.heavyVM ? 0.6 : 1) * (gunK < 1 ? 1.5 : 1) * dt);
   vmLagY -= vmLagY * settle; vmLagX -= vmLagX * settle;
-  vmLagY = THREE.MathUtils.clamp(vmLagY, -0.30, 0.30);
-  vmLagX = THREE.MathUtils.clamp(vmLagX, -0.24, 0.24);
+  vmLagY = THREE.MathUtils.clamp(vmLagY, -0.30 * (gunK < 1 ? 0.25 : 1), 0.30 * (gunK < 1 ? 0.25 : 1));
+  vmLagX = THREE.MathUtils.clamp(vmLagX, -0.24 * (gunK < 1 ? 0.25 : 1), 0.24 * (gunK < 1 ? 0.25 : 1));
 
   // --- overlapping action: a damped spring carries landings and jumps --
   vmSpringV += (-150 * vmSpringY - 16 * vmSpringV) * dt;
@@ -27090,6 +27453,12 @@ function startExtraction() {
   inspectCamera.updateProjectionMatrix();
   inspectEl.classList.add('show');
   inspectEl.querySelector('.hint').textContent = 'Drawing haemolymph…  ·  click to skip';
+  /* (AND IN THE MIDDLE EVERY TIME — 2026-12-13, the owner, the jar sat on the right with no pack beside it: "after i inspect then drain a
+   * horshoe it should show up center screen". The draw opens the inspect view without `openInspect`, so it kept the last view's layout
+   * — an inspect from the pack is set off to the right of the sheet held aside (`inspectLayout`, `IV`) — and that thing's name and
+   * description. Laid out afresh here: nothing held aside, so centred.) */
+  for (const sel of ['.iname', '.idesc']) { const el = inspectEl.querySelector(sel); if (el) { el.textContent = ''; el.style.display = 'none'; } }
+  IV.cx = IV.cy = 0; IV.z = 1; inspectLayout();
   promptEl.classList.remove('show');
   crosshair.className = ''; crosshair.style.display = 'none';
   inspectReturnLock = locked;
@@ -27146,6 +27515,7 @@ function finishExtraction() {
   if (jarName) { jarName.textContent = 'Jar of blue blood'; jarName.style.display = ''; }
   inspectEl.querySelector('.hint').textContent =
     'Move the mouse to turn it · click to put it away';
+  inspectLayout();   // (its name over it now: laid out round that, centred as the draw was)
 }
 
 // ------------------------------------------------------------------
@@ -28713,7 +29083,7 @@ function updateGibs(dt) {
     g.life -= dt;
     // a gib may be a GROUP (the equipment case goes over as one piece), and
     // a group has no geometry to dispose of
-    if (g.life <= 0) { scene.remove(g.m); if (g.m.geometry && !g.m.geometry.userData.shared) g.m.geometry.dispose(); gibs.splice(i, 1); continue; }
+    if (g.life <= 0) { if (g.jb) { jphRemove(g.jb); g.jb = null; } scene.remove(g.m); if (g.m.geometry && !g.m.geometry.userData.shared) g.m.geometry.dispose(); gibs.splice(i, 1); continue; }
     /* A PIECE MAY BE HELD FOR A BEAT BEFORE IT LETS GO. The sandcastle
      * taught this: everything leaving on one frame is an explosion, and
      * things do not explode — they come apart top-down over a tenth of a
@@ -28741,6 +29111,7 @@ function updateGibs(dt) {
      * A crate gib carried `rest = crate.y`, so the deck crate's boards kept
      * deck height wherever they flew — the ones that cleared the edge hung
      * in the air beside the pier. The boards under it are a lookup. */
+    if ((g.jb || (g.confine === cpGibConfine && g.jolt !== false && !g.settled)) && !window.__cpGibJoltOff && cpGibJolt(g)) continue;   // (the cellar's pieces on Jolt)
     const deck = dockDeckAt(g.m.position.x, g.m.position.z);
     /* Half its own thickness, so it lies ON the sand. A board is a flat box
      * up to 0.36 long tumbling on all three axes, and resting its CENTRE on
@@ -30152,6 +30523,12 @@ function sfxPlankKnock(x, z, speed, small) {
 /* `quiet` is the RESTORE: a crate you broke an hour ago comes back broken,
  * and it must not come back EXPLODING — no bang, no shake, no boards in the
  * air, just the thing already open and whatever was in it on the sand. */
+// (a thrown crate's boards land on the floor under them, not at the height it broke — its glowstick's fall, `glowFalls`)
+function crateRestAt(c) {
+  if (!c.prop) return null;
+  const y0 = c.y + 0.3;
+  return (x, z) => { const f = groundUnder(x, z, y0); return Number.isFinite(f) ? f : 0; };
+}
 function breakCrate(c = crates[0], P = 1, quiet = false) {
   if (!c || c.broken) return;
   if (c.prop) { const p = c.group.position; c.x = p.x; c.y = p.y; c.z = p.z; c.prop.dead = true; c.prop.held = false; try { removeInteractable(c.group); } catch (e) { /* */ } }
@@ -30201,7 +30578,7 @@ function breakCrate(c = crates[0], P = 1, quiet = false) {
     m.position.set(c.x + lp.x * cy + lp.z * sy, c.y + lp.y, c.z - lp.x * sy + lp.z * cy);
     m.rotation.set(rot[0], rot[1] + (c.yaw || 0), rot[2], 'YXZ');
     scene.add(m);
-    gibs.push({ m, vel, spin, rest: c.y, life: 45, bleed: false, wait, small, onLand: knock });
+    gibs.push({ m, vel, spin, rest: c.y, restAt: crateRestAt(c), life: 45, bleed: false, wait, small, onLand: knock });
   };
   for (const p of c.parts) {
     // where this part is, and which way it faces relative to the blow
@@ -30262,7 +30639,7 @@ function breakCrate(c = crates[0], P = 1, quiet = false) {
     const sp = (3 + Math.random() * 4.5) * k, spread = 1.8;
     gibs.push({ m, vel: new THREE.Vector3(bx * sp + (Math.random() - 0.5) * spread, (1.6 + Math.random() * 2.6) * k, bz * sp + (Math.random() - 0.5) * spread),
       spin: new THREE.Vector3((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30),
-      rest: c.y, life: 30, bleed: false, small: true });
+      rest: c.y, restAt: crateRestAt(c), life: 30, bleed: false, small: true });
   }
   if (c.onBreak) c.onBreak(c);
 }
@@ -30273,12 +30650,34 @@ function breakCrate(c = crates[0], P = 1, quiet = false) {
  * whole reason it is the crate's and not a cache's now. You break a box open
  * in the dark and something in it is glowing; there is no shine to add and
  * nothing to miss, because the thing IS the light. */
+const glowFalls = [];
+function updateGlowFalls(dt) {
+  for (let i = glowFalls.length - 1; i >= 0; i--) {
+    const f = glowFalls[i], p = f.g.position;
+    f.vy -= 9.8 * dt; p.y += f.vy * dt; f.g.rotation.x += f.spin * dt;
+    if (p.y <= f.floor + 0.055) {
+      p.y = f.floor + 0.055;
+      if (!f.bounced && f.vy < -2.5) { f.bounced = true; f.vy *= -0.28; f.spin *= 0.4; sfxPlankKnock(p.x, p.z, 1.2, true); }
+      else { f.g.rotation.x = 0; glowFalls.splice(i, 1); }
+    }
+    f.g.updateMatrixWorld(true);
+    placeGroundGlow(f.g);
+  }
+}
 function dropGlowstick(c) {
   const g = makeGlowstick();
   /* (a crate can be thrown now, into the surf too — `crateLiftable`: its glowstick is washed up on the nearest dry sand, up the beach
    * toward the cliff, on the sand there, never left under the water out of reach) */
-  let gx = c.x, gz = c.z, gy = c.y;
+  let gx = c.x, gz = c.z, gy = c.y, fall = null;
   if (c.prop && submersionAt(gx, gz) > 0.02) { for (let k = 0; k < 80 && submersionAt(gx, gz) > 0.02; k++) gx += 0.25; gx += 0.4; gy = Math.max(0, groundUnder(gx, gz) || 0); }
+  /* AND IT FALLS (2026-12-13, the owner: "after i through the crate high up the glowstick should fall to the ground"). A thrown crate
+   * breaks where it is — against the cliff three metres up, say — and the light was set down at the crate's own height, hanging in the
+   * air. It drops now from there to the floor under it (`glowFalls`): the beach's two walls if it is the beach, a room's own floor if not. */
+  if (c.prop) {
+    if (!inRoom() && !elvLand) { const fx = gx > CLIFF_BLOCK_X - 0.4 ? cliffFaceX(gy, gz) : null; gx = THREE.MathUtils.clamp(gx, WADE_X + 0.4, fx === null ? CLIFF_BLOCK_X - 0.4 : Math.max(CLIFF_BLOCK_X - 0.4, fx - 0.4)); }
+    const fl = groundUnder(gx, gz, gy + 0.3), floor = Number.isFinite(fl) ? fl : 0;
+    if (gy > floor + 0.04) fall = { floor, vy: 0, bounced: false }; else gy = floor;
+  }
   g.position.set(gx + (Math.random() - 0.5) * 0.22, gy + 0.055, gz + (Math.random() - 0.5) * 0.22);
   g.rotation.set(0, Math.random() * Math.PI * 2, 0);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6),
@@ -30289,10 +30688,12 @@ function dropGlowstick(c) {
   g.updateMatrixWorld(true);
   placeGroundGlow(g);
   addItemShine(g, { ...DROP_SHINE, height: 0.3 });
+  if (fall) { fall.g = g; fall.spin = (Math.random() - 0.5) * 9; g.rotation.x = Math.random() * 6; glowFalls.push(fall); }
   addInteractable(g, 'Take the glowstick', 'inventory', {
     gives: glowstickItem,
     onActivate: () => {
       sfxGlassPick();
+      { const fi = glowFalls.findIndex((f) => f.g === g); if (fi >= 0) glowFalls.splice(fi, 1); }
       scene.remove(g);
       removeInteractable(g);
       placeGroundGlow(null);                 // the held light takes over
@@ -31547,11 +31948,21 @@ bwGlb('assets/fang.glb', (gltf) => {
   // METALNESS IS A TRAP, and a pale tooth at night wants a little of its own map back
   mat.metalness = 0; mat.roughness = 0.55;
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0x8e8170); }   // a pale tooth, lifted hard enough to read on night sand
+  /* (AND ITS MAP A PLAIN CANVAS — 2026-12-13, the owner: "model of the fang is showing up black in the pack". Its map (512 px) was
+   * an ImageBitmap that the release (`imgRel`) swaps 20 s after its upload for a half copy made in a worker — and the pack's renderer,
+   * another context, uploads whatever is there when it first draws the tooth; the tooth's colour AND its glow are that one map, so a
+   * map that does not take there is a black tooth. Not reproduced headless
+   * or in the pane (both read it at a mean of 92 — `tools/fangpv.js`, `tools/fangicon.js`); a canvas is what every context takes,
+   * the way `bwCapTextures` keeps the big ones. And a new icon (`iconV`), so a black one kept from before is drawn again.) */
+  { const t = mat.map, im = t && t.image;
+    if (im && typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap && im.width) {
+      try { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); t.image = c; t.needsUpdate = true; try { im.close(); } catch (e) { /* */ } } catch (e) { /* kept as it is */ }
+    } }
   fangModel.add(new THREE.Mesh(geo, mat));
   for (const w of fangWorlds.splice(0)) w.add(fangModel.clone(true));
 });
 const fangItem = {
-  id: 'fang', name: 'Mutant Fang', desc: 'Pulled from something that is not an animal', icon: makeFangIcon(), count: 0, clickInspect: true,
+  id: 'fang', iconV: 2, name: 'Mutant Fang', desc: 'Pulled from something that is not an animal', icon: makeFangIcon(), count: 0, clickInspect: true,
   use: () => toggleEquip(fangItem),
 };
 holdable(fangItem, fangModel, { scale: 1.2, pos: [0, -0.02, 0.02], rot: [0.4, 0.5, 1.1] });
@@ -33188,7 +33599,7 @@ function showDialogNode(id) {
   if (dialogScript === FISHERMAN_SCRIPT && !node.speaker) { const tx = typeof node.text === 'function' ? node.text() : node.text; if (tx && tx.trim() && !/^\*[^*]*\*$/.test(tx.trim())) fisherVox(); }
   if (dialogScript === SKRIM_NPC.script && !node.speaker && SKRIM.u) { const tx = typeof node.text === 'function' ? node.text() : node.text; if (tx && tx.trim() && !/^\*[^*]*\*$/.test(tx.trim())) skrimVox('talk'); }
   clearTimeout(dialogEndTimer);
-  dialogChoicesEl.innerHTML = '';
+  dialogChoicesEl.innerHTML = ''; dialogSel = -1;
   dialogCanDismiss = false; dialogNextId = null;
   dialogLineN++;
   /* A LINE MAY BE SOMEBODY ELSE'S: the reunion in the dock house has the fish
@@ -33250,6 +33661,21 @@ function showDialogNode(id) {
  * card, the script to walk and the sprite the camera pushes in on; leaving
  * it out is still Bradly, because everything that called this already
  * assumed him. */
+let dialogSel = -1;   // the choice marked (`.choice.sel`), from the keys or the mouse
+/* (ONE MARK, THE MOUSE'S OR THE KEYS' — 2026-12-13, the owner: "make clicking or using ws override eachother when choosing dialog you can
+ * have both on there and not know which is really selected when the mouse is hovering over it". The hover no longer draws anything of
+ * its own (`index.html`): the mouse MOVING over a choice moves the one mark there, W/S move it from wherever it is, and whichever
+ * you touched last is the one lit and the one Enter says. A mouse resting still never takes it back from the keys.) */
+function dialogMark(i) {
+  const bs = [...dialogChoicesEl.querySelectorAll('button.choice')];
+  dialogSel = i >= 0 && i < bs.length ? i : -1;
+  bs.forEach((b, k) => b.classList.toggle('sel', k === dialogSel));
+}
+dialogChoicesEl.addEventListener('mousemove', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('button.choice') : null; if (!b) return;
+  const i = [...dialogChoicesEl.querySelectorAll('button.choice')].indexOf(b);
+  if (i >= 0 && i !== dialogSel) dialogMark(i);
+});
 function startDialog(id, npc = null) {
   if (dialogOpen || ended || !introDone) return;
   dialogOpen = true;
@@ -33389,6 +33815,8 @@ function updateDialogCam(dt) {
   }
 }
 
+// (the probes: what each part of the lens's want is, `updateDialogCam`)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { jumpS: (v, base) => { if (base !== undefined) { camBaseY = base; vy = 0; onGround = true; catAirT = 0; catLastFloor = base - playerEye(); } if (v !== undefined && v !== null) { vy = v; onGround = false; } return { vy, onGround, base: camBaseY, groundY, inCat, catWalk: !!catWalk }; }, catFloorS: (x, z, feet, up) => catFloorSmooth(x, z, feet, up), catDrawnRoofS: (x, z, lo, hi) => keepDrawnRoof(x, z, lo, hi, CAT_SITE), KICK_POGO, inspectFromPack, ivS: () => ({ cx: Math.round(IV.cx), cy: Math.round(IV.cy), z: +IV.z.toFixed(2), back: inspectBackToPack, inspecting, extracting, ph: !!(ph.ready && ph.mode === 'held'), name: (inspectEl.querySelector('.iname') || {}).textContent || '', nameShown: ((inspectEl.querySelector('.iname') || {}).style || {}).display !== 'none', W: window.innerWidth }), gunHitS: (u, dmg, P = 0.5) => { gunRound = true; try { return hurtMutant(u, dmg, P); } finally { gunRound = false; } }, MAG_DMG, SG_PELLET_DMG, SG_PELLETS, STK_PLATE_GUN_K, warmDbgS: () => ({ nearRun: bwNearRun ? bwNearRun[0].split('/').pop() + ' for ' + Math.round(performance.now() - bwNearRun[1]) + ' ms' : null, steps: warmSteps.slice(0, 12).map((s) => s[0] + '@' + Math.round(s[2])), nSteps: warmSteps.length, BOOT_NEAR, nearPend: bwNearPending(), openNear: bwOpenNear, parsingNear: bwParsingNear, waitingNear: bwWaiting.filter((j) => j.reach <= BOOT_NEAR).map((j) => j.url.split('/').pop()), intro: Math.round(introHoldUntil - performance.now()), block: !!warmBlock, held: bwCastleHeld.map((f) => String(f.url).split('/').pop()), bg: bgLoadMode }), wellStruggleS: () => wellStruggle(), lensPartsS: () => ({ mutCutFov, packFov: packCut ? packFov : 0, tmpCut: !!tmpCut, keyCut: !!keyCut, thrCut: !!thrCut, crabCut: !!crabCut, wbFareCut: !!wbFareCut, peeking, hjCut: !!hjCut, dialogOpen, cineHold, dialogFov, fovKick: +fovKick.toFixed(1), speedFov: +speedFov.toFixed(1), magAim: +magAim.toFixed(2), fov: +camera.fov.toFixed(1) }) }));
 // ------------------------------------------------------------------
 // Ambient audio
 // ------------------------------------------------------------------
@@ -36770,7 +37198,7 @@ function startKick() {
   { const now = performance.now() / 1000; KICK.run = now - (KICK.lastAt || -99) < KICK_RUN_GAP ? (KICK.run || 0) + 1 : 1; KICK.lastAt = now; }
   stamina = Math.max(0, stamina - KICK_STAM); if (KICK.run >= KICK_RUN_MAX) stamina = 0;
   if (stamina <= 0.001) exhausted = true;
-  KICK.on = true; KICK.t = 0; KICK.struck = false; KICK.cd = KICK_CD; KICK.chainOK = false;
+  KICK.on = true; KICK.t = 0; KICK.struck = false; KICK.gullDone = false; KICK.cd = KICK_CD; KICK.chainOK = false;
   /* (YOU GO WITH IT — 2026-11-27: in the air a kick carries you at what you are looking at, up to `KICK_LUNGE` m/s more along the
    * look and never past a run and a tenth by it — a jump kick reaches, and a chain of them follows the next man; on your feet,
    * stood or walking, the weight goes forward with the leg, a hand's width.) */
@@ -36786,6 +37214,75 @@ function startKick() {
 const PARRY_KNOCK = { win: 2.2, p: 0.55 };   // (the opening a parry gives on a `parryKnock` kind, and the chance a jump kick in it throws him)
 const kickBoss = (u) => !!(u.kind.kingBody || u.kind.boss || u.kind.bossDeath || (u.kind.hp || 0) >= 40 || (u.kind.h || 1.8) >= 2.6);
 const _kkD = new THREE.Vector3(), _kkC = new THREE.Vector3(), _kkT = new THREE.Vector3();
+/* THE GULLS, flying low, down on the deck stunned, or dead on it (2026-11-26, the owner: "i couldnt kick seagull fix this even when
+ * they are downed"): the swing's `gullStrike` is a line from your eye, and a bird at your feet is under it. The nearest bird in
+ * front within reach and no higher than your chest: a live one takes the kick's damage (`hurtGull` — doubled on a stunned one,
+ * which finishes it), a dead one is booted along the deck (`rdKick`, its ragdoll woken).
+ *
+ * AND ONE DIVING AT YOU IS MET (2026-12-13, the owner: "make kicking the seagulls work better when they dive at you"). The boot asked
+ * once, on the frame the sole went out, where each bird WAS — and a stoop comes in at up to `GULL.DIVE_V`, so a bird a stride and a
+ * half out on that frame was in your face a tenth of a second later with the leg still out, and hit you through it. Now:
+ * - the sole asks again every frame it is out (`KICK_STRIKE` to the end of the held frames, `kickGullTick`), until it has had one;
+ * - a bird in its stoop or rearing for one (`wind`/`dive`) is asked where it will be over the next 0.05 s (the nearest point of
+ *   that line to the boot), 0.6 m further out, as high as your eyes and a hand over, in a wider cone in front (further than that
+ *   and it died three metres off the sole — measured, `tools/gulldive.js`);
+ * - and a stoop that reaches you from the press until the leg is down again, from in front (`gullContact`), is the kick's, not yours:
+ *   the bird is booted out of the air and you take nothing (`kickCatchesGull`). */
+const _kgP = new THREE.Vector3(), _kgB = new THREE.Vector3();
+function kickGullHit(gb) {
+  gb.hitDir.copy(_kkD);
+  // (and a kick kills one outright — 2026-11-27, the owner: "THE KICK SHOULD INSTANTLY KILLL THE SEAGULLS": all it has left and more)
+  if (gb.st.alive) { hurtGull(gb, Math.max(KICK_DMG, (gb.st.hp || 0) + 1), 0.7);
+    // (and it goes the way you kicked it: out of the air, not dropped where it was)
+    if (gb.rd && gb.rd.on) { try { rdKick(gb, _kkD.x * 6.5, 3.2, _kkD.z * 6.5, 8 * (Math.random() < 0.5 ? -1 : 1)); } catch (e) { /* */ } } }
+  else { rdKick(gb, _kkD.x * 5.5, 2.6, _kkD.z * 5.5, 6 * (Math.random() < 0.5 ? -1 : 1)); gullFeathers(gb, 6); playSample('fleshHit', 0.55, 0.05, 1.3); }
+  sfxKickHit(0.8); addTrauma(0.22); KICK.lastGull = gb; KICK.gullDone = true; KICK.lastStrikeHit = true;
+}
+function kickGulls(c, feet, liveOnly) {
+  let gb = null, gd = Infinity;
+  for (const u of gulls) {
+    if (!u.g.visible || u.st.phase === 'gone') continue;
+    if (liveOnly && !u.st.alive) continue;
+    let p = u.g.position;
+    if (!u.st.alive) { const rd = u.rd; if (!rd || !rd.on) continue; _kkC.set(0, 0, 0); for (let i = 0; i < GULL_RD.N; i++) _kkC.x += rd.x[i * 3], _kkC.y += rd.x[i * 3 + 1], _kkC.z += rd.x[i * 3 + 2]; p = _kkC.multiplyScalar(1 / GULL_RD.N); }
+    const stoop = u.st.alive && (u.st.phase === 'dive' || u.st.phase === 'wind') && u.st.v && !window.__gullKickOld;
+    if (stoop) {   // (where it is going to be: the nearest point of its next 0.12 s to the boot, a metre out at your hips)
+      _kgB.set(c.x + _kkD.x * 0.9, feet + 0.9, c.z + _kkD.z * 0.9);
+      const vv = u.st.v.lengthSq();
+      const tt = vv > 1e-4 ? THREE.MathUtils.clamp(_kgB.clone().sub(p).dot(u.st.v) / vv, 0, 0.05) : 0;
+      p = _kgP.copy(p).addScaledVector(u.st.v, tt);
+    }
+    const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+    /* (AND OUT OF THE AIR — 2026-11-27, the owner: "make it so i can kick the seagulls out of the air". Only a bird no higher than your
+     * chest was asked, so one diving at you or wheeling at head height went untouched by the boot. A live one in the air is asked up to
+     * `GULL_KICK_UP` over your feet — higher on a jump kick — and a hand's width further off.) */
+    const air = u.st.alive && p.y > feet + 1.0, up = Math.max(KICK.air ? GULL_KICK_UP + 0.7 : GULL_KICK_UP, stoop ? c.y - feet + 0.3 : 0);
+    if (d > KICK_REACH + (stoop ? 0.6 : air ? 0.8 : 0.3) || p.y < feet - 0.5 || p.y > feet + (u.st.alive ? up : 1.4) || d >= gd) continue;
+    if ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < (stoop ? 0.2 : 0.55) && d > (stoop ? 0.8 : 0.5)) continue;
+    gb = u; gd = d;
+  }
+  if (!gb) return false;
+  kickGullHit(gb);
+  return true;
+}
+// every frame the sole is out, until it has had a bird (`kickTick`)
+function kickGullTick(fi) {
+  if (KICK.gullDone || fi < KICK_STRIKE || fi > KICK_STRIKE + 3 || !gulls.length || window.__gullKickOld) return;
+  camera.getWorldDirection(_kkD); _kkD.y = 0; if (_kkD.lengthSq() < 1e-6) return; _kkD.normalize();
+  const c = camera.position;
+  kickGulls(c, c.y - playerEye(), true);
+}
+// a stoop that reaches you as the leg comes up or is out, from in front: the boot's
+function kickCatchesGull(u) {
+  if (!KICK.on || KICK.gullDone || !u.st.alive || window.__gullKickOld) return false;
+  const fi = Math.floor(kickFP(KICK.t));
+  if (fi > KICK_STRIKE + 3) return false;   // (from the press: a leg already coming up meets it)
+  camera.getWorldDirection(_kkD); _kkD.y = 0; if (_kkD.lengthSq() < 1e-6) return false; _kkD.normalize();
+  const p = u.g.position, c = camera.position, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+  if ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.1 && d > 0.6) return false;
+  kickGullHit(u);
+  return true;
+}
 function kickStrike() {
   if (KICK.lastStrikeHit === false) KICK.airRun = 0;   // (the last kick met nothing: the chain's climb starts over — `sfxKickHit`)
   KICK.lastStrikeHit = false;
@@ -36859,8 +37356,8 @@ function kickStrike() {
   }
   /* THE MERCHANT (2026-11-26, the owner: "make kicking the merchant count as a real hit"): within reach in front, either of him,
    * the blow is his as a swing's is (`traderStruck`: the line, then the gun). */
-  if (!(TRADER_RAGE.busy || dying || inRoom())) for (const which of [1, 2]) {
-    const W0 = which === 2 ? trader2World : traderWorld; W0.getWorldPosition(_trA);
+  if (!(TRADER_RAGE.busy || dying || inRoom())) for (const which of TRADER_PLACES) {   // (all three: the lighthouse's too, 2026-12-12)
+    const W0 = traderW(which); if (!traderShown(W0)) continue; W0.getWorldPosition(_trA);
     const dx = _trA.x - c.x, dz = _trA.z - c.z, d = Math.hypot(dx, dz);
     if (d > KICK_REACH + 0.5 || Math.abs(_trA.y - feet) > 1.2 || ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.55 && d > 0.6)) continue;
     traderStruck(which, _kkC.set(_trA.x, _trA.y + 0.9, _trA.z)); sfxKickHit(1); addTrauma(0.3); KICK.lastTrader = which; return;
@@ -36871,34 +37368,7 @@ function kickStrike() {
   for (const B of allBraziers()) { if (!B.up || !bzActive(B)) continue; const dx = B.o.X + B.x - c.x, dz = B.o.Z + B.z - c.z, d = Math.hypot(dx, dz);
     if (d > KICK_REACH + 0.3 || ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.55 && d > 0.5)) continue;
     brazierTopple(B, _kkD.x, _kkD.z, 1); brazierJet(B, _kkD.x, _kkD.z); sfxKickHit(0.9); addTrauma(0.25); KICK.lastBrazier = B; return; }
-  /* THE GULLS, flying low, down on the deck stunned, or dead on it (2026-11-26, the owner: "i couldnt kick seagull fix this even when
-   * they are downed"): the swing's `gullStrike` is a line from your eye, and a bird at your feet is under it. The nearest bird in
-   * front within reach and no higher than your chest: a live one takes the kick's damage (`hurtGull` — doubled on a stunned one,
-   * which finishes it), a dead one is booted along the deck (`rdKick`, its ragdoll woken). */
-  { let gb = null, gd = Infinity, gp = null;
-    for (const u of gulls) {
-      if (!u.g.visible || u.st.phase === 'gone') continue;
-      let p = u.g.position;
-      if (!u.st.alive) { const rd = u.rd; if (!rd || !rd.on) continue; _kkC.set(0, 0, 0); for (let i = 0; i < GULL_RD.N; i++) _kkC.x += rd.x[i * 3], _kkC.y += rd.x[i * 3 + 1], _kkC.z += rd.x[i * 3 + 2]; p = _kkC.multiplyScalar(1 / GULL_RD.N); }
-      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
-      /* (AND OUT OF THE AIR — 2026-11-27, the owner: "make it so i can kick the seagulls out of the air". Only a bird no higher than your
-       * chest was asked, so one diving at you or wheeling at head height went untouched by the boot. A live one in the air is asked up to
-       * `GULL_KICK_UP` over your feet — higher on a jump kick — and a hand's width further off.) */
-      const air = u.st.alive && p.y > feet + 1.0, up = KICK.air ? GULL_KICK_UP + 0.7 : GULL_KICK_UP;
-      if (d > KICK_REACH + (air ? 0.8 : 0.3) || p.y < feet - 0.5 || p.y > feet + (u.st.alive ? up : 1.4) || d >= gd) continue;
-      if ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.55 && d > 0.5) continue;
-      gb = u; gd = d; gp = p.clone();
-    }
-    if (gb) {
-      gb.hitDir.copy(_kkD);
-      // (and a kick kills one outright — 2026-11-27, the owner: "THE KICK SHOULD INSTANTLY KILLL THE SEAGULLS": all it has left and more)
-      if (gb.st.alive) { hurtGull(gb, Math.max(KICK_DMG, (gb.st.hp || 0) + 1), 0.7);
-        // (and it goes the way you kicked it: out of the air, not dropped where it was)
-        if (gb.rd && gb.rd.on) { try { rdKick(gb, _kkD.x * 6.5, 3.2, _kkD.z * 6.5, 8 * (Math.random() < 0.5 ? -1 : 1)); } catch (e) { /* */ } } }
-      else { rdKick(gb, _kkD.x * 5.5, 2.6, _kkD.z * 5.5, 6 * (Math.random() < 0.5 ? -1 : 1)); gullFeathers(gb, 6); playSample('fleshHit', 0.55, 0.05, 1.3); }
-      sfxKickHit(0.8); addTrauma(0.22); KICK.lastGull = gb; return;
-    }
-  }
+  if (kickGulls(c, feet)) return;   // (the gulls: `kickGulls`)
   /* A BODY ON THE GROUND TAKES THE BOOT (2026-11-25, "improve the physics"): the blade moved a corpse (`ragHit`) and the kick went
    * through it. The nearest joint of a body in front of you within reach, if nothing nearer stands there to be broken, is kicked —
    * `ragKick`: it and what is within a metre of it thrown along the kick and a little up, no blood, nothing cut; the body's own
@@ -37055,6 +37525,7 @@ function kickTick(dt) {
   const M = KICK.m, fp = kickFP(KICK.t), fi = Math.floor(fp);
   if (fi >= KICK_SEQ.length + KICK_DROP) { KICK.on = false; kickLeg.visible = false; return; }
   if (!KICK.struck && fi >= KICK_STRIKE) { KICK.struck = true; kickStrike(); }
+  else if (KICK.struck) kickGullTick(fi);
   if (fi !== KICK.lumF && fi % 3 === 1) { KICK.lumF = fi; HAND_LUM.want = kickLeg.material.uniforms; HAND_LUM.rects = KICK_LUM_RECTS; HAND_LUM.ease = 0.5; }   // (and again as it plays: `KICK_LUM_RECTS`)
   const f = M.frames[KICK_SEQ[Math.min(fi, KICK_SEQ.length - 1)]], u = kickLeg.material.uniforms;
   // in from below and out again below: the first frame rises the last third of the way, the end slides away
@@ -38399,7 +38870,7 @@ farProps.push({ obj: shipwreck, z: SHIP_Z, d: 240 });
  * gear, the head, the catch, the door — has been built */
 warmStep('wreck merge', () => { bakeStatic(shipwreck); collectDetail(shipwreck); });
 // (and her planking as drawn, as Jolt's static mesh: the eye's guard aboard — `jphShipBuild`, `shipEyeGuard`)
-warmStep('wreck physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('wreck physics mesh', () => { if (JPH.J) jphShipBuild(); }); warmStep('wreck physics bodies', () => { try { jphWarmRag(); } catch (e) { /* */ } }); });
+warmStep('wreck physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('wreck physics mesh', function shipSlice() { if (!jphShipStep()) warmStep('wreck physics mesh', shipSlice); }); warmStep('wreck physics bodies', () => { try { jphWarmRag(); } catch (e) { /* */ } }); });
 /* ---- FINE DETAIL IS DRAWN ONLY WHERE IT CAN BE SEEN. What the merge cannot
  * take is everything somebody holds — the helm's spokes, the lantern, the
  * fittings of the hold — and it was a hundred separate draws seen from the
@@ -40488,6 +40959,7 @@ function gullContact(u) {
   const S = u.st;
   S.hit = true;
   if (gullToken === u) { gullToken = null; gullGap = GULL.GAP[0] + Math.random() * (GULL.GAP[1] - GULL.GAP[0]); }
+  if (kickCatchesGull(u)) return;   // (met by the boot on the way in: `kickGulls`)
   /* THE GUARD MEETS IT IF IT FACES IT — in three dimensions, because a stoop
    * comes down at you and the guard is raised up at it: the flat bearing the
    * bolts use is noise when the bird is nearly overhead. And the parry's
@@ -42977,7 +43449,7 @@ function smashShipStore(B, speed, quiet = false) {
     B.knockT = now;
     /* (A HEAVY BREAKS IT — 2026-12-11, the owner: "make the tables and chairs one hit with heavies": a full charge or the overhead takes
      * all of it; a click still takes its 12, three to a table) */
-    B.hp = (B.hp ?? SHIP_TABLE_HP) - (blowHeavy ? SHIP_TABLE_HP : speed);
+    B.hp = (B.hp ?? SHIP_TABLE_HP) - (blowHeavy || (B.u.chair && blowHit) ? SHIP_TABLE_HP : speed);   // (a chair: one blow, `FURN_THROWN_BRK`)
     if (B.hp > 0) {
       try { sfxPropHit('wood', Math.min(7, 2 + speed * 0.4)); } catch (e) {}
       // (the click's mark where it landed, and a shove along it: `furnMark`, `shipFurnKnock`)
@@ -43603,6 +44075,16 @@ function shipMessProps(furn) {
 const SHIP_CHAIR_THROW = 0.6, SHIP_CHAIR_KNOCK = 6;
 // (a hard stop — thrown into a wall, dropped from a height — as hard as the tavern's \`TAVF.landBrk\` breaks it outright, in every place)
 function furnLandBrk(ch, sp) { return sp > (ch ? TAVF.landBrk.chair : TAVF.landBrk.table); }
+/* A CHAIR GOES TO PIECES WHEN IT IS THROWN OR HIT (2026-12-13, the owner: "make these chairs … break when thrown or hit"). It took three
+ * clicks (the furniture's 30, 12 a click) and a throw broke it only on a stop as hard as `landBrk` (7.5 m/s lost) or into a man at 6.5 —
+ * so a chair thrown across a room mostly bounced and lay there whole. Now, in all three places (the wreck, the tavern, the throne room):
+ * a chair is broken by ONE blow of the blade, and a THROWN one (its `thrown`, from your hand until it comes to rest) by the first thing
+ * it meets harder than `FURN_THROWN_BRK` (a wall, the floor, a stair, a man). A table keeps its three clicks and its hard stop. */
+const FURN_THROWN_BRK = 2.6;
+// (its own mark of a throw: the game's `thrown` is cleared the moment it meets a man, before it is told of the hit — `thrownHits`)
+function furnThrownOn(pr) { pr.thrownOn = !!pr.thrown; pr.thrownAt = performance.now(); }
+function furnThrownRest(pr, v) { if (pr.thrownOn && performance.now() - pr.thrownAt > 300 && v < 0.5) pr.thrownOn = false; }
+const furnThrownIs = (pr) => !!(pr && (pr.thrownOn || pr.thrown));
 const _wchF = new THREE.Vector3(), _wchP = new THREE.Vector3(), _wchU = new THREE.Vector3(), _wchE = new THREE.Euler(), _wchB = new THREE.Box3();
 function shipChairProps() {
   /* (AND HER TABLES AND BENCHES, 2026-12-11, the owner: "tables everywhere tip, slide and break the same way … use jolt physic for all of
@@ -43649,8 +44131,8 @@ function shipChairProps() {
       if (B.u.top && B.u.top.parent === g && B.u.top.children.length && g.matrixWorld.elements[5] < 0.88) shipFurnSpill(B);   // (tipped past ~28°: what stood on it goes)
       if (pr.held) { if (pr.jb) { pr._giveWhy = 'held'; jphPropGive(pr); } wasHeld = true; shipChairCarry(B, pr, mid); return; }
       // let go — thrown or put down: a Jolt body against her own mesh, with what your arm gave it (`jphPropTake`)
-      if (wasHeld) { wasHeld = false; shipChairJolt(pr); }
-      base(dt);
+      if (wasHeld) { wasHeld = false; furnThrownOn(pr); shipChairJolt(pr); }
+      base(dt); furnThrownRest(pr, pr.vel.length());
       // Jolt let it go: where it lies is where Jolt laid it — on its feet, its side or its back — still until you take it up again
       if (wasJolt && !pr.jb) { wasJolt = false; if (pr._giveWhy === 'asleep' || pr._giveWhy === 'limit') { pr.vel.set(0, 0, 0); pr.angVel.set(0, 0, 0); pr.asleep = true; } }
       if (pr.jb) { wasJolt = true; pr.joltOnce = true; return; }
@@ -43666,7 +44148,8 @@ function shipChairProps() {
       if (B.dead) return;
       if (by === 'blade') { smashShipStore(B, sp); return; }
       // (thrown into a man or a crab hard enough, it goes to pieces on him as the tavern's do — `thrownHits`, `TAVF.chairBrk`)
-      if (by === 'body') { if (sp >= TAVF.chairBrk) { B.hp = 0.01; smashShipStore(B, sp); } return; }
+      if (by === 'body') { if (sp >= TAVF.chairBrk || furnThrownIs(pr)) { B.hp = 0.01; smashShipStore(B, Math.max(sp, 6)); } return; }
+      if (furnThrownIs(pr) && sp > FURN_THROWN_BRK) { B.hp = 0.01; smashShipStore(B, Math.max(sp, 6)); return; }   // (thrown: the first thing it meets)
       if (sp > SHIP_CHAIR_KNOCK) { if (furnLandBrk(B.u.chair, sp)) B.hp = 0.01; smashShipStore(B, sp); }   // (a stop as hard as the tavern's breaks it there)
     };
     // the blade's box where it stood is its own body now
@@ -43760,6 +44243,114 @@ function shipChairCarry(B, pr, mid) {
   if (!B.lifted) { B.lifted = true; const k = SN.props.indexOf(B.u.box); if (k >= 0) SN.props.splice(k, 1); }   // (its walk box: it is in your hands)
   furnCarry(pr, mid, shipPropWall);
 }
+/* A CHAIR IN YOUR HANDS IS KEPT OUT OF WHAT IS DRAWN (2026-12-13, the owner, with a still of one held into the wreck's stair: "make
+ * these chairs not clip through things"). The hold kept only its MIDDLE out of the walls (`tavPropWall`, `shipPropWall`) and off your
+ * own floor; its legs and back went into a stair, a post, a beam, a table's top. Now every frame, once it is placed: rays from your eye
+ * to 14 points of its own box (its corners and the middles of its faces, in its own frame — `furnHoldBox`) against Jolt's mesh of
+ * the room (`jphRaySolid`: the drawn, not the stand-ins); one met short of its point and the chair is drawn in toward your eye along
+ * the line to where it would be held, a step at a time, until none is (at the most to 0.34 of the way: then it is at your chest).
+ * In all three places a chair is carried: the wreck, the tavern, the throne room. `__holdClearOff`: the old hold. */
+const FURN_HOLD_T = [1, 0.86, 0.73, 0.61, 0.5, 0.41, 0.34];
+const _fhE = new THREE.Vector3(), _fhD = new THREE.Vector3(), _fhQ = new THREE.Vector3(), _fhM = new THREE.Matrix4(), _fhB = new THREE.Box3(), _fhW = new THREE.Vector3();
+const FURN_HOLD_DBG = { n: 0, pulled: 0, t: 1, stuck: 0 };
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { furnHoldS: { box: (g) => furnHoldBox(g), dbg: FURN_HOLD_DBG, ray: (ox, oy, oz, ux, uy, uz, l) => { const r = jphRaySolid(ox, oy, oz, ux, uy, uz, l); return r ? r.t : null; } } }));
+function furnHoldBox(g) {
+  if (g.userData.holdPts) return g.userData.holdPts;
+  g.updateMatrixWorld(true); _fhM.copy(g.matrixWorld).invert();
+  const B = new THREE.Box3();
+  // (its own pieces: the throne room's are hidden under one merged draw of the whole piece — `furnWhole` — whose box came out 9.6 m
+  // wide, 2026-12-13; so the merged draw is skipped where there are pieces, and every box is measured here, never a stored one)
+  let pieces = 0; g.traverse((m) => { if (m.isMesh && m.name !== 'hitProxy' && !m.userData.furnWhole) pieces++; });
+  g.traverse((m) => {
+    if (!m.isMesh || m.name === 'hitProxy' || !m.geometry || (pieces && m.userData.furnWhole)) return;
+    // (by the vertices it DRAWS: a throne-room piece is the hall's whole chair geometry drawn through an index of its own triangles,
+    // so the geometry's own box is every chair in the hall)
+    const P = m.geometry.attributes.position, I = m.geometry.index, M = new THREE.Matrix4().multiplyMatrices(_fhM, m.matrixWorld), v = new THREE.Vector3();
+    if (!P) return;
+    const n = I ? I.count : P.count;
+    for (let k = 0; k < n; k++) B.expandByPoint(v.fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(M));
+  });
+  if (B.isEmpty()) return null;
+  B.expandByScalar(0.015);
+  const P = [];
+  for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) for (const fz of [0, 0.5, 1]) {
+    const mids = (fx === 0.5) + (fy === 0.5) + (fz === 0.5);
+    if (mids !== 0 && mids !== 2) continue;   // (its 8 corners and 6 face middles: 14 — the edges' middles cost as much again, measured)
+    P.push(new THREE.Vector3(B.min.x + (B.max.x - B.min.x) * fx, B.min.y + (B.max.y - B.min.y) * fy, B.min.z + (B.max.z - B.min.z) * fz));
+  }
+  return (g.userData.holdPts = P);
+}
+/* Where it may go instead, nearest first: drawn in toward the eye (`t` of the way), lifted (`up` m), moved left under the crosshair
+ * (`lat`: of its 0.42 m off to your right). Measured first with only the draw in (2026-12-13, `tools/chairclip.js`, the wreck): clipped
+ * poses 24.5 % → 9.5 %, and 642 of 6,720 with no clear pose at all — a chair held low by a stair or a wall looking down has to go UP, and
+ * one at your right shoulder by a post has to come in under the crosshair. And each point is asked twice: from the eye, and from the
+ * chair's own middle — a corner inside a stair's block seen from the eye through the block's open side was let through. */
+const FURN_HOLD_C = (() => {
+  const L = [];
+  for (const t of FURN_HOLD_T) for (const up of [0, 0.2, 0.4]) for (const lat of [0, 1]) L.push({ t, up, lat, d: (1 - t) * 1.05 + up * 1.2 + lat * 0.34 });
+  L.sort((x, y) => x.d - y.d);
+  // and last, where there is no room in front of you at all (against a post, in a stair's corner): close in, at your chest and then
+  // low at your side — inside your own body's room, where nothing drawn can be (`lat` < 0: out to your right)
+  for (const [t, up, lat] of [[0.22, 0, 0], [0.22, 0.25, 0.5], [0.15, -0.35, -0.4], [0.12, -0.55, -0.7]]) L.push({ t, up, lat, d: 9 });
+  return L;
+})();
+const _fhC = new THREE.Vector3(), _fhR = new THREE.Vector3(), _fhS = new THREE.Vector3();
+// (a frame's rays are capped — `FURN_HOLD_RAYS`: in a corner where nothing clears, all 42 places asked to the end were thousands — and
+// last frame's answer is asked first after the hold itself, so a chair held still against a wall costs two places' rays, not 42)
+const FURN_HOLD_RAYS = 240; let _fhRays = 0, _fhLast = null, _fhSkip = 0, _fhOpen = 0;
+const fhRay = (ox, oy, oz, ux, uy, uz, l) => { _fhRays++; return jphRaySolid(ox, oy, oz, ux, uy, uz, l); };
+// how many of its points are met short (stopping at `stop`), shifted by `sh` (world)
+function furnHoldHits(g, pts, sh, stop) {
+  let n = 0; if (_fhRays > FURN_HOLD_RAYS) return stop;
+  _fhC.set(0, 0, 0); for (const p of pts) _fhC.add(_fhQ.copy(p)); _fhC.divideScalar(pts.length).applyMatrix4(g.matrixWorld).add(sh);
+  // (its middle itself seen from the eye)
+  _fhQ.subVectors(_fhC, _fhE); let L = _fhQ.length();
+  if (L > 1e-3 && fhRay(_fhE.x, _fhE.y, _fhE.z, _fhQ.x / L, _fhQ.y / L, _fhQ.z / L, L + 0.03)) { n += 4; if (n >= stop) return n; }
+  for (const p of pts) {
+    _fhS.copy(p).applyMatrix4(g.matrixWorld).add(sh);
+    _fhQ.subVectors(_fhS, _fhE); L = _fhQ.length();
+    if (L > 1e-3 && fhRay(_fhE.x, _fhE.y, _fhE.z, _fhQ.x / L, _fhQ.y / L, _fhQ.z / L, L + 0.03)) { if (++n >= stop) return n; continue; }
+    _fhQ.subVectors(_fhS, _fhC); L = _fhQ.length();
+    if (L > 1e-3 && fhRay(_fhC.x, _fhC.y, _fhC.z, _fhQ.x / L, _fhQ.y / L, _fhQ.z / L, L + 0.02)) { if (++n >= stop) return n; }
+  }
+  return n;
+}
+// `g` placed (its world matrix current) round the hold point `hold` (world). Moves `g` and `hold` to the nearest clear place; the shift.
+function furnHoldClear(g, hold) {
+  if (window.__holdClearOff || !JPH.ps || JPH.failed) return null;
+  const pts = furnHoldBox(g); if (!pts) return null;
+  const t0 = performance.now();
+  camera.getWorldPosition(_fhE); g.updateMatrixWorld(true);
+  camera.getWorldDirection(_fhR); _fhR.set(-_fhR.z, 0, _fhR.x); if (_fhR.lengthSq() > 1e-6) _fhR.normalize();   // (your right)
+  FURN_HOLD_DBG.n++;
+  const shOf = (c, out) => out.subVectors(hold, _fhE).multiplyScalar(c.t - 1).addScaledVector(_fhR, -0.42 * c.lat * (c.lat > 0 ? c.t : 1)).setY(out.y + c.up);
+  /* (stuck — nothing clear — the last answer is kept two frames before it is asked again: measured in real frames pressed to a wall,
+   * 26 points and 700 rays cost 5.5-7.8 ms a frame in the tavern and the throne room; open floor 0.7-1.5) */
+  // (held clear where you would hold it, last frame: asked every other frame — open floor was 0.86 ms a call in the tavern, measured)
+  if (_fhLast === FURN_HOLD_C[0] && (++_fhOpen & 1)) { FURN_HOLD_DBG.skip = (FURN_HOLD_DBG.skip || 0) + 1; return null; }
+  if (_fhSkip > 0 && _fhLast) { _fhSkip--; FURN_HOLD_DBG.skip = (FURN_HOLD_DBG.skip || 0) + 1; return furnHoldPut(g, hold, _fhLast, shOf, t0); }
+  let best = null, bestN = Infinity; _fhRays = 0;
+  const order = _fhLast && _fhLast !== FURN_HOLD_C[0] ? [FURN_HOLD_C[0], _fhLast, ...FURN_HOLD_C.slice(1)] : FURN_HOLD_C;
+  for (const c of order) {
+    const n = furnHoldHits(g, pts, shOf(c, _fhD), Math.min(bestN, 99));
+    if (n < bestN) { bestN = n; best = c; if (n === 0) break; }
+    if (_fhRays > FURN_HOLD_RAYS) break;
+  }
+  _fhLast = best; FURN_HOLD_DBG.rays = Math.max(FURN_HOLD_DBG.rays || 0, _fhRays);
+  if (bestN > 0) { FURN_HOLD_DBG.stuck++; _fhSkip = 2; }
+  return furnHoldPut(g, hold, best, shOf, t0);
+}
+function furnHoldPut(g, hold, best, shOf, t0) {
+  FURN_HOLD_DBG.ms = (FURN_HOLD_DBG.ms || 0) + performance.now() - t0;
+  FURN_HOLD_DBG.t = best ? best.t : 1;
+  if (!best || (best.t === 1 && !best.up && !best.lat)) return null;
+  FURN_HOLD_DBG.pulled++;
+  shOf(best, _fhD);
+  g.getWorldPosition(_fhW).add(_fhD);
+  if (g.parent) g.parent.worldToLocal(_fhW);
+  g.position.copy(_fhW); g.updateMatrixWorld(true); hold.add(_fhD);
+  return _fhD;
+}
 function furnCarry(pr, mid, wall) {
   const g = pr.mesh;
   camera.getWorldDirection(_wchF);
@@ -43771,6 +44362,8 @@ function furnCarry(pr, mid, wall) {
   _wchE.set(-0.45 - pitch * 0.6, yaw + 1.15, 0.30); g.quaternion.setFromEuler(_wchE);
   _wchU.set(0, mid, 0).applyQuaternion(g.quaternion);
   g.position.copy(_wchP).sub(_wchU);
+  if (g.parent && g.parent !== scene) { g.updateMatrixWorld(true); g.parent.worldToLocal(g.position); }   // (the throne room's is under its hall)
+  g.updateMatrixWorld(true); furnHoldClear(g, _wchP);
   pr.vel.set(0, 0, 0);
 }
 // where a lifted chair is now, for its break: its box, the floor under it, its turn, deck or hold
@@ -45243,15 +45836,20 @@ function updateSnorkLaugh(dt) {
   const L = snorkLaugh;
   // only while he is still down there on his own: once something you threw has brought him up, he is not laughing to himself any more
   const idle = !snorkMet || snorkKey.state > 0 && !snorkKey.fly;   // alone again once the key is thrown
-  const near = idle && !inRoom() && !dialogOpen && Math.hypot(camera.position.x - CAMP_X, camera.position.z - CAMP_Z) < SNORK_LAUGH_NEAR;
+  /* (NEAR HIM TOO, AND THE FIRST ONE AT ONCE — 2026-12-12, the owner: "make sure the snorkel guy laughs i sometimes dont hear it when
+   * passing". Near was the towel's 16 m, and the towel is twenty metres up the sand from him: walked along the waterline, or at a
+   * run, that is two to five seconds of beach, and a visit's first laugh waited 2-4.5 s for it — so it was often never heard.
+   * Within 16 m of the towel or 20 of him, and the first laugh of a visit comes within a second.) */
+  const dCamp = Math.hypot(camera.position.x - CAMP_X, camera.position.z - CAMP_Z);
+  const near = idle && !inRoom() && !dialogOpen && (dCamp < SNORK_LAUGH_NEAR || Math.hypot(camera.position.x - SNORK_X, camera.position.z - SNORK_Z) < SNORK_LAUGH_NEAR + 4);
   if (!snorkFirstLaughed && near && snorkSprite.visible && Math.abs(camera.position.x - CAMP_X) < 1.2 && Math.abs(camera.position.z - CAMP_Z) < 0.75) {
     snorkFirstLaughed = true;
     L.here = true; L.left = Math.max(L.left, 3); L.next = 0.001;      // now, on the towel
   }
   if (near && !L.here) {                       // arriving at the towel: a few seconds, then the first
     L.here = true; L.left = 6 + ((Math.random() * 3) | 0);   // six to eight a visit (three or four until 2026-12-10, the owner: "make snorkelers laugh a little more frequent")
-    if (L.next < 0) L.next = 2 + Math.random() * 2.5;
-  } else if (!near && L.here && Math.hypot(camera.position.x - CAMP_X, camera.position.z - CAMP_Z) > SNORK_LAUGH_NEAR + 12) {
+    if (L.next < 0) L.next = 0.4 + Math.random() * 0.6;
+  } else if (!near && L.here && dCamp > SNORK_LAUGH_NEAR + 12 && Math.hypot(camera.position.x - SNORK_X, camera.position.z - SNORK_Z) > SNORK_LAUGH_NEAR + 16) {
     L.here = false; L.next = -1;               // walked away: the next visit starts over
   }
   if (L.t >= 0) {                              // laughing: the lift and the splashes follow the laugh
@@ -47973,6 +48571,7 @@ function mutAnim(u, dt, moving) {
     for (const a of m._actions) if (m._isActiveAction(a)) tw += a.getEffectiveWeight();
     if (tw < 0.6) { u.cur.stopFading(); u.cur.enabled = true; u.cur.setEffectiveWeight(1); }
   }
+  if (u.wFlinchOn) wellFlinchTick(u);              // (the well man's flinch over the rest: `wellFlinch`)
   u.mixer.update(u.st.impF > 0 ? dt * 0.06 : dt);   // (a blow stopped in you holds its pose a beat: `impF`)
   if (u.kind.postMix) u.kind.postMix(u, dt);          // (a kind's own last word on the pose the mixer left: Elvédor's idle, `elvIdleUpright`)
 }
@@ -48288,6 +48887,7 @@ function dressMutant(u, gltf) {
    * the clips it returns are actions like any other. */
   if (u.kind.author) for (const c of u.kind.author(u, m, gltf)) u.clips[c.name] = u.mixer.clipAction(c);
   if (u.kind.flee) mutInjClips(u, m);
+  if (u.kind.wellMoves) wellMovesClips(u, m);
   // the windows cut out of a longer clip, under the names the table uses
   for (const [src, name, t0, t1] of (u.kind.slice || [])) {
     const from = gltf.animations.find((c) => c.name === src);
@@ -48314,6 +48914,7 @@ function dressMutant(u, gltf) {
       dSideM: 'attackSideM', dHold: 'attackHold', dLunge: 'attackLunge' };
     if (u.clips.strafeL && u.clips.strafeR) { delete alias.strafeL; delete alias.strafeR; }   // (his own side-steps, `kind.author`: kept)
     for (const k in alias) if (u.clips[alias[k]]) u.clips[k] = u.clips[alias[k]];
+    try { if (!window.__dlrThumbOff) dealerThumbDown(u, m); } catch (e) { console.warn('[dealer] his thumb', e); }
   }
   /* AND ANY KIND MAY ALIAS. The Dealer's map above is his because his GLB
    * ships six clips against the pack's fourteen; the thing in the saucer has
@@ -48368,7 +48969,7 @@ function dressMutant(u, gltf) {
    * compiled when they were made, but their 32 maps went up to the card on the frame they were first drawn. Once a kind, as a warm step.) */
   const UTW = _unitTexWarmed || (_unitTexWarmed = new Set());
   if (!UTW.has(u.kindName || u.kind.glb)) { UTW.add(u.kindName || u.kind.glb); const M = u.model;
-    warmStep('unittex ' + (u.kindName || ''), () => { for (const t of texturesUnder(M)) { try { renderer.initTexture(t); } catch (e) { /* on first sight instead */ } } }); }
+    warmStepAt('unittex ' + (u.kindName || ''), () => { for (const t of texturesUnder(M)) { try { renderer.initTexture(t); } catch (e) { /* on first sight instead */ } } }, u.g.position.x, u.g.position.z); }
   /* AND ONLY NOW IS IT WORTH WARMING. `u.model` is set on the FIRST line of
    * this function, so anything that waits on it can run while the materials
    * are still the ones `parse` handed over — cloned, re-tinted, re-mapped and
@@ -48381,7 +48982,7 @@ function dressMutant(u, gltf) {
    * immobilized it felt sloppy". Watched on the real loop (`tools/autoplay.js`): the gold on a farmer was followed by a 321 ms frame —
    * his outline's programs on his own meshes and his shards' two-sided clones (`glassWarmFor`) compiled then, and a browser with no
    * parallel compile blocks on it. Once a kind, a castle man's shells and glass are built, compiled and put away as a warm step.) */
-  if ((u.kind.fortBody || u.kind.c13Body || u.kind.thrBody) && !fxWarmedKinds.has(u.kindName)) { fxWarmedKinds.add(u.kindName); warmStep('castle gold ' + u.kindName, () => fxWarmUnit(u)); }
+  if ((u.kind.fortBody || u.kind.c13Body || u.kind.thrBody) && !fxWarmedKinds.has(u.kindName)) { fxWarmedKinds.add(u.kindName); warmStepAt('castle gold ' + u.kindName, () => fxWarmUnit(u), u.g.position.x, u.g.position.z); }
 }
 const fxWarmedKinds = new Set();
 var _unitTexWarmed = null;   // (a `var`, made on first use: a body can be dressed before this line is read)
@@ -48531,7 +49132,10 @@ function makeMutant(x, z, kindName, y = 0) {
         const dress = () => bwSpan('dress ' + src.split('/').pop(), () => dressMutant(u, gltf));
         /* (a file of its own it is dressed with — the farmers' weapons, `farmWeaponsLoad` — waited for OUTSIDE this chain: that file
          * parses on the same one chain, behind this, and a dress that held the chain for it never came: 2026-11-23, 20 men, 0 bodies) */
-        if (u.kind.waitFor) { u.kind.waitFor(u).then(dress, dress); return null; }
+        /* (and when that file lands they are dressed a turn apart, not all on its frame — 2026-12-12, before the playtest: loaded
+         * at z −600 the farmers waiting on their weapons were dressed together, one 212–392 ms frame six seconds after you could move;
+         * `tools/loadall.sh &prof=1`) */
+        if (u.kind.waitFor) { const one = () => { farmDressQ = farmDressQ.then(() => bwTurn()).then(dress).catch(() => {}); }; u.kind.waitFor(u).then(one, one); return null; }
         return dress();
       });
   }, undefined, urgent);
@@ -49731,10 +50335,44 @@ function mutFlinch(u, P = 0, from = null) {
     if (fighting && (u.st.cool || 0) > 0.3) u.st.cool = 0.3;
   } else if (u.kind.flinch) u.st.flinchPush = { x: _flD.x, z: _flD.z, v: 0.6 + P * 0.8 };
 }
+/* THE SCOURGER IS STRUCK IN HIS OWN MOVES TOO (2026-12-13, the owner: "THE GUN JUST DIDNT EFFECT THE FINAL BOSS WHEN I SHOT HIM FIRST IN
+ * THE FIGHT IT SHOULD HIT BUT HE SHOULD BLOCK SOME"). His flight at you (`hunt`), his run, his leap, his perch, his turn, his landing
+ * and his coming down are `st.puppet` — and a puppet was untouchable: 60 s of his fight was 3314 frames of hunt to 286 of fight, so
+ * nearly every round met him and did nothing (`tools/kinggun.js`: trace on him, 320 -> 320). In these he is hurt as a body with
+ * poise is — the health, the flash, the cry, the blood, the round's wound — but never staggered out of the move; the flip and the
+ * climb (his dodges) and his death stay untouchable. And he GUARDS some: a quarter of what comes at his front (a round or a blow)
+ * meets his arm, sparks at him (`gunBlockFx`'s), no health. A hit that would kill him leaves him 1 short of it: the kill is the
+ * fight's (`kingBackToFight` and the blow after). */
+const KING_HURT_MODES = new Set(['hunt', 'run', 'leap', 'perch', 'turn', 'slamRec', 'ready', 'descend', 'stalk', 'back']);
+const KING_MOVE_GUARD = 0.25, KING_STALK_GUARD = 0.45;   // (sizing you up his guard is up: `kingStalkStep`)
+function kingMoveHurt(u, dmg, P, from) {
+  if (!u.g.visible) return false;
+  const mine = !from, fx = Math.sin(u.g.rotation.y), fz = Math.cos(u.g.rotation.y);
+  const src = from ? from.g.position : camera.position, dx = src.x - u.g.position.x, dz = src.z - u.g.position.z, dl = Math.hypot(dx, dz) || 1;
+  if ((fx * dx + fz * dz) / dl > 0.35 && Math.random() < (window.__kingGuardK ?? (KING.mode === 'stalk' ? KING_STALK_GUARD : KING_MOVE_GUARD))) {
+    _gbP.set(u.g.position.x + dx / dl * 0.6, u.g.position.y + (u.kind.h || 1.8) * 0.6, u.g.position.z + dz / dl * 0.6);
+    worldSparks(_gbP, 30, dx / dl, dz / dl); worldSparks(_gbP, 12, -dz / dl, dx / dl); worldSparks(_gbP, 12, dz / dl, -dx / dl);
+    sfxPropHit('metal', 10); hitstop = Math.max(hitstop, 0.05);
+    u.kgGuarded = (u.kgGuarded || 0) + 1;
+    return false;
+  }
+  u.hbT = performance.now();
+  if (mine) { u.st.mine = true; u.st.foe = null; u.st.lastHurt = performance.now() / 1000; }
+  u.st.hp = Math.max(1, u.st.hp - dmg);
+  u.kgMoveHits = (u.kgMoveHits || 0) + 1;
+  flashMats(u.g); sfxMutHit(u.kind.voice);
+  if (mine) camera.getWorldDirection(_hitC); else _hitC.set(-dx / dl, 0, -dz / dl);
+  const by = u.g.position.y + (u.kind.h || 1.8) * (0.45 + Math.random() * 0.3);
+  bleedMutant(u, Math.round(22 + P * 14), 0.55 + P * 0.35);
+  woundMutant(u, _hitC.x, _hitC.z, by, P);
+  sprayBlood(u.g.position.x, by, u.g.position.z, _hitC.x, _hitC.z, Math.round(24 + P * 16), 1.1 + P * 0.6);
+  if (mine && !gunRound) bossHit(P, P >= MUT_HEAVY, true);
+  return false;
+}
 function hurtMutantCore(u, dmg, P = 0, from = null) {
   if (!u.st.alive || u.st.struck || elvRunImmune(u)) return false;
   if (from && u.cpAlly && u === MAR.u) dmg *= MAR_HURT_K;   // (a blow on the marionette counts for more: `MAR_HURT_K`)
-  if (u.st.puppet) return false;                    // in a move of its own (the king's flip, his climb, his coming down): untouchable
+  if (u.st.puppet) { if (typeof KING !== 'undefined' && u === KING.u && KING_HURT_MODES.has(KING.mode)) return kingMoveHurt(u, dmg, P, from); return false; }   // in a move of its own (the flip, the climb, his death): untouchable
   if (!from && minoAlly(u)) return false;           // the minotaur, on your side: your blade and your shot go through him
   if (gargImmune(u)) return false;                  // a gargoyle still stone
   if (u.kind.skrim && skrimHung(u)) return false;   // Skrim up his chain, out of reach (`SK_HANG`)
@@ -49812,7 +50450,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
      * whole branch, so reading the tell is the one thing that opens him up
      * on demand, which is exactly what a parry should be worth. */
     u.st.poiseT = 0;
-    u.st.poise = (u.st.poise ?? u.kind.poise) - (light ? 1 : 3);
+    u.st.poise = (u.st.poise ?? u.kind.poise) - (light ? 1 : (u.kind.heavyBreak ? Infinity : 3));   // (`heavyBreak`: a heavy or a slam always staggers him — the well man, 2026-12-12)
     if (u.st.poise > 0) {
       u.st.hp -= dmg;
       if (u.st.hp <= 0) { u.st.killP = P; u.st.killOh = OH; u.st.killGore = toolGore(); u.st.killBloody = bloodHeld(); maceMark(u, mine); u.st.hpBefore = u.st.hp + dmg; killMutant(u); return true; }
@@ -49823,6 +50461,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
        * times the blood, thrown from the height the blade landed and along
        * the swing, and a stain under him where it falls. */
       flashMats(u.g); sfxMutHit(u.kind.voice);
+      if (u.kind.flinchSide) wellFlinch(u, mutBlowSide(u, from, mine));   // (rocked from the side it came from, on top of what he is doing)
       const BK = (mine && isBlade() ? (bloodHeld() ? 3.0 : 1.8) : 1) * (u.kind.bloodK || 1);       // a blade OPENS him, and the Bloody Blade most of all; a kind may bleed more
       bleedMutant(u, Math.round((22 + P * 14) * BK), 0.55 + P * 0.35);
       mine && bossHit(P, light ? false : true, true);
@@ -49893,6 +50532,7 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
   const committed = u.st.atk >= 0 && u.st.atk > A.wind * 0.55 && u.st.atk < A.wind + A.strike;
   if (!poiseBroke && committed && P < MUT_HEAVY && !OH) {
     flashMats(u.g); sfxMutHit(u.kind.voice); bleedMutant(u, 5, 0.3); mine && addTrauma(0.22);
+    if (u.kind.flinchSide) wellFlinch(u, mutBlowSide(u, from, mine));
     if (mine) camera.getWorldDirection(_hitC); else _hitC.copy(_hitFrom); sprayBlood(u.g.position.x, u.g.position.y + u.kind.h * 0.55, u.g.position.z, _hitC.x, _hitC.z, 8, 0.8);
     return false;
   }
@@ -49984,7 +50624,11 @@ function hurtMutantCore(u, dmg, P = 0, from = null) {
    * actually came at his back. */
   u.st.hitClip = null; u.st.hitFull = false;
   let rk = (u.kind.recoilK || 1);
-  if (u.clips && u.clips.hitBig) {
+  /* (BY THE SIDE IT CAME FROM — `flinchSide`, the well man, 2026-12-12: "hit reactions by side; stagger on heavies". The stagger
+   * is the large reaction from that side, and a heavy's runs half as long again as one his poise ran out under.) */
+  const _fs = u.kind.flinchSide && u.clips ? 'wBig' + mutBlowSide(u, from, mine) : null;
+  if (_fs && u.clips[_fs] && u.wellMoved) { u.st.hitClip = _fs; u.st.hitFull = true; rk *= heavyBlow ? 5.7 : 4.0; }   // (about 1.0 s and 0.7: at 0.56 the 1.4 s reaction went by at two and a half times its speed)
+  else if (u.clips && u.clips.hitBig) {
     const fwd = _flinchF.set(0, 0, 1).applyQuaternion(u.g.quaternion);
     if (mine) camera.getWorldDirection(_flinchD); else _flinchD.copy(_hitFrom);
     const fromBehind = (fwd.x * _flinchD.x + fwd.z * _flinchD.z) > 0.45;
@@ -50114,7 +50758,14 @@ function finishMutantCore(u) {
 
   /* (A FARMER NOW AND THEN DIES ON HIS FEET — the owner's "Zombie Death", rare: `farmZDie`. Then nothing is cut off him and he is not
    * thrown: he plays it out where he stands and goes into the ragdoll as it ends.) */
-  const zd = farmZDieRoll(u);
+  /* (THE ROUND TAKES WHAT IT HIT — `gunWound`'s note: a round's kill takes the piece it went into, and nothing else by luck; a man shot
+   * through a limb does not die on his feet) */
+  const GN = u.st.gunNext && !window.__gunWoundOff ? u.st.gunNext : null; u.st.gunNext = null;
+  u.st.gunWoundP = GN && GN.p ? GN.p : (u.st.sgHitP || null);   // (the throw starts there: `mutRagdoll` — the round's wound, or the middle of the charge's)
+  u.st.sgHitP = null;
+  u.st.gunKillPart = GN ? (GN.part ? GN.part.name + ':' + GN.part.bone : '-') : null;
+  const GL = GN && GN.part && GN.part !== MUT_BISECT ? GN.part : null;
+  const zd = !GL && farmZDieRoll(u);
   /* WHAT THE LAST BLOW TOOK WITH IT. A charged cut can go through the waist;
    * anything else takes a limb about half the time, and sometimes nothing at
    * all — because a kill that ALWAYS dismembers is a gore setting, and a kill
@@ -50148,13 +50799,20 @@ function finishMutantCore(u) {
   else if (BL > 0.05) blastApart(u, dx, dz, BL);
   else if (MC && (u.st.killHitK ?? 0) > 0.78 && !oh) burst = burstHead(u, dx, dz);   // (the mace on his head: crushed — `maceKillPower`)
   else if (u.st.gunHead) burst = burstHead(u, dx, dz);
+  else if (GL && GL.name === 'head') burst = burstHead(u, dx, dz);
   else if (overkill && blowNearHead(u) && Math.random() < 0.25 * G) burst = burstHead(u, dx, dz);
   else if (BB && blowNearHead(u) && Math.random() < (P >= MUT_HEAVY || oh ? 0.70 : 0.40) * G) burst = burstHead(u, dx, dz);
   /* (THE CUT TAKES WHAT IT WENT THROUGH — 2026-11-24, `blowCutParts`: a blade's killing cut that met his skin takes the piece in the
    * middle of the cut — always on a heavy, three times in four on a cut — and a heavy every piece the line crossed, through the
    * middle if it crossed the trunk. A blow with no cut on record (a spade, a shot, a throw) keeps the old luck.) */
   const cutParts = !MC && BL <= 0.05 && isBlade() ? blowCutParts(u) : [];
-  if (!zd && !burst && BL <= 0.05 && cutParts.length) {
+  if (GN) {
+    const gSide = GL && GL.bone.includes('Left') ? 'Left' : 'Right';
+    if (GL && GL.name !== 'head' && !burst && !u.gone[GL.bone] && !(GL.name === 'forearm' && u.gone['Character1_' + gSide + 'Arm']) && !(GL.name === 'leg' && u.gone['Character1_' + gSide + 'UpLeg'])) {
+      mutSever(u, GL, dx, dz, 1.35);
+      if (GN.p) { sprayBlood(GN.p.x, GN.p.y, GN.p.z, dx, dz, 14, 1.4); addSpurt({ u, y: Math.max(0.2, GN.p.y - u.g.position.y), dx, dz }, 1.6, 0.9); }
+    }
+  } else if (!zd && !burst && BL <= 0.05 && cutParts.length) {
     const heavyK = P >= MUT_HEAVY || oh;
     // (FEWER PIECES — 2026-11-24, the owner: "have enemies stop just blowing into all limbs off": a cut takes what it met about half the
     // time, a heavy at most two of what it crossed)
@@ -50195,7 +50853,8 @@ function finishMutantCore(u) {
    * rather than a body falling over. A forearm is not taken off an arm that
    * has already gone: that arm's piece already has it. */
   // (with a cut on record the pieces are what it went through — taken above — and no random limbs besides: "an exact hit")
-  if (u.kind.cutApart && !zd && cutParts.length) {
+  if (GN) { /* (the round's piece alone: above) */ }
+  else if (u.kind.cutApart && !zd && cutParts.length) {
     const heavy = P >= MUT_HEAVY || oh;
     for (const L of cutParts.slice(0, heavy ? 2 : 0)) {
       if (u.gone[L.bone] || (L === MUT_BISECT && !heavy)) continue;
@@ -50804,6 +51463,7 @@ const STK_VOX = {
   c_reveal: { bank: 'stkCutReveal', p: 1, gain: 3.4, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },
   c_throw:  { bank: 'stkCutThrow',  p: 1, gain: 3.6, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },
   c_laugh:  { bank: 'stkCutLaugh',  p: 1, gain: 3.4, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },
+  c_laugh2: { bank: 'stkCutLaugh',  p: 1, gain: 3.4, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },   // (after the stomp's line: `stkCutVoxTick`)
   c_kick:   { bank: 'stkCutKick',   p: 1, gain: 3.6, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },
   c_walk:   { bank: 'stkCutWalk',   p: 1, gain: 3.4, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },
   c_stomp:  { bank: 'stkCutStomp',  p: 1, gain: 3.8, ref: 12, far: 90, pri: 4, gap: 0, own: 0 },
@@ -51732,17 +52392,23 @@ function blowNearestLimb(u) {
  * skin bone by bone (`blowSurface`: the bone with the heaviest weight at each face met, nearest the middle first); each is read as
  * the piece it belongs to — a hand or a forearm the forearm, an upper arm or a shoulder the arm, a thigh, a shin or a foot the leg,
  * the neck or the head the head, the trunk the torso (`MUT_BISECT`). The killing cut takes those, in that order. */
+// the piece a bone belongs to: a hand or a forearm the forearm, an upper arm or a shoulder the arm, a thigh, a shin or a foot the leg,
+// the neck or the head the head, the trunk the torso (`MUT_BISECT`) — the blade's cut and the gun's round both read their wound by it
+function limbPartOfBone(nm) {
+  if (!nm) return null;
+  const side = /Left/.test(nm) ? 'Left' : /Right/.test(nm) ? 'Right' : '';
+  if (/Head|Neck/.test(nm)) return MUT_LIMBS.find((L) => L.name === 'head');
+  if (side && /(Hand|ForeArm|Finger|Thumb|Index|Middle|Ring|Pinky)/.test(nm)) return MUT_LIMBS.find((L) => L.name === 'forearm' && L.bone.includes(side));
+  if (side && /(Arm|Shoulder)/.test(nm)) return MUT_LIMBS.find((L) => L.name === 'arm' && L.bone.includes(side));
+  if (side && /(UpLeg|Leg|Foot|Toe|Thigh|Calf)/.test(nm)) return MUT_LIMBS.find((L) => L.name === 'leg' && L.bone.includes(side));
+  if (/Spine|Chest|Hips/.test(nm)) return MUT_BISECT;
+  return null;
+}
 function blowCutParts(u) {
   const B = u.blow; if (!B || !B.cutBones || B.cutAt !== B.at || !blowFresh(u)) return [];
   const out = [], seen = new Set();
   for (const nm of B.cutBones) {
-    const side = /Left/.test(nm) ? 'Left' : /Right/.test(nm) ? 'Right' : '';
-    let part = null;
-    if (/Head|Neck/.test(nm)) part = MUT_LIMBS.find((L) => L.name === 'head');
-    else if (side && /(Hand|ForeArm|Finger|Thumb|Index|Middle|Ring|Pinky)/.test(nm)) part = MUT_LIMBS.find((L) => L.name === 'forearm' && L.bone.includes(side));
-    else if (side && /(Arm|Shoulder)/.test(nm)) part = MUT_LIMBS.find((L) => L.name === 'arm' && L.bone.includes(side));
-    else if (side && /(UpLeg|Leg|Foot|Toe|Thigh|Calf)/.test(nm)) part = MUT_LIMBS.find((L) => L.name === 'leg' && L.bone.includes(side));
-    else if (/Spine|Chest|Hips/.test(nm)) part = MUT_BISECT;
+    const part = limbPartOfBone(nm);
     if (part && !seen.has(part)) { seen.add(part); out.push(part); }
   }
   // (a cut that landed at the head is the head's, whatever the hood's skin is weighted to: measured, a head cut read "Spine")
@@ -51801,17 +52467,24 @@ function blastApart(u, dx, dz, k) {
   if (!u.model) return;
   const p = u.g.position, H = u.kind.h || 2.2;
   const ox = p.x, oy = p.y + H * 0.55, oz = p.z;
-  if (u.st.gunHead || k > 0.42 || Math.random() < k * 1.3) burstHead(u, dx, dz);
+  /* (WHAT THE PELLETS WENT INTO — `sgWounds`: a charge whose pellets were read takes the pieces they struck, the most-struck first —
+   * a leg shot off is the leg the shot met; the head only if it was in the pattern; the trunk opened only if most of it went there.
+   * Read nowhere (a charge before its pellets were traced, a probe's call): the old luck.) */
+  const SH = u.st.sgHit && !window.__gunWoundOff ? u.st.sgHit : null; u.st.sgHit = null;
+  const shHead = SH && SH.find((g) => g.part && g.part.name === 'head');
+  if (SH ? (u.st.gunHead || (shHead && (shHead.n >= 2 || k > 0.3))) : (u.st.gunHead || k > 0.42 || Math.random() < k * 1.3)) burstHead(u, dx, dz);
   let want = 1 + Math.round(k * 2.6 + Math.random() * k);
-  const pool = MUT_LIMBS.filter((L) => L.name !== 'head').sort(() => Math.random() - 0.5);
+  const pool = SH ? SH.filter((g) => g.part && g.part !== MUT_BISECT && g.part.name !== 'head' && (g.n >= 1.5 || g.w >= 0.2 || k > 0.5)).map((g) => g.part)
+    : MUT_LIMBS.filter((L) => L.name !== 'head').sort(() => Math.random() - 0.5);
   const armGone = (L) => { const side = L.bone.includes('Left') ? 'Left' : 'Right'; return !!u.gone['Character1_' + side + 'Arm']; };
   for (const L of pool) {
     if (want <= 0) break;
-    if (u.gone[L.bone] || (L.name === 'forearm' && armGone(L))) continue;
+    if (u.gone[L.bone] || (L.name === 'forearm' && armGone(L)) || (L.name === 'leg' && u.gone['Character1_' + (L.bone.includes('Left') ? 'Left' : 'Right') + 'UpLeg'])) continue;
     const sp = 0.9 + k * 0.5;
     if (mutSever(u, L, dx + (Math.random() - 0.5) * sp, dz + (Math.random() - 0.5) * sp, 1.6 + k * 1.6 + Math.random() * 0.6)) want--;
   }
-  if (k > 0.55 && !u.gone[MUT_BISECT.bone] && Math.random() < 0.35 + k * 0.45) mutSever(u, MUT_BISECT, dx, dz, 1.7 + k * 1.2);
+  const shTrunk = SH ? (SH.find((g) => g.part === MUT_BISECT) || { w: 0 }).w : 1;
+  if (k > 0.55 && !u.gone[MUT_BISECT.bone] && shTrunk >= 0.5 && Math.random() < 0.35 + k * 0.45) mutSever(u, MUT_BISECT, dx, dz, 1.7 + k * 1.2);
   // the meat: chunks too small for the skin to bake, in a cone down the line of the shot
   const meat = mutGibMat(u), n = Math.round(14 + k * 30), sz = H / 2.3;
   for (let i = 0; i < n; i++) {
@@ -52405,6 +53078,9 @@ function mutRagdoll(u, dirX, dirZ, power) {
     // (a low blow most of all: the feet are what it hit, and the top stays behind as they go — measured, at 0.55 a mutant swept at
     // the shins still went over head first along the cut)
     if (BWk) kw = THREE.MathUtils.lerp(kw, 0.2 + 1.1 * prox, BLOW.h < 0.42 ? 0.85 : 0.6);
+    // (and a round's kill from where it went in: a leg shot out from under him goes first, the top after it — `gunWound`)
+    const GNr = u.st && u.st.gunWoundP;
+    if (GNr && !BWk) kw = THREE.MathUtils.lerp(kw, 0.15 + 1.2 * Math.max(0, 1 - p.distanceTo(GNr) / (0.6 * Math.max(0.5, ragTall))), 0.75);
     let kick = (3.1 + power * 6.2) * kw * (u.kind.ragK || 1);
     /* (A shotgun's throw is twenty-odd metres a second, and the flight cap
      * scales the WHOLE velocity down to its limit — the lift with it, so the
@@ -52449,6 +53125,12 @@ function mutRagdoll(u, dirX, dirZ, power) {
       const spin = (2.4 + power * 2.8) * (u.kind.ragK ? Math.min(1.6, 0.6 + 0.4 * u.kind.ragK) : 1);
       v.addScaledVector(_bwU.crossVectors(_bwA, _bwR), spin);
       if (BLOW.d.y < -0.4) v.y += BLOW.d.y * 2.4 * prox;               // an overhead's weight on what it hit
+      v.y = Math.min(v.y, 3.4);
+    } else if (GNr) {   // (the round's turn: off his middle, a shoulder shot spins him, a leg shot takes the feet out first)
+      _bwB.copy(u.g.position); _bwB.y += ragTall * 0.5;
+      _bwA.subVectors(GNr, _bwB).cross(_bwU.set(dirX, 0, dirZ));
+      _bwR.subVectors(p, _bwB);
+      v.addScaledVector(_bwU.crossVectors(_bwA, _bwR), 3.2);
       v.y = Math.min(v.y, 3.4);
     }
     /* (THEY DROP — 2026-11-26, the owner: "bodies need to just die when they die they keep sliding around on the ground … the mutants on
@@ -53425,7 +54107,7 @@ function ragCut(u, boneName) {
  * velocity it still had, and a body already "done" went straight back to sleep a frame later with that velocity kept —
  * so hacking at one ratcheted it up into the air and left it hanging there. Now a blow first stills the body, then
  * gives it one capped velocity (`seed`), and a settled body is let settle again. */
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { ragHit: (u, q, P, x, z) => ragHit(u, q, P, x, z), mutRagdollS: (u, dx, dz, P) => mutRagdoll(u, dx, dz, P), worldDrawnHitS: (O, d, L, m) => worldDrawnHit(O, d, L, m), cpPlanterTopS: (P) => cpPlanterTop(P), fortBraziersS: () => fortBraziers, swallS: () => SWALL, shipIdxS: () => shipIdx && { meshes: shipIdx.meshes.size, tris: shipIdx.walls.mat.length }, shipBladeHitS: () => shipBladeHit(), digS: () => [digT, digImpacted, digPower], attackActionS: () => attackAction(), houseWorldS: () => houseWorld, elvHouseS: () => elvHouse, brazierJetS: (B, dx, dz) => { brazierTopple(B, dx, dz, 1); brazierJet(B, dx, dz); }, artImmobilizeS: (u) => artImmobilize(u), GLASSS: () => GLASS, solidRayS: (O, D, far) => { digRay.set(O, D); digRay.far = far; const t0 = performance.now(); const h = nearestSolidHit(); return { ms: performance.now() - t0, d: h ? +h.distance.toFixed(2) : null, s: h ? h.surface : null }; }, wreckS: () => shipwreck, dockS: () => dock, cpContactsS: (dt) => cpContacts(dt), cpTickS: (dt) => cpTick(dt), bladeS: () => blade, bzLogS: () => ({ log: fortLife && fortLife.bzLog, model: !!BZ_MODEL, settled: bzSettled }), bzSpotOkS: (x, z, i) => bzSpotOk(x, z, i), brazierToppleS: (B, dx, dz, k) => brazierTopple(B, dx, dz, k), keepWallNearS: (x, z, r, lo, hi) => keepWallNear(x, z, r, lo, hi, FORT_SITE), hurtMutantS: (u, d, P) => hurtMutant(u, d, P), cpBreakS: (P, sp, from) => cpBreak(P, sp, from), cpSiteDefsS: () => CP_SITE_DEFS, fortAnchorAvoidS: (x, z) => fortAnchorAvoid(x, z), cpFitsS: (D, kind, x, z, fy, yaw) => cpFits(D, kind, x, z, fy, yaw), fortGeoS: () => ({ K: FORT_K, gate: FORT_GATE, door: FORT_DOOR, X: FORT_X, Y: FORT_Y, Z: FORT_Z }), get RAG_FIXED() { return window.__ragVar ? 0 : 1; } }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { ragHit: (u, q, P, x, z) => ragHit(u, q, P, x, z), mutRagdollS: (u, dx, dz, P) => mutRagdoll(u, dx, dz, P), worldDrawnHitS: (O, d, L, m) => worldDrawnHit(O, d, L, m), cpPlanterTopS: (P) => cpPlanterTop(P), fortBraziersS: () => fortBraziers, swallS: () => SWALL, shipIdxS: () => shipIdx && { meshes: shipIdx.meshes.size, tris: shipIdx.walls.mat.length }, shipBladeHitS: () => shipBladeHit(), digSwingS: () => [digT, digImpacted, digPower], attackActionS: () => attackAction(), houseWorldS: () => houseWorld, elvHouseS: () => elvHouse, brazierJetS: (B, dx, dz) => { brazierTopple(B, dx, dz, 1); brazierJet(B, dx, dz); }, artImmobilizeS: (u) => artImmobilize(u), GLASSS: () => GLASS, solidRayS: (O, D, far) => { digRay.set(O, D); digRay.far = far; const t0 = performance.now(); const h = nearestSolidHit(); return { ms: performance.now() - t0, d: h ? +h.distance.toFixed(2) : null, s: h ? h.surface : null }; }, wreckS: () => shipwreck, dockS: () => dock, cpContactsS: (dt) => cpContacts(dt), cpTickS: (dt) => cpTick(dt), bladeS: () => blade, bzLogS: () => ({ log: fortLife && fortLife.bzLog, model: !!BZ_MODEL, settled: bzSettled }), bzSpotOkS: (x, z, i) => bzSpotOk(x, z, i), brazierToppleS: (B, dx, dz, k) => brazierTopple(B, dx, dz, k), keepWallNearS: (x, z, r, lo, hi) => keepWallNear(x, z, r, lo, hi, FORT_SITE), hurtMutantS: (u, d, P) => hurtMutant(u, d, P), cpBreakS: (P, sp, from) => cpBreak(P, sp, from), cpSiteDefsS: () => CP_SITE_DEFS, fortAnchorAvoidS: (x, z) => fortAnchorAvoid(x, z), cpFitsS: (D, kind, x, z, fy, yaw) => cpFits(D, kind, x, z, fy, yaw), fortGeoS: () => ({ K: FORT_K, gate: FORT_GATE, door: FORT_DOOR, X: FORT_X, Y: FORT_Y, Z: FORT_Z }), get RAG_FIXED() { return window.__ragVar ? 0 : 1; } }));
 function ragBlowStart(r) {
   r.asleep = false; r.hitN = (r.hitN || 0) + 1;   // (`hitN`: a probe's count of blows on this body)
   for (const o of r.parts) o.pp.copy(o.p);
@@ -55038,6 +55720,7 @@ function updateMutantUnit(u, dt) {
     if (u.st.chainAt > 0 && t >= u.st.chainAt && u.atk[A.chain]) {
       u.st.swings++;
       u.st.swing = A.chain; u.st.atk = 0; u.st.chained = true; u.st.chainN++; u.st.chainAt = -1;
+      if (u.kind.sweep) u.st.lastSwing = A.chain;   // (a chained blow is his last blow too: the Scourger's, 2026-12-12 — the draw after a chain had forgotten it)
       sfxMutTell(dist, u.atk[A.chain].wind, u.kind.voice);
     } else if (t >= A.wind + A.strike + A.recover) {
       u.st.atk = -1;
@@ -55197,7 +55880,7 @@ function updateMutantUnit(u, dt) {
         u.st.back = 0;
         // only if it still has the turn — a step back is not a way round the token
         if (mutToken === u) {
-          const pick = (u.kind.use.attack4 && Math.random() < 0.7) ? 'attack4' : 'attack';
+          const pick = u.kind.backSwing || ((u.kind.use.attack4 && Math.random() < 0.7) ? 'attack4' : 'attack');   // (`backSwing`: the well man's own)
           u.st.swing = u.kind.use[pick] ? pick : Object.keys(u.kind.use)[0];
           u.st.atk = 0; u.st.chained = false; u.st.chainN = 0; u.st.wait = 0;
           sfxMutTell(dist, u.atk[u.st.swing].wind, u.kind.voice);
@@ -55377,6 +56060,7 @@ function updateMutantUnit(u, dt) {
                * standing there holding block. */
               if (k === u.st.lastSwing) w *= 0.22;
               else if (u.st.lastSwing && clipFam(u, k) === clipFam(u, u.st.lastSwing)) w *= 0.3;   // (its mirror is the same blow to read: the final boss's backhands, 2026-11-28)
+              if (u.kind.sweep && u.st.lastSwing && u.kind.sweep[k] && u.kind.sweep[k] === u.kind.sweep[u.st.lastSwing]) w *= 0.3;   // (`kind.sweep`: a blow that comes the same way as the last reads as the same blow — the Scourger's backhands, 2026-12-12)
               if (blocking) w *= 0.45 + 0.75 * (AK.guardK || 1);
               /* AND HE REMEMBERS WHAT YOU PARRIED. A swing you have read and
                * turned twice is a swing he stops opening with: the fight
@@ -61809,6 +62493,7 @@ function update(dt, rawDt = dt) {
     if (g > groundY) groundY = g;
   }
   updateBunkers(dt);        // the room's own frame: walls, furniture, ceiling
+  try { updateHenryCam(dt); } catch (e) { if (!HCAM.err) { HCAM.err = true; console.warn('[hcam]', e); } }   // Henry's cell on the bunker's armoured set (`HCAM`)
   updatePortal(dt);         // the stone circle on the sand, and its hum
   updateDojo(dt);           // the floor and the walls on the other side of it
   updateKeep(dt);           // the sea keep's storeyed floors, and the boat that goes there
@@ -62002,6 +62687,13 @@ function update(dt, rawDt = dt) {
   if (inCat && catWalk) {      // the catacombs' vaults (the roof blended like the floor, or the duck stair-steps up a ramp)
     const st = catFloorSmooth(camera.position.x, camera.position.z, groundY, 0.5);
     if (st && st.c < CAT_Y + 90 && st.c > duckOver) { const top = st.c - 0.22; if (camBaseY > top) { camBaseY = top; if (vy > 0) vy = 0; } }
+    /* (AND THE STONE AS DRAWN — 2026-12-13, the owner: "when kicking up high in the catacombs … just make a ceiling collider you hit".
+     * The walk's roof is the packer's guess at the storeys, and where it has none — a drawn floor the walk trusts (`catFloorP`'s
+     * `drawn`, no roof of its own), a shaft, a vault it missed — a chain of air kicks carried the head into the stone. The drawn
+     * faces over the head are a roof too (`catRoofOver`): only those just over the eye, so a ledge you jump up onto is under you,
+     * not over you.) */
+    const d = catRoofOver(camBaseY);
+    if (d !== null && d > duckOver) { const top = d - 0.22; if (camBaseY > top) { camBaseY = top; if (vy > 0) vy = 0; } }
   }
   camera.position.y = camBaseY + bob - landDipShown;
 
@@ -62163,9 +62855,11 @@ function update(dt, rawDt = dt) {
   thrownHits();             // a thing you threw that reaches a creature hits him (and a bottle breaks on him)
   skFigTick(dt);            // what you drew, turned to you (and its going)
   farmCarryAll(dt);         // the farmers' weapons held in the carry, now their hands are where this frame puts them
+  gunWoundTick(dt);         // and a round's push at the part it hit, on top (`gunWound`)
+  wpnDropTick(dt);          // and the weapons dead men let go of (`wpnDropStart`)
   if (elvReady) updateElvManPose(dt);    // Elvédor's face and his puppet hand, on whatever his clips just did
   wellManClear(dt);          // after the chase has moved him: the well is solid to him
-  if (wellUnit && wellUnit.g.visible) wellManAir(wellUnit);   // and the pounce's flight on top of where it put him
+  if (wellUnit && wellUnit.g.visible) wellManAir(wellUnit, dt);   // his feet on the sand, and the pounce's flight on top of where it put him
   updateSwordKnights(dt);   // the west court's two swordsmen (the flail knight's place, 2026-10-19)
   updateDarkKnight(dt);     // the dark knight in his place: on the street killing farmers as you come in, then you
   updateMinotaur(dt);       // the minotaur at the first castle's gate, and with you through both castles if you say yes
@@ -62190,6 +62884,7 @@ function update(dt, rawDt = dt) {
    * own lunge carries him off the ridge for a frame every time. */
   updateScp(dt);
   updateGibs(dt);
+  if (glowFalls.length) updateGlowFalls(dt);
   updateDebris(dt);
   slashTick(dt);                        // the cut's streak and the marks it left on them (`slashHit`)
   glassTick(dt);                        // a held man kicked to pieces (`kickShatter`)
@@ -64174,7 +64869,11 @@ function animateFrame() {
    * and every texture in it, uploaded at once — so they are the first place
    * to look when a load hitches, and the timer says which. */
   if (introHoldNow()) { /* a moment of the intro is due: nothing heavy across it */ }
-  else if (bgLoadMode && !bgLoadOk()) { /* after a fast checkpoint: the far rest waits for a quiet moment */ }
+  /* (BUT NOT A NEAR STEP UNDER THE BLACK — 2026-12-13, the castle's checkpoint at 34 s, `loadall.html &dbgAt`: the farmers dressed after the
+   * pacing began, their maps' and gold's warms queued as NEAR steps (`warmStepAt`, within `BOOT_NEAR`), the black waited for them
+   * (`bootLeft` 14-17, nothing pending, no block) — and the pacing would not run a step with an awake man within 30 m of you, which in
+   * the street is always. Held to the 30 s cap. Behind the black nobody is fighting: a near step at the head of the queue runs.) */
+  else if (bgLoadMode && !(bootHold >= 1 && warmSteps.some((s) => s[2] <= BOOT_NEAR)) && !bgLoadOk()) { /* after a fast checkpoint: the far rest waits for a quiet moment */ }
   /* and in the whale's belly, the deep, or any room you reach through a cut, for you to leave it (2026-11-13: loaded into the
    * tavern, the drain's far warm ran the frame the black lifted — a 237 ms frame for a room nobody there can see; the far
    * rest's warms are the beach's and come in on it after, paced, as after any checkpoint) */
@@ -64741,6 +65440,32 @@ function mutClampX(u, p, dt) {
   if (Math.abs(p.x) < 400 && !window.__rkOff) unitRockClamp(u, p);        // and the rocks (`unitRockClamp`; `__rkOff`: the probe's before)
 }
 
+/* HIS LEFT THUMB DOWN (2026-12-13, the owner: "make his left thumb not stick out like that as well as in the fight his thumb should
+ * be down"). In every one of his clips the left thumb stood straight out from the hand at his hip. Measured once, in his stand's first
+ * frame, in the hand's own frame: the thumb's line (base to tip) and the index finger's; the thumb's root is turned
+ * `DLR_THUMB_K` of the way onto the finger's line, and that one turn is laid on its root's every key in every clip he has (the
+ * hand's frame is the same in all of them), so it is down along the fingers in the log and in the fight alike. Once a clip. */
+const DLR_THUMB_K = 0.75;
+function dealerThumbDown(u, m) {
+  const find = (re) => { let b = null; m.traverse((o) => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; };
+  const hand = find(/LeftHand_\d+$/), t1 = find(/LeftHandThumb1_\d+$/), t3 = find(/LeftHandThumb(4|3)_\d+$/), i1 = find(/LeftHandIndex1_\d+$/), i3 = find(/LeftHandIndex(4|3)_\d+$/);
+  if (!hand || !t1 || !t3 || !i1 || !i3) { console.warn('[dealer] his left thumb\'s bones not found'); return; }
+  const idle = u.clips.idleSrc || u.clips.idle; if (!idle) return;
+  const mx = u.mixer; mx.stopAllAction(); idle.reset().play(); mx.update(0); m.updateMatrixWorld(true);
+  const w = (o) => o.getWorldPosition(new THREE.Vector3()), hq = hand.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const tL = w(t3).sub(w(t1)).applyQuaternion(hq).normalize(), iL = w(i3).sub(w(i1)).applyQuaternion(hq).normalize();
+  const want = tL.clone().lerp(iL, DLR_THUMB_K).normalize(), d = new THREE.Quaternion().setFromUnitVectors(tL, want);
+  idle.stop(); mx.update(0);
+  const tn = t1.name + '.quaternion', q = new THREE.Quaternion(), seen = new Set();
+  for (const k in u.clips) {
+    const c = u.clips[k] && u.clips[k].getClip && u.clips[k].getClip(); if (!c || seen.has(c)) continue; seen.add(c);
+    if (c._dlrThumb) continue; c._dlrThumb = true;
+    const tr = c.tracks.find((t) => t.name === tn);
+    if (!tr) continue;
+    const V = tr.values; for (let i = 0; i < V.length; i += 4) { q.fromArray(V, i).premultiply(d).normalize().toArray(V, i); }
+  }
+  u.dlrThumbTurn = 2 * Math.acos(Math.min(1, Math.abs(d.w)));
+}
 /* The blue flash is its own layer. `#hurt` is red and fades on its own clock,
  * and the blackout is black — a take that goes white-blue and then to black
  * needs a sheet of its own, made once here rather than added to index.html
@@ -68775,7 +69500,8 @@ const SELL_ROWS = [
    * finger as he takes it. */
   /* (and what it says is what it does, worn — 2026-10-16, the owner: "remove the shop keepers text from the
    * description and put what it does") */
-  ...[['ringOct', () => ringItem], ['ringWed', () => weddingItem], ['ringGem', () => gemItem], ['ringOld', () => oldRingItem]].map(([key, it]) => ({
+  // (and the shock ring, as any ring — 2026-12-13, the owner: "shock ring should be able to be sold for however much rings sell for")
+  ...[['ringOct', () => ringItem], ['ringWed', () => weddingItem], ['ringGem', () => gemItem], ['ringOld', () => oldRingItem], ['ringShock', () => shockRingItem]].map(([key, it]) => ({
     key, item: it, get name() { return it().name; }, price: 3, sum: 'Any ring, three jars',
     count: () => (inventory.includes(it()) || rings.includes(it()) ? 1 : 0), get desc() { return 'Worn: ' + (it().desc || 'a ring'); }, ring: true })),
   /* AND THE PUPPET, if you carried him this far (2026-10-18, the owner: "sold at the shop if you bring him that far for
@@ -69101,7 +69827,7 @@ function trader3Try() {
   isleWorld.add(trader3World);
   const hit = new THREE.Mesh(new THREE.BoxGeometry(0.9, TRADER_H, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   hit.name = 'hitProxy'; hit.visible = false; hit.position.y = TRADER_H / 2;
-  const h = new THREE.Group(); h.add(hit); trader3World.add(h);
+  const h = new THREE.Group(); h.add(hit); trader3World.add(h); trader3World.userData.hit = h;
   addInteractable(h, 'Buy something', 'npc', { far: 5.0, when: () => !dialogOpen && !shopOpen && onIsle, onActivate: () => openShop(3) });
 }
 const traderHit = new THREE.Group();
@@ -69136,12 +69862,20 @@ addInteractable(trader2Hit, 'Buy something', 'npc', {
  * shot, and on the same frame as the crack the death card, no red, no fade, no fall (`playerExecuted`). He is the one
  * death dev mode does not stop: you asked for it twice. Not saved: a load forgives him. */
 const TRADER_RAGE = { n: 0, busy: false, gun: null, t: 0, which: 1 };
+/* (EVERY MERCHANT — 2026-12-12, the owner: "make all merchant able to kill you with the dialog like i said if you attack them". The
+ * third of him, at the lighthouse's door (`trader3World`, 2026-11-19), was never in the tests: a blade, a boot or a round went through
+ * him. All three places now, one temper: `traderW(which)` is the man, 1 the beach's, 2 the castle's, 3 the lighthouse's; the baked
+ * ones (2, 3) take the live rig for the draw, as the castle's always did.) */
+const TRADER_PLACES = [1, 2, 3];
+function traderW(which) { return which === 3 ? trader3World : which === 2 ? trader2World : traderWorld; }
+function traderHitOf(which) { return which === 3 ? trader3World.userData.hit : which === 2 ? trader2Hit : traderHit; }
+function traderShown(W) { if (!W || !W.parent) return false; for (let a = W; a && a !== scene; a = a.parent) if (!a.visible) return false; return true; }
 const _trA = new THREE.Vector3(), _trB = new THREE.Vector3();
 function traderStrike(P) {
   if (TRADER_RAGE.busy || dying || inRoom()) return false;
   aimRay(P);
-  for (const which of [1, 2]) {
-    const W = which === 2 ? trader2World : traderWorld;
+  for (const which of TRADER_PLACES) {
+    const W = traderW(which); if (!traderShown(W)) continue;
     W.getWorldPosition(_trA);
     const t = _trB.copy(_trA).sub(_aimO).dot(_aimD);
     if (t < 0.1 || t > digRay.far + 0.45) continue;
@@ -69160,9 +69894,8 @@ const _trS = new THREE.Vector3();
 function traderShot(o, d, far) {
   if (TRADER_RAGE.busy || dying || inRoom()) return null;
   let best = null;
-  for (const which of [1, 2]) {
-    const W = which === 2 ? trader2World : traderWorld; if (!W || !W.parent) continue;
-    let shown = true; for (let a = W; a && a !== scene; a = a.parent) if (!a.visible) { shown = false; break; } if (!shown) continue;
+  for (const which of TRADER_PLACES) {
+    const W = traderW(which); if (!traderShown(W)) continue;
     W.getWorldPosition(_trA);
     const h = Math.hypot(d.x, d.z); if (h < 1e-4) continue;
     const t = ((_trA.x - o.x) * d.x + (_trA.z - o.z) * d.z) / (h * h);   // nearest along the ground to his column
@@ -69221,9 +69954,10 @@ const _taA = new THREE.Vector3(), _taB = new THREE.Vector3(), _taX = new THREE.V
 function traderArmAim(k, kick) {
   const B = traderBones, R = TRADER_RAGE;
   if (!B || !B.upper_armR || !B.forearmR || !traderRig) return false;
-  if (R.which === 2 && traderRig.parent !== trader2World) {
-    for (const o of trader2World.children.slice()) if (o !== trader2Hit) o.visible = false;
-    trader2World.add(traderRig);
+  if (R.which !== 1 && traderRig.parent !== traderW(R.which)) {
+    const W = traderW(R.which), H = traderHitOf(R.which);
+    for (const o of W.children.slice()) if (o !== H) o.visible = false;
+    W.add(traderRig);
   }
   const ua = B.upper_armR, fa = B.forearmR, ha = B.handR;
   if (!R.arm0) R.arm0 = { ua: ua.quaternion.clone(), fa: fa.quaternion.clone(), ha: ha ? ha.quaternion.clone() : null };
@@ -69324,7 +70058,7 @@ function traderGunPose(u, kick = 0) {
     g.scale.setScalar(TRADER_RAGE.gunK);
     return;
   }
-  const W = TRADER_RAGE.which === 2 ? trader2World : traderWorld;
+  const W = traderW(TRADER_RAGE.which);
   W.getWorldPosition(_trA);
   _trB.set(cam.x - _trA.x, 0, cam.z - _trA.z).normalize();             // toward you
   const side = new THREE.Vector3(-_trB.z, 0, _trB.x);
@@ -69343,14 +70077,14 @@ function traderRageTick(dt) {
     R.lineT += dt;
     if ((digT <= 0 || R.lineT > 1.5) && !dialogOpen && !frozen() && introDone) {
       const which = R.linePending; R.linePending = 0;
-      startDialog('touch', Object.assign({}, TRADER_NPC, { sprite: which === 2 ? trader2World : traderWorld,
+      startDialog('touch', Object.assign({}, TRADER_NPC, { sprite: traderW(which),
         script: { touch: { text: "Touch me again and I'll fucking kill you.", choices: [], hint: '', end: 2600 } } }));
     } else if (R.lineT > 4) { R.linePending = 0; bossLine("Touch me again and I'll fucking kill you."); }
   }
   if (!R.busy || dying) return;
   R.t += dt;
   const tf = TRADER_DRAW + TRADER_HOLD;
-  if (!R.cocked && R.t >= TRADER_DRAW - 0.12) { R.cocked = true; const W = R.which === 2 ? trader2World : traderWorld; W.getWorldPosition(_trA); sfxAt(_trA.x, _trA.z, () => sfxMagShut(), { ref: 4 }); }
+  if (!R.cocked && R.t >= TRADER_DRAW - 0.12) { R.cocked = true; const W = traderW(R.which); W.getWorldPosition(_trA); sfxAt(_trA.x, _trA.z, () => sfxMagShut(), { ref: 4 }); }
   const kick = R.fired ? Math.sin(Math.min(1, (R.t - tf) / TRADER_KICK) * Math.PI * 0.5) : 0;
   traderGunPose(R.t / TRADER_DRAW, kick);
   if (R.t >= tf && !R.fired) {
@@ -69509,6 +70243,7 @@ let magAiming = false, magAim = 0;  // down the sights: 0..1
 // how far down a gun's sights you are, for everything that should hold still there (the walk's bob, the trail of a turn)
 const adsSteady = () => (magAim > 0 && typeof magHeld === 'function' && magHeld() ? easeInOutCubic(magAim) : 0);
 let crossAimK = 1;                  // the crosshair's opacity while the sights are up
+let xhGunOn = false, xhKick = 0, xhGap = -1;   // the gun's crosshair: shown, the shot's kick (1 at the shot), the gap drawn
 let magKick = 0, magKickV = 0;      // the lens, thrown and springing back
 let magYaw = 0, magYawV = 0;
 let magFlash = 0;                   // the muzzle, for the two frames it is lit
@@ -70042,6 +70777,10 @@ function updateGun(dt) {
    * things own the dot's display. */
   const xo = 1 - THREE.MathUtils.smoothstep(magAim, 0.2, 0.65);
   if (xo !== crossAimK) { crossAimK = xo; crosshair.style.opacity = xo >= 1 ? '' : xo.toFixed(3); }
+  // a gun's crosshair: four ticks round a dot (index.html, `body.xh-gun`), the gap kicked open by a shot and closing again
+  { const on = magHeld(); if (on !== xhGunOn) { xhGunOn = on; document.body.classList.toggle('xh-gun', on); xhGap = -1; }
+    if (on) { xhKick = Math.max(0, xhKick - dt * 5); const g = Math.round(((equipped && equipped.shotgun) ? 7 : 5) + 7 * xhKick * xhKick);   // (a little smaller, the owner the same night: 9 px ticks, 7/9 gaps -> 7, 5/7)
+      if (g !== xhGap) { xhGap = g; crosshair.style.setProperty('--xg', g + 'px'); } } }
   updateAmmoReadout();
 }
 let magFlashSeed = 0;
@@ -70232,7 +70971,19 @@ function magTraceSkin(dir, O = null, R = MAG_R, pad = 0, rad = 0.05) {
     magSkip = tmp; h = magTrace(dir, O, R, pad);
     if (!h || h.kind !== 'foe' || !h.u || !h.u.model || h.u.gull || crabs.includes(h.u)) break;
     const t = projBodyHit(h.u, o, dn, Math.min(R, h.t + 1.2), rad);
-    if (t !== null) { h.t = t; h.point = o.clone().addScaledVector(dn, t); if (h.u.kind) h.head = h.point.y > h.u.g.position.y + (h.u.kind.h || 1.8) * 0.74; break; }
+    if (t !== null) {
+      h.t = t; h.point = o.clone().addScaledVector(dn, t); h.bone = projHitBone;
+      if (h.u.kind) {
+        h.head = h.point.y > h.u.g.position.y + (h.u.kind.h || 1.8) * 0.74;
+        /* (and what the round met says whether it was the head — `gunWound`'s day: a round into the upper arm at shoulder height
+         * was a headshot by the height alone, and blew his head off. An arm or a hand is never the head; the head's or the neck's
+         * own faces always are.) */
+        const P = h.bone && !window.__gunWoundOff ? limbPartOfBone(h.bone.name) : null;
+        if (P && (P.name === 'arm' || P.name === 'forearm' || P.name === 'leg')) h.head = false;
+        else if (P && P.name === 'head') h.head = true;
+      }
+      break;
+    }
     tmp.add(h.u); h = null;
   }
   magSkip = had;
@@ -70276,7 +71027,7 @@ function magFire() {
     if (magSpare > 0) magReload();
     return;
   }
-  magAmmo--; magT = 0;
+  magAmmo--; magT = 0; xhKick = 1;
   /* WHERE THE SHOT GOES IS READ BEFORE THE GUN MOVES. `gunNudge` turns the
    * look by up to two and a half degrees on the frame the trigger breaks,
    * and the direction used to be taken AFTER it — so every round left along
@@ -70395,7 +71146,10 @@ function magRoundHits(h, k, pass) {
      * that does not kill shoves him back along it, a stagger you see land (`flinchPush`).) */
     const B0 = !!(h.u.kind && (h.u.kind.bossDeath || (h.u.kind.h || 1.8) >= 2.6));
     if (h.u.kind && !B0) { h.u.hitDir.set(_mgSp.x, 0, _mgSp.z).normalize(); h.u.st.killFling = Math.max(h.u.st.killFling || 0, 0.06); h.u.st.killFlingK = (window.__magFling ?? MAG_FLING) * k; }
-    if (h.u.kind) { gunRound = true; try { hurtMutant(h.u, dmg, 0.5); } finally { gunRound = false; } flameGunBurn(h.u); } else hurtCrab(h.u, 4, 0.5);   // (a gun holding the Flame: what it hits catches)
+    const GP = h.u.kind && h.bone && !window.__gunWoundOff ? gunPartOf(h.bone) : null;
+    if (h.u.kind) h.u.st.gunNext = GP && h.point ? { part: GP, p: h.point.clone(), d: _mgSp.clone() } : null;   // (what a killing round takes: `finishMutantCore`)
+    if (h.u.kind) { gunRound = true; try { hurtMutant(h.u, dmg, 0.5); } finally { gunRound = false; } flameGunBurn(h.u); } else hurtCrab(h.u, 4, 0.5);
+    if (h.u.kind && h.u.st.alive && !h.u.st.struck) { h.u.st.gunNext = null; gunWound(h.u, [{ bone: h.bone, point: h.point, w: 1 }], _mgSp, k); }   // (a gun holding the Flame: what it hits catches)
     if (h.u.kind && h.u.st.alive && !h.u.st.struck) { h.u.st.killFling = 0; h.u.st.killFlingK = 0; }   // (no push of its own: his hit reel already carries a man ~1.65 m back along the round — measured, `tools/gunfeel.js`; a push on top changed nothing)
     if (h.u.kind && h.u.kind.gunStun && !h.u.kind.baby && h.u.st.alive) gunStun(h.u);
     if (h.head) { hitstop = Math.max(hitstop, 0.09); addTrauma(0.22); }
@@ -70455,6 +71209,268 @@ function magHeadshot(u) {
   addTrauma(0.55);
   fovKick = Math.max(fovKick, 6);
 }
+/* ---- WHERE THE ROUND WENT IN (2026-12-13, the owner: "make the gun shots show where they hit more like if i shoot a farmer in the leg
+ * or somewhere theyre leg should get blown off or they receive the impact from where they are shot. i want it more realistic with
+ * the gunplay"). The round's skin test knows the bone whose faces it met (`projHitBone`, `h.bone`), read as the piece it belongs to
+ * (`limbPartOfBone`). A round that KILLS takes that piece off — a leg below the knee, an arm, a forearm, the head — as a blade's cut
+ * takes what it went through (`finishMutantCore`, `st.gunNext`), and the throw starts at the wound (`mutRagdoll`): a leg shot out
+ * from under him, the shoulder spun round. A round he lives through moves the part it hit: the bone, its parent and grandparent
+ * turned about where each is held by the round's push at the wound (a torque, lever × the round's line), fast in and eased out over
+ * half a second, on top of whatever his clip and his reel are doing — and a leg buckles, his hips dropping. Only the look: no damage,
+ * reel or poise changes. `__gunWoundOff` the old way. */
+/* (a round into the THIGH takes the leg at the hip — the gun's alone: a blade's leg is still the shin, `MUT_LIMBS`) */
+const GUN_THIGH = { Left: { bone: 'Character1_LeftUpLeg', name: 'leg', y: 0.45, r: 0.14, len: 2.4, w: 1.2 }, Right: { bone: 'Character1_RightUpLeg', name: 'leg', y: 0.45, r: 0.14, len: 2.4, w: 1.2 } };
+function gunPartOf(bone) {
+  const nm = bone && bone.name, P = limbPartOfBone(nm);
+  if (P && P.name === 'leg' && /UpLeg|Thigh/.test(nm)) return GUN_THIGH[/Left/.test(nm) ? 'Left' : 'Right'];
+  return P;
+}
+const gunWounds = [];
+/* (THE BODY TAKES IT, NOT ONLY THE PART — the owner, the same day: "i want the bodies to react more like if a leg is shot his top have
+ * whips down because of the inertia from the shot as if they were really hit there … being shot in the shoulder your shoulder would
+ * whip back because of the force". A wound is a set of turns, each a bone, how far, a beat of lag and an envelope:
+ *  - the part hit (and its parent and grandparent, less, a hair later): turned about its joint by the round's push at the wound
+ *    (lever × the line), snapped in under a twentieth of a second, thrown past and swinging back (`gwWhip`, a damped swing);
+ *  - his trunk a beat behind (`GUN_WOUND_LAG`): every spine bone and the neck turned by the same push from where it is — a round
+ *    at the shoulder wrenches that side back and twists him, one in the chest bends him back, one low on the side folds him;
+ *  - a leg knocked out from under him: the hips drop, and the top of him pitches down and forward over it, slower, as a body whose
+ *    footing has gone (`gwFall`), and leans to that side.
+ * A shotgun's charge is several wounds at once, each weighted by its pellets. Only the look: no damage, reel or poise changes.) */
+const GUN_WOUND_A = [0.95, 0.55, 0.28], GUN_WOUND_LAG = 0.05, GUN_WOUND_SPINE = 0.24, GUN_WOUND_FALL = 0.3, GUN_WOUND_DROP = 0.17;
+// the snap and its swing back: in by 0.045 s, thrown a little past by 0.4 s, gone by 0.9
+const gwWhip = (t) => t <= 0 ? 0 : t < 0.045 ? (t / 0.045) * (t / 0.045) * (3 - 2 * t / 0.045) : Math.exp(-(t - 0.045) * 4.6) * Math.cos((t - 0.045) * 8.2);
+// the fall over a lost leg: down over a fifth of a second, held, and back up as he catches himself
+const gwFall = (t) => t <= 0 ? 0 : t < 0.2 ? Math.sin(t / 0.2 * Math.PI / 2) : t < 0.38 ? 1 : Math.max(0, 1 - (t - 0.38) / 0.5) ** 2;
+const _gwP = new THREE.Vector3(), _gwO = new THREE.Vector3(), _gwA = new THREE.Vector3(), _gwQ = new THREE.Quaternion(), _gwR = new THREE.Quaternion(), _gwPQ = new THREE.Quaternion(), _gwT = new THREE.Quaternion();
+const _gwUp = new THREE.Vector3(0, 1, 0);
+function gwBones(u) {
+  if (u._gwB) return u._gwB;
+  const B = { spine: [], hips: null };
+  u.model.traverse((o) => { if (!o.isBone) return; if (/(Spine\d?|Chest|Neck)(_[a-z]+)?$/.test(o.name) && !/Neck.*End/.test(o.name)) B.spine.push(o); else if (!B.hips && /Hips(_[a-z]+)?$/.test(o.name)) B.hips = o; });
+  return (u._gwB = B);
+}
+const gwDepth = (b) => { let n = 0; for (let p = b; p; p = p.parent) n++; return n; };
+// hits: [{ bone, point, w }] — `w` the share of what struck him there (a .44: one, whole)
+function gunWound(u, hits, dir, k) {
+  if (window.__gunWoundOff || !u.model || !u.st.alive || !hits || !hits.length) return;
+  for (let i = gunWounds.length - 1; i >= 0; i--) if (gunWounds[i].u === u) { gunWoundUndo(gunWounds[i]); gunWounds.splice(i, 1); }   // (a second round: its own)
+  if (gunWounds.length > 24) { gunWoundUndo(gunWounds[0]); gunWounds.shift(); }
+  u.model.updateMatrixWorld(true);
+  const D = dir.clone().setY(0); if (D.lengthSq() < 1e-6) D.set(0, 0, -1); D.normalize();
+  const W = { u, d: D, t: 0, turns: [], wrote: new Map(), hips: null, hy: null, hw: null, drop: 0 };
+  const G = gwBones(u);
+  const wounds = hits.filter((h) => h.bone && h.point).sort((a, b) => b.w - a.w).slice(0, 3);
+  let legW = 0, side = 0; const mean = new THREE.Vector3(); let wsum = 0;
+  for (const h of wounds) {
+    const at = { bone: h.bone, local: h.bone.worldToLocal(h.point.clone()) };
+    const P = limbPartOfBone(h.bone.name);
+    /* (up to his hips and no further: the bones above them — the rig's root — turn the whole of him about his feet, and a chest
+     * round tipped him 70 cm over; the hips themselves only a little, and the trunk's own wound half a limb's) */
+    const kP = P === MUT_BISECT ? 0.5 : 1;
+    let b = h.bone;
+    for (let i = 0; i < 3 && b && b.isBone && b.parent; i++, b = b.parent) {
+      const hp = /Hips(_[a-z]+)?$/.test(b.name);
+      W.turns.push({ b, a: GUN_WOUND_A[i] * k * h.w * kP * (hp ? 0.3 : 1), lag: i * 0.018, at, env: gwWhip });
+      if (hp) break;
+    }
+    if (P && P.name === 'leg') { legW += h.w; side += (/Left/.test(h.bone.name) ? 1 : -1) * h.w; }
+    mean.addScaledVector(h.point, h.w); wsum += h.w;
+  }
+  if (!W.turns.length) return;
+  mean.divideScalar(Math.max(1e-6, wsum));
+  // the trunk, a beat behind, turned by the push from where each of its joints is
+  const trunk = { bone: null, world: mean.clone() };
+  for (const b of G.spine) W.turns.push({ b, a: GUN_WOUND_SPINE * k * Math.min(1, wsum), lag: GUN_WOUND_LAG, at: trunk, env: gwWhip });
+  // a leg gone from under him: down, forward over it (against the round, the way he was standing into it) and to that side
+  if (legW > 0.05) {
+    const fwdAxis = new THREE.Vector3().crossVectors(_gwUp, D).negate();      // a turn that takes his top toward you (-D)
+    const sideAxis = D.clone().multiplyScalar(-Math.sign(side || 1));
+    const L = Math.min(1, legW) * k;
+    for (const b of G.spine) { W.turns.push({ b, a: GUN_WOUND_FALL * L, lag: 0.03, axis: fwdAxis, env: gwFall }); W.turns.push({ b, a: GUN_WOUND_FALL * 0.4 * L, lag: 0.03, axis: sideAxis, env: gwFall }); }
+    W.hips = G.hips; W.drop = GUN_WOUND_DROP * L;
+  }
+  // parents before children: a child's turn is read in its parent's frame as the parent now stands
+  W.turns.sort((a, b2) => gwDepth(a.b) - gwDepth(b2.b));
+  gunWounds.push(W);
+}
+function gunWoundUndo(W) {
+  for (const [b, r] of W.wrote) if (b.quaternion.equals(r.wq)) b.quaternion.copy(r.oq);
+  W.wrote.clear();
+  if (W.hips && W.hw && W.hips.position.equals(W.hw)) W.hips.position.copy(W.hy);
+  W.hw = null;
+}
+const GUN_WOUND_T = 1.0;
+/* ---- WEAPONS FALL OUT OF DEAD HANDS (2026-12-13, the owner: "weapons can fall out of enemies hands when they die"). A man who
+ * carries his tool as a mesh in his fist (`farmArm`: the farmers, the garrison's knights, the gate's watch, the tavern's lookout) lets
+ * go of it a beat after he dies, while he is going down: it comes off the hand where it is, with the hand's own speed and a little
+ * toss, and falls as a stick — its butt and its tip each meet the floor under them (`wpnFloorAt`: a castle's paving, a room's
+ * floor, the beach and the sand wall's foot), bounce a little, roll it over and slide to a stop, with a knock on the hard hits. Only
+ * for a man seen alive with it (a body laid down by a load keeps his as before), taken away with him when he goes, and hidden when he
+ * is. Nothing to pick up: the look only. `__wpnDropOff` keeps them in the hand. */
+const wpnDrops = [];
+function wpnFloorAt(x, z, y) {
+  if (FORT_M.floorAt && (inFort || bwInCastle())) { const f = FORT_M.floorAt(x, z); if (f !== null) return f; }
+  if (C13_M.floorAt && (inC13 || bwInCastle())) { const f = C13_M.floorAt(x, z); if (f !== null) return f; }
+  const g = groundUnder(x, z, y);
+  return Number.isFinite(g) ? g : 0;
+}
+const _wpdA = new THREE.Vector3(), _wpdB = new THREE.Vector3(), _wpdC = new THREE.Vector3(), _wpdR = new THREE.Vector3(), _wpdV = new THREE.Vector3(), _wpdQ = new THREE.Quaternion(), _wpdN = new THREE.Vector3(0, 1, 0), _wpdT = new THREE.Vector3();
+function wpnDropStart(u, dt) {
+  const mesh = u.farmTool, W = u.farmW; if (!mesh || !W || !mesh.parent) return;
+  mesh.updateWorldMatrix(true, false);
+  const prev = u._wpnPrev, here = mesh.getWorldPosition(new THREE.Vector3());
+  scene.attach(mesh);                                    // (out of his fist, exactly where it is)
+  u.farmTool = null; u.farmToolGone = mesh;              // (every reader of `farmTool` — his carry, his IK, his trail — leaves it be)
+  if (u.bones) u.bones.tip = u.bones.hand || new THREE.Object3D();   // (anything still asking for his weapon's head gets his empty hand)
+  // a heavy thing let go: the hand's own speed, a little sideways, hardly any toss, a slow turn
+  const v = prev ? here.clone().sub(prev).divideScalar(Math.max(dt, 1 / 120)).clampLength(0, 3) : new THREE.Vector3();
+  v.add(new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize().multiplyScalar(0.3 + Math.random() * 0.4)); v.y += 0.2 + Math.random() * 0.3;
+  const w = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3);
+  const sc = mesh.getWorldScale(new THREE.Vector3()).x;
+  const L = Math.abs(W.hi - W.lo) * sc;
+  const D = { u, mesh, W, v, w, t: 0, still: 0, L: Math.max(0.3, L), knock: 0 };
+  /* ON JOLT, WHERE THERE IS JOLT (the owner, the same night, a still of a sword stood on its point in the court: "the weapons should
+   * fall flat like the heavy objects they are use jolt"). A box the size of the weapon's mesh — its own bounds, at his scale — iron's
+   * weight, little bounce and a lot of grip: it lands, tips over, lies flat, and the bodies and the boards and the props are in the
+   * same world as it. The first castle's site, a room's own world (`jroomHere`: XIII, the throne room, the tavern …), the beach's sand
+   * patch where it is dry (`jbsHere`). Asleep (or after 8 s) the body is let go and the weapon stays where it lies. */
+  try {
+    const fortJ = inFort && jphOn() && Math.hypot(here.x - FORT_X, here.z - FORT_Z) < 160, roomJ = !inFort && jroomHere(),
+      beachJ = !inFort && !roomJ && jbsHere(here.x, here.z) && (jbsEnsure(here.x, here.z), !!JBS.body);
+    if (!window.__wpnJoltOff && (fortJ || roomJ || beachJ)) {
+      const g = mesh.geometry; if (!g.boundingBox) g.computeBoundingBox();
+      const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), hs = bb.getSize(new THREE.Vector3()).multiplyScalar(sc / 2);
+      const J = JPH.J, he = new J.Vec3(Math.max(0.012, hs.x), Math.max(0.012, hs.y), Math.max(0.012, hs.z)), bs = new J.BoxShapeSettings(he, Math.min(0.004, Math.max(0.012, Math.min(hs.x, hs.y, hs.z)) * 0.4));
+      J.destroy(he);
+      const vol = 8 * Math.max(0.012, hs.x) * Math.max(0.012, hs.y) * Math.max(0.012, hs.z);
+      bs.mDensity = THREE.MathUtils.clamp(2.2 / vol, 300, 7800);       // (about 2 kg whatever its box: a blade's box is mostly air round the guard)
+      const off = c.clone().multiplyScalar(sc), pc = off.clone().applyQuaternion(mesh.quaternion).add(mesh.position);
+      const fl = beachJ ? jbsSandAt(pc.x, pc.z) + 0.03 : wpnFloorAt(pc.x, pc.z, pc.y + 0.5);
+      const ext = Math.abs(hs.x * _wpdV.set(1, 0, 0).applyQuaternion(mesh.quaternion).y) + Math.abs(hs.y * _wpdV.set(0, 1, 0).applyQuaternion(mesh.quaternion).y) + Math.abs(hs.z * _wpdV.set(0, 0, 1).applyQuaternion(mesh.quaternion).y);
+      if (Number.isFinite(fl) && pc.y - ext < fl + 0.01) pc.y = fl + ext + 0.01;   // (begun clear of the floor, or Jolt pushes it out downward)
+      const jb = jphBody(bs, pc, mesh.quaternion, true, 'stone', { awake: true, ccd: true, mu: 0.85, e: 0.06, lin: 0.15, ang: 0.6 });
+      if (jb) { jphVel(jb, v, w); D.jb = jb; D.off = off; D.jKey = fortJ ? 'fort' : roomJ || 'beach'; if (!fortJ) { D.jCount = true; JBS.boards++; } }
+    }
+  } catch (e) { if (!wpnDropStart.warned) { wpnDropStart.warned = true; console.warn('[wpn] a Jolt box for a dropped weapon', e); } }
+  wpnDrops.push(D);
+  if (wpnDrops.length > 40) wpnDropFree(wpnDrops.shift(), true);
+}
+function wpnJoltLet(D) {
+  if (!D.jb) return;
+  try { jphRemove(D.jb); } catch (e) { /* */ }
+  D.jb = null; if (D.jCount) { D.jCount = false; JBS.boards = Math.max(0, JBS.boards - 1); }
+}
+function wpnDropFree(D, mesh) { wpnJoltLet(D); if (mesh) D.mesh.removeFromParent(); }
+const _wpdP = new THREE.Vector3(), _wpdQ2 = new THREE.Quaternion();
+function wpnDropTick(dt) {
+  if (window.__wpnDropOff) return;
+  for (const u of mutants) {
+    if (!u.farmTool || u.retired || !u.model) continue;
+    if (u.st.alive) { u._wpnAlive = true; u._wpnDead = 0; if (u.g.visible) { u._wpnPrev = u._wpnPrev || new THREE.Vector3(); u.farmTool.getWorldPosition(u._wpnPrev); } continue; }
+    if (!u._wpnAlive) continue;
+    u._wpnDead = (u._wpnDead || 0) + dt;
+    if (u._wpnDead >= (u._wpnAt || (u._wpnAt = 0.12 + Math.random() * 0.3))) wpnDropStart(u, dt);
+    else if (u.g.visible) { u._wpnPrev = u._wpnPrev || new THREE.Vector3(); u.farmTool.getWorldPosition(u._wpnPrev); }
+  }
+  const h = Math.min(dt, 1 / 30);
+  for (let i = wpnDrops.length - 1; i >= 0; i--) {
+    const D = wpnDrops[i], m = D.mesh, u = D.u;
+    if (u.retired || !u.model || !u.g.parent) { wpnDropFree(D, true); wpnDrops.splice(i, 1); continue; }
+    m.visible = u.g.visible;
+    if (D.done) continue;
+    if (D.jb) {
+      // its world gone (out of the castle, out of the room, the sand patch moved on): it stays as it lies
+      const key = inFort ? 'fort' : jroomHere() || 'beach';
+      if (key !== D.jKey || (D.jKey === 'beach' && !JBS.body) || JPH.failed) { wpnJoltLet(D); D.done = true; continue; }
+      D.t += dt;
+      jphRead(D.jb, _wpdP, _wpdQ2);
+      m.quaternion.copy(_wpdQ2); m.position.copy(D.off).applyQuaternion(_wpdQ2).multiplyScalar(-1).add(_wpdP);
+      const sp = jphLinVel(D.jb, _wpdV).length();
+      if (D.lastSp !== undefined && D.lastSp - sp > 1.6 && D.knock < 3) { D.knock++;
+        try { playSampleAt('metalHit', _wpdP.x, _wpdP.z, { gain: Math.min(0.5, 0.1 + (D.lastSp - sp) * 0.07), ref: 5, far: 30, rate: 0.75 + Math.random() * 0.25, jitter: 0.05 }); } catch (e) { /* */ } }
+      D.lastSp = sp;
+      let asleep = false; try { asleep = !JPH.bi.IsActive(D.jb.GetID()); } catch (e) { asleep = true; }
+      if (asleep || D.t > 8) { m.updateMatrixWorld(true); wpnJoltLet(D); D.done = true; }
+      continue;
+    }
+    if (!m.visible) continue;
+    D.t += h;
+    D.v.y -= 9.8 * h;
+    m.position.addScaledVector(D.v, h);
+    const wl = D.w.length(); if (wl > 1e-5) { _wpdQ.setFromAxisAngle(_wpdT.copy(D.w).divideScalar(wl), wl * h); m.quaternion.premultiply(_wpdQ); }
+    m.updateMatrixWorld(true);
+    // its two ends, and its middle, against the floor
+    const ax = D.W.ax, c0 = D.W.c;
+    _wpdA.copy(c0).addScaledVector(ax, D.W.lo).applyMatrix4(m.matrixWorld);
+    _wpdB.copy(c0).addScaledVector(ax, D.W.hi).applyMatrix4(m.matrixWorld);
+    _wpdC.copy(_wpdA).add(_wpdB).multiplyScalar(0.5);
+    const invI = 12 / (D.L * D.L);
+    let touch = false;
+    for (const P of [_wpdA, _wpdB, _wpdC]) {
+      const f = wpnFloorAt(P.x, P.z, P.y + 0.5) + 0.025, pen = f - P.y;
+      if (pen <= 0) continue;
+      touch = true;
+      m.position.y += pen; _wpdA.y += pen; _wpdB.y += pen; _wpdC.y += pen;
+      _wpdR.subVectors(P, m.position);
+      _wpdV.crossVectors(D.w, _wpdR).add(D.v);              // the point's own speed
+      const vn = _wpdV.y;
+      if (vn < 0) {
+        if (vn < -2.2 && D.knock < 3 && D.t - (D.kT || -1) > 0.12) { D.knock++; D.kT = D.t;
+          try { playSampleAt('metalHit', P.x, P.z, { gain: Math.min(0.5, 0.1 + -vn * 0.06), ref: 5, far: 30, rate: 0.75 + Math.random() * 0.25, jitter: 0.05 }); } catch (e) { /* */ } }
+        const rn = _wpdT.crossVectors(_wpdR, _wpdN), j = -(1 + 0.1) * vn / (1 + rn.lengthSq() * invI);
+        D.v.y += j; D.w.addScaledVector(rn, j * invI);
+      }
+    }
+    // and on the ground it goes over: a stick stood on its end has no torque to topple it, so it is given one, toward flat
+    if (touch) { _wpdT.subVectors(_wpdB, _wpdA).normalize(); if (Math.abs(_wpdT.y) > 0.12) { _wpdR.set(_wpdT.x, 0, _wpdT.z); if (_wpdR.lengthSq() < 1e-6) _wpdR.set(1, 0, 0); _wpdR.normalize();
+      _wpdV.crossVectors(_wpdT, _wpdR); if (_wpdV.lengthSq() > 1e-8) D.w.addScaledVector(_wpdV.normalize(), 14 * h); } }
+    if (touch) { const fr = Math.max(0, 1 - 9 * h); D.v.x *= fr; D.v.z *= fr; D.w.multiplyScalar(Math.max(0, 1 - 3 * h)); }
+    D.w.clampLength(0, 14);
+    _wpdT.subVectors(_wpdB, _wpdA).normalize();
+    if (touch && D.v.length() < 0.12 && D.w.length() < 0.5 && Math.abs(_wpdT.y) < 0.15) D.still += h; else D.still = 0;
+    if (D.still > 0.3 || D.t > 10) { D.done = true; m.updateMatrixWorld(true); }
+  }
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { wpnDropsS: () => wpnDrops, wpnFloorAtS: wpnFloorAt }));
+function gunWoundTick(dt) {
+  for (let i = gunWounds.length - 1; i >= 0; i--) {
+    const W = gunWounds[i]; W.t += dt;
+    const u = W.u;
+    gunWoundUndo(W);   // (a bone the clip does not move keeps last frame's turn: taken off before this frame's is put on)
+    if (W.t > GUN_WOUND_T || !u.st.alive || u.rag || u.kickRag || !u.model || !u.g.visible) { gunWounds.splice(i, 1); continue; }
+    // the hips first (everything above rides on them): down, in the world
+    if (W.hips && W.hips.parent && W.drop > 0) {
+      const f = gwFall(W.t - 0.02);
+      W.hips.parent.updateMatrixWorld(true);
+      W.hy = W.hips.position.clone(); W.hips.getWorldPosition(_gwO); _gwO.y -= W.drop * f;
+      W.hips.position.copy(W.hips.parent.worldToLocal(_gwO)); W.hw = W.hips.position.clone();
+    }
+    let cur = null; _gwT.identity();
+    const flush = () => {
+      if (!cur || !cur.parent) return;
+      cur.parent.getWorldQuaternion(_gwPQ);
+      _gwQ.copy(_gwPQ).invert().multiply(_gwT).multiply(_gwPQ);
+      const r = { oq: cur.quaternion.clone(), wq: null };
+      cur.quaternion.premultiply(_gwQ); r.wq = cur.quaternion.clone(); W.wrote.set(cur, r);
+    };
+    for (const T of W.turns) {
+      if (T.b !== cur) { flush(); cur = T.b; _gwT.identity(); }
+      const e = T.env(W.t - T.lag); if (Math.abs(e) < 1e-4 || !T.a) continue;
+      if (T.axis) _gwA.copy(T.axis);
+      else {
+        if (T.at.bone) T.at.bone.localToWorld(_gwP.copy(T.at.local)); else _gwP.copy(T.at.world);
+        T.b.getWorldPosition(_gwO);
+        _gwA.subVectors(_gwP, _gwO).cross(W.d);                     // the turn the push at the wound gives this joint
+        if (_gwA.lengthSq() < 1e-6) continue;
+        _gwA.normalize();
+      }
+      _gwR.setFromAxisAngle(_gwA, T.a * e);
+      _gwT.premultiply(_gwR);
+    }
+    flush();
+  }
+}
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cliffToeAtS: (x, z) => cliffToeAt(x, z), groundUnderS: (x, z, y) => groundUnder(x, z, y), gunWoundsS: () => gunWounds, limbPartOfBoneS: (n) => limbPartOfBone(n) }));
 /* AND THE AIM ITSELF MOVES — not through `applyLook`, which scales by the
  * sensitivity slider: a recoil that is bigger for one player than for
  * another is not a recoil. Radians, straight onto the look. */
@@ -70881,8 +71897,8 @@ function updateAmmoReadout() {
 const SG_PELLETS = 9;
 const SG_PELLET_DMG = 4.2;            // (3.6 until 2026-11-27: "more effective") nine of them a stride away is 32, a little over two .44s in one trigger pull (3.1 → 28 until 2026-11-15, the owner: "make the shotgun hit a little harder")
 const SG_FULL = 5.5, SG_FAR = 24;     // (4.5 until 2026-11-27) the charge holds together to here, and is a fifth of itself by there
-const SG_SPREAD = 0.085;              // radians, from the hip
-const SG_SPREAD_ADS = 0.055;          // and down the rib: tighter, never tight — a shotgun stays a shotgun
+const SG_SPREAD = 0.055;              // radians, from the hip (0.085 until 2026-12-13, the owner: "make the shotgun spray less its too wide": about a third tighter, the wave below too)
+const SG_SPREAD_ADS = 0.036;          // (0.055) and down the rib: tighter, never tight — a shotgun stays a shotgun
 /* THE CHARGE IS WIDER THAN NINE LINES. Nine rays in a five-degree cone find
  * ONE man in a crowd, and the owner's whole reason for the gun is the
  * courtyard full of farmers: a charge into three of them coming at you
@@ -70900,7 +71916,7 @@ const SG_SPREAD_ADS = 0.055;          // and down the rib: tighter, never tight 
  * from the barrels takes a few pellets of whether or not the crosshair was on
  * it. Whatever lives through either is blown back off its feet (`sgStagger`),
  * and whatever dies is thrown back through the men behind it (`sgBowl`). */
-const SG_WAVE_R = 9.0, SG_WAVE_A = 0.34, SG_WAVE_A_ADS = 0.21, SG_WAVE_K = 0.62;
+const SG_WAVE_R = 9.0, SG_WAVE_A = 0.22, SG_WAVE_A_ADS = 0.14, SG_WAVE_K = 0.62;   // (0.34 / 0.21 until 2026-12-13: a third tighter with the pellets)
 const SG_BLAST_R = 4.5, SG_BLAST_A = 0.80, SG_BLAST_N = 4;
 const SG_SHOT = 0.34;                 // between the barrels
 const SG_ADS_IN = 0.22, SG_ADS_OUT = 0.17;   // seconds into the shoulder and back down
@@ -71356,7 +72372,7 @@ function sgFire() {
     if (sgSpare > 0) { sgT = -1; sgReload(); }
     return;
   }
-  sgCh[i] = 2; sgT = 0; sgLastBarrel = i; sgShotKills = 0;
+  sgCh[i] = 2; sgT = 0; sgLastBarrel = i; sgShotKills = 0; xhKick = 1;
   // where it goes is read before the gun moves (the .44's own lesson)
   camera.getWorldDirection(_sgD);
   const fwd = _sgD.clone();
@@ -71437,10 +72453,11 @@ function sgFire() {
     if (H.kind === 'cry') { if (H.h.mode !== 'dead' && H.h.mode !== 'still') { _aimD.copy(_sgP); cryKill(H.h, 0.9); } continue; }   // (his crabs: `magTrace`)
     if (H.kind === 'foe') {
       const take = (h2, k) => {
-        const A = foes.get(h2.u) || { n: 0, head: 0, dmg: 0, t: Infinity, pts: [] };
+        const A = foes.get(h2.u) || { n: 0, head: 0, dmg: 0, t: Infinity, pts: [], hits: [] };
         A.n++; if (h2.head) A.head++;
         A.dmg += SG_PELLET_DMG * sgFall(h2.t) * k;
         A.t = Math.min(A.t, h2.t); A.pts.push(h2.point);
+        if (h2.bone && h2.point) (A.hits || (A.hits = [])).push({ bone: h2.bone, point: h2.point, k });   // (where each pellet went in: `sgWounds`)
         foes.set(h2.u, A);
       };
       take(H, 1);
@@ -71516,9 +72533,26 @@ function sgWave(fwd, foes) {
   }
   digRay.far = MAG_RANGE;
 }
+/* (THE CHARGE'S WOUNDS — 2026-12-13, the owner: "do the same for the shotgun": every pellet that found him read the bone it went into
+ * (`magTraceSkin`); grouped by the piece each belongs to (`gunPartOf`), each piece a wound weighted by its share of the pellets, at the
+ * middle of its pellets. A man who lives through it takes them all at once (`gunWound`); one it kills loses the pieces it struck
+ * (`blastApart` reads `st.sgHit`), the most-struck first, and is thrown from where most of it went in.) */
+function sgWounds(A) {
+  const by = new Map(); let n = 0;
+  for (const h of A.hits || []) {
+    const P = gunPartOf(h.bone); const key = P || h.bone;
+    const g = by.get(key) || { part: P, bone: h.bone, point: new THREE.Vector3(), n: 0 };
+    g.point.add(h.point); g.n += h.k || 1; n += h.k || 1; by.set(key, g);
+  }
+  const out = [...by.values()].map((g) => ({ part: g.part, bone: g.bone, point: g.point.divideScalar(Math.max(1, Math.round(g.n))), w: g.n / Math.max(1e-6, n), n: g.n }));
+  return out.sort((a, b) => b.w - a.w);
+}
 function sgHitFoe(u, A, fwd) {
   if (u.kind && u.kind.skrim) skrimShot(u, fwd);                  // (shot off his chain: `SK_HANG`)
   if (!u.st.alive || u.st.struck) return;
+  const WD = window.__gunWoundOff ? [] : sgWounds(A);
+  if (u.kind) { u.st.sgHit = WD.length ? WD : null; u.st.gunNext = null; }
+  if (WD.length && u.kind) { const m = new THREE.Vector3(); for (const g of WD) m.addScaledVector(g.point, g.w); u.st.sgHitP = m; }
   const d = A.t;
   /* HOW MUCH OF IT THE CHARGE TOOK: the share of the pattern that found it,
    * or how far past its health the blow went, whichever is more — so a farmer
@@ -71541,8 +72575,9 @@ function sgHitFoe(u, A, fwd) {
   u.st.killBlast = k; u.st.blastD = d;
   let died; gunRound = true; try { died = hurtMutant(u, Math.max(1, Math.round(A.dmg * (boss ? 0.6 : 1))), A.n >= 4 ? 1.0 : 0.55); } finally { gunRound = false; }   // (a charge: blocked as a round is, `gunRound`)
   if (died) { sgFinish(u, fwd); sgKillBeat(k); return; }
-  u.st.killBlast = 0;
+  u.st.killBlast = 0; u.st.sgHit = null; u.st.sgHitP = null;
   if (!u.st.alive) return;
+  if (WD.length) gunWound(u, WD.map((g) => ({ bone: g.bone, point: g.point, w: g.w })), fwd, Math.min(1.35, 0.55 + k * 0.9 + (A.blast || 0) * 0.5));   // (the charge's wounds, all at once)
   flameGunBurn(u);                                      // a gun holding the Flame: what it hits catches
   playSample('fleshHit', 1.0, 0.05, 0.82);
   if (!boss && (u.kind.h || 2) < 3.4) {
@@ -77966,6 +79001,17 @@ const CAT_SITE = {
  * — a linear ramp through the cell centres — and only toward a neighbour
  * whose floor is within a step, so a real ledge stays a ledge. The roof
  * rides the same blend, or the duck under it would stair-step instead. */
+// the drawn stone over the head at `eye` (five points across it), or null: faces from a quarter under the eye to half a metre over it
+function catRoofOver(eye) {
+  if (!CAT_SITE.walls) return null;
+  const p = camera.position; let best = null;
+  for (const [ox, oz] of CAT_HEAD_PTS) {
+    const y = keepDrawnRoof(p.x + ox, p.z + oz, eye - 0.25, eye + 0.5, CAT_SITE);
+    if (y !== null && (best === null || y < best)) best = y;
+  }
+  return best;
+}
+const CAT_HEAD_PTS = [[0, 0], [0.16, 0], [-0.16, 0], [0, 0.16], [0, -0.16]];
 function catFloorSmooth(x, z, feet, up = CAT_STEP) {
   const S = CAT_SITE, st = keepFloorAt(x, z, feet, up, S);
   if (!st || !S.walk) return st;
@@ -79022,7 +80068,11 @@ function updateCatacombs(dt) {
      * were "on the ground" all the way down, so the clock never ran and the spot you would be put back on was the
      * spot you were falling through) */
     const rawFeet = camBaseY - playerEye();
+    /* (and the clock is the FALL — 2026-12-13, the owner: "when kicking up high in the catacombs you spawn and glitch back down to the
+     * ground": a chain of air kicks (`KICK_POGO`) holds you up past the 1.25 s, and you were put back on the floor mid-chain. A body
+     * going UP is not falling through anything: the clock runs only on the way down, from the top of the last lift.) */
     if (onGround && st && rawFeet - st.f < 0.3) { catGroundSpot.x = p.x; catGroundSpot.z = p.z; catGroundSpot.f = st.f; catAirT = 0; }
+    else if (vy > 0) catAirT = 0;
     else catAirT += dt;
     const lost = !Number.isFinite(p.x) || !Number.isFinite(p.z) || !Number.isFinite(camBaseY)
       || rawFeet < CAT_Y - 7.8 || catAirT > 1.25;
@@ -88950,6 +90000,7 @@ function babyProvoke(u) {
   const B = u.baby;
   if (!B || B.mode !== 'eat') return;
   B.mode = 'scream'; B.t = 0; B.answered = false; B.screamed = true;
+  elogKill(u);   // (startled, it is in the Enemy Log — it runs, and may never be killed: the owner, 2026-12-13; its kill after does not count again)
   const p = u.g.position;
   babyScreamSrc = playSampleAt('babyScream', p.x, p.z, { gain: 1.7, ref: 7, far: 80, lpFar: 1300, jitter: 0 });
   babyDropLeg(u);
@@ -89079,6 +90130,7 @@ function babyAttachLeg(u) {
   const side = (s) => ({ palm: bone('DEF-palm02' + s), knuckle: bone('DEF-f_middle01' + s), tip: bone('DEF-f_middle03' + s), thumb: bone('DEF-thumb03' + s) });
   B.gripBones = { L: side('L'), R: side('R') };
   if (!B.gripBones.L.palm || !B.gripBones.R.palm || !B.gripBones.L.tip || !B.gripBones.R.thumb) return;
+  B.mouth = babyMouthBones(M);
   const t = limbsTpl.legL;
   if (!t.axis) t.axis = babyLegAxis(t.geo);
   const leg = new THREE.Mesh(t.geo, t.mat);
@@ -89088,15 +90140,52 @@ function babyAttachLeg(u) {
   if (u.life) u.life.grip = BABY_GRIP;
   babyHoldLeg(u);
 }
+/* THE TORN END IN ITS MOUTH (2026-12-13, the owner, of the log's picture: "make it look like he holds the leg right and biting it
+ * everythings clipped through eachother"). The leg went along the line between the two fists, and in `babyEat` the fists are either
+ * side of its face — so the leg lay across the face and through the head, the open mouth beside it biting nothing (`tools/babyleg.js`).
+ * Now: the torn end (the leg's least z) just inside its lips (the lips' bones, `babyMouthBones`), and the leg run from there toward the
+ * fists — down and out in front of it (`BABY_BITE_OUT`/`DOWN`, ~40° under level), leaning as its fists lean — so it clears its chest and
+ * knees and its fists close on the shin. The chew moves the fists and the head, and the leg goes with both. A rig without lips: the old way. */
+const BABY_BITE_IN = 0.018, BABY_BITE_OUT = 0.78, BABY_BITE_DOWN = 0.64;
+function babyMouthBones(root) {
+  const L = []; root.traverse((o) => { if (o.isBone && /^DEF-lip[TB][LR]$/.test(o.name)) L.push(o); });
+  return L.length >= 2 ? L : null;
+}
+const _blE = new THREE.Vector3(), _blH = new THREE.Vector3(), _blV = new THREE.Vector3();
 function babyHoldLeg(u) {
   const B = u.baby, leg = B.leg;
   if (!leg || B.dropped) return;
   const t = limbsTpl.legL;
   u.g.updateMatrixWorld(true);
   const gR = babyGripAt(u, 'R', _blA), gL = babyGripAt(u, 'L', _blB);
+  if (B.mouth && !window.__babyLegOld) {
+    const K = u.legK || BABY_LEG_K;
+    _blE.set(0, 0, 0); for (const bn of B.mouth) _blE.add(bn.getWorldPosition(_blT)); _blE.divideScalar(B.mouth.length);   // its lips
+    const yaw = u.g.rotation.y; _blF.set(Math.sin(yaw), 0, Math.cos(yaw));
+    /* (down and out in front of it, ~40° under level, leaning a little the way its fists are off its mouth: the fists are only 4 cm
+     * under its lips and 7 in front through the chew — aimed AT them, the leg stood out level and sideways, measured) */
+    _blH.copy(gR).add(gL).multiplyScalar(0.5).sub(_blE); _blH.y = 0; _blH.addScaledVector(_blF, -_blF.dot(_blH));   // (their lean, flat, across it)
+    _blD.copy(_blF).multiplyScalar(BABY_BITE_OUT).add(_blV.set(0, -BABY_BITE_DOWN, 0)).addScaledVector(_blH, 2).normalize();
+    if (window.__babyDbg) window.__babyDbg = { mouth: _blE.toArray(), mid: _blT.copy(gR).add(gL).multiplyScalar(0.5).toArray(), D: _blD.toArray(), F: _blF.toArray(), yaw };
+    if (!t.geo.boundingBox) t.geo.computeBoundingBox();
+    const z0 = t.geo.boundingBox.min.z;
+    const pT = t.axis(z0 + 0.01, _blC), pF = t.axis(z0 + 0.3, _blS);
+    _blL.copy(pF).sub(pT).normalize();
+    _blY.copy(_blF).addScaledVector(_blD, -_blF.dot(_blD)); if (_blY.lengthSq() < 1e-6) _blY.set(0, 1, 0); _blY.normalize();
+    _blX.crossVectors(_blY, _blD).normalize();
+    _blR.makeBasis(_blX, _blY, _blD);
+    _blQ.setFromUnitVectors(_blL, _blV.set(0, 0, 1));
+    _blM.makeRotationFromQuaternion(_blQ).premultiply(_blR).multiply(_blM2.makeScale(K, K, K));
+    _blT.copy(pT).applyMatrix4(_blM);
+    _blH.copy(_blE).addScaledVector(_blD, -BABY_BITE_IN);                       // (the torn end a little past its lips)
+    _blM.setPosition(_blH.sub(_blT));
+    leg.matrix.copy(u.g.matrixWorld).invert().multiply(_blM);
+    leg.matrixWorldNeedsUpdate = true;
+    return;
+  }
   // the upper fist holds the thigh; the leg's own points at the two grips, as far apart as the fists are
   const up = gR.y >= gL.y, hi = up ? gR : gL, lo = up ? gL : gR;
-  const K = BABY_LEG_K;
+  const K = u.legK || BABY_LEG_K;   // (`legK`: the Enemy Log's copy, at its own scale)
   const span = Math.max(0.06, hi.distanceTo(lo)) / K;
   const zHi = BABY_LEG_UP, zLo = Math.min(t.len * 0.5 - 0.05, zHi + span);
   const pHi = t.axis(zHi, _blC), pLo = t.axis(zLo, _blS);
@@ -90503,7 +91592,9 @@ function keepLookU() {
    * own mean, so flat is exactly "no grain"), and they are drawn by a warm step, paced like the rest of the far work. 2026-12-11) */
   const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); flat.needsUpdate = true;
   const U = (_keepLookU = { uKRock: { value: flat }, uKGrass: { value: flat }, uKSand: { value: sand }, uTime: oceanUniforms.uTime, uKSeaY: { value: KEEP_Y + KEEP_SEA } });
-  warmStep('keep look maps', () => {
+  warmStep('keep look maps', function keepMaps() {
+    // (the grass drawn 32 rows a step, the frames it would have stalled — 2026-12-12; the rock is `keepGrainMap` now, small)
+    if (!_hlGrass) { const g = _hlGrassG || (_hlGrassG = hlGrassGen()); if (g.next().done) _hlGrassG = null; warmStep('keep look maps', keepMaps); return; }
     const rock = keepGrainMap(), grass = hlGrassMaps().map.clone(); retroTex(rock); retroTex(grass);
     U.uKRock.value = rock; U.uKGrass.value = grass;
   });
@@ -91707,6 +92798,27 @@ function keepHitsWall(x0, z0, x1, z1, y, S = KEEP_SITE) {
 /* AND THE SAME FACES ANSWER "IS THERE A FLOOR DRAWN HERE". A plan test, not
  * a ray: for the near-horizontal faces in this cell, is (x, z) inside the
  * triangle's plan, and if it is, what is its height there. */
+/* the LOWEST drawn face (floor-like, not a wall) over x, z between lo and hi: the stone over a head (`catRoofOver`) */
+function keepDrawnRoof(x, z, lo, hi, S = KEEP_SITE) {
+  const W = S.walls; if (!W) return null;
+  const list = W.map.get(W.key(Math.floor((x - S.X) / W.cell), Math.floor((z - S.Z) / W.cell)));
+  if (!list) return null;
+  const v = W.v; let best = null;
+  for (let m = 0; m < list.length; m++) {
+    const id = list[m]; if (W.steep[id] || wallGone(W, id)) continue;
+    const o = id * 9;
+    const ax = v[o], az = v[o + 2], bx = v[o + 3], bz = v[o + 5], cx = v[o + 6], cz = v[o + 8];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (d > -1e-9 && d < 1e-9) continue;
+    const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d; if (l1 < -0.001 || l1 > 1.001) continue;
+    const l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d; if (l2 < -0.001 || l2 > 1.001) continue;
+    const l3 = 1 - l1 - l2; if (l3 < -0.001 || l3 > 1.001) continue;
+    const y = l1 * v[o + 1] + l2 * v[o + 4] + l3 * v[o + 7];
+    if (y < lo || y > hi) continue;
+    if (best === null || y < best) best = y;
+  }
+  return best;
+}
 function keepDrawnFloor(x, z, lo, hi, S = KEEP_SITE) {
   const W = S.walls; if (!W) return null;
   const list = W.map.get(W.key(Math.floor((x - S.X) / W.cell), Math.floor((z - S.Z) / W.cell)));
@@ -94500,7 +95612,7 @@ const TAV_STEP = 0.42;                    // a lip you walk up (three crates ont
 const TAV_AIR = 0.72;                     // in the air a floor this near your feet is caught: a jump lifts you 0.62, so 1.34 is the tallest step there is and no rung on the climb may come near it
 const TAV_BODY = 0.26;
 const TAV_SPAWN = { x: -18.7, z: 1.7, yaw: -Math.PI / 2 - 0.06, pitch: -0.04 };   // Katydid's own thumbnail: bottle rack and barrel front-left, hex crate front-centre, pedestal table front-right, the arch right of centre — matched in the pane
-const TAV_FOG = { color: new THREE.Color(0x170d18), density: 0.013 };   // the far end of the hall goes into a warm violet dusk, the keep's own
+const TAV_FOG = { color: new THREE.Color(0x121518), density: 0.013 };   // the far end of the hall goes into the keep's own dusk — slate since the keep's storm (2026-11-30; it was violet 0x170d18 until 2026-12-12)
 const TAV_OUT = 0.5, TAV_HOLD = 0.9, TAV_IN = 0.65;
 const KEEP_DOOR = { x: -2.6, y: 16.1, z: 8.6, yaw: 0 };   // the studded door on the terrace, keep-local, measured off the hoist: its face is at z 8.3 straight down the car's axis; `yaw` is the look that faces INTO it
 let tavWorld = null, tavReady = false, tavWalk = null, tavCells = null, tavWalls = null, tavBuilt = false, tavWarmed = false;
@@ -94741,17 +95853,22 @@ function buildTavMoon() {
     const common = { uTime: tavMoonU.uTime, uCloud: tavMoonU.uCloud, uStrength: tavMoonU.uStrength,
       uInv: { value: new THREE.Matrix4() }, uHW: { value: hw }, uL: { value: L } };
     /* THE SHAFT. A box in the beam's frame, drawn from inside and marched. */
-    const shaftGeo = new THREE.BoxGeometry(TAV_MOON_W, TAV_MOON_W, L).translate(0, 0, L / 2);
+    /* (AND ALL OF IT UNDER THE VAULT — 2026-12-12: the box began at the skylight itself, and where the vault slopes its top end stood above
+     * the ceiling's surface; there the depth test hid its far faces and the line where it crossed the vault was a hard edge — a pale
+     * wedge with a straight side lying over the glass. It starts `Z0` down the beam now, under the vault everywhere; the beam fades in
+     * over that stretch anyway (`fall`).) */
+    const Z0 = Math.min(1.2, L * 0.12); common.uZ0 = { value: Z0 };
+    const shaftGeo = new THREE.BoxGeometry(TAV_MOON_W, TAV_MOON_W, L - Z0).translate(0, 0, Z0 + (L - Z0) / 2);
     const shaftMat = new THREE.ShaderMaterial({
       uniforms: common, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
       vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: TAV_MOON_GLSL + `
-        uniform mat4 uInv; uniform float uHW; uniform float uL; uniform float uStrength; varying vec3 vW;
+        uniform mat4 uInv; uniform float uHW; uniform float uL; uniform float uStrength; uniform float uZ0; varying vec3 vW;
         void main() {
           vec3 ro = (uInv * vec4(cameraPosition, 1.0)).xyz;
           vec3 re = (uInv * vec4(vW, 1.0)).xyz;
           vec3 rd = normalize(re - ro);
-          vec3 bmin = vec3(-uHW, -uHW, 0.0), bmax = vec3(uHW, uHW, uL);
+          vec3 bmin = vec3(-uHW, -uHW, uZ0), bmax = vec3(uHW, uHW, uL);
           vec3 t0 = (bmin - ro) / rd, t1 = (bmax - ro) / rd;
           vec3 tn = min(t0, t1), tf = max(t0, t1);
           float a = max(max(max(tn.x, tn.y), tn.z), 0.0);
@@ -94763,11 +95880,15 @@ function buildTavMoon() {
             vec3 p = ro + rd * (a + st * (float(i) + 0.5));
             float m = mlattice(p.xy / uHW);
             float z = p.z / uL;
-            float fall = smoothstep(0.0, 0.08, z) * (1.0 - 0.45 * z) + 0.25 * smoothstep(0.85, 1.0, z);
+            // (soft at its sides and coming in slowly under the glass — 2026-12-12, the owner: "make sure the ceiling tavern windows look good too
+            // they should look real and seamless": seen from below at a slant, the box's top lay over the glass as a pale wedge with a hard
+            // edge, a flat card in the window. Light in dust has no edge: the last 30 % of each side fades, and it comes up over 18 % of its length)
+            float side = 1.0 - smoothstep(uHW * 0.7, uHW, max(abs(p.x), abs(p.y)));
+            float fall = smoothstep(0.0, 0.18, z) * (1.0 - 0.45 * z) + 0.25 * smoothstep(0.85, 1.0, z);
             float air = 0.55 + 0.45 * mnoise(p * 1.7 + vec3(0.0, uTime * 0.12, uTime * 0.05)) * mnoise(p * 0.6 - vec3(uTime * 0.04, 0.0, 0.0));
-            acc += m * fall * air * st;
+            acc += m * side * fall * air * st;
           }
-          vec3 col = vec3(0.68, 0.62, 1.0) * acc * uStrength * uCloud;
+          vec3 col = vec3(0.70, 0.78, 0.92) * acc * uStrength * uCloud;   // (the keep's cold silver moon, 2026-12-12: was violet 0.68, 0.62, 1.0)
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -94791,11 +95912,27 @@ function buildTavMoon() {
     const conform = (R, off) => {
       const pos = [], idx = [];
       const o = new THREE.Vector3(), q = new THREE.Vector3();
+      /* (AND NO CORNER OF IT BEHIND THE VAULT — 2026-12-12, the owner: "make sure the ceiling tavern windows look good too they should look
+       * real and seamless". A corner whose cast up to the ceiling missed was put on the flat plane through the skylight, and where the vault
+       * curves that plane is behind it: the vault's plaster showed through the glass as a pale wedge with a hard seam. The cast reaches
+       * further (7 m, was 4), and a corner that still misses takes the ceiling distance of the corners round it that did not.) */
+      const T = new Array((NG + 1) * (NG + 1)).fill(null), O = [];
       for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
         const x = (i / NG * 2 - 1) * R, y = (j / NG * 2 - 1) * R;
-        o.copy(S).addScaledVector(xA, x).addScaledVector(yA, y).addScaledVector(zA, 1.6);
-        const h = tavRayAny(o, up, 4.0);
-        if (h) q.copy(o).addScaledVector(up, h.t - off);
+        o.copy(S).addScaledVector(xA, x).addScaledVector(yA, y).addScaledVector(zA, 1.6);   // (from 1.6 m down the beam, as before: lower, it met the roof's beams first)
+        const h = tavRayAny(o, up, 7.0);
+        O.push(o.clone()); if (h) T[j * (NG + 1) + i] = h.t;
+      }
+      for (let pass = 0; pass < NG * 2 && T.some((t) => t === null); pass++) {
+        const T2 = T.slice();
+        for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) { const k = j * (NG + 1) + i; if (T[k] !== null) continue;
+          let sum = 0, n = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > NG || jj > NG) continue; const t = T[jj * (NG + 1) + ii]; if (t !== null) { sum += t; n++; } }
+          if (n) T2[k] = sum / n; }
+        for (let k = 0; k < T.length; k++) T[k] = T2[k];
+      }
+      for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
+        const k = j * (NG + 1) + i, x = (i / NG * 2 - 1) * R, y = (j / NG * 2 - 1) * R;
+        if (T[k] !== null) q.copy(O[k]).addScaledVector(up, T[k] - off);
         else q.copy(S).addScaledVector(xA, x).addScaledVector(yA, y).addScaledVector(zA, off);
         tavWorld.worldToLocal(q);
         pos.push(q.x, q.y, q.z);
@@ -94818,12 +95955,13 @@ function buildTavMoon() {
       if (Math.abs(_sp.x) < hw && Math.abs(_sp.y) < hw) zTop = Math.min(zTop, _sp.z);
     }
     common.uGlass = { value: zTop - 0.42 };
+    common.uCube = tavVistaU.uSky; common.uHave = tavVistaU.uHaveSky;   // (the keep's own sky, captured from high over it on the way in: `tavVistaCapture`)
     const skyMat = new THREE.ShaderMaterial({
       uniforms: common, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,     // it is ON the vault: the vault never wins
       vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: TAV_MOON_GLSL + `
-        uniform mat4 uInv; uniform float uHW; uniform float uGlass; varying vec3 vW;
+        uniform mat4 uInv; uniform float uHW; uniform float uGlass; varying vec3 vW; uniform samplerCube uCube; uniform float uHave;
         /* THE SAME LEADING, DRAWN FOR THE EYE. Thirteen metres up at the retro
          * scale a came is under a pixel, and a line under a pixel is sampled in
          * and out of existence as the camera moves: the glass shimmered and read
@@ -94874,9 +96012,19 @@ function buildTavMoon() {
           vec3 v = normalize(rd + vec3(wob * 0.06, 0.0));
           float moon = pow(max(0.0, -v.z), 60.0);                         // up the beam is where the moon is
           float glow = pow(max(0.0, -v.z), 6.0);
-          vec3 sky = mix(vec3(0.034, 0.022, 0.060), vec3(0.18, 0.13, 0.28), glow);
-          sky += vec3(0.92, 0.88, 1.0) * moon * 1.6 * uCloud;
-          sky += vec3(0.38, 0.30, 0.52) * glow * 0.6 * uCloud;
+          vec3 sky = mix(vec3(0.020, 0.025, 0.032), vec3(0.13, 0.15, 0.19), glow);   // (the storm's slate sky and silver moon, 2026-12-12: was violet)
+          sky += vec3(0.92, 0.96, 1.0) * moon * 1.6 * uCloud;
+          sky += vec3(0.30, 0.34, 0.42) * glow * 0.6 * uCloud;
+          /* (THE REAL SKY THROUGH THEM — 2026-12-12, the owner: "make sure the ceiling tavern windows look good too they should look real and
+           * seamless". The glass showed a painted gradient and a glow; the window in the end wall shows the keep's own storm. Now the glass
+           * shows the keep's sky too — the cube captured from the keep on the way in (tavVistaCapture), along the line you look up it
+           * (the hall's -Z is the keep's +X, as in tavVista), through each quarry's wobble; the moon's glow up the beam kept faint over it,
+           * as it is where the shafts come from. The painted sky stays for a hall entered without the capture.) */
+          if (uHave > 0.5) {
+            vec3 rw = normalize(normalize(vW - cameraPosition) + vec3(wob.x, 0.0, wob.y) * 0.05);
+            vec3 real = textureCube(uCube, vec3(-rw.z, rw.y, rw.x)).rgb;
+            sky = real * 1.1 + vec3(0.92, 0.96, 1.0) * moon * 0.7 * uCloud + vec3(0.30, 0.34, 0.42) * glow * 0.25 * uCloud;
+          }
           vec3 tint = mix(vec3(0.82, 0.92, 0.88), vec3(0.95, 0.97, 1.05), pane);      // each quarry its own glass
           float frost = 0.08 + 0.05 * pane;
           vec3 col = sky * tint + vec3(0.30, 0.36, 0.50) * frost * uCloud;
@@ -94902,7 +96050,7 @@ function buildTavMoon() {
           float d = max(abs(p.x), abs(p.y)) / uHW;
           if (d < 1.09) discard;
           float k = pow(smoothstep(2.4, 1.09, d), 2.0) * 0.055 * uCloud;
-          gl_FragColor = vec4(vec3(0.62, 0.56, 0.95) * k, 1.0);
+          gl_FragColor = vec4(vec3(0.62, 0.70, 0.85) * k, 1.0);
         }`,
     }));
     halo.raycast = noRay; halo.userData.bwGhost = true; halo.frustumCulled = false; halo.renderOrder = 3;
@@ -94919,7 +96067,7 @@ function buildTavMoon() {
           float m = mlattice(p.xy / uHW);
           if (m < 0.003) discard;
           float shim = 0.85 + 0.15 * mnoise(vec3(p.xy * 1.4, uTime * 0.2));
-          gl_FragColor = vec4(vec3(0.64, 0.58, 1.0) * m * shim * 0.30 * uCloud, 1.0);
+          gl_FragColor = vec4(vec3(0.64, 0.72, 0.88) * m * shim * 0.30 * uCloud, 1.0);
         }`,
     });
     const poolSz = TAV_MOON_W * 2.2;
@@ -94946,7 +96094,7 @@ function buildTavMoon() {
           gl_PointSize = clamp(22.0 / -mv.z, 1.0, 3.5);
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `varying float vK; void main() { vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(d)); if (a * vK < 0.01) discard; gl_FragColor = vec4(vec3(0.75, 0.84, 1.0) * a * vK * 0.5, 1.0); }`,
+      fragmentShader: `varying float vK; void main() { vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(d)); if (a * vK < 0.01) discard; gl_FragColor = vec4(vec3(0.76, 0.82, 0.92) * a * vK * 0.5, 1.0); }`,
     }));
     dust.matrixAutoUpdate = false; dust.frustumCulled = false; dust.raycast = noRay; dust.userData.bwGhost = true; dust.renderOrder = 6;
     // all of it in the tavern's own frame
@@ -95088,9 +96236,12 @@ const tavLightU = {
   /* THE KEEP'S NIGHT, CARRIED IN THROUGH THE DOOR. Outside is a violet dusk,
    * a silver moon and warm fire; inside was cold blue shadow and a white
    * moon. So the shadow is lilac, the moonlight silver-lilac, and the fire
-   * the keep's own rose-amber — the same three colours, indoors. */
-  uAmb: { value: new THREE.Vector3(0.036, 0.027, 0.058) },
-  uMoonC: { value: new THREE.Vector3(0.76, 0.70, 1.06) },
+   * the keep's own rose-amber — the same three colours, indoors.
+   * (AND THE KEEP'S NIGHT CHANGED — 2026-12-12, the owner: "make the tavern windows better represent THE outside light AND SCENE we
+   * changed the atmosphere a little". Since 2026-11-30 the keep is a storm: slate fog, a cold silver moon through a break in the
+   * cloud. The hall kept the old violet — its shafts, its haze, its high windows' sky. Now the shadow is slate and the moon silver.) */
+  uAmb: { value: new THREE.Vector3(0.028, 0.031, 0.038) },
+  uMoonC: { value: new THREE.Vector3(0.78, 0.84, 0.98) },
   uTorchC: { value: new THREE.Vector3(1.0, 0.47, 0.17) },
   uCloud: tavMoonU.uCloud,
   // the candles on the tables: a small warm pool each, the same falloff as a torch at a tenth of the reach
@@ -95145,7 +96296,7 @@ function tavRelight(m) {
           vec3 m = o + d * min(L, 16.0) * 0.65;
           float n = tavHN(m.xz * 0.22 + vec2(uHaze.x * 0.05, uHaze.x * 0.02)) * 0.6 + tavHN(m.xz * 0.6 - vec2(uHaze.x * 0.08, 0.0) + 3.1) * 0.4;
           tau = max(tau, 0.0) * (0.35 + 1.3 * n);
-          vec3 hc = uAmb * 1.9 + uTorchC * min(tavTorchAt(m), 2.2) * 0.14 + vec3(0.05, 0.04, 0.07) * uCloud;
+          vec3 hc = uAmb * 1.9 + uTorchC * min(tavTorchAt(m), 2.2) * 0.14 + vec3(0.04, 0.045, 0.055) * uCloud;
           return mix(col, hc, 1.0 - exp(-tau));
         }
         vec3 tavLight(vec3 w) {
@@ -95435,7 +96586,7 @@ function buildTavAtmos() {
         for (int i = 0; i < 3; i++) { vec3 a = uBeamS[i], ab = uBeamP[i] - a; if (a.y < -900.0) continue;
           float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0); vec3 dq = a + ab * t - p; moon += exp(-dot(dq, dq) / 1.2); }
         float tw = 0.55 + 0.45 * sin(uTime * (1.3 + fract(aSeed) * 2.0) + aSeed * 7.0);
-        vC = (vec3(1.0, 0.62, 0.30) * min(torch, 2.0) * 0.20 + vec3(0.78, 0.74, 1.0) * moon * 0.55 * uCloud + vec3(0.03, 0.025, 0.04)) * tw;
+        vC = (vec3(1.0, 0.62, 0.30) * min(torch, 2.0) * 0.20 + vec3(0.74, 0.80, 0.92) * moon * 0.55 * uCloud + vec3(0.025, 0.028, 0.034)) * tw;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(uPx * 0.018 / -mv.z, 1.0, 3.5);
         gl_Position = projectionMatrix * mv;
@@ -96917,7 +98068,7 @@ let tavStripped = [];
  *    the time he is out of sight (`tavFallTick`); a kick that drives a man at the window from close by always throws him (`kickMan`). */
 const TAV_WIN = { x0: -3.62, x1: 0.80, z0: -13.40, z1: -13.15, y1: 4.25, alcove: -13.45, cx: -1.42, cz: -13.27, sill: 0.2, sx0: -3.40, sx1: 0.60, stop: -12.75, edge: -13.55, drop: 12 };
 let tavVista = null, tavVistaRT = null, tavVistaCam = null;
-const tavVistaU = { uCube: { value: null }, uHave: { value: 0 }, uC: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3(0.25, 0.32, -1).normalize() } };
+const tavVistaU = { uCube: { value: null }, uHave: { value: 0 }, uSky: { value: null }, uHaveSky: { value: 0 }, uC: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3(0.25, 0.32, -1).normalize() } };
 /* (OUTSIDE IS A PLACE — 2026-11-26, the owner: "you should see outside and watch there bodies fall and hit the ground with impact and
  * ragdoll physics simply make it a window outside". Past the threshold's outer edge (`edge`) there is the foot of the keep, `drop`
  * metres down (`buildTavOutside`): that is the floor of anything out there — a body, a broken rail, you. You get out only through
@@ -96968,12 +98119,28 @@ function buildTavWindow() {
       const lx = (A.x + B.x + C.x) / 3 - TAV_X, ly = (A.y + B.y + C.y) / 3 - fl, lz = (A.z + B.z + C.z) / 3 - TAV_Z;
       const door = lz >= W.z0 && lz <= W.z1 && lx >= W.x0 && lx <= W.x1 && ly >= -0.05 && ly <= W.y1;
       const alc = lz < W.alcove && lz > -21.5 && lx > W.x0 - 0.2 && lx < W.x1 + 0.2 && ly > -0.2 && ly < W.y1;
-      if (door || alc) { any = true; cut++; continue; }
+      // (and anything of the scan's past the end wall's outer face — the alcove the window replaced left a roof beam standing 10 m out
+      // over the drop, a grey bar with the moon's glare at its tip in the window's view: 2026-12-12, `tools/tavoutside.js`)
+      const past = lz < -13.78 && lx > -9.5 && !window.__tavNoClip;   // (`__tavNoClip`: a probe's, to compare; x over -9.5: never the ring's bore, which runs on out past this wall at x -13.8 to -11.7)
+      if (door || alc || past) { any = true; cut++; continue; }
       keep.push(ia, ib, ic);
       if (!wallMat && lz > W.z1 && lz < -12.6 && (lx < W.x0 - 0.4 || lx > W.x1 + 0.4) && ly > 1.7 && ly < 3.2) wallMat = o.material;   // (the end wall's own stone, beside the arch — over the wainscot: under 1.4 m it is panelled oak)
     }
     if (any) { if (G.userData.shared) { o.geometry = G.clone(); } o.geometry.setIndex(keep); }
   });
+  /* (AND NOTHING OF THE SCAN STANDS OUT PAST THE WALL — 2026-12-12: the roof's ridge beam ran the building's whole length and on 11 m
+   * out over the drop, a grey bar with the moon's glare at its end in the window's view. Its long faces have their middles indoors, so
+   * no cut by a face's middle takes it: every corner of the hall's own meshes past the end wall's outer face is pulled back onto it —
+   * the beam ends in the wall, what overhung folds flat behind the stone face (`buildTavOutside`'s slabs), and indoors nothing moves.) */
+  if (!window.__tavNoClip) { const P0 = new THREE.Vector3(), Mi = new THREE.Matrix4(), zW = TAV_Z - 13.52, done = new Set();   // (inside the wall's thickness: the stone face stands at -13.58)
+    tavWorld.traverse((o) => {
+      if (!o.isMesh || o.userData.bwGhost || o.name === 'hitProxy' || !o.geometry || !o.geometry.attributes.position) return;
+      let G = o.geometry, P = G.attributes.position, moved = false; Mi.copy(o.matrixWorld).invert();
+      for (let i = 0; i < P.count; i++) { P0.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (P0.z >= zW || P0.x - TAV_X < -9.5) continue;
+        if (!moved) { moved = true; if (G.userData.shared || done.has(G)) { o.geometry = G = G.clone(); P = G.attributes.position; } }
+        P0.z = zW; P0.applyMatrix4(Mi); P.setXYZ(i, P0.x, P0.y, P0.z); cut++; }
+      if (moved) { P.needsUpdate = true; G.computeBoundingSphere(); G.computeBoundingBox(); done.add(G); }
+    }); }
   // the sill and its ledge, in the wall's stone at the wall's own texel density
   const stoneBox = (x0, x1, y0, y1, z0, z1) => {
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
@@ -97179,7 +98346,7 @@ function buildTavKeepOutside() {
    * one flat tint the rock was a dark teal shape with no faces to it and the pale stone a white smear. Each copy's geometry now
    * carries the moon's light baked into its vertex colours — the keep's own `MOON_DIR` in the keep's frame, a little sky from above,
    * the rest in shadow — so the rock has lit faces and dark ones and its map reads; it costs nothing a frame.) */
-  const twins = new Map(), tint = new THREE.Color().setRGB(0.70, 0.70, 0.88);
+  const twins = new Map(), tint = new THREE.Color().setRGB(0.74, 0.78, 0.86);   // (the storm's silver, 2026-12-12: was 0.70, 0.70, 0.88)
   const Lk = MOON_DIR.clone().transformDirection(inv), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
   const shade = (g, M, vc) => {
     const N = g.attributes.normal; if (!N) return g;
@@ -97389,6 +98556,7 @@ function tavRailStrike(ray, P) {
   return false;
 }
 // the keep's surroundings as seen from its door, into the view behind the window: once per entry, under the cut's black
+let tavSkyRT = null, tavSkyCam = null;
 function tavVistaCapture() {
   try {
     if (!tavVistaRT) { tavVistaRT = new THREE.WebGLCubeRenderTarget(384, { generateMipmaps: false }); tavVistaCam = new THREE.CubeCamera(0.5, 6000, tavVistaRT); scene.add(tavVistaCam); }
@@ -97398,6 +98566,15 @@ function tavVistaCapture() {
     tavVistaCam.update(renderer, scene);
     if (tavVista) tavVista.visible = tv;
     tavVistaU.uCube.value = tavVistaRT.texture; tavVistaU.uHave.value = 1;
+    /* (AND THE SKY OVER THE ROOF — 2026-12-12: up through the high windows the view above showed the keep's own wall, the capture standing
+     * a storey up beside it — a pale wedge in the glass. A second, small capture from high over the keep, where up is only the storm:
+     * the ceiling windows' sky, `buildTavMoon`'s glass.) */
+    if (!tavSkyRT) { tavSkyRT = new THREE.WebGLCubeRenderTarget(192, { generateMipmaps: false }); tavSkyCam = new THREE.CubeCamera(0.5, 6000, tavSkyRT); scene.add(tavSkyCam); }
+    tavSkyCam.position.set(KEEP_X + KEEP_DOOR.x + o[0], KEEP_Y + KEEP_DOOR.y + 60, KEEP_Z + KEEP_DOOR.z + o[2]);
+    if (tavVista) tavVista.visible = false;
+    tavSkyCam.update(renderer, scene);
+    if (tavVista) tavVista.visible = tv;
+    tavVistaU.uSky.value = tavSkyRT.texture; tavVistaU.uHaveSky.value = 1;
   } catch (e) { console.warn('[bw] tavern window: no view', e); }
 }
 // a body out of the window: he cries out as he goes, falls the keep's height, and the ground kills him — the thud, the blood, the dust
@@ -97675,7 +98852,7 @@ function buildTavChairs() {
       chair.y0 = floorY;
       chair.prop = { mesh: g, box: cbox, radius: 0.4, dead: false, held: false, thrown: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(),
         throwK: TAV_CHAIR_THROW, holdDist: 1.05, chair, at: (v) => g.getWorldPosition(v).add(_tchUp), step: (dt) => tavChairCarry(chair, dt),
-        onImpact: (speed, by) => (by === 'blade' ? tavFurnBlade(chair, speed) : tavFurnHit(chair, speed)) };
+        onImpact: (speed, by) => (by === 'blade' ? tavFurnBlade(chair, speed) : by === 'body' && furnThrownIs(chair.prop) ? smashTavChair(chair, Math.max(speed, 7)) : tavFurnHit(chair, speed)) };
       physProps.push(chair.prop);
       // (picked up and thrown — 2026-12-11, the owner: "make the chairs in the tavern able to be picked up and thrown too": `tavChairCarry`)
       addInteractable(g, 'Pick up the chair', 'physics', { prop: chair.prop });
@@ -97825,7 +99002,7 @@ function tavFurnKnock(f, dx, dz, sp, up = 0.6, by = null, tip = 1) {
 function tavFurnBlade(f, speed) {
   if (f.dead) return;
   const r = furnBlade(f, speed); if (r === null) return;
-  if (r) { if (f.parts) smashTavChair(f, Math.max(speed, 12)); else smashTavTable(f, Math.max(speed, 12)); return; }
+  if (r || f.parts) { if (f.parts) smashTavChair(f, Math.max(speed, 12)); else smashTavTable(f, Math.max(speed, 12)); return; }   // (a chair: one blow — `FURN_THROWN_BRK`)
   try { sfxPropHit('wood', Math.min(7, 2 + speed * 0.4)); } catch (e) { /* */ }
   if (blowHit && f.grp) {
     furnMark(f.grp, blowHit, f.parts ? f.y0 : f.y0b, f.parts ? null : f.pieces);   // (world heights, as `tavTables` keeps them)
@@ -97890,7 +99067,7 @@ function tavFurnTick(dt) {
   const bi = JPH.bi, wx = tavWorld.position.x, wy = tavWorld.position.y, wz = tavWorld.position.z;
   for (const L of [tavTables, tavChairs]) for (let i = 0; i < L.length; i++) {
     const f = L[i]; if (f.dead || !f.jb) continue;
-    if (!bi.IsActive(f.jb.GetID())) { f.jAwake = false; if (f.prop) f.prop.thrown = false; continue; }
+    if (!bi.IsActive(f.jb.GetID())) { f.jAwake = false; if (f.prop) f.prop.thrown = f.prop.thrownOn = false; continue; }
     jphRead(f.jb, _tnP, _tnQ);
     if (_tnP.y < TAV_Y + TAV_FLOOR - 3) { tavFurnGone(f); f.jb = null; if (f.parts) smashTavChair(f, 4); else smashTavTable(f, 4); continue; }   // (through a gap: gone, as a break)
     f.grp.position.set(_tnP.x - wx, _tnP.y - wy, _tnP.z - wz); f.grp.quaternion.copy(_tnQ); f.grp.updateMatrixWorld(true);
@@ -97908,6 +99085,7 @@ function tavFurnTick(dt) {
     // the speed it lost since the last frame: a hard stop is a knock, and harder than its wood a break
     const v = jphLinVel(f.jb, _tnV), lost = f.jAwake && f.jv ? _tnW.subVectors(v, f.jv).length() : 0, was = f.jv ? f.jv.length() : 0;
     if (f.jGrace > 0) f.jGrace -= dt;
+    else if (f.parts && furnThrownIs(f.prop) && lost > FURN_THROWN_BRK && was > 2.0) { smashTavChair(f, Math.max(lost * 1.2, 7)); continue; }   // (thrown: the first thing it meets)
     else if (lost > (f.parts ? TAVF.landBrk.chair : TAVF.landBrk.table) && was > 3.5) {
       if (f.parts) smashTavChair(f, lost * 1.2); else smashTavTable(f, lost * 1.2);
       continue;
@@ -97916,6 +99094,7 @@ function tavFurnTick(dt) {
       if (!f.thudAt || now - f.thudAt > 140) { f.thudAt = now; try { sfxPropHit('wood', Math.min(7, 1.5 + lost)); } catch (e) { /* */ } }
     }
     if (f.jv) f.jv.copy(v); f.jAwake = true;
+    if (f.prop) furnThrownRest(f.prop, v.length());
   }
 }
 
@@ -97945,6 +99124,7 @@ function tavChairCarry(c, dt) {
     _tchU.copy(_tchUp).applyQuaternion(c.grp.quaternion);
     c.grp.position.set(_tchP.x - _tchU.x - tavWorld.position.x, _tchP.y - _tchU.y - tavWorld.position.y, _tchP.z - _tchU.z - tavWorld.position.z);
     c.grp.updateMatrixWorld(true);
+    furnHoldClear(c.grp, _tchP);   // (out of the stair, the posts, the tables: `furnHoldClear`)
     c.x = _tchP.x; c.z = _tchP.z; c.y0 = _tchP.y - _tchU.y;
     if (P.box) P.box.setFromObject(c.grp);
     P.vel.set(0, 0, 0);
@@ -97952,7 +99132,7 @@ function tavChairCarry(c, dt) {
   }
   if (!c.carried) return;
   // let go: thrown, or put down — its body back where it is, with what your arm gave it
-  c.carried = false; TAV_G.dirty = true;
+  c.carried = false; TAV_G.dirty = true; furnThrownOn(P);
   const b = tavFurnBody(c);
   if (b) {
     if (!P.thrown) P.vel.set(0, 0, 0);
@@ -101125,7 +102305,7 @@ MUT_KINDS.umbra = {
    * guard of his own, and a second wind at half health. What keeps him fair
    * is that the opener of the combo is always the same half-second of the
    * left blade coming round, and the combo always ends on a real recovery. */
-  h: 2.35, hp: 115, dmg: 1, bleedRes: 1.6, hitR: 0.95, body: 0.60, lungeStop: 1.55, landSlop: 0.50,   // stopped where his face is still in the picture when the blades land
+  h: 2.35, hp: 150, dmg: 1, bleedRes: 1.6,   /* (115 → 150: 2026-12-14, the owner: "make umbra and dante more health too") */ hitR: 0.95, body: 0.60, lungeStop: 1.55, landSlop: 0.50,   // stopped where his face is still in the picture when the blades land
   /* HARDER, AND HE NEVER LETS UP: more of him to get through, quicker on his
    * feet, nearly every opening taken, chains up to seven deep. The TELLS are
    * untouched — the combo still opens on the same half-second of the left
@@ -101450,9 +102630,16 @@ function loadFort() {
      * The index was built a slice a frame as you came up the beach, and the frame it finished `buildFortTorches` walked
      * each torch's wall at 5 cm steps — measured with the profiler, a 91 ms frame at z -837, on the walk past the trader.
      * As a warm step it runs before START (`startLeft` counts the steps). */
-    warmStep('castle walls', () => { while (!fortWallsStep(1e9)) { /* behind the black */ } buildFortTorches(); buildFortDress(); });
+    /* (A SLICE A STEP — 2026-12-12, before the playtest: whole, it was one 283 ms frame after you could move on a checkpoint loaded at
+     * z −600, where the castle is the far rest, not behind the black (`tools/loadall.sh &prof=1`). Behind the black the warm chains
+     * steps for 55 ms a frame, so a load is no slower; the index, then the torches, then the dressing, as before.) */
+    warmStep('castle walls', function castleWalls() {
+      if (!FORT_SITE.walls || FORT_SITE._rk) { if (!fortWallsStep(10)) { warmStep('castle walls', castleWalls); return; } }
+      if (!FORT_SITE._torched) { FORT_SITE._torched = true; buildFortTorches(); warmStep('castle walls', castleWalls); return; }
+      buildFortDress();
+    });
     // (and its stone as Jolt's static mesh, behind the same black: the engine fetched, then the mesh built — `JPH`)
-    warmStep('castle physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('castle physics mesh', () => { if (JPH.J && FORT_SITE.walls) { jphSiteBuild(FORT_SITE); warmHoldFor(() => !!JPH.site || JPH.failed || !JPH.siteJob, 12000); } }); });
+    warmStep('castle physics', () => { jphLoad(); warmHoldFor(() => !!JPH.J || JPH.failed, 8000); warmStep('castle physics mesh', function castleMesh() { if (JPH.J && !JPH.failed && (!FORT_SITE.walls || FORT_SITE._rk || !FORT_SITE._torched)) { warmStep('castle physics mesh', castleMesh); return; }   /* (the walls are paced now: wait for them) */ if (JPH.J && FORT_SITE.walls) { jphSiteBuild(FORT_SITE); warmHoldFor(() => !!JPH.site || JPH.failed || !JPH.siteJob, 12000); } }); });
   }, undefined, () => {});
 }
 loadFort();                   // queued at its reach like everything else, so it is down and built long before the walk gets there
@@ -105267,7 +106454,7 @@ MUT_KINDS.knIron = Object.assign({}, KN_BASE, {
   voice: { f: 0.72, growl: 1.3, rasp: 1.1, throat: 'bellow', farm: true, pitch: 104 },   // (the farmers' recordings, for now, a little lower: `farmVox`)
 });
 /* (NOT parsed at boot, as the flail knight was: nine megabytes and 95k vertices behind the loading screen for a fight two
- * castles down the walk. Their files come by distance (`'assets/knight-man.glb'` in the reach table) and each is parsed
+ * castles down the walk. Their files came by distance (in the reach table; both files deleted 2026-12-13 — `ELOG_GONE`) and each is parsed
  * when the court places him; he is not drawn until his maps are up and his programs compiled — `updateSwordKnights`.) */
 let knUnits = [];
 const KN_POSTS = [];                                   // where each stands: {x, z, yaw} in the court's own frame
@@ -105927,7 +107114,7 @@ MUT_KINDS.knStrong = Object.assign({}, KN_BASE, {
   knockClip: 'knockOut', riseClip: 'getUp', knockAfter: 7, knockLapse: 9, knock: { fall: 1.27, lie: 0.34, rise: 1.33, land: 0.78, slide: null },
   /* (3.45 m stood straight — 3.0 in his wide, low stance, measured `stkPose`: half again the iron knight, a head and a half over the man-at-arms. Most of him is plate — `stkArmorTake`) */
   fade: 0.34,   /* (0.26 -> 0.34, 2026-12-07, "more exaggerated and fluid": a longer blend between his moves, his blows drawn bigger — `stkExaggerate`) */ /* (every clip crossfaded over a quarter second, not the knights' 0.14: a man this heavy does not snap from his guard into a blow — the owner: "make him more fluid", 2026-11-30; the contacts are where they were, the fade is the first quarter of a wind-up of 0.6 s and more) */
-  h: 3.45, hp: 150, hitR: 1.0, body: 0.85, lungeStop: 2.4, landSlop: 0.5, limbR: 0.45, foeLimbR: 0.7, lungeLead: 0.42, closeBody: true,
+  h: 3.45, hp: 190, hitR: 1.0, body: 0.85,   /* (150 → 190: 2026-12-14, the owner: "make strong knight harder and more difficult to break armor plus more health with no armor") */ lungeStop: 2.4, landSlop: 0.5, limbR: 0.45, foeLimbR: 0.7, lungeLead: 0.42, closeBody: true,
   speedK: 0.98, aggr: 3.9, press: 1.2,   /* (A LITTLE HARDER — 2026-12-11, the owner: "make strong knight a little harder of a fight": hp 125 → 150, speed 0.85 → 0.9,
    * aggression 3.0 → 3.35, the openings after his blows 0.55 → 0.46 and his gaps a little quicker, his rage from half his life (0.45) and
    * fiercer in it. His blows' damage is as it was.) */
@@ -105963,20 +107150,31 @@ const STK_PIECES = [
    * and his health 170 -> 125: see `stkFight` in docs/notes/castle.md for what it comes to)
    * (A LITTLE HARDER — 2026-12-12, the owner: "make his armor a little harder to knock off too": every piece x1.3, rounded — the
    * cuirass 16 -> 21, about 10-11 light blows; his health and what a blow does through plate untouched) */
-  { n: 'helm',      bones: ['Head', 'Neck'], hp: 12 },
-  { n: 'cuirass',   bones: ['Spine_03', 'Spine_01'], hp: 21 },   // (the plate your blows reach most: about 10-11 light blows; was 26 then 16)
-  { n: 'faulds',    bones: ['Pelvis'], hp: 10 },
-  { n: 'pauldronL', bones: ['Clavicle_L', 'UpperArm_L'], hp: 9 },
-  { n: 'pauldronR', bones: ['Clavicle_R', 'UpperArm_R'], hp: 9 },
-  { n: 'armL',      bones: ['Forearm_L', 'Hand_L'], hp: 8 },
-  { n: 'armR',      bones: ['Forearm_R', 'Hand_R'], hp: 8 },
-  { n: 'cuisseL',   bones: ['Thigh_L'], hp: 9 },
-  { n: 'cuisseR',   bones: ['Thigh_R'], hp: 9 },
-  { n: 'greaveL',   bones: ['Calf_L', 'Foot_L', 'Ball_L', 'Toe_L'], hp: 8 },
-  { n: 'greaveR',   bones: ['Calf_R', 'Foot_R', 'Ball_R', 'Toe_R'], hp: 8 },
+  { n: 'helm',      bones: ['Head', 'Neck'], hp: 16 },
+  { n: 'cuirass',   bones: ['Spine_03', 'Spine_01'], hp: 28 },   // (the plate your blows reach most: about 10-11 light blows; was 26 then 16)
+  { n: 'faulds',    bones: ['Pelvis'], hp: 14 },
+  { n: 'pauldronL', bones: ['Clavicle_L', 'UpperArm_L'], hp: 12 },
+  { n: 'pauldronR', bones: ['Clavicle_R', 'UpperArm_R'], hp: 12 },
+  { n: 'armL',      bones: ['Forearm_L', 'Hand_L'], hp: 11 },
+  { n: 'armR',      bones: ['Forearm_R', 'Hand_R'], hp: 11 },
+  { n: 'cuisseL',   bones: ['Thigh_L'], hp: 12 },
+  { n: 'cuisseR',   bones: ['Thigh_R'], hp: 12 },
+  { n: 'greaveL',   bones: ['Calf_L', 'Foot_L', 'Ball_L', 'Toe_L'], hp: 11 },
+  { n: 'greaveR',   bones: ['Calf_R', 'Foot_R', 'Ball_R', 'Toe_R'], hp: 11 },
+  /* (EVERY PIECE ×1.35 — 2026-12-14, the owner: "more difficult to break armor": the cuirass 21 → 28, about 14 light blows) */
 ];
 const STK_SHFALL_RATE = 1.05, STK_SHFALL_LAND = 0.56;   /* (his shoulder-hit fall a touch quicker than drawn; he is on the ground at 0.56 of it, the packer's `land`) */
-const STK_PLATE_K = 0.33, STK_BARE_K = 1.6, STK_BLEED_K = 0.8, STK_INSET = 0.03, STK_SLIT_H = 0.66;   // (the slit: 0.66 of the helm up from its rim — at 0.58 the still had it over the middle)
+/* (AND A BULLET ON HIS PLATE IS A SPARK, NOT A WOUND — 2026-12-13, the owner: "the gun shouldnt hurt the strong knight as much when his
+ * armors on", "both guns". A .44 round is 16 and a close charge of the sawn-off ~32 against a katana's heavy 3, and the plate took the
+ * same third off all of them: five of his 150 a shot through armour. A round or a charge on a piece still standing now gets an
+ * eighth through (`STK_PLATE_GUN_K`), ~2 a .44, ~4 a close charge; it still dents and wears the piece as before, and once the piece is
+ * off the shot goes into him in full — shoot the plate off first.) */
+const STK_PLATE_GUN_K = 0.12;
+/* (and the plate stands up to them: a .44 wore a piece by 9.6 (x0.6) — the cuirass off in three shots, the helm in two — and a close charge
+ * by ~23, ANY piece off in one blast, so his armour was not there against the sawn-off. Now x0.3: the cuirass about five rounds, a charge
+ * takes a small piece and half the cuirass.) */
+const STK_PLATE_GUN_WEAR = 0.3;
+const STK_PLATE_K = 0.33, STK_BARE_K = 1.3,   /* (1.6 → 1.3 with 190 health: bare, he takes ~1.5× the blows he did — 2026-12-14) */ STK_BLEED_K = 0.8, STK_INSET = 0.03, STK_SLIT_H = 0.66;   // (the slit: 0.66 of the helm up from its rim — at 0.58 the still had it over the middle)
 function stkPieceOfBone(name) {
   for (let i = 0; i < STK_PIECES.length; i++) if (STK_PIECES[i].bones.some((b) => name === DKB(b))) return i;
   if (/^L_/.test(name)) return 5;                  // (the left hand's fingers: the arm's)
@@ -106300,7 +107498,7 @@ function stkArmorTake(u, dmg, P, from) {
     return dmg * STK_BARE_K;
   }
   const mace = !from && equipped && (equipped.slam || equipped.dmgSlam);
-  const k = (P >= MUT_HEAVY ? 1.5 : 1) * (mace ? 1.6 : 1) * (gunRound ? 0.6 : 1) * (from ? 0.5 : 1);
+  const k = (P >= MUT_HEAVY ? 1.5 : 1) * (mace ? 1.6 : 1) * (gunRound ? STK_PLATE_GUN_WEAR : 1) * (from ? 0.5 : 1);
   const fr0 = THREE.MathUtils.clamp(A.hp[i] / STK_PIECES[i].hp, 0, 1);   /* (how whole the piece was when this blow met it) */
   A.wearShown = A.wear.value[i];
   A.hp[i] -= dmg * k;
@@ -106309,7 +107507,7 @@ function stkArmorTake(u, dmg, P, from) {
   stkMark(u, i, at, P, mace || gunRound || !!from || (P >= MUT_HEAVY && !isBlade()), !!from);
   camera.getWorldPosition(_stkD); const dx = _stkD.x - at.x, dz = _stkD.z - at.z, dl = Math.hypot(dx, dz) || 1;
   const p = _stkA.copy(at); p.x += dx / dl * 0.12; p.z += dz / dl * 0.12;
-  if (A.hp[i] <= 0) { stkBreak(u, i, p, -dx / dl, -dz / dl); return dmg * STK_PLATE_K; }
+  if (A.hp[i] <= 0) { stkBreak(u, i, p, -dx / dl, -dz / dl); return dmg * (gunRound ? STK_PLATE_GUN_K : STK_PLATE_K); }
   /* HEAVY PLATE RINGS (2026-11-30, the owner: "more impact on the metal armor hits"). Steel on a third of a metre of plate: a blaze
    * of sparks toward you and both ways along the blow and a white blink off it; the strike in three layers — the heavy clang, the
    * bright hit on top and under them both a low thud of the plate taking it — and then the plate itself ringing on, a bell-metal
@@ -106335,7 +107533,7 @@ function stkArmorTake(u, dmg, P, from) {
      * it, and any on the cloth where it was, carries straight through) */
     if (!gunRound) { vmImpulse(-(0.4 + P * 0.5) * (0.4 + 0.6 * fr0)); swallStart('metal', P, null, 0.3 + 0.8 * fr0); }
   }
-  return dmg * STK_PLATE_K;
+  return dmg * (gunRound ? STK_PLATE_GUN_K : STK_PLATE_K);
 }
 // the plate taking a blow: a low thud and the steel ringing on — inharmonic partials (a struck plate's, not a bell's tuned ones) dying
 // over a second, a little different each time
@@ -108119,6 +109317,8 @@ function stkVicAttach() {
 function stkVicStep(v, dt) {
   const S = stkVic;
   if (stkCut && stkCut.ts !== undefined) dt *= stkCut.ts;   // (the scene's slow motion and its held frames)
+  if (S.lamp) { if (S.ph === 'dead') S.lampK = Math.max(0, (S.lampK || 0) - dt / 1.6); S.lamp.intensity = 7 * (S.lampK || 0); if (S.lampK <= 0 && S.ph === 'dead') { S.lamp.removeFromParent(); S.lamp = null; } }
+  if (S.ph === 'dead' && S.land) { stkVicLand(v, dt); return; }
   if (S.ph === 'dead' && S.slide) { stkVicSlide(v, dt); return; }
   if (!v.st.alive && S.ph === 'held') { v.stkHeld = false; S.ph = 'gone'; return; }   // (killed in his fist by something of yours: he falls as any man falls)
   if (!v.model || v.clipsPending > 0) return;
@@ -108147,7 +109347,7 @@ function stkVicStep(v, dt) {
     // into the heap: inside its outline at the height he is at
     const Sp = STK_CT.spot, cx = C13_X + Sp.x, cz = C13_Z + Sp.z, fy = C13_Y + c13PaveAt(Sp.x, Sp.z);
     const ht = THREE.MathUtils.clamp((p.y + 0.9 - fy) / (STK_CT.H * 0.93), 0, 0.98), a = Math.atan2(p.z - cz, p.x - cx);
-    if (Math.hypot(p.x - cx, p.z - cz) < stkPileR(ht, a) * 0.98 || p.y < fy || S.t > 2.5) stkVicHit(v, cx, cz, fy);
+    if (Math.hypot(p.x - cx, p.z - cz) < stkPileR(ht, a) * 1.1 || p.y < fy || S.t > 2.5) stkVicHit(v, cx, cz, fy);   // (1.1: on its outer men, where it is drawn — at 0.98 he went a body's depth in among them before he struck, out of sight)
     return;
   }
 }
@@ -108155,6 +109355,12 @@ function stkVicStep(v, dt) {
 function stkVicHit(v, cx, cz, fy) {
   const S = stkVic; S.ph = 'dead'; S.hit = true; S.hitT = performance.now();
   const p = v.g.position;
+  /* (INTO THE HEAP, NOT ONTO IT IN ONE FRAME — 2026-12-14, the owner: "make him tossing the knight into pile looks better you should see the
+   * impact like he really threw a ragdoll it skips". He was put on the slope, draped and broken on the frame he reached it — the tumble to
+   * lying in one step. Now the pose he struck in is kept (`land.from`), and after the held frame he crumples from it into the drape over a
+   * fifth of a second, knocked back off the men a hand's width and down onto them again: `stkVicLand`.) */
+  const land = { t: 0, dur: 0.24, from: new Map(), p0: p.clone(), q0: v.g.quaternion.clone() };
+  try { v.model.traverse((o) => { if (o.isBone) land.from.set(o, o.quaternion.clone()); }); } catch (e) { /* */ }
   const a = Math.atan2(p.z - cz, p.x - cx), ht = THREE.MathUtils.clamp((p.y + 0.9 - fy) / (STK_CT.H * 0.93), 0, 0.95), rr = stkPileR(ht, a) * 0.97 + 0.12;
   const ca = Math.cos(a), sa = Math.sin(a);
   p.set(cx + ca * rr, fy + ht * STK_CT.H * 0.93, cz + sa * rr);
@@ -108175,7 +109381,11 @@ function stkVicHit(v, cx, cz, fy) {
   // (broken by it: what of him struck first is bent the way it does not go — `stkVicBreak` — and he slides a little down the men under him)
   try { stkVicBreak(v, N); } catch (e) { /* */ }
   S.slide = { t: 0, dn: dn.clone(), v: 2.6 };
-  const hx = p.x, hz = p.z, hy = p.y + 0.6;
+  land.to = new Map(); for (const [o] of land.from) land.to.set(o, o.quaternion.clone());
+  land.p1 = p.clone(); land.q1 = v.g.quaternion.clone(); land.N = N.clone();
+  for (const [o, q] of land.from) o.quaternion.copy(q);
+  v.g.quaternion.copy(land.q0); p.copy(land.p0); S.land = land;
+  const hx = land.p1.x, hz = land.p1.z, hy = land.p1.y + 0.6;
   // what it sounds like: the town's own impacts, struck at once and low — a body, a boot, timber and mail giving under him
   if (!applyingSave && !replaying) {
     try {
@@ -108213,6 +109423,16 @@ function stkVicBreak(v, N) {
   for (const [b, c, ang] of breaks.slice(0, 2 + (r() < 0.5 ? 1 : 0))) { const ax = across(b, c); if (ax) stkTwistW(b, ax.clone(), ang * (0.8 + r() * 0.4)); }
   if (B.neck && B.head) { B.head.getWorldPosition(_svA); B.neck.getWorldPosition(_svE); stkTwistW(B.neck, _svD.subVectors(_svA, _svE).normalize().clone(), (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.4)); }
 }
+// the strike's crumple: from the pose he hit in to lying broken on the slope, his body knocked back off it and down again (`stkVicHit`)
+function stkVicLand(v, dt) {
+  const L = stkVic.land; L.t += dt;
+  const k = Math.min(1, L.t / L.dur), e = 1 - Math.pow(1 - k, 3);
+  for (const [o, q] of L.from) o.quaternion.slerpQuaternions(q, L.to.get(o), e);
+  v.g.quaternion.slerpQuaternions(L.q0, L.q1, e);
+  const bounce = Math.sin(Math.min(1, L.t / (L.dur * 1.6)) * Math.PI) * 0.16;   // (off the men under him and back)
+  v.g.position.lerpVectors(L.p0, L.p1, e).addScaledVector(L.N, bounce);
+  if (L.t >= L.dur * 1.6) { v.g.position.copy(L.p1); v.g.quaternion.copy(L.q1); for (const [o, q] of L.to) o.quaternion.copy(q); stkVic.land = null; }
+}
 // and down the men under him a little way, stopping as a body does on bodies — fast, and then not at all
 function stkVicSlide(v, dt) {
   const S = stkVic.slide; if (!S) return;
@@ -108247,12 +109467,17 @@ function stkVicThrow(u) {
   /* (HIGH UP IT, overhand — 2026-12-11. At the heap's flank, 0.2 of its height, from a metre off its foot, he was in it 0.13 s after he left
    * the fist and nobody saw him go: "he just disappears now". Aimed now well up its slope and in past its face, so he crosses four metres
    * of air going up — a third of a second, and three times that in the scene's slow motion (`C.ts`) — and strikes it high.) */
-  const p = v.g.position, a0 = Math.atan2(p.z - cz, p.x - cx), ht = 0.66, rr = stkPileR(ht, a0) * 0.55;
+  const p = v.g.position, a0 = Math.atan2(p.z - cz, p.x - cx), ht = 0.84, rr = stkPileR(ht, a0) * 0.55;   // (0.66 -> 0.84, 2026-12-14: up over the heap's shoulder, against the wall behind it — on its face he was one more of its men)
   const tx = cx + Math.cos(a0) * rr, ty = fy + STK_CT.H * 0.93 * ht, tz = cz + Math.sin(a0) * rr;
-  const dx = tx - p.x, dz = tz - p.z, L = Math.hypot(dx, dz) || 1, sp = 15, T = Math.max(0.2, L / sp);   // (15 m/s along the ground and the lob on top: thrown, not dropped)
+  const dx = tx - p.x, dz = tz - p.z, L = Math.hypot(dx, dz) || 1, sp = 9.5, T = Math.max(0.72, L / sp);   /* (9.5 m/s along the ground and a high lob on top, nearly half a second up and over in the scene's slow motion — 2026-12-14, the owner: "the body isnt seen in air or impact right now": at 15 m/s he was in the heap 0.2 s after he left the fist, three stills) */
   S.v = new THREE.Vector3(dx / L * (L / T), (ty - p.y) / T + 0.5 * 9.8 * T, dz / L * (L / T));
   S.spin = { x: (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 4), z: (Math.random() - 0.5) * 7 };
   S.ph = 'fly'; S.t = 0;
+  /* (AND LIT IN THE AIR — 2026-12-14, the owner: "the body isnt seen in air": in the lens the whole way, 6 to 9 m off, he was one more of the
+   * heap's men in the dark against it. The pyre's light rides on him, warm, from the frame he leaves the fist until he lies, then fades:
+   * a pooled lamp, `lpAlways` so it is one of the lit from wherever you stand.) */
+  if (!S.lamp) { S.lamp = new THREE.PointLight(0xffa060, 0, 5.5, 2); S.lamp.userData.lpAlways = 60; S.lamp.position.set(0, 1.1, 0.7); v.g.add(S.lamp); }
+  S.lampK = 1;
   if (!applyingSave && !replaying) {
     try { farmVox('die', v.kind.voice, { x: p.x, z: p.z, force: true, boost: 1.6 }); } catch (e) { /* */ }
     try { stkWhoosh(p.x, p.z, 1.8); playSampleAt('maceHeavy', p.x, p.z, { gain: 0.5, ref: 6, far: 40, rate: 0.5 }); } catch (e) { /* */ }
@@ -108538,9 +109763,9 @@ function stkCutTickVic(C, u, dt, t) {
       let ux = V.pile.x - hp.x, uz = V.pile.z - hp.z; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
       const lx = uz, lz = -ux;   // (his left, facing the heap: right of +z facing is -x)
       let best = null;
-      for (const [bk, sd] of [[3.4, 4.4], [3.0, 3.8], [4.2, 3.4], [2.4, 3.4], [3.4, -4.4], [3.0, -3.8], [2.4, -3.0], [3.0, 1.6], [2.2, 0.8]]) {   // (well out to the side: from straight behind, his body hid the man leaving his hand)
+      for (const [bk, sd] of [[1.2, 5.6], [0.6, 5.0], [1.2, -5.6], [0.6, -5.0], [3.4, 4.4], [3.0, 3.8], [4.2, 3.4], [2.4, 3.4], [3.4, -4.4], [3.0, -3.8], [2.4, -3.0], [3.0, 1.6], [2.2, 0.8]]) {   // (side-on first, 2026-12-14: the throw across the frame — from low behind him his own body hid the man's first metres)   // (well out to the side: from straight behind, his body hid the man leaving his hand)
         const x = hp.x - ux * bk + lx * sd, z = hp.z - uz * bk + lz * sd;
-        if (c13Open(x - C13_X, z - C13_Z) && !c13Overlaps(x - C13_X, z - C13_Z, 0.4)) { best = new THREE.Vector3(x, V.floor + 2.5, z); break; }
+        if (c13Open(x - C13_X, z - C13_Z) && !c13Overlaps(x - C13_X, z - C13_Z, 0.4)) { best = new THREE.Vector3(x, V.floor + 1.15, z); break; }   // (low, 2.5 -> 1.15 m, 2026-12-14: looking UP his arc, so he crosses the wall over the heap, not the heap's own men)
       }
       V.wideP = best || new THREE.Vector3(hp.x - ux * 2.2 + lx * 1.0, V.floor + 3.3, hp.z - uz * 2.2 + lz * 1.0);
     }
@@ -108553,7 +109778,7 @@ function stkCutTickVic(C, u, dt, t) {
     /* (AND IN ON THE HIT — 2026-12-11, "you have to feel it": the lens thrown a third of the way to where he struck the moment he does, and
      * narrowed, shaking, held while the world crawls back up to speed (`C.ts`), then let back out to the wide) */
     if (stkVic.hit && C.hitAt && t < T.after + 0.5) {
-      V.punch = Math.min(1, (V.punch || 0) + dt * 7);
+      V.punch = Math.min(1, (V.punch || 0) + dt * 4.5);
       const out = sm(T.after - 0.7, T.after + 0.4, t), k = (1 - Math.pow(1 - V.punch, 3)) * (1 - out);
       cam.position.lerp(_stvF.set(C.hitAt.x, C.hitAt.y + 0.3, C.hitAt.z), 0.36 * k);
     }
@@ -108575,7 +109800,12 @@ function stkCutTickVic(C, u, dt, t) {
         if (!C.sfx.out) { C.sfx.out = true; stkWhoosh(C.p0.x, C.p0.z, 1.3); }
         fov = THREE.MathUtils.lerp(42, C.fov0 * 0.8, s3);
       } else fov = THREE.MathUtils.lerp(48, 42, s2);
-    } else fov = stkVic.hit ? THREE.MathUtils.lerp(30, 44, sm(T.fly + 0.2, T.after, t)) : stkVic.ph === 'fly' ? 44 : 48;
+    } else {
+      /* (in on the hit over a beat, not in one frame: the lens's 44 -> 30 was a jump the frame he struck — the "skip". `V.punch` is the
+       * same ease the lens's move in uses) */
+      const pk = stkVic.hit ? 1 - Math.pow(1 - (V.punch || 0), 3) : 0;
+      fov = stkVic.hit ? THREE.MathUtils.lerp(44, THREE.MathUtils.lerp(30, 44, sm(T.fly + 0.2, T.after, t)), pk) : stkVic.ph === 'fly' ? 44 : 48;
+    }
     cam.quaternion.copy(stkLookQ(cam.position, V.at, _stkQ));
     if (!C.sfx.throwW && t > T.hold + 0.2) { C.sfx.throwW = true; stkWhoosh(hp.x, hp.z, 1.6); }
   }
@@ -108615,6 +109845,10 @@ function stkCutVoxTick(C, u, rdt) {
   const M = C.my;
   if (M && M.ph2 === 'walk') say('walk');
   if (M && M.ph2 === 'raise') say('stomp');
+  /* (AND HE LAUGHS AFTER IT — 2026-12-14, the owner: "make him laugh after squishy too when you are about to fight": his scene's laugh
+   * again once the stomp's line has run out, before the fight) */
+  if (said.stomp && !said.laugh2) { if (C.laugh2In === undefined) { const bk = (sampleBanks.stkCutStomp || []).filter(Boolean)[0]; C.laugh2In = (bk ? bk.duration : 1.6) + 0.15; }
+    C.laugh2In -= rdt; if (C.laugh2In <= 0) say('laugh2'); }
 }
 function stkCutTick(dt) {
   const C = stkCut, u = C.u;
@@ -108852,6 +110086,7 @@ function stkLegIK(u, foot, k, side = 'R') {
   if (!th || !ca || !ft || k <= 0.001) return false;
   u.model.updateMatrixWorld(true);
   th.getWorldPosition(_lgA); ca.getWorldPosition(_lgB); ft.getWorldPosition(_lgC);
+  ft.getWorldQuaternion(_lgQ0);   // (the foot as his clip has it: put back after the leg is bent — `_lgQ0` below)
   const a = _lgA.distanceTo(_lgB), b = _lgB.distanceTo(_lgC);
   _lgD.subVectors(foot, _lgA); let d = _lgD.length(); if (d < 1e-4) return false; _lgD.multiplyScalar(1 / d); d = Math.min(d, (a + b) * 0.999);
   const yaw = u.g.rotation.y; _lgE.set(Math.sin(yaw), 0, Math.cos(yaw)); _lgE.addScaledVector(_lgD, -_lgE.dot(_lgD));
@@ -108861,8 +110096,15 @@ function stkLegIK(u, foot, k, side = 'R') {
   stkAimW(th, ca, _lgG.subVectors(_lgF, _lgA), k);
   ca.getWorldPosition(_lgB); _lgH.copy(_lgA).addScaledVector(_lgD, d);
   stkAimW(ca, ft, _lgG.subVectors(_lgH, _lgB), k);
+  /* (THE FOOT KEEPS ITS WAY — 2026-12-14, the owner: "when he stomps myles head the strong knights foot was spinning". The two aims turn
+   * thigh and calf by the shortest arc, which leaves the calf's roll about its own length to wherever it falls each frame — and the
+   * foot rode that roll round as the boot went up and came down. The foot is given back the turn it had in the world before the leg was
+   * bent: flat and pointing where his clip points it.) */
+  ca.updateMatrixWorld(true); ca.getWorldQuaternion(_lgQ1);
+  _lgQ1.invert().multiply(_lgQ0); ft.quaternion.slerp(_lgQ1, Math.min(1, k)); ft.updateMatrixWorld(true);
   return true;
 }
+const _lgQ0 = new THREE.Quaternion(), _lgQ1 = new THREE.Quaternion();
 /* HIS HEAD'S OWN PIECES: every triangle of his skin that hangs from his head or anything on it (horns, jaw, eyes, the ring), posed as it is
  * this frame, cut into fist-sized pieces in their own materials gone dark and wet — thrown out low from under the boot, and a few left
  * crushed flat where it came down */
@@ -109406,7 +110648,7 @@ function stkHammerTakeable(w) {
   const H = STK_HAMMER, L = H.worldLen;
   const proxy = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, L * 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   proxy.name = 'hitProxy'; proxy.visible = false; proxy.position.set(0, 0.15, 0); w.add(proxy);
-  addInteractable(w, "Take the Strong Knight's Hammer", 'inventory', {
+  addInteractable(w, "Take Brutus's War Hammer", 'inventory', {
     keepSize: true,
     onActivate: () => {
       if (H.state === 2) return;
@@ -111994,6 +113236,8 @@ function sfxGargWing(x, z, k = 1) {
  * everywhere but the tells — ring 3.8, approach 6.5, lunge 12.5, back 6.5 before; the recover is shorter, the ring tighter
  * and faster round, the wait in it a third, and two on you at once from two of them up — `gargTurnOf`) */
 const GARG_SPD = { ring: 5.2, approach: 9.5, lunge: 15, back: 8.5, recover: 5.0 };
+// (how far off they hang between strikes: was a 4.6 m wheel 3.1 up, a 5.6 m climb-off 3.4 up for 0.55 s — 2026-12-13, "run away less")
+const GARG_RING_R = 3.4, GARG_RING_H = 2.6, GARG_BACK_R = 3.8, GARG_BACK_H = 2.8, GARG_BACK_T = 0.35, GARG_HOLD_D = 3.0, GARG_HOLD_H = 2.0;
 const GARG_T = { tell: 0.55, strikeAt: 0.06, recover: 0.4 };
 // wingbeats: `gBeat`'s clip is 3.6 s a beat, so these are about 1.5 to 2.4 beats a second
 const GARG_BEAT = { ring: 5.4, approach: 6.6, back: 6.6, recover: 8.2, reel: 8.6, hover: 5.4 };
@@ -112365,8 +113609,18 @@ function gargUnitPre(u, dt) {
   } else if (g.mode === 'ring') {
     // hanging back, high, wheeling round, watching
     g.ang = (g.ang ?? Math.atan2(p.x - aim.x, p.z - aim.z)) + dt * 0.95 * (g.i % 2 ? 1 : -1);
-    const R = 4.6 + Math.sin(g.seed + g.t * 0.7) * 0.7, H = 3.1 + Math.sin(g.seed * 2 + g.t * 0.9) * 0.5;
-    if (gargAtCubby(g)) { const f = gargCubbyFront(R, eyeOf(g) + 0.4, Math.sin(g.seed + g.t * 0.6) * 1.6, _gaA.clone()); gargCubbyFly(u, f, GARG_SPD.ring, dt); }
+    /* (CLOSER IN — 2026-12-13, the owner: "make the gargoyles run away less when fighting": the wheel was 4.6 m out and 3.1 up and each
+     * strike was followed by a climb to 5.6 m, so in a fight most of them were off at the edge of the room. The wheel 3.4 m and 2.6 up,
+     * the climb-off 3.8 m and shorter (`'back'`); their strikes, their turns and what they do are as they were.) */
+    const R = GARG_RING_R + Math.sin(g.seed + g.t * 0.7) * 0.5, H = GARG_RING_H + Math.sin(g.seed * 2 + g.t * 0.9) * 0.4;
+    /* (AND IT HOLDS ITS GROUND — the same day: the wheel is a spot R from you, so walking at one moved its spot away as fast as you
+     * came: it backed off for as long as you chased it. Come within `GARG_HOLD_D` of one on you and it stops wheeling: it hangs where
+     * it is, down to `GARG_HOLD_H` over the floor, facing you, until its turn comes or you step back.) */
+    const dMe = Math.hypot(p.x - aim.x, p.z - aim.z);
+    if (!g.tgt && !gargAtCubby(g) && dMe < GARG_HOLD_D) {
+      gargFlyTo(u, p.x, Math.min(p.y, Math.max(fl + GARG_HOLD_H, p.y - 0.6)), p.z, GARG_SPD.ring, dt, 4);
+      g.ang = Math.atan2(p.x - aim.x, p.z - aim.z);
+    } else if (gargAtCubby(g)) { const f = gargCubbyFront(R, eyeOf(g) + 0.4, Math.sin(g.seed + g.t * 0.6) * 1.6, _gaA.clone()); gargCubbyFly(u, f, GARG_SPD.ring, dt); }
     else {
     const want = gargSpot(aim.x, aim.z, fl + H, R, g.ang, _gaA.clone());
     if (want) { const r = gargRoute(u, want, new THREE.Vector3()); gargFlyTo(u, r.x, r.y, r.z, GARG_SPD.ring, dt, 2.5); }
@@ -112487,11 +113741,11 @@ function gargUnitPre(u, dt) {
   } else if (g.mode === 'back') {
     // up and away, back to the ring
     const ang = Math.atan2(p.x - aim.x, p.z - aim.z);
-    const at = gargSpot(aim.x, aim.z, fl + 3.4, 5.6, ang, _gaA.clone());
+    const at = gargSpot(aim.x, aim.z, fl + GARG_BACK_H, GARG_BACK_R, ang, _gaA.clone());
     if (at) { const r = gargRoute(u, at, new THREE.Vector3()); gargFlyTo(u, r.x, r.y, r.z, GARG_SPD.back, dt, 3); }
     gargFace(u, aim.x, aim.z, dt, 3);
     beat = GARG_BEAT.back; pitch0 = 0.15; legs = GARG_TUCK;
-    if (g.t > 0.55) { g.mode = 'ring'; g.t = 0; g.ang = ang; }
+    if (g.t > GARG_BACK_T) { g.mode = 'ring'; g.t = 0; g.ang = ang; }
   } else if (g.mode === 'reel') {
     // thrown: flying out of control, into stone and into the others, then catching itself
     gargReelStep(u, g, dt);
@@ -115928,6 +117182,14 @@ function updateSewer(dt) {
   }
   // the gate swings in, the lid comes up
   if (sewDoor2Open) { sewLairTick(dt, now); sewLairScareTick(dt); }
+  /* (AND THE ROOM'S LAST PROGRAMS WHILE THE DOOR SWINGS — 2026-12-14, the owner: "make sure it doesnt lag when you open the bone mace
+   * door": its lights come up only once it is open, and two of its programs were compiled on the frame the room first showed — 22 to
+   * 74 ms in the passage, `tools/lairlag.js`. A quarter second into the swing, with the room's lights up, they go to the driver.) */
+  if (sewDoor2Open && !sewP.lairWarm && sewDoor2Swing > 0.15 && sewWorld) { sewP.lairWarm = true;
+    /* (the rat above all: it was built, and its fur's and whiskers' programs compiled, on the very frame it jumped — 33 to 74 ms on the
+     * scare. Built now, hidden on its mark, and compiled with the room.) */
+    if (!sewLairScared && !sewP.ratReady && !sewP.scare) { const r = makeLairRat(); r.scale.setScalar(1.35); r.position.set(LAIR_RAT_PATH[0][0], SEW.WALK, LAIR_RAT_PATH[0][1]); r.visible = false; sewWorld.add(r); sewP.ratReady = r; }
+    const L = SEW_LAIR; warmCompileOwn([sewWorld], SEW_X + SEW.DOOR2_X, SEW_Y + SEW.WALK + 1.6, SEW_Z + SEW.T_Z - 1.2, SEW_X + (L.X0 + L.X1) / 2, SEW_Y + SEW.WALK + 0.8, SEW_Z + (L.Z0 + L.Z1) / 2); }
   if (sewDoor2Open && sewDoor2Swing < 1 && sewP.door2) { sewDoor2Swing = Math.min(1, sewDoor2Swing + dt / 1.6); sewP.door2.rotation.y = SEW_DOOR2_OPEN * (1 - Math.pow(1 - sewDoor2Swing, 3)); }   // (heavy: it goes slowly and settles)
   if (sewGateOpen && sewGateSwing < 1) { sewGateSwing = Math.min(1, sewGateSwing + dt / 1.2); sewP.gate.rotation.y = SEW_GATE_OPEN * easeOutCubic(sewGateSwing); }
   if (sewP.chestGlow) sewP.chestGlow.material.opacity = sewLootTaken ? 0 : 0.16 + 0.04 * Math.sin(now * 1.7);
@@ -117724,7 +118986,11 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
    * reach through a locked door at the far end of the branch: they are built as a warm step (`warmStep`, named `lair`,
    * which no room's own list carries), so on a checkpoint in the sewer they come in just after the black lifts instead of
    * under it. The walls, the light, the mace and what you walk into are built now. */
-  const lairDress = () => {
+  /* (IN SLICES — 2026-12-14, the owner: "make sure it doesnt lag when you open the bone mace door". The dressing was ONE warm step of
+   * 230 ms (`tools/lairlag.js`: standing at the shut door, frame 9); on a checkpoint in the sewer it comes just after the black lifts, so
+   * a load near the door put that frame on the door. A generator now, a section a step: the heap, the nest, the bones, the dead, the
+   * grime, the walls, the gouges, the poster, the flies, the bake.) */
+  const lairDress = function* () {
     // (its own batching: the room's `bake` buckets were merged and added when the sewer was built, before this runs —
     // baked into them now, the heap and the rags were never drawn and the bones floated over nothing)
     const dBuckets = new Map();
@@ -117768,6 +119034,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       }
       g.computeVertexNormals(); bake(g, dirtM);
     }
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     // the nest: rags heaped in the corner, then more torn and dragged out from it
     const clothCols = [0x5a5248, 0x4a463e, 0x6a5e4c, 0x3e3a34, 0x564a3c, 0x5e5850];   // (filthy and faded: bright colours made it a quilt)
     const clothMats = clothCols.map((c) => new THREE.MeshStandardMaterial({ map: ragTex, color: c, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5, flatShading: true }));
@@ -117818,6 +119085,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       M.premultiply(new THREE.Matrix4().makeTranslation(x, F - lowY - sink, z));
       return M;
     };
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     // the bones: once the pieces are in, laid on the heap (three men's worth of them, a few pieces short) and about the floor
     const boneTint = (m) => { const c = m.clone(); c.metalness = 0; c.metalnessMap = null; c.roughness = 0.88; c.color = new THREE.Color(0x9c958a); /* (0xa69878 went orange under the room's light) */ c.emissive = new THREE.Color(0x0c0a07); c.flatShading = false; c.side = THREE.FrontSide; if (c.map) retroTex(c.map); return c; };
     bwGlb('assets/skeleton-bones.glb', (gltf) => {
@@ -117861,6 +119129,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       const bm = boneTint(mat);
       if (g) { const me = new THREE.Mesh(g, bm); me.raycast = () => {}; W.add(me); try { if (sewP.maceSettle) sewP.maceSettle(me); } catch (e) { console.warn('mace settle', e); } } else for (const q of geos) { const me = new THREE.Mesh(q, bm); me.raycast = () => {}; W.add(me); }
     }, undefined, () => {});
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     // the whole ones: one sat against the west wall with its knees up where it died, one tipped over on its side by the nest
     bwGlb('assets/skeleton-remains.glb', (gltf) => {
       gltf.scene.updateMatrixWorld(true);
@@ -117878,6 +119147,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       if (g) { const me = new THREE.Mesh(g, bm); me.raycast = () => {}; W.add(me); }
       sewP.remains = { geo, S };
     }, undefined, () => {});
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     /* ---- GRIME, NOT DECALS (2026-11-15, the owner: "the lair still look amateur … make it all blend together and not look so
      * ai slopish"). The flat polygon blood pools, the red balls of meat and the dozens of black claw hatches are gone: each
      * read as a separate thing laid on the room. The floor gets ONE soft texture over the whole of it — dark at the walls and
@@ -117917,6 +119187,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       const me = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 1, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       me.raycast = () => {}; me.renderOrder = 1; W.add(me);
     }
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     // the walls: rising damp from the floor, streaks down from the crown, and where it rubs along — one soft sheet each
     const wallGrime = (len, nearNest) => {
       const NX = 256, NY = 128, c = document.createElement('canvas'); c.width = NX; c.height = NY; const g = c.getContext('2d');
@@ -117932,6 +119203,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       const g = new THREE.PlaneGeometry(len, L.H); g.rotateY(ry); g.translate(x, F + L.H / 2, z);
       const me = new THREE.Mesh(g, wallGrime(len, nest)); me.raycast = () => {}; me.renderOrder = 1; W.add(me);
     }
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     /* ---- A FEW CLAW GOUGES, where it actually goes — over the nest and the heap and by the door — not hatched over every wall:
      * cut into the brick (a dark groove with a paler scraped lip, both soft, low contrast), in threes */
     const grooveM = new THREE.MeshBasicMaterial({ color: 0x1a120b, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -117964,6 +119236,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       const g = new THREE.CircleGeometry(0.075, 9); g.scale(1, 0.75, 1); g.rotateY(Math.PI / 2); g.translate(L.X0 + 0.006, F + 0.05, -35.25);
       const me = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x030202, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); me.raycast = () => {}; W.add(me);
     }
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     /* ---- A POSTER ON THE FAR WALL (2026-11-18, the owner: "put this image on a poster in the lair also but make sure its faded
      * and dirty like its been there a while"): his "HANG IN THERE!" kitten (`assets/lair-poster.jpg`), on the south wall
      * between the nest and the heap, square to the door so it is the first thing you see coming in. AGED IN A CANVAS when it
@@ -118039,6 +119312,7 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       img.onerror = () => {};    // (no file yet: no poster)
       img.src = 'assets/lair-poster.jpg';
     }
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     /* ---- FLIES (2026-11-18, the owner: "the flies are just black pixels right now please fix that to look better and be more
      * immersive to be like real flies"). Each is a point sprite drawn as a FLY: a dark body with a green-blue sheen where it
      * catches the lamp, and either side of it the grey blur of its wings beating, flickering. They dart (three overlapping
@@ -118116,12 +119390,13 @@ function sewBuildLair(W, bake, brickBig, conc, X, Z, OW, OH) {
       fl.frustumCulled = false; fl.raycast = () => {}; W.add(fl);
       sewP.flies = { pts: fl, seed, N, U };
     }
+    yield;   // (a slice: `lair dress` runs a section a warm step)
     for (const [m, gs] of dBuckets) {
       let g = null; try { g = gs.length === 1 ? gs[0] : mergeGeometries(gs, false); } catch (e) { g = null; }
       if (g) { const me = new THREE.Mesh(g, m); me.raycast = () => {}; W.add(me); } else for (const q of gs) W.add(new THREE.Mesh(q, m));
     }
   };
-  warmStep('lair dress', lairDress);
+  { const it = lairDress(); const stepIt = () => { if (!it.next().done) warmStep('lair dress', stepIt); }; warmStep('lair dress', stepIt); }
 
   // (no rot glows on the walls: at the room's distance the additive cards read as four pale squares on the brick)
   // (low, at a big thing's head height and sickly: up at 2.0 it put a lit green disc on the crown and left the floor in the dark)
@@ -118313,7 +119588,7 @@ function sewLairScareTick(dt) {
     const lx = camera.position.x - SEW_X, lz = camera.position.z - SEW_Z;
     if (!(lz < SEW_LAIR.Z1 + 0.35 && lz > SEW_LAIR.Z1 - 1.6 && Math.abs(lx - SEW.DOOR2_X) < 1.3)) return;
     sewLairScared = true;
-    const rat = makeLairRat(); rat.scale.setScalar(1.35); sewWorld.add(rat);   // (a big sewer rat: at life size it was lost in the dark at this lens)
+    const rat = sewP.ratReady || makeLairRat(); sewP.ratReady = null; rat.scale.setScalar(1.35); rat.visible = true; if (rat.parent !== sewWorld) sewWorld.add(rat);   // (a big sewer rat: at life size it was lost in the dark at this lens; built while the door swung, `sewP.ratReady`)
     sewP.scare = { t: 0, rat, curve: new THREE.CatmullRomCurve3(LAIR_RAT_PATH.map(([x, z]) => new THREE.Vector3(x, 0, z))) };
     // (the owner's own sound for it, 2026-11-21 — "use this sound for the rat jumpscare in the lair" — in place of the synthesized
     // sting and shriek; the bone knocked off the heap stays, under it)
@@ -118881,6 +120156,121 @@ const HENRY_SCRIPT = {
   yes: { text: 'It won’t help you. Nothing will. You’ll wither away just like him.', choices: [], hint: 'click to leave', end: false },
 };
 const HENRY_NPC = { name: 'Henry', script: HENRY_SCRIPT, sprite: null, headY: 0, fov: 24 };
+/* ---- HENRY ON THE BUNKER'S MONITOR (2026-12-13, the owner, a still of the bunker's console: "show henry sitting in his cell on camera
+ * right here then add a little camera in the cell. make it top corner of the cell like a surveillance cam", and "show me henry on
+ * screen in screenshot when you do it"). The armoured set with the two handles (`TvArmored*_TvScreens_0`: ten frames of the room's
+ * own loop, one shown at a time) is the cell's feed: the frames hidden, one copy of the screen that no clip moves, drawn from a small
+ * render target. The camera that films it is a box on a bracket high in the cell's corner by the bars (room-local x 0.5, z -3.1, the
+ * ceiling at 1.67; the cell measured by `tools/dunbox.js`), red light blinking, turned down onto him across the cell. Rendered ten
+ * times a second, only while you are in the bunker within 9 m of the set; the dungeon is asked for when you go down (it otherwise
+ * loads near the pavilion). For each frame the cell's two lamps take two of the six real lights (`lightPool`) and give them back —
+ * no light comes or goes, nothing recompiles — and the fog is thinned for it. Shown as a night camera: grey-green, lifted, scan
+ * lines, grain, a dark edge, REC blinking. He breathes on it (his sat breath, `updateHenry`'s). Off: `__hcamOff`. ---- */
+const HCAM = { rt: null, cam: null, model: null, led: null, screen: null, frames: null, t: 0, built: false, err: false, n: 0 };
+const HCAM_AT = new THREE.Vector3(0.48, 1.47, -3.07), HCAM_LOOK = new THREE.Vector3(-2.1, -0.72, 1.25);
+function henryCamModel() {
+  const g = new THREE.Group(); g.name = 'henryCam';
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.6, metalness: 0, flatShading: true });
+  const pale = new THREE.MeshStandardMaterial({ color: 0x9a9c98, roughness: 0.7, metalness: 0, flatShading: true });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.15, metalness: 0, emissive: 0x05080c });
+  const head = new THREE.Group(); g.add(head);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.24), pale); body.position.z = 0.02; head.add(body);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.3), pale); hood.position.set(0, 0.06, 0.04); head.add(hood);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.05, 10), dark); lens.rotation.x = Math.PI / 2; lens.position.z = 0.155; head.add(lens);
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), glass); eye.position.z = 0.181; head.add(eye);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+  led.position.set(0.04, 0.035, 0.141); head.add(led);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.16), dark); arm.position.set(0, 0, -0.17); head.add(arm);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.012), dark); g.add(plate);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.35, 5), dark); cable.position.set(0.03, 0.17, 0.01); g.add(cable);
+  return { g, head, led, plate };
+}
+function henryCamBuild() {
+  if (HCAM.built || !dunWorld || !dunReady) return;
+  HCAM.built = true;
+  const M = henryCamModel();
+  // the plate on the side wall (z -3.25), the head out from it on its arm, turned down onto him
+  M.plate.position.set(HCAM_AT.x, HCAM_AT.y + 0.02, -3.24); M.plate.rotation.set(0, 0, 0);
+  M.head.position.copy(HCAM_AT);
+  dunWorld.add(M.g); dunWorld.updateMatrixWorld(true);
+  M.head.lookAt(dunWorld.localToWorld(HCAM_LOOK.clone()));   // (+z, the lens, onto him)
+  M.head.scale.setScalar(1.35); M.plate.scale.setScalar(1.35);
+  HCAM.model = M.g; HCAM.led = M.led;
+  const cam = new THREE.PerspectiveCamera(34, 4 / 3, 0.05, 14);
+  cam.position.copy(HCAM_AT).add(new THREE.Vector3().subVectors(HCAM_LOOK, HCAM_AT).normalize().multiplyScalar(0.2));
+  dunWorld.add(cam); cam.lookAt(dunWorld.localToWorld(HCAM_LOOK.clone()));
+  HCAM.cam = cam;
+  HCAM.rt = new THREE.WebGLRenderTarget(192, 144, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+}
+function henryCamScreen() {
+  if (HCAM.screen) return true;
+  const G = bunkerHome && bunkerHome.group; if (!G || !HCAM.rt) return false;
+  const frames = []; G.traverse((o) => { if (o.isMesh && /^TvArmored\d+_TvScreens/.test(o.name)) frames.push(o); });
+  if (!frames.length) return false;
+  G.updateMatrixWorld(true);
+  const det = (o) => Math.abs(o.matrixWorld.determinant());
+  const src = frames.slice().sort((a, b) => det(b) - det(a))[0];
+  const geo = src.geometry.clone(), uv = geo.attributes.uv;
+  let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
+  for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: HCAM.rt.texture }, rect: { value: new THREE.Vector4(u0, v0, u1, v1) }, t: { value: 0 }, live: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform vec4 rect; uniform float t; uniform float live; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 q = clamp((vUv - rect.xy) / max(rect.zw - rect.xy, vec2(1e-5)), 0.0, 1.0);
+        float L = dot(texture2D(map, q).rgb, vec3(0.30, 0.59, 0.11));
+        L = (1.0 - exp(-L * 22.0)) * live;   /* (the cell is lit to be stood in: the raw frame is 0-0.04 — lifted like a night camera, rolled off at the top) */
+        float n = h(floor(q * vec2(192.0, 144.0)) + floor(t * 24.0));
+        L = L * 0.92 + (n - 0.5) * 0.06 + 0.02;
+        L *= 0.82 + 0.18 * step(0.5, fract(q.y * 72.0));
+        float e = smoothstep(0.0, 0.18, q.x) * smoothstep(1.0, 0.82, q.x) * smoothstep(0.0, 0.16, q.y) * smoothstep(1.0, 0.84, q.y);
+        L *= 0.45 + 0.55 * e;
+        L += 0.06 * smoothstep(0.02, 0.0, abs(fract(q.y * 0.5 - t * 0.11) - 0.5));
+        vec3 c = vec3(L * 0.86, L, L * 0.9);
+        float rec = step(length((q - vec2(0.1, 0.88)) * vec2(1.333, 1.0)), 0.026) * step(0.5, fract(t * 0.8));
+        c = mix(c, vec3(1.0, 0.12, 0.08), rec);
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(geo, mat); m.name = 'henryCamScreen';
+  G.add(m); m.matrixAutoUpdate = false; m.matrix.copy(G.matrixWorld).invert().multiply(src.matrixWorld); m.matrix.decompose(m.position, m.quaternion, m.scale);
+  HCAM.screen = m; HCAM.frames = frames;
+  return true;
+}
+const _hcSave = [];
+function updateHenryCam(dt) {
+  if (window.__hcamOff) { if (HCAM.screen) HCAM.screen.visible = false; return; }
+  if (!inBunker) return;
+  if (!dunWorld) loadDungeon();
+  if (!dunReady) return;
+  henryCamBuild();
+  if (!henryCamScreen()) return;
+  for (const f of HCAM.frames) f.visible = false;          // (the room's loop shows one of its ten at a time: all of them gone, ours in their place)
+  HCAM.screen.visible = true;
+  HCAM.t += dt; HCAM.screen.material.uniforms.t.value = HCAM.t;
+  if (HCAM.led) HCAM.led.visible = (HCAM.t % 1.25) < 0.6;
+  HCAM.screen.getWorldPosition(_lpP);
+  if (_lpP.distanceTo(camera.position) > 9) return;
+  HCAM.acc = (HCAM.acc || 0) + dt; if (HCAM.acc < 0.1 && HCAM.n > 0) return; HCAM.acc = 0;
+  // his breath on the feed (`updateHenry` runs only in the dungeon)
+  const h = henry; if (h && !h.free && henryFree === 0 && h.spine0 && h.B.CC_Base_Spine02) { h.B.CC_Base_Spine02.quaternion.copy(h.spine0); h.B.CC_Base_Spine02.rotateX(0.025 * Math.sin(HCAM.t * 1.35)); }
+  // the frame: the dungeon drawn, its two lamps in two of the six lights, the fog thinned; then all of it put back
+  const wasV = dunWorld.visible; dunWorld.visible = true;
+  for (let i = 0; i < LIGHT_SLOTS; i++) { const l = lightPool[i]; _hcSave[i] = [l.position.clone(), l.color.getHex(), l.intensity, l.distance, l.decay]; l.intensity = 0; }
+  dunLamps.forEach((d, i) => { if (i >= 2) return; const l = lightPool[i]; d.L.getWorldPosition(l.position); l.color.copy(d.L.color); l.intensity = d.base; l.distance = d.L.distance; l.decay = d.L.decay; });
+  const F = scene.fog, fd = F && F.density, fn = F && F.near, ff = F && F.far;
+  if (F && F.isFogExp2) F.density = Math.min(F.density, 0.03); else if (F) { F.near = 20; F.far = 60; }
+  dunWorld.updateMatrixWorld(true);
+  const R = renderer, prevT = R.getRenderTarget();
+  R.setRenderTarget(HCAM.rt); R.clear(); R.render(scene, HCAM.cam); R.setRenderTarget(prevT);
+  if (F && F.isFogExp2) F.density = fd; else if (F) { F.near = fn; F.far = ff; }
+  for (let i = 0; i < LIGHT_SLOTS; i++) { const l = lightPool[i], v = _hcSave[i]; l.position.copy(v[0]); l.color.setHex(v[1]); l.intensity = v[2]; l.distance = v[3]; l.decay = v[4]; }
+  dunWorld.visible = wasV;
+  HCAM.screen.material.uniforms.live.value = 1; HCAM.n++;
+}
 function loadHenry() {
   if (henry) return;
   bwGlb('assets/henry.glb', (gltf) => {
@@ -120502,8 +121892,8 @@ function thrFurnBody(F) {
     W.visible = thrWorld.visible;
     if (!inThrone && !pr.held && !pr.jb) return;
     if (pr.held) { if (pr.jb) { pr._giveWhy = 'held'; jphPropGive(pr); } wasHeld = true; F.lifted = true; furnCarry(pr, mid, null); thrFurnBox(F); return; }
-    if (wasHeld) { wasHeld = false; furnJolt(pr); }
-    base(dt);
+    if (wasHeld) { wasHeld = false; furnThrownOn(pr); furnJolt(pr); }
+    base(dt); furnThrownRest(pr, pr.vel.length());
     if (pr.jb || wasJolt) thrFurnBox(F);
     if (F.items.length && !F.spilt && W.matrixWorld.elements[5] < 0.88) thrFurnSpill(F);
     if (wasJolt && !pr.jb) { wasJolt = false; if (pr._giveWhy === 'asleep' || pr._giveWhy === 'limit') { pr.vel.set(0, 0, 0); pr.angVel.set(0, 0, 0); pr.asleep = true; } }
@@ -120513,12 +121903,13 @@ function thrFurnBody(F) {
     if (F.dead) return;
     if (by === 'blade') {
       const r = furnBlade(F, sp); if (r === null) return;
-      if (r) { smashThrFurn(F, 12); return; }
+      if (r || ch) { smashThrFurn(F, 12); return; }   // (a chair: one blow — `FURN_THROWN_BRK`)
       try { sfxPropHit('wood', Math.min(7, 2 + sp * 0.4)); } catch (e) { /* */ }
       if (blowHit) { furnMark(W, blowHit, fl, F.pieces); const d = digRay.ray.direction; furnKnock(pr, d.x, d.z, ch ? 2.6 : 1.0, ch ? 0.9 : 0.15, ch ? 0.6 : 0.2, ch, fl); }
       return;
     }
-    if (by === 'body') { if (sp >= TAVF.chairBrk) smashThrFurn(F, sp); return; }
+    if (by === 'body') { if (sp >= TAVF.chairBrk || (ch && furnThrownIs(pr))) smashThrFurn(F, Math.max(sp, 6)); return; }
+    if (ch && furnThrownIs(pr) && sp > FURN_THROWN_BRK) { smashThrFurn(F, Math.max(sp, 6)); return; }
     if (sp > SHIP_CHAIR_KNOCK) { F.hp = (F.hp ?? FURN_HP) - sp; if (F.hp <= 0 || furnLandBrk(F.kind === 'chair', sp)) smashThrFurn(F, sp); }
   };
   // the old stand-in out of the props; this one in
@@ -120918,7 +122309,7 @@ const CP_SITE_DEFS = {
       return false;
     },
     scenes: ['market', 'barrels', 'crates', 'produce', 'cart', 'pottery', 'market', 'barrels', 'crates', 'table', 'cartHand'], max: 18,   // (no well, no fountain, no sacks of seed — the owner, 2026-11-26)
-    singles: 12, single: ['barrel', 'barrel2', 'crate', 'crateOpen', 'sack1', 'sack2', 'box3', 'bucket', 'mpBarrel', 'mpCrate', 'mpPot'],
+    singles: 36, singleGap: 2.2, single: ['barrel', 'barrel2', 'crate', 'crateOpen', 'sack1', 'sack2', 'box3', 'bucket', 'mpBarrel', 'mpCrate', 'mpPot'],   // (36 a hand apart: 12 three metres apart left 24 props in the whole town and streets bare — the owner, 2026-12-12: "put all props back in every part of the castle")
     anchors: () => fortPropAnchors(),   // (and the scenes put there ON PURPOSE: barricades across the street, stores by the fires)
     /* (its walk calls the arcades and the houses' rooms open too — seen from above, half the first scenes stood under a
      * roof — so here everything stands under the sky, against a wall where one is in reach and at the street's own edge
@@ -121291,7 +122682,7 @@ function* cpBuildSteps(site) {
   for (const s of cand) {
     if (singles >= (D.singles || 0)) break;
     if (performance.now() - t0 > 2.5) { yield; t0 = performance.now(); }
-    if (site.props.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 3.0) || D.avoid(s.lx, s.lz)) continue;
+    if (site.props.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < (D.singleGap || 3.0)) || D.avoid(s.lx, s.lz)) continue;
     const k = cpPick(D.single || ['barrel', 'crate', 'sack1', 'pot3']);
     const before = site.props.length;
     const n = cpLayScene(site, s, [{ k, p: [0, CP.kinds[k] ? Math.max(CP.kinds[k].hx, CP.kinds[k].hz) + 0.12 : 0.5], yaw: cpRand() * 6.3 }]);
@@ -121303,8 +122694,8 @@ function* cpBuildSteps(site) {
    * compiled four programs there — a 75 ms frame a second after a checkpoint or cut into the castle, `tools/roomcut.js&room=fort`.
    * Hidden, compiled by the warm chain (which holds the next step until the driver has them), then shown; four seconds at most.) */
   { const G = site.group; if (G) { G.visible = false; site.showBy = performance.now() + 4000;
-    warmStep('castle props ' + id, () => { const c = camera.position; warmCompileOwn([G], c.x, c.y, c.z, D.X(), D.Y() + 2, D.Z()); });
-    warmStep('castle props show ' + id, () => { G.visible = true; }); } }
+    warmStepAt('castle props ' + id, () => { const c = camera.position; warmCompileOwn([G], c.x, c.y, c.z, D.X(), D.Y() + 2, D.Z()); }, D.X(), D.Z());
+    warmStepAt('castle props show ' + id, () => { G.visible = true; }, D.X(), D.Z()); } }
   warmStep('castle breaks ' + id, () => cpBreakWarm(site));   // (every kind's fracture cut and its pieces' programs compiled before anything breaks: `cpBreakWarm`)
   site.placed = placed;
   console.log('[cprops]', id, 'scenes', placed.length, 'props', site.props.length, 'from', cand.length, 'spots', JSON.stringify(CP.why)); CP.why = {};
@@ -122190,10 +123581,12 @@ function jphSiteBuild(S) {
     // slabs along x: each triangle by its middle
     const nt = (tris.length / 9) | 0; let lo = 1e9, hi = -1e9; const cx = new Float32Array(nt);
     for (let k = 0; k < nt; k++) { const o = k * 9; cx[k] = (tris[o] + tris[o + 3] + tris[o + 6]) / 3; if (cx[k] < lo) lo = cx[k]; if (cx[k] > hi) hi = cx[k]; }
-    const ns = Math.max(1, Math.ceil(nt / JPH_SLAB)), slabs = Array.from({ length: ns }, () => []);
+    const ns = Math.max(1, Math.ceil(nt / JPH_SITE_SLAB)), slabs = Array.from({ length: ns }, () => []);
     for (let k = 0; k < nt; k++) slabs[Math.min(ns - 1, Math.floor((cx[k] - lo) / Math.max(1e-6, hi - lo) * ns))].push(k);
     JPH.siteJob = { S, tris, slabs, at: 0, bodies: [], n: nt, ms: performance.now() - t0 };
-    const pump = () => { if (JPH.siteJob && !JPH.site && !JPH.failed) { jphSiteBuild(S); if (JPH.siteJob) setTimeout(pump, 0); } };
+    /* (a frame apart once you are playing — 2026-12-12: pumped back to back by a timer, the castle's slabs were 100–213 ms frames
+     * after a checkpoint at z −600 had let you move; behind the black, as before, as fast as they come) */
+    const pump = () => { if (JPH.siteJob && !JPH.site && !JPH.failed) { jphSiteBuild(S); if (JPH.siteJob) { if (introDone && !(bootHold > 0)) requestAnimationFrame(pump); else setTimeout(pump, 0); } } };
     setTimeout(pump, 0);
     return false;
   }
@@ -122223,6 +123616,7 @@ function jphSiteBuild(S) {
   return true;
 }
 const JPH_SLAB = 50000;
+const JPH_SITE_SLAB = 15000;   // (a castle's stone in smaller slabs, each its own static body: ~3x as many builds, each a third the frame — 2026-12-12)
 /* ---- THE WRECK, AS DRAWN (2026-11-27, the owner, with a picture from inside her planking: "MAKE ME STOP CLIPPING THROUGH THE BOAT WALLS
  * ANYWHERE ON IT"). Her clamps are lines worked out from her hull's shape — her sides at the hold's floor, her deck's half-width,
  * her ends, the house's box — and the rebuilt wreck's drawn planking is not on all of them: walked by the keys (`tools/wreckclip.js`),
@@ -122361,7 +123755,13 @@ function jphTrisBody(tris) {
   const b = JPH.bi.CreateBody(cs); JPH.bi.AddBody(b.GetID(), J.EActivation_DontActivate); J.destroy(cs); J.destroy(p); J.destroy(q);
   b.nTris = nt; return b;
 }
-function jphShipBuild() {
+/* (A SLICE A FRAME — 2026-12-12, the owner: "i am having a playtester play soon make sure performance is up to par". Built whole, the
+ * wreck's mesh was ONE warm step of ~300 ms, 1.1 s after you could first move on a load (`tools/loadall.sh &prof=1`: `jphMeshTrisG`).
+ * The same triangles, gathered in the same order, a mesh or 24,000 corners a frame (`jphMeshTrisG`'s own stops); a direct call still
+ * builds it whole, finishing whatever the paced one had begun.) */
+function jphShipBuild() { const g = JPH.shipG || (JPH.shipG = jphShipBuildG()); while (!g.next().done) { /* whole */ } JPH.shipG = null; }
+function jphShipStep() { if (!JPH.J) return true; const g = JPH.shipG || (JPH.shipG = jphShipBuildG()); if (g.next().done) { JPH.shipG = null; return true; } return false; }
+function* jphShipBuildG() {
   if (!JPH.ps || JPH.ship) return;
   const t0 = performance.now();
   console.info('[jolt] before the wreck, heap free ' + jphFreeMB() + ' MB');
@@ -122375,11 +123775,13 @@ function jphShipBuild() {
   /* (EVERY FACE SHE DRAWS BOTH WAYS IS SOLID BOTH WAYS — 2026-12-11, her chairs on Jolt fell through her floors: her decks and sole are
    * single planes wound facing DOWN and drawn `DoubleSide` (measured under the quarters: winding normal y −1.00), and Jolt stops a body
    * only at a face's front. A chair thrown in the quarters went through the sole at 6 m/s and fell five metres to nothing.) */
-  let tris = jphMeshTris(shipwreck, keep, 'all');
+  let tris; { const g = jphMeshTrisG(shipwreck, keep, 'all'); let r; while (!(r = g.next()).done) yield 0; tris = r.value; }
+  yield 0;
   if (brk.length) { const O = JPH.o, c = new THREE.Vector3(), kept = [];
     for (let k = 0; k < tris.length; k += 9) { c.set((tris[k] + tris[k + 3] + tris[k + 6]) / 3 + O.x, (tris[k + 1] + tris[k + 4] + tris[k + 7]) / 3 + O.y, (tris[k + 2] + tris[k + 5] + tris[k + 8]) / 3 + O.z);
       if (!brk.some((b) => b.containsPoint(c))) for (let q = 0; q < 9; q++) kept.push(tris[k + q]); else JPH.shipCut = (JPH.shipCut || 0) + 1; }
-    tris = kept; }
+    tris = kept; yield 0; }
+  if (JPH.ship) return;
   JPH.ship = jphTrisBody(tris) || false;
   console.info('[jolt] the wreck: ' + (JPH.ship ? JPH.ship.nTris : 0) + ' triangles in ' + (performance.now() - t0).toFixed(0) + ' ms, heap free ' + jphFreeMB() + ' MB');
 }
@@ -123648,6 +125050,11 @@ const JROOM_MORE = {
   uc:     { here: () => inUndercroft, root: () => undercroft, ready: () => undercroft.children.length > 0, paced: true },   // (`paced`: in small slabs a frame apart — see `JROOM_SEEN`)
   tmp:    { here: () => inTemple, root: () => tmpWorld, ready: () => tmpReady },
   whale:  { here: () => inWhale, root: () => whale && whale.G, ready: () => !!whale },
+  /* (THE CELLAR, FOR ITS PIECES — 2026-12-14, the owner: "make sure the cellar puppets dont clip through any walls or their pieces dont
+   * either they should bounce around off walls use jolt". Its copy is made on entry for what flies in it — a broken puppet's pieces and
+   * splinters, `cpGibJolt` — and for nothing else: your walk there stays the grid's (`CEL_JOLT`, `ROOM_JCHAR` off), and `jroomHere`
+   * does not name it, so its bodies and props are as they were. The washer that hops and the doors drawn shut are left out as before.) */
+  cel:    { here: () => inCel, root: () => celWorld, ready: () => celReady && !!celWalls, moving: /washerShake|washerDoor|washerLock|washerChain|celFridge|celTv|hitProxy|cprop|crateCP/i },
   house:  { here: () => !inRoom() && !!houseWorld && houseReady && _jmNear(HOUSE_X, HOUSE_Z, 45), root: () => houseWorld, ready: () => houseReady, skip: (mn) => HOUSE_SITE.skip(mn), seen: true },
   pav:    { here: () => !inRoom() && _jmNear(MUSH_X, MUSH_Z, 45), root: () => mushHouse.group, ready: () => !!mushHouse.group, seen: true },   // (the pavilion: a body kicked into its yard's wall, "CLIP THROUGH WHEN KICKED")
   isle:   { here: () => !inRoom() && !!isleWorld && isleReady && (onIsle || _jmNear(ISLE_AXIS.x, ISLE_AXIS.z, 90)), root: () => isleWorld, ready: () => isleReady, skip: (mn) => ISLE_SITE.skip(mn), seen: true },
@@ -125186,7 +126593,7 @@ MUT_KINDS.dante = {
    * that takes more breaking, and a parry or a stagger worth less. */
   /* AND A BLOW COUNTS ONLY WHERE IT TOUCHES YOU: measured with the old 0.45 m, eight of his blows scored at 2.3-2.9 m with his hands stopping
    * 2.1-2.6 m out — half a metre of air on the frame your health went. */
-  h: 1.78, hp: 92,   /* 80 → 68 (2026-10-16, the owner: "less health, noticeable but not too much"); 68 → 92 (2026-11-28, "needs more health") */ dmg: 1, bleedRes: 1.3, hitR: 1.0, body: 1.30, lungeStop: 2.10, landSlop: 0.22, limbR: 0.28, lungeLead: 0, lungeK: 0.35, plantSlack: 0.2,
+  h: 1.78, hp: 120,   /* (92 → 120: 2026-12-14, "make umbra and dante more health too") 80 → 68 (2026-10-16, the owner: "less health, noticeable but not too much"); 68 → 92 (2026-11-28, "needs more health") */ dmg: 1, bleedRes: 1.3, hitR: 1.0, body: 1.30, lungeStop: 2.10, landSlop: 0.22, limbR: 0.28, lungeLead: 0, lungeK: 0.35, plantSlack: 0.2,
   planted: true, lungeMax: 2.2, smoothMove: true,
   /* MORE AGGRESSIVE AND SMARTER: it swings nearly every time it could,
    * chains up to three, takes the turn back quickly, answers a charge by
@@ -125670,7 +127077,14 @@ bwGlb('assets/well.glb', (gltf) => {
     const xm = (x0 + x1) / 2, xr = (x1 - x0) * 0.3;
     for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i] - xm) < xr) { y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); z0 = Math.min(z0, pts[i + 2]); z1 = Math.max(z1, pts[i + 2]); }
     if (y1 > y0) {
+      /* (ON THE AXLE ITSELF — 2026-12-12, the owner, under the roof after the let-down: "fix this rope after its let down". The box
+       * of the middle of the crank is not the axle: turned about it, as the let-down turns it (14 rad), the drum went round a circle
+       * 0.24 m across and was left under the coil, which stays where the axle is (`tools/wellcrank.js`). The pivot is the axle's
+       * measured line — y `WELL_AXLE_Y`, z 0 in the well's own frame — carried into the crank's.) */
       const off = new THREE.Vector3(0, (y0 + y1) / 2, (z0 + z1) / 2);
+      m.updateMatrixWorld(true);
+      const ax = new THREE.Vector3(0, WELL_AXLE_Y, 0).applyMatrix4(m.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(C.matrixWorld).invert());
+      if (Number.isFinite(ax.y) && Number.isFinite(ax.z)) off.set(0, ax.y, ax.z);
       for (const ch of C.children) ch.position.sub(off);
       C.position.add(off.multiply(C.scale).applyQuaternion(C.quaternion));
     }
@@ -125890,6 +127304,24 @@ MUT_ATTACKS.wA3 = { wind: 0.55, strike: 0.10, recover: 0.70, hit: 0.50, reach: 2
  *  - THE SCREAM: between strings, now and then, from out of reach, he throws
  *    his head back and screams (`idle02`, the stand he roared from), and comes. */
 MUT_ATTACKS.wLeap = { wind: 0.95, strike: 0.14, recover: 0.85, hit: 0.50, reach: 5.6, lunge: 4.8, chain: 'wA1', chainP: 0.45, w: 0.16, dmg: 1, hold: true, minDist: 3.4, guardK: 1.7, limbs: [0, 1], stop: 1.4, rate: 1.25, landSlop: 0.35 };
+/* MORE MOVES OF HIS OWN (2026-12-12, the owner: "do 1 2 4 5 for the well guy make it good. no roar" — real strafes and a step back
+ * off a string, a pounce with a tell and an opening after one that finds nothing, flinches from the side the blow came from and a
+ * stagger on a heavy, and new swipes). The clips are borrowed off the game's own Mixamo packs and laid on his rig through his `rag`
+ * (`wellMovesClips`, `assets/well-moves.json` by `tools/well_moves.py`): the zombie pack's two rakes, the knight pack's Mutant Jump
+ * Attack, the skrim's sideways and backwards walks and its eight hit reactions. Each blow is still one point and still scored by
+ * `wellLands`. Until the pack is on him (a turn or two after he is dressed) each name is an alias onto his own two swipes.
+ *  - `wRake`: both arms up and raking down; `wRakeB`: both hands raised over his head and brought down on you, chained off it.
+ *    (Contacts measured on HIS rig, `tools/wellmoves.js` — the hand furthest forward: 0.60 and 0.74 of the clips; the pack's own
+ *    marks, 0.55 and 0.33, were the source rig's fastest end, the second the start of the raise.)
+ *  - `wPounce`: the crouch that is the tell, a leap across the gap, both fists into the ground where you stood — in its own clip,
+ *    flight and all (`air` is the clip's take-off to its contact at `rate`). If it finds nothing he lands off balance and staggers
+ *    (`wStumble`, `wellManAir`): the opening. */
+MUT_ATTACKS.wRake = { wind: 0.62, strike: 0.10, recover: 0.70, hit: 0.60, reach: 2.05, lunge: 1.5, chain: 'wRakeB', chainP: 0.62, w: 0.22, dmg: 1, guardK: 1.2, limbs: [0, 1], stop: 1.45, rate: 1.3 };
+MUT_ATTACKS.wRakeB = { wind: 0.42, strike: 0.10, recover: 0.70, hit: 0.74, reach: 2.05, lunge: 1.2, chain: 'wA1', chainP: 0.35, w: 0.10, dmg: 1, guardK: 1.1, limbs: [0, 1], stop: 1.45, rate: 1.25 };
+const WELL_POUNCE_RATE = 1.2, WELL_POUNCE_HIT = 1.52, WELL_POUNCE_UP = 0.55;   // (clip seconds: the contact as the fists land, the take-off)
+MUT_ATTACKS.wPounce = { wind: WELL_POUNCE_HIT / WELL_POUNCE_RATE, strike: 0.14, recover: 1.2, hit: WELL_POUNCE_HIT / 3.3333, reach: 5.6, lunge: 4.8,
+  air: (WELL_POUNCE_HIT - WELL_POUNCE_UP) / WELL_POUNCE_RATE, chain: null, w: 0.16, dmg: 1, hold: true, minDist: 3.4, guardK: 1.7, limbs: [0, 1], stop: 1.35,
+  rate: WELL_POUNCE_RATE, landSlop: 0.35 };
 /* THE HOLD IS OUT (2026-10-13, the owner: "take out the bite grab its awful"). `wGrab` and its
  * clinch (`wellGrab`, `wellClinch`) are left standing but nothing draws it any more. */
 MUT_KINDS.wellman = {
@@ -125934,7 +127366,8 @@ MUT_KINDS.wellman = {
    * `caution` (his crouch) and `eat` (the bite from it) are all on hands and knees — measured off the
    * clips — and none of them is played: two swipes and the lunging second one, the freeze is the
    * stand held dead still, and the roar is the stand. */
-  use: { wA1: 0.30, wA2: 0.30, wA3: 0.22, wLeap: 0.18 },
+  use: { wA1: 0.24, wA2: 0.22, wA3: 0.18, wRake: 0.22, wRakeB: 0.06, wLeap: 0.18, wPounce: 0.18 },   // (the two leaps are his own call, `wellMind`: the draw never reaches past 3.4 m)
+  wellMoves: true, flinchSide: true, heavyBreak: true, backSwing: 'wA3',   // (`wellMovesClips`; the flinch by side and a heavy's stagger, `hurtMutant`)
   dodgeClip: 'run', dodgeRate: 2.3, dodgeSide: 6.8, dodgeT: 0.30,   // the dart: out of the arc at a sprint
   mind: true, mindFn: (u, dt, dist) => wellMind(u, dt, dist),
   circle: 0.15, step: 0.26, feint: 0.08, sizeUp: 0.0, smart: 1, reacts: true, restless: true,
@@ -125954,11 +127387,13 @@ MUT_KINDS.wellman = {
          Character1_RightUpLeg: 'thigh_R_038_58', Character1_RightLeg: 'shin_R_039_59', Character1_RightFoot: 'foot_R_040_60', Character1_RightToeBase: 'toe_R_041_61',
          Character1_LeftUpLeg: 'thigh_L_034_54', Character1_LeftLeg: 'shin_L_035_55', Character1_LeftFoot: 'foot_L_036_56', Character1_LeftToeBase: 'toe_L_037_57' },
   emis: 0.10, rim: [0.08, 0.09, 0.11], gamma: 0.92,
-  anim: { idle: 'idle01', walk: 'walk01', run: 'run', roar: 'idle02', die: 'death', back: 'walk02', rate: 1.0, lean: 0.0, strafeK: 1.0 },
-  gaits: { walk: ['walk01', 'walk02'], run: ['run'], idle: ['idle01', 'idle02'], strafeL: ['walk01'], strafeR: ['walk01'] },
+  anim: { idle: 'idle01', walk: 'walk01', run: 'run', roar: 'idle02', die: 'death', back: 'walkBack', rate: 1.0, lean: 0.0, strafeK: 1.0 },
+  gaits: { walk: ['walk01', 'walk02'], run: ['run'], idle: ['idle01', 'idle02'], strafeL: ['strafeL'], strafeR: ['strafeR'] },
   alias: { idle2: 'idle02', walk2: 'walk02', run2: 'run', roar2: 'idle02', die2: 'death', calm: 'idle02',
            hit: 'damage', hitBig: 'damage', hitSide: 'damage', hitBack: 'damage', hitHead: 'damage', parry: 'damage',   // (`down` is a fall flat on his face: the owner, 2026-10-13, "stop making the well zombie fall forward")
-           strafeL: 'walk01', strafeR: 'walk01', wA1: 'attack01', wA2: 'attack02', wA3: 'attack02', wLeap: 'attack02', wGrab: 'attack01' },
+           strafeL: 'walk01', strafeR: 'walk01', wA1: 'attack01', wA2: 'attack02', wA3: 'attack02', wLeap: 'attack02', wGrab: 'attack01',
+           walkBack: 'walk02', wRake: 'attack01', wRakeB: 'attack02', wPounce: 'attack02', wStumble: 'damage',
+           wBigF: 'damage', wBigB: 'damage', wBigL: 'damage', wBigR: 'damage' },   // (until his pack is on him: `wellMovesClips`)
   stunClip: 'damage', first: 'idle01', sleepIdle: 'idle01',
   provoke: (u) => wellCharge(u),
   voice: { f: 1.35, growl: 0.5, rasp: 1.9 },
@@ -125969,6 +127404,54 @@ let wellUnit = null;
   wellUnit.g.rotation.y = Math.PI / 2;          // the scan faces +Z; turned to face up the sand toward where you will stand
   wellUnit.g.visible = false;
   wellUnit.saveKey = 'wellman';                 // so his death is a thing the save knows
+}
+/* HIS BORROWED MOVES ON HIS OWN BODY (see `MUT_ATTACKS.wRake`). Laid a clip a turn once he is dressed and the pack is in, each
+ * under the name the fight already calls (the alias it replaces stood in till then); the swings' timings are then read again off
+ * the real clips (`naturalSwings`), the gaits measured, and the eight hit reactions split: the stagger's four are clips the fight
+ * plays (`wBig*`), the small four are made ADDITIVE and kept out of `u.clips` (whose every action `mutPlay` fades out) so a flinch
+ * rides on top of whatever he is doing — a swing goes on through it (`wellFlinch`). */
+const WELL_MOVES_URL = 'assets/well-moves.json';
+let wellMoves = null;
+const wellMovesLate = [];
+bwFetch(WELL_MOVES_URL).then((buf) => {
+  try { wellMoves = JSON.parse(new TextDecoder().decode(buf)); } catch (e) { return; }
+  for (const f of wellMovesLate.splice(0)) f();
+}, () => {});
+function wellMovesClips(u, m) {
+  const R = poseRig(u, m, null, { hip: 'hip_016_12' }, {});
+  const lay = () => {
+    const names = Object.keys(wellMoves.clips), first = names[0];
+    let i = 0;
+    const step = () => {
+      if (u.retired || !u.mixer) return;
+      const nm = names[i++];
+      const sub = { fps: wellMoves.fps, clips: nm === first ? { [first]: wellMoves.clips[first] } : { [first]: wellMoves.clips[first], [nm]: wellMoves.clips[nm] } };
+      for (const c of ntarRetarget(u, m, R.bones, R.bind, R.J, R.hipUp, R.hipPos, sub)) {
+        if (c.name !== nm) continue;
+        if (/^wHit[FBLR]$/.test(nm)) {
+          THREE.AnimationUtils.makeClipAdditive(c);
+          const a = u.mixer.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
+          (u.wFlinch || (u.wFlinch = {}))[nm.slice(4)] = a;
+        } else {
+          /* (the leap a little lower: on his rig the clip carries his hips 1.5 m up off the sand, over your head. The rise is
+           * kept to 0.6 of it — the crouch and the landing as they were) */
+          if (nm === 'wPounce' && R.hipUp) {
+            const tr = c.tracks.find((t) => /^hip_016_12\.position$/.test(t.name)), H = R.hipUp, h2 = H.lengthSq();
+            if (tr && h2 > 1e-9) { const V = tr.values, up = (k) => ((V[k] - V[0]) * H.x + (V[k + 1] - V[1]) * H.y + (V[k + 2] - V[2]) * H.z) / h2;
+              for (let k = 3; k < V.length; k += 3) { const m = up(k); if (m > 0) { V[k] -= H.x * m * 0.4; V[k + 1] -= H.y * m * 0.4; V[k + 2] -= H.z * m * 0.4; } } }
+          }
+          u.clips[nm] = u.mixer.clipAction(c);
+        }
+      }
+      if (i < names.length) { bwTurn().then(step); return; }
+      for (const k of ['wRake', 'wRakeB', 'wPounce']) if (u.atk[k]) u.atk[k]._nat = false;
+      u.natDone = false;
+      try { measureGaits(u, ['strafeL', 'strafeR', 'walkBack']); } catch (e) { /* measured when he first goes sideways */ }
+      u.wellMoved = true;
+    };
+    bwTurn().then(step);
+  };
+  if (wellMoves) lay(); else wellMovesLate.push(lay);
 }
 // the charge: whatever he was doing, he comes, flat out, with no roar first — the roar is him arriving
 function wellCharge(u) {
@@ -125986,6 +127469,20 @@ const wellMindS = { dart: false, dartSeen: false, screamCool: 6 };
 function wellMind(u, dt, dist) {
   const M = wellMindS;
   M.screamCool = Math.max(0, M.screamCool - dt);
+  /* (OFF A STRING HE GIVES GROUND — 2026-12-12, the owner's "strafes and a backstep after a string": half the time a string ends
+   * close, he walks backwards a step or two (`walkBack`, the fight's own `back` beat) and comes out of it with the lunging swipe,
+   * `backSwing`. Not after the pounce, which has its own end.) */
+  const atkNow = u.st.atk >= 0;
+  if (M.atkWas && !atkNow && u.wellMoved && M.lastSw !== 'wPounce' && M.lastSw !== 'wLeap' && !(u.st.recoil > 0) && !(u.st.stun > 0)
+      && (u.st.evade || 0) <= 0 && dist < 3.2) {
+    const r = Math.random();
+    if (r < 0.5) { u.st.back = 0.55 + Math.random() * 0.4; u.st.side = 0; }
+    /* (or he circles: the fight's own circle is drawn only when he does not want to swing, which with his aggression is never —
+     * measured, not one strafe in thirty seconds. Off a string, most of the other half, a short walk round you to one side
+     * (`strafeL`/`strafeR`), his breath held over it so the swing waits for it to end.) */
+    else if (r < 0.88) { u.st.side = Math.random() < 0.5 ? -1 : 1; u.st.sideT = 0.75 + Math.random() * 0.55; u.st.cool = Math.max(u.st.cool || 0, u.st.sideT); }
+  }
+  M.atkWas = atkNow; if (atkNow) M.lastSw = u.st.swing;
   // a dart ends: half the time he comes straight back in from the side
   if (u.st.evade > 0 && !M.dartSeen) { M.dartSeen = true; M.dart = Math.random() < 0.55; }
   if ((u.st.evade || 0) <= 0 && M.dartSeen) {
@@ -125996,16 +127493,18 @@ function wellMind(u, dt, dist) {
   /* the pounce is his own decision: the fight only draws a swing once you are inside his longest reach
    * (2.9 m), and a pounce needs room (`minDist` 3.4), so the draw never reaches it */
   M.leapCool = Math.max(0, (M.leapCool ?? 2) - dt);
-  if (M.leapCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && (u.st.stun || 0) <= 0 && u.st.cool <= 0 && dist > 3.6 && dist < 6.2
+  if (M.leapCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && (u.st.stun || 0) <= 0 && !(u.st.recoil > 0) && u.st.cool <= 0 && dist > 3.6 && dist < 6.2
       && (!mutToken || mutToken === u) && !wellClinch.on && (M.leapNow || Math.random() < dt * 2.4)) {
     M.leapNow = false;
     M.leapCool = 4 + Math.random() * 4; mutToken = u;
-    u.st.swing = 'wLeap'; u.st.atk = 0; u.st.chained = false; u.st.chainN = 0; u.st.wait = 0; u.st.landed = false; u.st.feint = 0;
-    sfxMutTell(dist, u.atk.wLeap.wind, u.kind.voice);
+    const lp = u.wellMoved && u.atk.wPounce && u.clips.wPounce ? 'wPounce' : 'wLeap';   // (his own leap once the pack is on him)
+    u.st.swing = lp; u.st.atk = 0; u.st.chained = false; u.st.chainN = 0; u.st.wait = 0; u.st.landed = false; u.st.feint = 0;
+    if (lp === 'wPounce') { const A = u.atk.wPounce; A.air = A.wind * (1 - WELL_POUNCE_UP / WELL_POUNCE_HIT); }   // (off the ground on the clip's own take-off, whatever the timing came to)
+    sfxMutTell(dist, u.atk[lp].wind, u.kind.voice);
     return;
   }
   // the scream: out of reach, between strings, not often — held like his freeze (`wellStalk`), and the charge after it
-  if (M.screamCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && u.st.stun <= 0 && dist > 4.5 && dist < 11 && !wellClinch.on && Math.random() < dt * 0.5) {
+  if (M.screamCool <= 0 && u.st.atk < 0 && (u.st.evade || 0) <= 0 && u.st.stun <= 0 && !(u.st.recoil > 0) && dist > 4.5 && dist < 11 && !wellClinch.on && Math.random() < dt * 0.5) {
     M.screamCool = 9 + Math.random() * 7;
     u.st.awake = false; u.holdAnim = true;
     const a = mutPlay(u, 'idle02', false); if (a) { a.timeScale = 1.7; a.time = 0.35; }
@@ -126017,9 +127516,77 @@ function wellMind(u, dt, dist) {
 /* THE POUNCE'S FLIGHT: his clips have no air in them, so the body is lifted
  * along the arc the swing's own timing gives (the coil, then `LEAP_AIR` up and
  * down onto the contact frame), and lands with a thud. Run after his chase. */
-function wellManAir(u) {
+/* (THE CLIP POUNCE, `wPounce`, 2026-12-12: the jump is in the clip, so nothing is lifted — he lands with the thud, and a pounce
+ * that has found nothing by the end of its strike is cut there into a stagger, `wStumble`, with no blow in it: the opening.) */
+function wellPounceTick(u) {
+  const A = u.st.atk >= 0 && u.st.swing === 'wPounce' ? u.atk.wPounce : null;
+  if (!A || !u.st.alive || u.rag) { u.wPLanded = false; return; }
+  const t = u.st.atk;
+  if (t < A.wind - 0.2) { u.wPLanded = false; u.wPHit = false; }
+  if (u.st.landed) u.wPHit = true;
+  if (t >= A.wind - 0.04 && !u.wPLanded) {
+    u.wPLanded = true;
+    const p = u.g.position, d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
+    try { sfxKillThud(0.7); } catch (e) { /* a sound is never fatal */ }
+    addTrauma(Math.max(0, 0.42 - d * 0.045));
+    spawnPuffs(p.x, p.z, 10, Math.sin(u.g.rotation.y), Math.cos(u.g.rotation.y), p.y + 0.06);
+  }
+  if (t >= A.wind + A.strike + 0.05 && !u.wPHit && !u.st.landed && u.clips.wStumble) {
+    u.st.atk = -1; u.st.chainAt = -1; u.st.chained = false; u.st.chainN = 0;
+    /* (WHERE HE STUMBLES IS WHERE HE IS — 2026-12-14, the owner: "fight him yourself he glitches out the map sometimes". The recoil
+     * puts him at `hitFrom + hitDir × …` every frame, and this stumble set the recoil without them: he was yanked back to where he
+     * was last struck, 10-20 m in a frame — or, never struck yet, to the world's origin, 384 m off and out of the map, hidden for
+     * 18 s. Every other recoil sets both beside it. `tools/wellbot.js` traps it.) */
+    u.hitFrom.copy(u.g.position); u.hitDir.set(0, 0, 0); u.st.recoilD = 0;
+    u.st.hitClip = 'wStumble'; u.st.hitFull = true; u.st.recoilT = u.st.recoil = WELL_STUMBLE;
+    u.st.cool = Math.max(u.st.cool || 0, 0.4);
+    if (mutToken === u) mutToken = null;
+  }
+}
+const WELL_STUMBLE = 1.45;   // (seconds off balance after a pounce on nothing: the clip's 1.7 s at a little over its own speed)
+/* WHICH SIDE A BLOW CAME FROM, in his own frame (he faces +Z: `faceFix` 0): from behind is where you stand; from in front, the
+ * way the edge was travelling (`u.blow.d`) — a cut going across him to his left came in on his right — and a blow with no edge to
+ * read (an overhead, a thrust, a creature's) by where it was thrown from. 'F', 'B', 'L' or 'R'. */
+function mutBlowSide(u, from, mine) {
+  const p = u.g.position, q = from && from.g ? from.g.position : camera.position, ry = u.g.rotation.y;
+  const fx = Math.sin(ry), fz = Math.cos(ry), lx = Math.cos(ry), lz = -Math.sin(ry);
+  const dx = q.x - p.x, dz = q.z - p.z, f = dx * fx + dz * fz, l = dx * lx + dz * lz;
+  if (f < -Math.abs(l) * 0.8) return 'B';
+  if (mine && blowFresh(u)) {
+    const d = u.blow.d, lat = d.x * lx + d.z * lz, len = Math.hypot(d.x, d.y, d.z) || 1;
+    return Math.abs(lat) > 0.4 * len ? (lat > 0 ? 'R' : 'L') : 'F';
+  }
+  return Math.abs(l) > f ? (l > 0 ? 'L' : 'R') : 'F';
+}
+// the small flinch, additive, over whatever he is doing (`wellMovesClips`); its weight eased in and out each frame (`wellFlinchTick`)
+function wellFlinch(u, side) {
+  const a = u.wFlinch && u.wFlinch[side];
+  if (!a || !u.st.alive) return;
+  for (const k in u.wFlinch) if (u.wFlinch[k] !== a) u.wFlinch[k].stop();
+  a.reset(); a.timeScale = 1.35; a.setEffectiveWeight(0); a.play();
+  u.wFlinchOn = a;
+}
+function wellFlinchTick(u) {
+  const a = u.wFlinchOn, d = a.getClip().duration, t = a.time;
+  if (!u.st.alive || u.rag || t >= d - 1e-3) { a.stop(); u.wFlinchOn = null; return; }
+  a.setEffectiveWeight(0.9 * Math.min(1, t / 0.05) * Math.max(0, Math.min(1, (d - t) / 0.35)));
+}
+function wellManAir(u, dt = 1 / 60) {
+  wellPounceTick(u);
   const p = u.g.position;
   p.y -= u.wHop || 0;
+  /* HIS FEET ON THE SAND THAT IS THERE (2026-12-13, the owner: "the well guy jumps then clips through the sand right here and
+   * dissapears this is game breaking"). Nothing set his height: he stood at y 0 wherever he went — set on a 0.46 m rise he
+   * stayed at 0.00 for 30 frames, `tools/wellslope.js` — so up the slope at the sand wall's foot, where your walk goes now, he
+   * walked and leapt INTO it and was gone under it. Eased onto the beach's ground as every beach creature is, and the wall's
+   * foot as high as it rises (`cliffToeAt` asked from his own height, so the face's overhanging lip is never his floor). */
+  if (u.st.alive && !u.rag && !inRoom() && !window.__wellGroundOff) {
+    let ty = beachGroundAt(p.x, p.z);
+    if (p.x > CLIFF_X - 5.6) { let c = -Infinity; try { c = cliffToeAt(p.x, p.z, p.y + 0.6); } catch (e) { /* */ } if (c > ty) ty = c; }
+    const dy = ty - p.y, ad = Math.abs(dy);
+    const rate = dy > 0 ? Math.max(ad * dt * 22, 7 * dt) : Math.max(ad * dt * 10, 3.5 * dt);
+    if (ad > 0.002) p.y += ad < 0.02 ? dy : Math.sign(dy) * Math.min(ad, rate);
+  }
   let hop = 0;
   const A = u.st.atk >= 0 && u.st.swing === 'wLeap' ? u.atk.wLeap : null;
   if (A && u.st.alive && !u.rag) {
@@ -126310,13 +127877,18 @@ function updateWell(dt) {
   }
   if (L.phase === 'black') {
     blackoutEl.style.opacity = Math.min(1, L.t / 0.7).toFixed(3);
-    if (L.t >= 1.9) { wellReveal(); L.phase = 'reveal'; L.t = 0; }
+    if (L.t >= 1.9) { wellReveal(); L.phase = 'reveal'; L.t = 0; L.scare = true; }
     return;
   }
   /* (the fade up onto his face, as it always was: 2026-11-14, the owner: "bring the old cutscene of the well guy back it
    * should be exactly how it was unless you start to walk away then it unzooms" — the one-frame cut of 2026-11-13 is out;
    * the walk-away release, `cineWalkAway`, stays) */
   if (L.phase === 'reveal') {
+    /* (THE LAIR'S JUMP SCARE ON HIS FACE — 2026-12-14, the owner: "take the jump scare sound when you open the bone mace door and put that
+     * when the well guy reveals his face too. dont have this on the checkpoint": the rat's sting (`lairRat`) as the black starts to lift
+     * off his face. Only out of the lean and the climb (`L.scare`): a checkpoint load stages the stare by `wellReveal(true)` without
+     * them, and is silent.) */
+    if (L.scare && L.t >= 0.3) { L.scare = false; if (!applyingSave && !replaying) { if (!playSample('lairRat', 0.8)) sfxLairSting(); } }
     blackoutEl.style.opacity = Math.max(0, 1 - (L.t - 0.3) / 1.6).toFixed(3);
     camera.position.copy(L.to);
     if (L.t >= 1.9) { L.on = false; L.phase = ''; blackoutEl.style.opacity = '0'; crosshair.style.display = ''; }
@@ -126381,6 +127953,12 @@ function wellReveal(restaged = false) {
   wellBucketDown();
   wellEmptyLookIt();
   const x = WELL_X + WELL_STAND.you, z = WELL_Z;
+  /* (STOOD UP BEFORE THE EYE IS PLACED — 2026-12-14, the owner: "the camera is zoomed lower when you first see him then it glitches
+   * up". `crouching = false` came AFTER the eye was set from `playerEye()`, which follows the eased `crouchT`: lean over the rim
+   * crouched and you were set down at 1.13 m, not 1.97, held there through the fade (`camera.position.copy(L.to)`), his face off the
+   * top of the frame — and the frame the black was gone the walk took you back up 0.84 m and he jumped to the middle.
+   * `tools/wellreveal.js&crouch=1`.) */
+  crouching = false; crouchT = 0;
   camera.position.set(x, beachGroundAt(x, z) + playerEye(), z);
   camBaseY = camera.position.y; vy = 0; onGround = true;
   lookEuler.set(0.0, Math.PI / 2, 0, lookEuler.order);
@@ -126399,7 +127977,14 @@ function wellReveal(restaged = false) {
   cineHold = true; dialogFov = 24;                   // (34 until 2026-12-12, the owner: "have it zoomed on his face more too")
   dialogHead = (u.model && u.model.getObjectByName('head_014_16')) || null;
   dialogTarget = new THREE.Vector3(u.g.position.x, u.g.position.y + 1.62, u.g.position.z);
-  if (dialogHead) dialogHead.getWorldPosition(dialogTarget);
+  if (dialogHead) { u.g.updateMatrixWorld(true); dialogHead.getWorldPosition(dialogTarget); }
+  /* (ALREADY ON HIS FACE WHEN THE BLACK LIFTS — 2026-12-12, the owner: "i see the camera jolt to his face when he appears just make it
+   * already zoomed on his face". The lens turned onto his head (3.2/s) and closed in (3.5/s) from your own field of view after the
+   * black had gone; both are put there now, under it, and the hold only keeps them on him.) */
+  _lookM.lookAt(camera.position, dialogTarget, camera.up);
+  camera.quaternion.setFromRotationMatrix(_lookM);
+  lookEuler.setFromQuaternion(camera.quaternion, lookEuler.order);
+  camera.fov = Math.min(settings.fov, dialogFov); camera.updateProjectionMatrix();
   cineWalkAway();                                    // (step away from him and the lens lets go)
   wellStalk.stare = 2.4 + Math.random() * 0.8;       // how long he stands before he comes (3.6-7.0 s until 2026-11-28, the owner: "the zoom on the well guy is too long he should hit sooner too"; 1.3-2.1 until 2026-12-12: "the well man should look at you a lil longer before hitting")
   wellStalk.t = 0; wellStalk.next = 0; wellStalk.breathed = false;
@@ -127512,6 +129097,87 @@ const ISLE_RAIL_X = -17.94;
  * deck round it are where they were and nothing it meets moves; the merged props over its footprint (the roof's birds, the
  * chimney) come down with it. Before the walk's plan is built, so its roofs are where you jump to. */
 const ISLE_HOUSE_K = 1.0;   // (0.82 for a night; then the owner: "upscale the red house to better fit the player scale" — back to its own height)
+/* STRAIGHT-DOWN RAYS BY A GRID (2026-12-12, "fix castle loads"): the island's porch steps and jetty boards were found by
+ * ~18,000 `Raycaster`s straight down onto the walkway, each testing every triangle of it — 12 s of one job on the near chain
+ * (`warmDbgS().nearRun`, "slow near job lighthouse-isle.glb 8782 ms"), so a checkpoint in the castle held its black on them,
+ * and a game walking past -700 paid them too. The same hits from the triangles under (x, z) only: each mesh's world triangles
+ * bucketed by half-metre cells once, the raycaster's own side culling and nearest-first order. `?isleRayCheck` runs the old
+ * raycasts beside them and logs every difference. */
+const _vrGrids = new WeakMap();
+function vRayGrid(m) {
+  const gm = m.geometry, P = gm.attributes.position;
+  let G = _vrGrids.get(m);
+  if (G && G.geo === gm && G.ver === P.version) return G;
+  if (Array.isArray(m.material) || m.isSkinnedMesh || gm.morphAttributes.position || gm.drawRange.start !== 0 || gm.drawRange.count !== Infinity) return null;
+  m.updateMatrixWorld(true);
+  const I = gm.index, M = m.matrixWorld, n = ((I ? I.count : P.count) / 3) | 0, T = new Float32Array(n * 9), v = new THREE.Vector3(), C = 0.5, cells = new Map();
+  for (let t = 0; t < n; t++) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I ? I.getX(t * 3 + k) : t * 3 + k).applyMatrix4(M); const o = t * 9 + k * 3; T[o] = v.x; T[o + 1] = v.y; T[o + 2] = v.z; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); }
+    for (let cx = Math.floor(x0 / C); cx <= Math.floor(x1 / C); cx++) for (let cz = Math.floor(z0 / C); cz <= Math.floor(z1 / C); cz++) { const key = (cx + 32768) * 65536 + (cz + 32768); let L = cells.get(key); if (!L) cells.set(key, L = []); L.push(t); }
+  }
+  G = { geo: gm, ver: P.version, T, cells, C, s: M.determinant() < 0 ? -1 : 1, side: m.material.side };
+  _vrGrids.set(m, G); return G;
+}
+// the heights hit by a ray from (x, y, z) straight down, out to `far`, nearest first — as `Raycaster.intersectObjects(meshes, false)` would
+function vRayDownY(meshes, x, y, z, far) {
+  const out = [];
+  for (const m of meshes) {
+    const G = vRayGrid(m);
+    if (!G) { const r = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0), 0, far); for (const h of r.intersectObject(m, false)) out.push(h.point.y); continue; }
+    const L = G.cells.get((Math.floor(x / G.C) + 32768) * 65536 + (Math.floor(z / G.C) + 32768)); if (!L) continue;
+    const T = G.T;
+    for (const t of L) {
+      const o = t * 9, ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);   // the face normal's y: its facing to a ray straight down
+      if (ny === 0) continue;
+      const f = ny * G.s;
+      if (G.side === THREE.FrontSide ? f <= 0 : G.side === THREE.BackSide ? f >= 0 : false) continue;
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+      if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+      const hy = l1 * ay + l2 * by + l3 * cy;
+      if (hy <= y && y - hy <= far) out.push(hy);
+    }
+  }
+  out.sort((a, b) => b - a);
+  if (/[?&]isleRayCheck/.test(location.search)) {
+    const r = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0), 0, far), want = r.intersectObjects(meshes, false).map((h) => h.point.y);
+    vRayDownY.checked = (vRayDownY.checked || 0) + 1;
+    if (want.length !== out.length || want.some((w, i) => Math.abs(w - out[i]) > 1e-4)) { vRayDownY.bad = (vRayDownY.bad || 0) + 1; if (vRayDownY.bad <= 8) console.warn('[vray] differs at', x.toFixed(2), z.toFixed(2), JSON.stringify(want.map((w) => +w.toFixed(3))), JSON.stringify(out.map((w) => +w.toFixed(3)))); }
+  }
+  return out;
+}
+/* AND STRAIGHT UP, BY THE SAME GRID (2026-12-13, the full optimisation pass): `isleFindInnerRock` asked "what is the first
+ * flat-ish rock straight over this point, and which way does it face" with a `Raycaster` per side of every steep rock face — two
+ * rays each testing every triangle of the rock, ~1.4 s of the island's near job (perf.md), so of every first START and every
+ * castle checkpoint. The same answer from the triangles over (x, z) only: every hit up to `far`, nearest first, each with its
+ * face's world normal's y (no side culling — the caller draws the rock double-sided for it, as it did for the rays). */
+function vRayUpHits(meshes, x, y, z, far) {
+  const out = [];
+  for (const m of meshes) {
+    const G = vRayGrid(m);
+    if (!G) {
+      const r = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, 1, 0), 0, far), Nw = new THREE.Vector3();
+      for (const h of r.intersectObject(m, false)) { Nw.copy(h.face.normal).transformDirection(h.object.matrixWorld); out.push([h.distance, Nw.y]); }
+      continue;
+    }
+    const L = G.cells.get((Math.floor(x / G.C) + 32768) * 65536 + (Math.floor(z / G.C) + 32768)); if (!L) continue;
+    const T = G.T;
+    for (const t of L) {
+      const o = t * 9, ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+      if (ny === 0) continue;
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+      if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+      const hy = l1 * ay + l2 * by + l3 * cy;
+      if (hy >= y && hy - y <= far) out.push([hy - y, ny * G.s / Math.hypot(nx, ny, nz)]);
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
 function isleSquashHouse() {
   let house = null, props = null;
   isleWorld.traverse((o) => { if (o.isMesh && o.name === 'isle_house') house = o; if (o.isMesh && o.name === 'isle_props') props = o; });
@@ -127698,7 +129364,7 @@ function isleHouseSteps(woodMt) {
   const xA = -9.42, xB = -7.08; let zB = Infinity, ys = [];
   for (let x = xA + 0.05; x < xB; x += 0.1) {
     let zE = null;
-    for (let z = -1272.2; z < -1270.4; z += 0.02) { ray.set(new THREE.Vector3(x, 28.6, z), dn); ray.far = 1.8; const h = ray.intersectObject(walk, false)[0]; if (h && h.point.y > y0 + 0.6) { zE = z; ys.push(h.point.y); } }
+    for (let z = -1272.2; z < -1270.4; z += 0.02) { const hy = vRayDownY([walk], x, 28.6, z, 1.8)[0]; if (hy !== undefined && hy > y0 + 0.6) { zE = z; ys.push(hy); } }
     if (zE !== null) zB = Math.min(zB, zE);
   }
   if (!isFinite(zB) || !ys.length) { console.warn('[isle] the porch steps: no walk edge found'); return null; }
@@ -127740,7 +129406,11 @@ function isleFindInnerRock(rockMeshes) {
   // inside the shell: the first rock straight up is the ground's underside, seen from below (its face turned up, away from us)
   // (the other seams are crossed on the way up and say nothing: the first flat-ish rock above decides — ground seen from under it
   // is inside; an overhang's underside, its face turned down to us, or open sky, is air)
-  const inside = (p) => { ray.set(p, up); ray.far = 60; for (const h of ray.intersectObjects(rockMeshes, false)) { Nw.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (Math.abs(Nw.y) < 0.5) continue; return Nw.y > 0 && h.distance > 0.25; } return false; };
+  const insideRay = (p) => { ray.set(p, up); ray.far = 60; for (const h of ray.intersectObjects(rockMeshes, false)) { Nw.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (Math.abs(Nw.y) < 0.5) continue; return Nw.y > 0 && h.distance > 0.25; } return false; };
+  const insideGrid = (p) => { for (const [dist, ny] of vRayUpHits(rockMeshes, p.x, p.y, p.z, 60)) { if (Math.abs(ny) < 0.5) continue; return ny > 0 && dist > 0.25; } return false; };
+  const check = /[?&]isleRayCheck/.test(location.search); let nCheck = 0, nBad = 0;
+  const inside = !check ? insideGrid : (p) => { const a = insideGrid(p), r = insideRay(p); nCheck++; if (a !== r) { nBad++; if (nBad <= 8) console.warn('[vray up] differs at', p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2), 'grid', a, 'ray', r); } return r; };
+  const t0 = performance.now();
   const out = [];
   try {
     for (const m of rockMeshes) {
@@ -127757,7 +129427,7 @@ function isleFindInnerRock(rockMeshes) {
       }
     }
   } finally { rockMeshes.forEach((m, i) => { m.material.side = sides[i]; }); }
-  console.log('[isle] slivers inside the rock, not walls:', out.length, out.slice(0, 24).join(' '));
+  console.log('[isle] slivers inside the rock, not walls:', out.length, out.slice(0, 24).join(' '), '|', Math.round(performance.now() - t0), 'ms', check ? '| up rays checked ' + nCheck + ', differing ' + nBad : '');
 }
 /* (2026-12-10, the owner, from beside both: "its more like these parts where a structure meets the path … where it doesnt line
  * up. make sure they connect smoothly". The scan's triangles round the ramp's foot are metres across: graded by their corners the
@@ -127889,7 +129559,7 @@ function isleJettyFlight(woodMt) {
   // the jetty's boards: rows across it, each from the deck's edge to its edge, on the deck under it
   let deck = []; isleWorld.traverse((o) => { if (o.isMesh && (o.name === 'isle_walkway' || o.name === 'isle_lambert2')) deck.push(o); });
   const ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0);
-  const deckY = (x, z) => { ray.set(new THREE.Vector3(x, 3.0, z), dn); ray.far = 4; for (const h of ray.intersectObjects(deck, false)) { if (h.point.y < 1.0 && h.point.y > 0.1) return h.point.y; } return null; };
+  const deckY = (x, z) => { for (const hy of vRayDownY(deck, x, 3.0, z, 4)) { if (hy < 1.0 && hy > 0.1) return hy; } return null; };
   let boards = 0;
   for (let z = -1235.4; z > -1261.6; z -= 0.235) {
     let xa = null, xb = null, ys = [];
@@ -127898,7 +129568,7 @@ function isleJettyFlight(woodMt) {
     const y = ys.reduce((a, c) => a + c, 0) / ys.length;
     const bd = new THREE.BoxGeometry(xb - xa + 0.08, 0.035, 0.205); bd.translate((xa + xb) / 2, y + 0.017, z); geos.push(bd); boards++;
   }
-  console.log('[isle] the flight:', nT, 'treads; the jetty:', boards, 'boards');
+  console.log('[isle] the flight:', nT, 'treads; the jetty:', boards, 'boards', vRayDownY.checked ? '(rays checked ' + vRayDownY.checked + ', differing ' + (vRayDownY.bad || 0) + ')' : '');
   if (!geos.length) return null;
   const mg = mergeGeometries(geos, false); if (!mg) return null;
   const m = new THREE.Mesh(mg, woodMt); m.name = 'isleJettyFlight';
@@ -137968,6 +139638,7 @@ function farmArm(u, m) {
   hand.add(mesh);
   const tip = new THREE.Object3D(); tip.position.copy(want.c).addScaledVector(want.ax, want.hi); mesh.add(tip);
   u.farmTool = mesh; u.farmPalm = palm.clone(); u.farmGrip = gp.clone(); u.farmW = want;
+  try { u.fist = fistSetup(m, mesh); } catch (e) { console.warn('[farm] the fist', e); }
   u.bones = u.bones || {}; u.bones.tip = tip; u.limbs = null;
   farmShield(u, m);
 }
@@ -139411,18 +141082,91 @@ function farmSwSeat(u, dt) {
   _fswQ.setFromAxisAngle(_fswZ, -(k - k0) * FARM_SW_SEAT);
   turn(B.q, B.p); turn(mesh.quaternion, mesh.position);
 }
+/* HIS FINGERS ROUND THE HANDLE (2026-12-13, the owner: "make sure the farmers (knights 1-5) hold their weapons actually in their hands
+ * better in the pose and in game too"). The handle was seated at the palm (`farmArm`) but every clip left the right hand's fingers
+ * as the take had them — flat, open, the handle lying along the side of the hand (`tools/elogfist.js`). Each finger's three joints
+ * are turned about the handle's own line (fixed in the hand's frame, measured once when he is armed) toward it, by `FIST_CURL`;
+ * the thumb a little less. Laid on after the clip every frame (`farmCarry`, first): if no clip wrote a finger since, the last
+ * turn is taken off first, so it never winds on. The Enemy Log's copy gets the same (`elogDress`). `__fistOff`: the clips' own. */
+const FIST_CURL = [1.0, 1.3, 1.05], FIST_THUMB = [0.2, 0.45, 0.35];
+function fistSetup(m, tool) {
+  const find = (re) => { let b = null; m.traverse((o) => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; };
+  const hand = find(/RightHand(_|$)/); if (!hand || !tool) return null;
+  m.updateMatrixWorld(true);
+  tool.geometry.computeBoundingBox();
+  const bb = tool.geometry.boundingBox, sz = bb.getSize(new THREE.Vector3());
+  const ax = sz.x > sz.y && sz.x > sz.z ? new THREE.Vector3(1, 0, 0) : sz.y > sz.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+  const hR = Math.min(sz.x, sz.y, sz.z) * 0.5 * tool.getWorldScale(new THREE.Vector3()).x + 0.012;   // (the handle's half-width and a finger's skin)
+  const fingers = [];
+  for (const [nm, ang] of [['Index', FIST_CURL], ['Middle', FIST_CURL], ['Ring', FIST_CURL], ['Pinky', FIST_CURL], ['Thumb', FIST_THUMB]]) {
+    const ch = [1, 2, 3].map((i) => find(new RegExp('RightHand' + nm + i + '(_|$)'))).filter(Boolean);
+    if (ch.length < 2) continue;
+    fingers.push({ bones: ch, tipB: find(new RegExp('RightHand' + nm + '4(_|$)')), ang, tot: ang.reduce((x, y) => x + y, 0), k: 0, sign: 1 });
+  }
+  return { hand, tool, ax, ctr: bb.getCenter(new THREE.Vector3()), hR, fingers, rec: new Map() };
+}
+const _fsQ = new THREE.Quaternion(), _fsW = new THREE.Quaternion(), _fsH = new THREE.Quaternion(), _fsI = new THREE.Quaternion(), _fsA = new THREE.Vector3(), _fsD = new THREE.Quaternion();
+const _fsAw = new THREE.Vector3(), _fsC = new THREE.Vector3(), _fsP = new THREE.Vector3(), _fsT = new THREE.Vector3(), _fsV = new THREE.Vector3(), _fsU = new THREE.Vector3();
+function fistApply(F) {
+  if (!F) return;
+  // first every finger back to what the clip wrote (if nothing wrote it since our turn, our turn is taken off: it never winds on)
+  for (const f of F.fingers) for (const bn of f.bones) {
+    let r = F.rec.get(bn); if (!r) F.rec.set(bn, r = { orig: new THREE.Quaternion(), wrote: new THREE.Quaternion(), on: false });
+    if (r.on && bn.quaternion.equals(r.wrote)) bn.quaternion.copy(r.orig);
+    r.orig.copy(bn.quaternion);
+  }
+  F.hand.updateWorldMatrix(true, true);
+  F.hand.getWorldQuaternion(_fsH);
+  // the handle's line, in the world, as he holds it this frame
+  _fsAw.copy(F.ax).transformDirection(F.tool.matrixWorld); _fsC.copy(F.ctr).applyMatrix4(F.tool.matrixWorld);
+  const lineD = (q) => { _fsV.copy(q).sub(_fsC); return _fsV.addScaledVector(_fsAw, -_fsV.dot(_fsAw)).length(); };
+  const tipOf = (f, out) => { if (f.tipB) return f.tipB.getWorldPosition(out); const L = f.bones[f.bones.length - 1], M = f.bones[f.bones.length - 2]; return L.getWorldPosition(out).multiplyScalar(2).sub(M.getWorldPosition(_fsU)); };
+  // lay a curl of `sg · k` on a finger's joints (from what the clip wrote), about the handle's line in each joint's parent's frame
+  const lay = (f, sg, k) => {
+    _fsW.copy(_fsH);
+    f.bones.forEach((bn, j) => {
+      bn.quaternion.copy(F.rec.get(bn).orig);
+      _fsA.copy(_fsAw).applyQuaternion(_fsI.copy(_fsW).invert());
+      _fsD.setFromAxisAngle(_fsA.normalize(), sg * (f.ang[j] || 0) * k);
+      bn.quaternion.premultiply(_fsD);
+      _fsW.multiply(bn.quaternion);
+    });
+    f.bones[0].updateWorldMatrix(false, true);
+  };
+  F.n = (F.n || 0) + 1;
+  for (const f of F.fingers) {
+    /* which way round and how far, on THIS pose: each way, 0-1.4 of its curl, laid on and the tip read where it lands; the one that
+     * brings the tip nearest the handle's line without into it. The finger swings round its own knuckle, not round the handle, so
+     * past that point more curl only carries the tip away again (measured: 6.1 cm at 0.75/0.95/0.7, 6.9 at 1.0/1.3/1.05 on the same
+     * hand). Asked every third frame; eased between. */
+    if (F.n % 3 === 1 || f.best === undefined) {
+      let bestK = 0, bestS = f.sign, bestD = lineD(tipOf(f, _fsT));
+      for (const sg of [1, -1]) for (let k = 0.15; k <= 1.41; k += 0.15) {
+        lay(f, sg, k); const d = lineD(tipOf(f, _fsT));
+        if (d >= F.hR && d < bestD - 0.002) { bestD = d; bestK = k; bestS = sg; }
+      }
+      if (bestS !== f.sign && f.k > 0.05) { bestK = 0; bestS = f.sign; }   // (never flipped round mid-curl: it opens first)
+      f.best = bestK; f.sign = bestS;
+    }
+    f.k += (f.best - f.k) * 0.25;
+    lay(f, f.sign, f.k);
+    for (const bn of f.bones) { const r = F.rec.get(bn); r.wrote.copy(bn.quaternion); r.on = true; }
+  }
+}
 function farmCarryAll(dt) {
   if (inFort) for (const u of farmUnits) if (u.farmTool && u.g.visible) {
+    farmFeet(u, dt);
     if (u.farm && u.farm.out) { farmCarry(u, dt); farmArmSmooth(u, dt); farmEdgeSet(u, dt); }
     farmSwSeat(u, dt);   // (every armed man, out or still standing guard in the video's idle)
   }
-  if (inC13 && gargRaid) for (const u of gargRaid.units) if (u.farmTool && u.st.alive && u.g.visible) { farmCarry(u, dt); farmArmSmooth(u, dt); farmSwSeat(u, dt); }
+  if (inC13 && gargRaid) for (const u of gargRaid.units) if (u.farmTool && u.st.alive && u.g.visible) { farmFeet(u, dt); farmCarry(u, dt); farmArmSmooth(u, dt); farmSwSeat(u, dt); }
   /* (and the two at the pavilion's gate — 2026-11-27, the owner: "he hold the axe sideways". They are not the street's (`GATE_FARM.units`),
    * so nothing held their tools: each sat in his fist wherever the clip put the hand — `rShake` waves it across his face. The carry and
    * the cut's edge as the street's; not the arm's smoothing, which would damp the talking arms `updateGateFarmers` gives them.) */
-  if (GATE_FARM && GATE_FARM.units) for (const u of GATE_FARM.units) if (u.farmTool && u.st.alive && !u.retired && u.g.visible) { farmCarry(u, dt); farmEdgeSet(u, dt); farmSwSeat(u, dt); }   // the four through XIII's door carry theirs the same way
+  if (GATE_FARM && GATE_FARM.units) for (const u of GATE_FARM.units) if (u.farmTool && u.st.alive && !u.retired && u.g.visible) { farmFeet(u, dt); farmCarry(u, dt); farmEdgeSet(u, dt); farmSwSeat(u, dt); }   // the four through XIII's door carry theirs the same way
 }
 function farmCarry(u, dt) {
+  if (u.fist && !window.__fistOff) fistApply(u.fist);   // (his fingers round the handle, on whatever the clip just wrote: `fistApply`)
   const W = u.farmW, mesh = u.farmTool, B = u.farmToolBase, C = FARM_CARRY[W && W.pack ? (W.two ? 'sword' : 'axe') : u.kind.tool];   // (by what he holds: a spearman's sword is carried as a sword)
   if (!mesh || !B || !C || !mesh.parent || !u.farmGrip) return;
   if (u.farmCarried) { mesh.position.copy(B.p); mesh.quaternion.copy(B.q); }   // (the roll did not run since the last carry: never carry a carry)
@@ -141881,7 +143625,7 @@ const seaArtModel = seaArtCopy();   // (the inspect model: filled when the fossi
 bwGlb('assets/fossil-shell.glb', (gltf) => bwSpan('fossil-shell', () => fossilBuilt(gltf.scene)), (e) => console.warn('[bw] fossil shell', e));
 seaArtItem = {
   id: 'seaArtifact', name: 'Artifact of the Sea', icon: makeSeaArtIcon(), artifact: true, svg: ART_SEA_SVG,
-  desc: `Set into a weapon · A parry sends out a wave that lifts every enemy near you · ${SEA_CD}s to return`,
+  desc: 'Shift heavies launch water ball - successful parries create a wave around the player',   // (the owner's words, 2026-12-13)
   inspectModel: seaArtModel, iconRot: { rotX: 0.28, rotY: 0.12 }, iconV: 'fossil2',   // (its face to you; a new model, a new icon — and again without the pearl)
   use: () => {
     if (isArtWeapon(equipped)) { if (attachArtifact(seaArtItem, equipped)) seaWarm(); }
@@ -146761,6 +148505,41 @@ function elvTreeBlocks(x, z, feet) {
   }
   return false;
 }
+// the fence's weathered boards (`buildElvDressing`): 64 × 256, the grain up the board; `h` the same turned to run along it
+function elvFenceTextures() {
+  const rnd = mulberry32(9127), W = 64, H = 256;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  // grey-brown, silvered by the weather, darker and greener toward the foot (v 0 is the board's foot: the canvas's bottom)
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#8f8577'); grd.addColorStop(0.55, '#776b5c'); grd.addColorStop(0.86, '#4f4a3a'); grd.addColorStop(1, '#2f2c22');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  // the grain: long wavering lines up the board, light and dark
+  for (let i = 0; i < 46; i++) {
+    let x = rnd() * W; const dark = rnd() < 0.62, w = 0.6 + rnd() * 1.3;
+    g.strokeStyle = dark ? `rgba(28,22,16,${0.16 + rnd() * 0.3})` : `rgba(196,186,166,${0.07 + rnd() * 0.12})`; g.lineWidth = w;
+    g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= H; y += 8) { x += (rnd() - 0.5) * 1.2; g.lineTo(x, y); } g.stroke();
+  }
+  // a knot or two, the grain swept round them
+  for (let k = 0; k < 2; k++) {
+    const kx = 12 + rnd() * (W - 24), ky = 40 + rnd() * (H - 110), r = 3 + rnd() * 3;
+    for (let j = 4; j >= 0; j--) { g.strokeStyle = `rgba(30,22,14,${0.22 + 0.12 * (4 - j)})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(kx, ky, r + j * 2.2, (r + j * 2.2) * 1.9, 0, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = '#2a2017'; g.beginPath(); g.ellipse(kx, ky, r, r * 1.5, 0, 0, Math.PI * 2); g.fill();
+  }
+  // splits: dark cracks in from the top end, a couple running a way down
+  for (let i = 0; i < 5; i++) { let x = 6 + rnd() * (W - 12), y = 0; const L = 20 + rnd() * (i < 2 ? 120 : 50); g.strokeStyle = 'rgba(14,10,8,0.8)'; g.lineWidth = 1 + rnd();
+    g.beginPath(); g.moveTo(x, y); while (y < L) { y += 4; x += (rnd() - 0.5) * 1.5; g.lineTo(x, y); } g.stroke(); }
+  // the rot and the lichen at the foot: dark wet blotches and pale grey-green crust climbing from it
+  for (let i = 0; i < 70; i++) { const y = H - Math.pow(rnd(), 1.8) * 90, x = rnd() * W, r = 1 + rnd() * 4.5;
+    g.fillStyle = rnd() < 0.55 ? `rgba(18,16,10,${0.25 + rnd() * 0.4})` : `rgba(${118 + rnd() * 30 | 0},${128 + rnd() * 26 | 0},${96 + rnd() * 20 | 0},${0.3 + rnd() * 0.35})`;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+  // the edges worn darker, so a board reads as a board even flat-on
+  const eg = g.createLinearGradient(0, 0, W, 0); eg.addColorStop(0, 'rgba(20,16,12,0.45)'); eg.addColorStop(0.12, 'rgba(20,16,12,0)'); eg.addColorStop(0.88, 'rgba(20,16,12,0)'); eg.addColorStop(1, 'rgba(20,16,12,0.45)');
+  g.fillStyle = eg; g.fillRect(0, 0, W, H);
+  // quantised, like every canvas here
+  const im = g.getImageData(0, 0, W, H), d = im.data; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] = Math.round(d[i + k] / 10) * 10; g.putImageData(im, 0, 0);
+  const v = retroTex(new THREE.CanvasTexture(c)); v.colorSpace = THREE.SRGBColorSpace;
+  const h = v.clone(); h.center.set(0.5, 0.5); h.rotation = Math.PI / 2; h.needsUpdate = true;
+  return { v, h };
+}
 function makeDeadBarkTextures(seed = 4417) {
   if (elvBarkTex) return elvBarkTex;
   const W = 256, H = 512, rnd = mulberry32(seed);
@@ -146868,9 +148647,15 @@ function buildElvDressing() {
   const bark = new THREE.MeshStandardMaterial({ map: BK.map, bumpMap: BK.bump, bumpScale: 2.2, color: 0x8a8478, roughness: 1, metalness: 0, flatShading: true, emissive: 0x646464, emissiveMap: BK.map });   // (the glow through its own map, or at night it is a silhouette and none of it shows: measured, `tools/elvbark.js`)   // (its own bark: `makeDeadBarkTextures`)
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a4036, roughness: 1, metalness: 0, flatShading: true, emissive: 0x0e0c0a });
   const wet = new THREE.MeshStandardMaterial({ color: 0x2c251f, roughness: 0.8, metalness: 0, flatShading: true, emissive: 0x080706 });
+  /* (THE FENCE'S OWN BOARDS — 2026-12-14, the owner: "texture it better": it was one flat brown. Old grey-brown pales: the grain, splits,
+   * a knot or two, rot dark at the foot and lichen up from it, paler and sun-cracked at the top. `fenceV` has the grain up a board
+   * (pickets, posts, the fallen panel), `fenceH` along it (the rails).) */
+  const FT = elvFenceTextures();
+  const fenceV = new THREE.MeshStandardMaterial({ map: FT.v, emissiveMap: FT.v, emissive: 0x2c2a26, color: 0xb4aa9a, roughness: 1, metalness: 0, flatShading: true });
+  const fenceH = new THREE.MeshStandardMaterial({ map: FT.h, emissiveMap: FT.h, emissive: 0x2c2a26, color: 0xb4aa9a, roughness: 1, metalness: 0, flatShading: true });
   const stone = new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 1, metalness: 0, flatShading: true, emissive: 0x0d0e10 });
   const rope = new THREE.MeshStandardMaterial({ color: 0x5b5244, roughness: 1, metalness: 0, flatShading: true, emissive: 0x0f0d0b });
-  const groups = { bark: [], wood: [], wet: [], stone: [], rope: [] };
+  const groups = { bark: [], wood: [], wet: [], stone: [], rope: [], fenceV: [], fenceH: [] };
   const put = (key, geo, m4) => { if (m4) geo.applyMatrix4(m4); groups[key].push(geo.index ? geo.toNonIndexed() : geo); };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(1, 1, 1), Pv = new THREE.Vector3();
   const place = (x, y, z, rx, ry, rz, sx = 1, sy = 1, sz = 1) => M.compose(Pv.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz));
@@ -146960,16 +148745,16 @@ function buildElvDressing() {
         mats.push(place(x, y - 0.12, z, lean, yaw + Math.PI / 2, (rnd() - 0.5) * 0.06, 1, 0.85 + rnd() * 0.25, 1).clone());
       }
     }
-    const pm = new THREE.InstancedMesh(picket, wood, mats.length); mats.forEach((m, i) => pm.setMatrixAt(i, m)); pm.frustumCulled = false; elvField.add(pm);
-    for (const [x, z] of postM) if (elvPathNear(x, z).d > ELV_PATH_HW + 0.5) put('wood', new THREE.BoxGeometry(0.12, 1.3, 0.12), place(x, elvSurf(x, z) + 0.45, z, (rnd() - 0.5) * 0.1, rnd(), (rnd() - 0.5) * 0.1));
+    const pm = new THREE.InstancedMesh(picket, fenceV, mats.length); mats.forEach((m, i) => pm.setMatrixAt(i, m)); pm.frustumCulled = false; elvField.add(pm);
+    for (const [x, z] of postM) if (elvPathNear(x, z).d > ELV_PATH_HW + 0.5) put('fenceV', new THREE.BoxGeometry(0.12, 1.3, 0.12), place(x, elvSurf(x, z) + 0.45, z, (rnd() - 0.5) * 0.1, rnd(), (rnd() - 0.5) * 0.1));
     // the rails, post to post, on the inside, one of them hanging by an end
     for (let i = 1; i < postM.length; i++) {
       const [ax, az] = postM[i - 1], [bx, bz] = postM[i], L = Math.hypot(bx - ax, bz - az); if (L > 3) continue;
       const yaw = Math.atan2(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2, y = elvSurf(mx, mz);
-      for (const h of [0.3, 0.78]) put('wood', new THREE.BoxGeometry(0.05, 0.08, L), place(mx, y + h, mz, i % 9 === 4 && h > 0.5 ? 0.35 : 0, yaw, 0));
+      for (const h of [0.3, 0.78]) put('fenceH', new THREE.BoxGeometry(0.05, 0.08, L), place(mx, y + h, mz, i % 9 === 4 && h > 0.5 ? 0.35 : 0, yaw, 0));
     }
     // the fallen panel, flat in the grass in front of its gap
-    for (let k = 0; k < 10; k++) put('wood', new THREE.BoxGeometry(0.085, 0.022, 1.0), place(Y.x1 - 1.0 + (rnd() - 0.5) * 0.1, elvSurf(Y.x1 - 1, HOUSE_Z) + 0.02, HOUSE_Z - 4 + k * 0.17, 0, (rnd() - 0.5) * 0.1, 0));
+    for (let k = 0; k < 10; k++) put('fenceV', new THREE.BoxGeometry(0.085, 0.022, 1.0), place(Y.x1 - 1.0 + (rnd() - 0.5) * 0.1, elvSurf(Y.x1 - 1, HOUSE_Z) + 0.02, HOUSE_Z - 4 + k * 0.17, 0, (rnd() - 0.5) * 0.1, 0));
     // the gate: two posts, the leaf hung off the lower hinge and swung half open into the lot, and his name on a board
     const gx = Y.x0;
     // (the gate's posts and its leaf are out, 2026-10-16, the owner: "the gate opening and the post there are floating just take them out")
@@ -147106,9 +148891,9 @@ function buildElvDressing() {
     im.count = n; im.frustumCulled = false; elvField.add(im);
   }
   // and everything static, merged: one draw per material
-  for (const [key, mat] of [['bark', bark], ['wood', wood], ['wet', wet], ['stone', stone], ['rope', rope]]) {
+  for (const [key, mat] of [['bark', bark], ['wood', wood], ['wet', wet], ['stone', stone], ['rope', rope], ['fenceV', fenceV], ['fenceH', fenceH]]) {
     const L = groups[key]; if (!L.length) continue;
-    for (const g of L) { if (key !== 'bark' && g.attributes.uv) g.deleteAttribute('uv'); }   // (the bark keeps its own: `elvTaperTube`)
+    for (const g of L) { if (key !== 'bark' && !key.startsWith('fence') && g.attributes.uv) g.deleteAttribute('uv'); }   // (the bark keeps its own: `elvTaperTube`)
     let geo = null; try { geo = mergeGeometries(L, false); } catch (e) { geo = null; }
     if (!geo) { for (const g of L) elvField.add(new THREE.Mesh(g, mat)); continue; }
     geo.computeVertexNormals();
@@ -148272,7 +150057,7 @@ function tvShowTick(dt) {
     T.audio.mg.gain.setTargetAtTime(0.08 + 0.04 * Math.sin(t * 0.37) + T.laugh * 0.05, audioCtx.currentTime, 0.3);
   }
 }
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { elvDropPuppet, elvPickUp, loadElvPuppet, pupDropS: () => ({ pup: !!(elvPup && elvPup.src), carry: !!elvPupCarry, carrying: elvCarrying, dropped: !!elvDropped, stage: elvStage }), tvShowS: () => tvShow, elvMocapS: () => ELV_MOCAP_SET, pupLidsS: (E, k) => pupLids(E, k), pupBlinkK, elvLandS: (x, z, y) => [elvInLand(x, z), elvLandFloorAt(x, z, y, 0.45), elvLand], ELV_PATH, tvShowOn, tvShowTick, loadElvPuppet: () => loadElvPuppet(), pupCarryS: () => elvPupCarry, elvPupBedS: () => elvPup && elvPup.bed ? elvPup.bed.root : null, elvHouseS: () => elvHouse, elvLandSet: (v) => { elvLand = v; }, elvDroppedS: () => elvDropped ? elvDropped.I.root : null, HOUSE_X, HOUSE_Y, HOUSE_Z }));
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { elvYardDS: elvYardD, elvFenceBand, elvPathNearS: (x, z) => elvPathNear(x, z).d, ELV_YARD_S: ELV_YARD, elvDropPuppet, elvPickUp, loadElvPuppet, pupDropS: () => ({ pup: !!(elvPup && elvPup.src), carry: !!elvPupCarry, carrying: elvCarrying, dropped: !!elvDropped, stage: elvStage }), tvShowS: () => tvShow, elvMocapS: () => ELV_MOCAP_SET, pupLidsS: (E, k) => pupLids(E, k), pupBlinkK, elvGroundS: (x, z) => elvGround(x, z), elvCutS: () => ELV_CUT, elvLandS: (x, z, y) => [elvInLand(x, z), elvLandFloorAt(x, z, y, 0.45), elvLand], ELV_PATH, tvShowOn, tvShowTick, loadElvPuppet: () => loadElvPuppet(), pupCarryS: () => elvPupCarry, elvPupBedS: () => elvPup && elvPup.bed ? elvPup.bed.root : null, elvHouseS: () => elvHouse, elvLandSet: (v) => { elvLand = v; }, elvDroppedS: () => elvDropped ? elvDropped.I.root : null, HOUSE_X, HOUSE_Y, HOUSE_Z }));
 function buildHouseDoors(root) {
   const groups = new Map();
   root.traverse((o) => {
@@ -153026,7 +154811,7 @@ function cpWallHit(x0, z0, x1, z1, y, r, lo = CEL_Y + 0.34, strict = false) {
   return false;
 }
 const CPD = { calls: 0, open: 0, why: {} };   // (probe counters: `tools/pupfight.js`)
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cpWallS: () => ({ cpWallHit, cpInRoom, cpLegal: (x, z) => cpLegal(x, z) }) }));   // (`tools/pupwalls.js`)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cpWallS: () => ({ cpWallHit, cpInRoom, cpLegal: (x, z) => cpLegal(x, z) }), cpGibJoltS: () => ({ ...CGJ, room: !!(JROOM.cel && JROOM.cel.ready) }), lightPoolS: () => lightPool.map((l) => l.intensity.toFixed(1) + '@' + l.position.toArray().map((x) => x.toFixed(0)).join(',')).join(' '), cpKickS: (G, vx, vz, up) => cpKick(G, vx, vz, up) }));   // (`tools/pupwalls.js`)
 /* NONE OF THEM IS EVER LEFT WHERE YOU CANNOT REACH IT (2026-11-22, the owner: "puppet models are getting stuck in the walls and
  * locking me out of progression" — the fight ends only with all of them broken). A body off the cellar's floor — in a wall, in the
  * strip along one, out past the room — is put on the nearest floor there is (`cpRescue`: rings out from where it is, the
@@ -153320,6 +155105,44 @@ function cpGibConfine(g) {
   }
   P.copy(p);
 }
+/* A CELLAR PIECE ON JOLT (`JROOM_MORE.cel`): a box the size of the piece, swept (never through a face), thrown as the old way threw it,
+ * bouncing off the walls, the shelves, the benches and the other pieces; drawn where its body is. Asleep it lies `settled` — a kick
+ * (`cpKick`) wakes it — and a splinter that sleeps leaves Jolt to be folded into the rubble as before. Off the cellar's copy (not
+ * made yet, let go) or out past the room's two open ends a piece goes back to the old way (`cpGibConfine`). `__cpGibJoltOff`. */
+const CGJ = { made: 0, live: 0, back: 0 }, _cgP = new THREE.Vector3(), _cgV = new THREE.Vector3(), _cgW = new THREE.Vector3(), _cgQ = new THREE.Quaternion();
+const _cgB = new THREE.Box3(), _cgM = new THREE.Matrix4(), _cgM2 = new THREE.Matrix4();
+function cpGibOff(g) { if (g.jb) { jphRemove(g.jb); g.jb = null; CGJ.live--; } g.jolt = false; g.prevP = g.m.position.clone(); return false; }
+function cpGibJolt(g) {
+  if (!(JROOM.cel && JROOM.cel.ready && JPH.ps && !JPH.failed && inCel)) return cpGibOff(g);
+  const m = g.m;
+  if (!g.jb) {
+    if (!g.jx) {
+      const bb = new THREE.Box3();
+      if (m.isMesh) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); bb.copy(m.geometry.boundingBox); bb.min.multiply(m.scale); bb.max.multiply(m.scale); }
+      else { m.updateMatrixWorld(true); _cgM.copy(m.matrixWorld).invert(); m.traverse((o) => { if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.union(_cgB.copy(o.geometry.boundingBox).applyMatrix4(_cgM2.multiplyMatrices(_cgM, o.matrixWorld))); } }); }
+      if (bb.isEmpty()) { g.jolt = false; return false; }
+      g.jx = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5); g.jo = bb.getCenter(new THREE.Vector3());
+    }
+    const J = JPH.J, h = g.jx, mn = Math.max(0.012, Math.min(h.x, h.y, h.z));
+    const he = new J.Vec3(Math.max(0.012, h.x), Math.max(0.012, h.y), Math.max(0.012, h.z)), bs = new J.BoxShapeSettings(he, Math.min(0.01, mn * 0.3)); J.destroy(he); bs.mDensity = 420;
+    const c = _cgP.copy(g.jo).applyQuaternion(m.quaternion).add(m.position);
+    g.jb = jphBody(bs, c, m.quaternion, true, 'wood', { awake: true, ccd: true, mu: 0.55, e: 0.32, lin: 0.1, ang: 0.3 });
+    if (!g.jb) { g.jolt = false; return false; }
+    jphVel(g.jb, g.vel, g.spin); g.jv0 = g.vel.clone(); CGJ.made++; CGJ.live++;
+  }
+  jphRead(g.jb, _cgP, _cgQ);
+  m.quaternion.copy(_cgQ); m.position.copy(g.jo).applyQuaternion(_cgQ).negate().add(_cgP);
+  m.visible = true;
+  const v = jphLinVel(g.jb, _cgV), dv = _cgW.subVectors(v, g.jv0).length(); g.jv0.copy(v); g.vel.copy(v);
+  if (g.onLand && dv > 1.2) g.onLand(g, dv);                                 // (heard on every hard stop: the floor, a wall, a shelf)
+  // out past the room's two open ends (the walk's bound, not a wall), or down through a gap: the old way, which holds them
+  if (m.position.x > CEL_X + CEL_BH.x1 - 0.12 || m.position.x < CEL_X - 7.35 || m.position.y < CEL_Y - 1.5) { CGJ.back++; return cpGibOff(g); }
+  if (!JPH.bi.IsActive(g.jb.GetID())) {
+    g.settled = true; g.restT = 0;
+    if (!g.keep) { cpGibOff(g); return false; }                              // (a splinter: into the rubble)
+  } else g.settled = false;
+  return true;
+}
 function cpPieceLand(g, v) {
   if (v < 1.2) return;
   const now = performance.now(); if (now < (cpPieceLand.t || 0)) return; cpPieceLand.t = now + 45;
@@ -153402,6 +155225,7 @@ function cpKick(G, vx, vz, up) {
   G.settled = false; G.restT = 0; G.heard = false;
   G.vel.set(vx, up, vz); G.spin.set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 12);
   G.prevP = G.m.position.clone();
+  if (G.jb) jphVel(G.jb, G.vel, G.spin);   // (on Jolt: its body is the piece — `cpGibJolt`)
 }
 function cpPiecesTick(dt, pvx, pvz) {
   for (let i = cpPieces.length - 1; i >= 0; i--) {
@@ -153755,18 +155579,58 @@ queueMicrotask(() => window.__bw && Object.assign(window.__bw, { cpS: () => ({ f
  *   its own idle clip. On a load the copy is made again from a stand-in of the kind out of sight (`elogEnsure`: the kind's
  *   whole making, its capture and all), taken, and the stand-in let go. Saved: `enemyLog` (kinds, counts, order). */
 const ELOG_NAMES = { elvedor: 'Elvédor Basquiant', skrim: 'Skrim', dealer: 'Blue Blood Dealer' };
+/* (AND THE NAMES THE OWNER GIVES THEM — 2026-12-13, the owner: "show me all enemies that show up in the enemy log and give me a way to
+ * rename each then save to game". `tools/enemy_names.html` shows every kind the log can hold with its picture and saves the names to
+ * `assets/enemy-names.json` ({ <log key>: name }), read here over the three above; blank or "???" leaves one unnamed. On his own
+ * machine a server not yet restarted for that file takes them as tools/poses/enemy-names.json, read after it; and the page's save
+ * touches localStorage ('beachwalk.elogNamesAt'), so a game already open reads them again at once.) */
+const ELOG_NAMES_0 = { ...ELOG_NAMES };
+function elogNamesLoad() {
+  const one = (url) => fetch(url + '?' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  Promise.all([one('assets/enemy-names.json'), local ? one('tools/poses/enemy-names.json') : null]).then((L) => {
+    for (const N of L) {
+      if (!N || typeof N !== 'object') continue;
+      for (const [k, v] of Object.entries(N)) {
+        if (typeof v !== 'string') continue;
+        const t = v.trim().slice(0, 40);
+        if (t && t !== '???') ELOG_NAMES[k] = t; else if (ELOG_NAMES_0[k]) ELOG_NAMES[k] = ELOG_NAMES_0[k]; else delete ELOG_NAMES[k];
+      }
+    }
+    try { if (elogOn()) elogRenderList(); } catch (e) { /* the pack not built yet */ }
+  });
+}
+elogNamesLoad();
+window.addEventListener('storage', (e) => { if (e.key === 'beachwalk.elogNamesAt') elogNamesLoad(); });
 /* NOT ON IT (2026-11-23, the owner: "take out companions from the enemy log too" — Myles and the marionette fight at your side; and
  * "anyone not in game can go from the log": a kind marked `gone`, the headland's thing). Never logged, never listed, and a save's
  * old lines for them dropped. */
 const ELOG_COMPANIONS = new Set(['minotaur', 'cmar']);
-const elogOut = (k) => !k || ELOG_COMPANIONS.has(k) || !!(MUT_KINDS[k] && MUT_KINDS[k].gone);
+/* (AND THE ONES NO LONGER IN THE GAME — 2026-12-13, the owner, naming the log: "the unused models can be taken out of the game too":
+ * the west court's two swordsmen (never placed since `KN_SIDES` went false; their files deleted now, 3.9 MB), and the whale's seven
+ * demons and two parasites (their spawns and files gone since whale.md's cut; their kinds were still listed). Skrim's crying heads
+ * (`cry`) are in the game: kept.) */
+const ELOG_GONE = new Set(['knMan', 'knIron', 'parasiteA', 'parasiteB', 'demon0', 'demon1', 'demon2', 'demon3', 'demon4', 'demon5', 'demon6']);
+const elogOut = (k) => !k || ELOG_COMPANIONS.has(k) || ELOG_GONE.has(k) || !!(MUT_KINDS[k] && MUT_KINDS[k].gone);
 const elogName = (k) => ELOG_NAMES[k] || '???';
 /* ONE LINE A BODY, WHATEVER IT CARRIES (2026-11-23, the owner: "same models with different weapons can go only one each"): the
  * castle's twenty men are five bodies (`FARM_ROSTER`'s files ka, hd, ol, kn, kw) with an axe, a rake, a sword or a hammer each —
  * logged as `farm_<file>`; and the raid's, the tavern's drinkers' and dancers' men are farmers of the roster copied, so the same. */
+/* (EVERY KNIGHT'S BODY IS ITS FILE'S ONE LINE — 2026-12-13, the owner, three "???" rows after killing the pavilion gate's three: "IT
+ * SHOULD SAY KNIGHT 1 … KNIGHT 5 FOR EACH DIFFERENT MODEL". Only the castle's, the raid's and the tavern's copies were folded into
+ * `farm_<file>`; the gate's watchmen (`gateFarmerN`), the tavern's lookout and the Strong Knight's victim are the same five bodies
+ * under names of their own, and were listed as kinds of their own, unnamed. Any kind made of a farmer's file is that file's line.) */
+const ELOG_FARM_FILES = new Set(['ka', 'hd', 'ol', 'kn', 'kw']);
 function elogKindKey(k) {
-  if (!k || !/^(farmer|gargRaid|tavDrinker|tavDancer)\d+$/.test(k)) return k;
-  const K = MUT_KINDS[k]; return K && K.file ? 'farm_' + K.file : k;
+  if (!k || /^farm_/.test(k)) return k;
+  let K = MUT_KINDS[k];
+  if (!K) {   // (a save's line for one whose kind is made only when he is: the gate's, the lookout, the victim — by the farmer he is made from)
+    const g = /^gateFarmer(\d+)$/.exec(k), L = g && typeof GATE_FARM !== 'undefined' && GATE_FARM.lines && GATE_FARM.lines[+g[1]];
+    const from = L ? L.from : k === 'tavLookout' ? TAV_LOOK_FROM.find((i) => MUT_KINDS['farmer' + i]) : k === STK_VIC_KIND ? 1 : undefined;
+    if (from !== undefined) K = MUT_KINDS['farmer' + from];
+  }
+  if (K && ELOG_FARM_FILES.has(K.file)) return 'farm_' + K.file;
+  return k;
 }
 function elogKey(u) {
   if (crabs.includes(u)) return 'crab';
@@ -153795,8 +155659,10 @@ function elogKill(u, crab = false) {
   if (elogOn()) elogRenderList();
 }
 // the clip it stands in: its idle, by whatever name its kind gives it
+function elogStkIdle(u) { const a = u.clips && u.clips.sIdle, c = a && a.getClip && a.getClip(); return c && c._stkBaked ? c : null; }
 function elogIdleClip(u) {
   const c = u.clips || {}, K = u.kind || {};
+  if (K === MUT_KINDS.knStrong && elogStkIdle(u)) return elogStkIdle(u);
   for (const n of [K.anim && K.anim.idle, 'idle', 'mHIdle', 'mIdle', ...(K.idles || [])]) if (n && c[n] && c[n].getClip) return c[n].getClip();
   for (const n in c) if (/idle/i.test(n) && c[n] && c[n].getClip) return c[n].getClip();
   return null;
@@ -153812,14 +155678,153 @@ function elogPrep(root) {
   });
   return root;
 }
+/* A STAND OF ITS OWN FOR THE LOG, AND ITS FRONT (2026-12-13, the owner: "give the dark knight a better pose in the log too"): he
+ * stood in `sIdle`, side-on, the blade held out past his shoulder. His guard (`sIdleD`, the blade up before him) and his front
+ * turned to the box (`ELOG_FACE`, radians on top of the model's own turn). `tools/elogpose.js&k=…&clips=…&yaw=…` draws each. */
+const ELOG_IDLE = { darkKnight: 'sIdleD',
+  crawlerBaby: 'babyEat',   // (sat, eating: "give the baby beast a pose of him eating in the log", 2026-12-13)
+  crawler: 'standIdle' };   // (reared up on his legs, arms out, jaws open: "a better pose for the big catacombs beast too")
+const ELOG_FACE = { darkKnight: Math.PI / 2 };
+// (and what a kind carries in the log that its body hid at the moment it was copied: the Dealer's crowbar, hidden until he takes it
+// off the table — "make the dealer have his crowbar in his log pose", 2026-12-13)
+const ELOG_SHOW = { dealer: /crowbar/i };
+/* AND THE BABY EATS IN IT (2026-12-13, the owner: "put the thing the baby eats in the pose too"): the same leg off `limbs.glb`,
+ * held between the copy's two fists by the game's own fit (`babyHoldLeg`, on a stand-in unit that is the copy), sized to the copy
+ * (`legK`: the game's `BABY_LEG_K` by the copy's scale over the body's), fitted again every frame the log draws (`elogDress`). */
+function elogBabyLeg(S, u) {
+  if (!limbsTpl || !limbsTpl.legL) return;
+  const root = S.root, bone = (n) => root.getObjectByName(n);
+  const side = (q) => ({ palm: bone('DEF-palm02' + q), knuckle: bone('DEF-f_middle01' + q), tip: bone('DEF-f_middle03' + q), thumb: bone('DEF-thumb03' + q) });
+  const gripBones = { L: side('L'), R: side('R') };
+  if (!gripBones.L.palm || !gripBones.R.palm || !gripBones.L.tip || !gripBones.R.thumb) return;
+  const t = limbsTpl.legL; if (!t.axis) t.axis = babyLegAxis(t.geo);
+  const leg = new THREE.Mesh(t.geo, t.mat.clone()); leg.frustumCulled = false; leg.matrixAutoUpdate = false; leg.name = 'elogBabyLeg';
+  root.add(leg);
+  const ws = new THREE.Vector3(), wl = new THREE.Vector3();
+  root.updateMatrixWorld(true); root.getWorldScale(ws); (u.model || u.g).getWorldScale(wl);
+  S.legU = { baby: { leg, gripBones, dropped: false, mouth: babyMouthBones(root) }, g: root, legK: BABY_LEG_K * ws.x / Math.max(1e-6, wl.x) };
+  // (its fingers closed round the leg as the game closes them — `life.grip` — the live one's axes on the likeness's bones of the same names)
+  if (u.life && u.life.fingers && u.life.fingers.length)
+    S.legU.fingers = u.life.fingers.map((f) => ({ b: root.getObjectByName(f.b.name), ax: f.ax, sign: f.sign, k: f.k, orig: new THREE.Quaternion(), wrote: new THREE.Quaternion(), on: false })).filter((f) => f.b);
+}
+const _elQ = new THREE.Quaternion(), _elX = new THREE.Vector3(1, 0, 0);
+function elogCurl(L, curl) {
+  for (const f of L) {
+    if (f.on && f.b.quaternion.equals(f.wrote)) f.b.quaternion.copy(f.orig);   // (nothing wrote it since our turn: undo, never wind on)
+    f.orig.copy(f.b.quaternion);
+    f.b.quaternion.multiply(_elQ.setFromAxisAngle(f.ax || _elX, f.sign * curl * f.k));
+    f.wrote.copy(f.b.quaternion); f.on = true;
+  }
+}
+/* THE KNIGHTS STAND ON THEIR FEET (2026-12-13, the owner: "make the knights feet flat on the ground then show it in the preview log").
+ * The farmers' log clip (`mSwIdle`, retargeted) holds every foot pointed 24-29° toes-down, the heels four centimetres up: the five
+ * stood on tiptoe, on the box's floor by their toes (`elogMount` sets a likeness on its lowest point). Each foot is turned about the
+ * ankle, every frame after the clip, until heel-to-ball has the pitch it has in the model's own rest stance (its bind — the stance it
+ * was built standing flat in, read off `boneInverses`), its heading kept; the mount then sets the soles on the floor. The log only:
+ * `__elogFeetOff` the clip's own feet. `tools/elogfeet.js` measures it. */
+function elogFeetSetup(root) { const R = feetRest(root); return R ? R.L : null; }
+/* (the rest stance's feet, for the log and the game — `farmFeet`: each foot's heel-to-ball pitch, and the ankle's height over the
+ * soles and the foot's length, both in the bind's units — the lowest vertex of the body, bound, is the floor it was built on) */
+function feetRest(root) {
+  let sk = null, sm = null; root.traverse((o) => { if (!sk && o.isSkinnedMesh && o.skeleton && o.skeleton.bones.some((b) => /LeftFoot(_|$)/.test(b.name))) { sk = o.skeleton; sm = o; } });
+  if (!sk) return null;
+  const find = (re) => sk.bones.find((b) => re.test(b.name));
+  const bindAt = (b) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.boneInverses[sk.bones.indexOf(b)]).invert());
+  const out = [];
+  for (const sd of ['Left', 'Right']) {
+    const foot = find(new RegExp(sd + 'Foot(_|$)')), ball = find(new RegExp(sd + 'ToeBase(_|$)'));
+    if (!foot || !ball) continue;
+    const d = bindAt(ball).sub(bindAt(foot));
+    out.push({ foot, ball, pitch0: Math.atan2(d.y, Math.hypot(d.x, d.z)), len0: d.length(), ank0: bindAt(foot).y });
+  }
+  if (!out.length) return null;
+  // the floor it stood on: the lowest of its vertices as bound (the skin's own bind matrix — the same world as the bones' bind)
+  let floor = Infinity; const P = sm.geometry.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(sm.bindMatrix); if (v.y < floor) floor = v.y; }
+  for (const f of out) f.ankH0 = f.ank0 - floor;
+  return { L: out };
+}
+/* THE FARMERS STAND ON THEIR FEET IN THE GAME TOO (2026-12-13, the owner: "add new knights feet in game and log"). Their standing
+ * clips hold the toes 15-30° up off the rest stance (`tools/farmfeet.js`: `mSwIdle` -24..-29° heel to ball, `mIdle`/`mHIdle`/`mIdleK`
+ * -40, the rest -46..-62°), every man stood on his heels; their walks, runs and swings flex the foot through -88..0 and are right.
+ * So only while he STANDS — alive, on his feet, not swinging, moving under 0.35 m/s, eased in and out (`u.ffW`) — each foot is turned
+ * about its ankle to the rest pitch (`elogFeetApply`'s turn), and his hips set so the lower ankle stands at its rest height over his
+ * floor (his group's y): the soles meet the ground, not dip into it. A clip that does not write his hips is not wound on (`ffWrote`).
+ * `__farmFeetOff` the clips' own feet. */
+const FARM_FEET_UP = 0.02;   // (the body's lowest point sat a median 2.1-2.5 cm under his floor at the rest ankle height: measured, `tools/farmfeetgame.js`)
+function farmFeet(u, dt) {
+  if (window.__farmFeetOff || !u.model) return;
+  if (u.ffR === undefined) { u.ffR = null; try { const R = feetRest(u.model); if (R) { let hip = null; u.model.traverse((o) => { if (!hip && o.isBone && /Hips(_|$)/.test(o.name)) hip = o; }); if (hip) u.ffR = { L: R.L, hip }; } } catch (e) { /* */ } }
+  const R = u.ffR; if (!R) return;
+  const st = u.st, p = u.g.position;
+  const sp = u.ffP ? Math.hypot(p.x - u.ffP.x, p.z - u.ffP.y) / Math.max(1e-3, dt) : 0;   // (a Vector2: x, z in x, y)
+  if (!u.ffP) u.ffP = new THREE.Vector2(); u.ffP.set(p.x, p.z);
+  const stand = st.alive && !u.rag && !u.kickRag && !(st.atk >= 0) && !((st.down || 0) > 0) && !st.vault && sp < 0.35;
+  u.ffW = (u.ffW || 0) + ((stand ? 1 : 0) - (u.ffW || 0)) * Math.min(1, dt * (stand ? 4 : 12));
+  const hip = R.hip;
+  if (u.ffWrote && hip.position.equals(u.ffWrote)) hip.position.copy(u.ffOrig);   // (nothing wrote his hips since our lift: undo it first)
+  u.ffWrote = null;
+  const w = u.ffW; if (w < 0.01) return;
+  // the lift first: his lower ankle to its rest height (scaled as he is scaled: the foot's length now over its length bound)
+  u.model.updateMatrixWorld(true);
+  let lift = Infinity;
+  for (const f of R.L) {
+    f.foot.getWorldPosition(_efA); f.ball.getWorldPosition(_efB);
+    const k = _efA.distanceTo(_efB) / Math.max(1e-6, f.len0);
+    lift = Math.min(lift, f.ankH0 * k + FARM_FEET_UP - (_efA.y - p.y));
+  }
+  lift = THREE.MathUtils.clamp(lift, -0.07, 0.07) * w;
+  if (Math.abs(lift) > 1e-4 && hip.parent) {
+    u.ffOrig = (u.ffOrig || new THREE.Vector3()).copy(hip.position);
+    hip.parent.getWorldQuaternion(_efQ).invert(); const ps = hip.parent.getWorldScale(_efX).y || 1;
+    hip.position.add(_efB.set(0, lift / ps, 0).applyQuaternion(_efQ));
+    u.ffWrote = (u.ffWrote || new THREE.Vector3()).copy(hip.position);
+    hip.updateMatrixWorld(true);
+  }
+  // then the feet, to their rest pitch, as far as he is standing
+  for (const f of R.L) {
+    f.foot.getWorldPosition(_efA); f.ball.getWorldPosition(_efB); _efB.sub(_efA);
+    const h = Math.hypot(_efB.x, _efB.z); if (h < 1e-5) continue;
+    const dp = (f.pitch0 - Math.atan2(_efB.y, h)) * w;
+    if (Math.abs(dp) < 1e-4) continue;
+    _efX.set(_efB.x / h, 0, _efB.z / h).cross(_efU).normalize();
+    f.foot.getWorldQuaternion(_efQ); f.foot.parent.getWorldQuaternion(_efP).invert();
+    f.foot.quaternion.copy(_efP.multiply(new THREE.Quaternion().setFromAxisAngle(_efX, dp)).multiply(_efQ));
+    f.foot.updateMatrixWorld(true);
+  }
+}
+const _efA = new THREE.Vector3(), _efB = new THREE.Vector3(), _efX = new THREE.Vector3(), _efQ = new THREE.Quaternion(), _efP = new THREE.Quaternion(), _efU = new THREE.Vector3(0, 1, 0);
+function elogFeetApply(L) {
+  if (window.__elogFeetOff) return;
+  for (const f of L) {
+    f.foot.getWorldPosition(_efA); f.ball.getWorldPosition(_efB); _efB.sub(_efA);
+    const h = Math.hypot(_efB.x, _efB.z); if (h < 1e-5) continue;
+    const dp = f.pitch0 - Math.atan2(_efB.y, h);
+    if (Math.abs(dp) < 1e-4) continue;
+    _efX.set(_efB.x / h, 0, _efB.z / h).cross(_efU).normalize();            // (about the level line across the foot: + lifts the toe)
+    f.foot.getWorldQuaternion(_efQ); f.foot.parent.getWorldQuaternion(_efP).invert();
+    f.foot.quaternion.copy(_efP.multiply(new THREE.Quaternion().setFromAxisAngle(_efX, dp)).multiply(_efQ));
+    f.foot.updateMatrixWorld(true);
+  }
+}
+function elogDress(S) {
+  if (S && S.feet) elogFeetApply(S.feet);
+  if (S && S.legU) { if (S.legU.fingers) { elogCurl(S.legU.fingers, BABY_GRIP); S.legU.g.updateMatrixWorld(true); } babyHoldLeg(S.legU); }
+  if (S && S.fist) fistApply(S.fist);
+}
 function elogSnap(k, u) {
   const src = u.model; if (!src) return false;
   /* (the samurai in the log stands in the owner's idle — "use this idle for his enemy log animation", 2026-11-30: his saved moves laid
    * on him first if they are not yet, `samAnimsSwap`) */
   if (u.kind === MUT_KINDS.samurai && !u.samSwapped) { samAnimsWant(); if (samAnimsBaked) { u.samSwapped = true; try { samAnimsSwap(u); } catch (e) { /* */ } } }
   const root = elogPrep(cryClone(src));
-  root.position.set(0, 0, 0); root.rotation.set(0, src.rotation.y === 0 ? 0 : src.rotation.y, 0);
-  ELOG.snap[k] = { root, clip: elogIdleClip(u), h: (u.kind && u.kind.h) || null, mixer: null };
+  root.position.set(0, 0, 0); root.rotation.set(0, (src.rotation.y === 0 ? 0 : src.rotation.y) + (ELOG_FACE[k] || 0), 0);
+  const pick = ELOG_IDLE[k] && u.clips && u.clips[ELOG_IDLE[k]] && u.clips[ELOG_IDLE[k]].getClip && u.clips[ELOG_IDLE[k]].getClip();
+  ELOG.snap[k] = { root, clip: pick || elogIdleClip(u), h: (u.kind && u.kind.h) || null, mixer: null };
+  if (ELOG_SHOW[k]) root.traverse((o) => { if (o.isMesh && ELOG_SHOW[k].test(o.name)) o.visible = true; });   // (`ELOG_SHOW`)
+  { let tool = null; root.traverse((o) => { if (!tool && o.name === 'farmTool') tool = o; }); if (tool) try { ELOG.snap[k].fist = fistSetup(root, tool); } catch (e) { console.warn('[enemy log] fist', e); } }
+  if (/^farm_/.test(k)) try { ELOG.snap[k].feet = elogFeetSetup(root); } catch (e) { console.warn('[enemy log] feet', e); }   // (`elogFeetApply`)
+  if (u.kind && u.kind.baby) try { elogBabyLeg(ELOG.snap[k], u); } catch (e) { console.warn('[enemy log] the baby\'s leg', e); }
   return true;
 }
 /* THE OTHER FOUR (2026-11-23, the owner: "some enemies dont show up make it so they all do"): the things that are not in
@@ -153872,7 +155877,10 @@ function elogEnsure(k) {
     return;
   }
   if (u.parLate) { try { if (u.parLate()) u.parLate = null; } catch (e) { /* its capture not in yet */ } }
-  const ready = u.model && (!u.parLate) && (elogIdleClip(u) || performance.now() - u.elogT > 9000);
+  /* (Brutus waits for the owner's own stand — "make brutus have his idle i made in the log", 2026-12-13: `sIdle` as he shaped it in
+   * the poser, laid on by `stkAnimsSwap` once his clips are authored; taken before that he stood in the sword take's raw stand) */
+  const stkWait = u.kind === MUT_KINDS.knStrong && !elogStkIdle(u) && performance.now() - u.elogT < 25000;
+  const ready = u.model && (!u.parLate) && !stkWait && (elogIdleClip(u) || performance.now() - u.elogT > 9000);
   if (!ready) { if (performance.now() - u.elogT > 30000) ELOG.pend[k] = 'fail'; return; }
   elogSnap(k, u);
   delete ELOG.pend[k];
@@ -153880,7 +155888,7 @@ function elogEnsure(k) {
   else { retireUnit(u); const i = mutants.indexOf(u); if (i >= 0) mutants.splice(i, 1); }
 }
 function elogSave() { elogNorm(); return ELOG.order.map((k) => [k, ELOG.kinds[k].n]); }
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { elogS: { ensure: elogEnsure, kindKey: elogKindKey, out: elogOut, name: elogName, OTHER: ELOG_OTHER, makeKind: elogMakeKind } }));   // (`tools/elogall.js`)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { elogS: { ensure: elogEnsure, kindKey: elogKindKey, out: elogOut, name: elogName, OTHER: ELOG_OTHER, makeKind: elogMakeKind, list: () => { elogRenderList(); return [...elogListEl.querySelectorAll('.elog-nm')].map((e) => e.textContent); }, roster: () => elogRoster(), gone: ELOG_GONE, snap: (k) => ELOG.snap[k], pend: (k) => ELOG.pend[k], dress: (S) => elogDress(S) } }));   // (`tools/elogall.js`)
 /* a save from before the bodies were one line: its `farmerN` lines summed into theirs — here, at first use, not in `elogLoad`, which
  * a restore can run before this module has read the farmers (`FARM_ROSTER`, `MUT_KINDS`) */
 function elogNorm() {
@@ -153933,7 +155941,7 @@ function elogRenderList() {
   R.forEach((k, i) => {
     const f = elogFound(k);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'elog-row ' + (f ? 'found' : 'unfound') + (k === ELOG.sel ? ' sel' : '');
-    b.innerHTML = `<span class="elog-no">${String(i + 1).padStart(2, '0')}</span><span class="elog-nm"></span><span class="elog-n">${f ? '×' + ELOG.kinds[k].n : ''}</span>`;
+    b.innerHTML = `<span class="elog-no">${String(i + 1).padStart(2, '0')}</span><span class="elog-nm"></span>`;   // (no "×N" — 2026-12-13, the owner: "take out the x4 or x number in the log its pointless")
     b.querySelector('.elog-nm').textContent = f ? elogName(k) : '???';
     b.addEventListener('click', (e) => { e.stopPropagation(); ELOG.sel = k; elogRenderList(); });
     elogListEl.appendChild(b);
@@ -154025,6 +156033,7 @@ function elogMount(k) {
   V.turn.add(S.root);
   if (S.clip && !S.mixer) { S.mixer = new THREE.AnimationMixer(S.root); const a = S.mixer.clipAction(S.clip); a.play(); }
   if (S.mixer) S.mixer.update(0.01);
+  elogDress(S);
   S.root.updateMatrixWorld(true);
   // stood on its feet, middle on the turn's axis, the camera back far enough for all of it
   const b = new THREE.Box3().setFromObject(S.root, true);
@@ -154048,6 +156057,7 @@ function elogFrame(now) {
   else { const nx = ELOG.order.find((x) => !ELOG.snap[x] && ELOG.pend[x] !== 'fail'); if (nx) elogEnsure(nx); }
   const S = k && ELOG.snap[k];
   if (S && S.mixer) S.mixer.update(dt);
+  elogDress(S);
   if (S && S.root.children[0] && !S.root.children[0].visible) elogShowAll(S.root);
   if (!V.drag) { V.yawV *= Math.exp(-dt * 2.2); V.yaw += (V.yawV + V.auto) * dt; }
   V.turn.rotation.y = V.yaw;
@@ -154307,6 +156317,15 @@ function elvLandFloorAt(x, z, feet = null, up = 0.45) {
  * at CLIFF_BLOCK_X by an edge that slants back to it — 3 m wide beside the gully, nothing 6.6 m off its line — so walking
  * along it you slide back onto the beach rather than meet a wall in open sand; the face itself is the no-banks rule's.
  * 2026-10-16, the owner at (15.36, -705.80): "I hit an invisible wall right here") */
+/* THE FENCE IS SOLID (2026-12-14, the owner, a shot of the inside of a picket: "i shouldnt be able to clip through this fence at
+ * elvedors"). The pickets stand ON the lot's edge (`elvYardD` 0) and the walk let you to it, your eye in the boards. You are held
+ * `ELV_FENCE_PAD` inside it wherever a fence stands — not over the gully, where it has none and the way in is (`updateElvLand`'s `legal`). */
+const ELV_FENCE_PAD = 0.42;
+function elvFenceBand(x, z) {
+  const d = elvYardD(x, z);
+  if (d < -ELV_FENCE_PAD || d > 0.8) return false;
+  return elvPathNear(x, z).d >= ELV_PATH_HW + 0.35;
+}
 const elvInLand = (x, z) => {
   if (x <= CLIFF_BLOCK_X - 0.6) return elvYardD(x, z) < 0;
   const d = elvPathNear(x, z).d;
@@ -154384,7 +156403,7 @@ function updateElvLand(dt) {
    * before walking up to the house that blocks me", 2026-10-16) */
   const steepOk = (x, z, f) => { const run = Math.hypot(x - _preMove.x, z - _preMove.z), rise = f - feet0; return rise < 0.06 || rise < run * (elvYardD(x, z) < 0 ? 2.3 : 1.15) + 0.03 || (houseWalls && Math.abs(x - HOUSE_X) < 6.2 && Math.abs(z - HOUSE_Z) < 8.4); };
   // (off the land only onto the beach's side of its clamp)
-  const legal = (x, z) => { if (!elvInLand(x, z)) return x <= CLIFF_BLOCK_X + 0.02 && x < _preMove.x + 0.3; const f = floorOk(x, z); return f !== null && steepOk(x, z, f) && !hits(_preMove.x, _preMove.z, x, z) && !elvDoorShut(_preMove.x, _preMove.z, x, z, feet0) && !elvPaneShut(_preMove.x, _preMove.z, x, z, feet0) && !celOutBlocks(x, z) && !(elvTreeBlocks(x, z, feet0) && !elvTreeBlocks(_preMove.x, _preMove.z, feet0)); };   // (a tree you are already in lets you out)
+  const legal = (x, z) => { if (!elvInLand(x, z)) return x <= CLIFF_BLOCK_X + 0.02 && x < _preMove.x + 0.3; if (elvFenceBand(x, z) && elvYardD(x, z) > elvYardD(_preMove.x, _preMove.z) - 1e-4) return false; const f = floorOk(x, z); return f !== null && steepOk(x, z, f) && !hits(_preMove.x, _preMove.z, x, z) && !elvDoorShut(_preMove.x, _preMove.z, x, z, feet0) && !elvPaneShut(_preMove.x, _preMove.z, x, z, feet0) && !celOutBlocks(x, z) && !(elvTreeBlocks(x, z, feet0) && !elvTreeBlocks(_preMove.x, _preMove.z, feet0)); };   // (a tree you are already in lets you out)
   if (!legal(p.x, p.z)) {
     const mx = p.x - _preMove.x, mz = p.z - _preMove.z, ml = Math.hypot(mx, mz);
     let took = false;
@@ -154414,6 +156433,8 @@ function updateElvLand(dt) {
  * player's (`updateElvLand`): its floor, no climbing a bank, the house's walls, its shut doors and its glass — and while
  * you and it are on different sides of a bend it walks the gully's line (`ELV_PATH`) rather than into the bank. */
 const _elvPO = { x: 0, z: 0 };
+const ELV_BODY_IN = 0.55;                       // the most bank a body's side may stand in (`elvUnitClamp`)
+const ELV_RING = [0, 1, 2, 3, 4, 5].map((a) => [Math.cos(a * Math.PI / 3), Math.sin(a * Math.PI / 3)]);
 function elvUnitClamp(u, p) {
   if (!elvReady || inRoom() || Math.abs(p.z - ELV_GAP_Z) > 60) { u.elvLp = null; return false; }
   let L = u.elvLp;
@@ -154427,8 +156448,28 @@ function elvUnitClamp(u, p) {
     const f = elvLandFloorAt(x, z, feet, 0.45); if (f === null || f > feet + 0.47) return false;
     const run = Math.hypot(x - L.x, z - L.z), rise = f - feet;
     if (!(rise < 0.06 || rise < run * (elvYardD(x, z) < 0 ? 2.3 : 1.15) + 0.03 || (nearH(x, z) && Math.abs(x - HOUSE_X) < 6.2 && Math.abs(z - HOUSE_Z) < 8.4))) return false;
-    return !hits(L.x, L.z, x, z) && !elvDoorShut(L.x, L.z, x, z, feet) && !elvPaneShut(L.x, L.z, x, z, feet);
+    if (hits(L.x, L.z, x, z) || elvDoorShut(L.x, L.z, x, z, feet) || elvPaneShut(L.x, L.z, x, z, feet)) return false;
+    const bi = bodyIn(x, z); return bi < ELV_BODY_IN || bi <= biL - 0.01;
   };
+  /* AND ITS BODY, NOT ONLY ITS CENTRE (2026-12-13, the owner, in the gully: "ENEMIES CLIP THROUGH THE SAND RIGHT HERE IN THE
+   * SANDWALL"). Only the creature's centre was asked for a floor, so on the gully's 3 m floor a body walked with its side in
+   * the bank — measured (`tools/elvclip.js`), the ground 0.72 m out from a chasing mutant's centre stood up to 1.24 m over its
+   * feet. Six points round it at its body's radius are asked too: a step that puts more than `ELV_BODY_IN` of bank against its
+   * side is refused (the slides below find the way on along the floor). Off the land, past the beach's clamp, is the cliff.
+   * Not inside the house (its floors and stairs are the walls' business), and a body already pressed in may always ease out. */
+  const rb = THREE.MathUtils.clamp((u.kind.body || 0.9) * 0.65, 0.3, 0.65);
+  const bodyIn = (x, z) => {
+    if (nearH(x, z) && Math.abs(x - HOUSE_X) < 6.6 && Math.abs(z - HOUSE_Z) < 8.8) return 0;
+    let m = 0;
+    for (let a = 0; a < 6; a++) {
+      const px = x + ELV_RING[a][0] * rb, pz = z + ELV_RING[a][1] * rb;
+      const f = elvLandFloorAt(px, pz, feet, 0.45);
+      const d = f === null ? (px > CLIFF_BLOCK_X + 0.5 ? 9 : 0) : f - feet;
+      if (d > m) m = d;
+    }
+    return m;
+  };
+  const biL = bodyIn(L.x, L.z);
   if (!legal(p.x, p.z)) {
     const mx = p.x - L.x, mz = p.z - L.z, ml = Math.hypot(mx, mz);
     let took = false;
@@ -155452,11 +157493,11 @@ window.__bw = {
   get crouching() { return crouching; }, set crouching(v) { crouching = v; },
   set airborne(v) { onGround = !v; vy = 0; },
   get ucVerb() { return ucVerbGain ? ucVerbGain.gain.value : null; },   // in the ORIGINAL literal: Object.assign copies a getter's value     // the harness dropping the player from a height: a fall off a ledge is never a landing here, only a jump is
-  startPeek, endPeek, respawn, get peeking() { return peeking; }, get gateFace() { return gateFace; }, pipeReachS: () => pipeReach, fogScat: FOG_SCAT, fogScatK: FOG_SCAT_K, spawnSpray, sprayN: () => sprays.filter((p) => p.life > 0).length, placeStep, sfxStepEcho, echoStepsN: () => (sampleBanks.echoStep || []).filter(Boolean).length, pipeArmS: () => pipeArm, pipeHandS: () => pipeHand, phS: () => PRH, hookItem, hookVM, hookModel, HK, HD, skHook, hookThrow, hookRecallS: () => hookRecall(), hookRawS: () => hookRaw, crates, moundsS: () => mounds, skHookDrop, setHookLift: (v) => { HOOK_HEAVY_LIFT = v; }, gibsN: () => gibs.length + '/' + bloodDrops.length + ' rubble ' + (typeof rubbleN === 'function' ? rubbleN() : '-'), crabsS: () => crabs.map((u) => `${u.pack ? 'P' : 'C'}(${u.g.position.x.toFixed(1)},${u.g.position.z.toFixed(1)} ${u.st.alive ? 'alive' : 'dead'} hp${u.st.hp})`), runWarm: (pre) => { let n = 0; for (let i = warmSteps.length - 1; i >= 0; i--) if (warmSteps[i][0].startsWith(pre)) { const st = warmSteps.splice(i, 1)[0]; st[1](); n++; } return n; }, get screwdriverTaken() { return screwdriverTaken; }, pipeArmS: () => pipeArm, pipeHandS: () => pipeHand, phS: () => PRH, hookItem, hookVM, hookModel, HK, HD, skHook, hookThrow, hookRecallS: () => hookRecall(), hookRawS: () => hookRaw, crates, moundsS: () => mounds, skHookDrop, setHookLift: (v) => { HOOK_HEAVY_LIFT = v; }, vmCameraS: () => vmCamera, hookHvKS: () => +hookHvK.toFixed(2), setHookFaceS: (a, c) => { HOOK_FACE_S = [a, c]; }, setHookHeavy: (p, i, y) => { HOOK_HEAVY_PITCH = p; HOOK_HEAVY_IN = i; HOOK_HEAVY_YAW = y; }, gibsN: () => gibs.length + '/' + bloodDrops.length + ' rubble ' + (typeof rubbleN === 'function' ? rubbleN() : '-'), crabsS: () => crabs.map((u) => `${u.pack ? 'P' : 'C'}(${u.g.position.x.toFixed(1)},${u.g.position.z.toFixed(1)} ${u.st.alive ? 'alive' : 'dead'} hp${u.st.hp})`), runWarm: (pre) => { let n = 0; for (let i = warmSteps.length - 1; i >= 0; i--) if (warmSteps[i][0].startsWith(pre)) { const st = warmSteps.splice(i, 1)[0]; st[1](); n++; } return n; }, get screwdriverTaken() { return screwdriverTaken; },
+  startPeek, endPeek, respawn, get peeking() { return peeking; }, get gateFace() { return gateFace; }, pipeReachS: () => pipeReach, fogScat: FOG_SCAT, fogScatK: FOG_SCAT_K, spawnSpray, sprayN: () => sprays.filter((p) => p.life > 0).length, placeStep, sfxStepEcho, echoStepsN: () => (sampleBanks.echoStep || []).filter(Boolean).length, pipeArmS: () => pipeArm, pipeHandS: () => pipeHand, phS: () => PRH, hookItem, hookVM, hookModel, HK, HD, skHook, hookThrow, hookRecallS: () => hookRecall(), hookRawS: () => hookRaw, crates, moundsS: () => mounds, skHookDrop, setHookLift: (v) => { HOOK_HEAVY_LIFT = v; }, gibsN: () => gibs.length + '/' + bloodDrops.length + ' rubble ' + (typeof rubbleN === 'function' ? rubbleN() : '-'), crabsS: () => crabs.map((u) => `${u.pack ? 'P' : 'C'}(${u.g.position.x.toFixed(1)},${u.g.position.z.toFixed(1)} ${u.st.alive ? 'alive' : 'dead'} hp${u.st.hp})`), runWarm: (pre) => { let n = 0; for (let pass = 0; pass < 64; pass++) { let any = false; for (let i = warmSteps.length - 1; i >= 0; i--) if (warmSteps[i][0].startsWith(pre)) { const st = warmSteps.splice(i, 1)[0]; st[1](); n++; any = true; } if (!any) break; } return n; }, get screwdriverTaken() { return screwdriverTaken; }, pipeArmS: () => pipeArm, pipeHandS: () => pipeHand, phS: () => PRH, hookItem, hookVM, hookModel, HK, HD, skHook, hookThrow, hookRecallS: () => hookRecall(), hookRawS: () => hookRaw, crates, moundsS: () => mounds, skHookDrop, setHookLift: (v) => { HOOK_HEAVY_LIFT = v; }, vmCameraS: () => vmCamera, hookHvKS: () => +hookHvK.toFixed(2), setHookFaceS: (a, c) => { HOOK_FACE_S = [a, c]; }, setHookHeavy: (p, i, y) => { HOOK_HEAVY_PITCH = p; HOOK_HEAVY_IN = i; HOOK_HEAVY_YAW = y; }, gibsN: () => gibs.length + '/' + bloodDrops.length + ' rubble ' + (typeof rubbleN === 'function' ? rubbleN() : '-'), crabsS: () => crabs.map((u) => `${u.pack ? 'P' : 'C'}(${u.g.position.x.toFixed(1)},${u.g.position.z.toFixed(1)} ${u.st.alive ? 'alive' : 'dead'} hp${u.st.hp})`), runWarm: (pre) => { let n = 0; for (let pass = 0; pass < 64; pass++) { let any = false; for (let i = warmSteps.length - 1; i >= 0; i--) if (warmSteps[i][0].startsWith(pre)) { const st = warmSteps.splice(i, 1)[0]; st[1](); n++; any = true; } if (!any) break; } return n; }, get screwdriverTaken() { return screwdriverTaken; },
   get ringProp() { return ringProp; },
   armRig, shovelItem, startWind, releaseWind,
   crate, ringItem, ringWorld, rings, breakCrate, wearRing,
-  get crateBroken() { return crates[0].broken; }, crates, get ringsFound() { return ringsFound; }, set ringsFound(v) { ringsFound = v; }, get knightSpoils() { return knightSpoils; }, get knightUnit() { return knightUnit; },
+  get crateBroken() { return crates[0].broken; }, crates, glowFallsS: () => glowFalls, sbAmmoS: () => sbAmmo, sandboxS: () => ({ equipped: equipped ? equipped.name : null, INV_MAX, RING_SLOTS, jumpUp, magAmmo, magSpare, sgCh: sgCh.join(''), sgSpare, picks: sbPicks }), feetRestS: (m) => feetRest(m), crateRestAtS: (c) => crateRestAt(c), get ringsFound() { return ringsFound; }, set ringsFound(v) { ringsFound = v; }, get knightSpoils() { return knightSpoils; }, get knightUnit() { return knightUnit; },
   comboStepS: () => comboStep,
   poseS: () => _pose.slice(),
   get digT() { return digT; }, get digPower() { return digPower; }, get winding() { return winding; },
@@ -155552,7 +157593,7 @@ Object.assign(window.__bw, { farmCobble, farmUnits, farmFight, farmDoors, farmSe
   recBufs: () => Object.fromEntries(Object.entries(lazyBufs).map(([k, v]) => [k, v.buf ? +v.buf.duration.toFixed(2) : v.busy ? 'loading' : 'failed'])),
   startWreckTheme,
   audioDbg: () => ({ forest: forestBed && +forestBed.g.gain.value.toFixed(4), ben: benBr && benBr.g && +benBr.g.gain.value.toFixed(4), sand: (sampleBanks.sandStep || []).filter(Boolean).length, benBuf: (sampleBanks.benBreath || []).filter(Boolean).length, bedK: beachBedK() }),
-  c13Dbg: () => ({ arch: c13Arch, archOpen: c13ArchOpen, inThrone, thrBusy, thrReady: !!thrWalk }), openC13Arch, ISLE_HOUSE, startThrone, placeInThrone, thrFurn, smashThrFurn, danteU: () => danteUnit, mutClipTimeS: (t, d, A) => mutClipTime(t, d, A), mutArcInvS: (arc, x) => mutArcInv(arc, x), wellU: () => wellUnit, wellLook, placeOnIsle, loadIsle, isleStartCut, ISLE_SITE, ISLE_AXIS, ISLE_SPAWN, ISLE_SPAWN_LOOK, ISLE_FLOOR, ISLE_GALLERY, ISLE_DOOR_A, ISLE_TOP, isleW, isleFloorAt, isleS: () => ({ ready: isleReady, onIsle, insideTower, gallery: isleOnGallery, walls: !!ISLE_SITE.walls, door: isleDoorOpen, swing: +isleDoorSwing.toFixed(2), turns: +stairTurns.toFixed(3), groundY: +groundY.toFixed(2) }), isleWorldG: () => isleWorld, ISLE_RAMPS, isleTrunks: () => isleTrunks, isleBarkS: () => isleBark, isleBarkPush, isleRampAt, C13_SITE, c13CourtAt, C13_X, C13_Z, setIsleDoor: (v) => { isleDoorOpen = v; }, isleReset: () => { onIsle = false; insideTower = false; isleOnGallery = false; isleLastFloor = null; }, isleLast: () => ({ x: isleLastSpot.x, z: isleLastSpot.z, f: isleLastFloor }), isleSetLast: (x, z, f) => { onIsle = true; insideTower = false; isleOnGallery = false; isleLastFloor = f; isleLastSpot.x = x; isleLastSpot.z = z; isleGood.ok = false; }, wellS: () => ({ phase: wellPhase, dread: wellDread, mist: wellMistK }), placeInC13, devRoom: () => saveRoom() || 'beach', devLeaveRooms, placeInDungeon, wellReveal, wellStalkS: () => ({ stare: +wellStalk.stare.toFixed(2), awake: !!(wellUnit && wellUnit.st.awake), hold: !!(wellUnit && wellUnit.holdAnim), cine: cineHold }), wellAudS: () => ({ aud: !!(wellAud && wellAud.ctx === audioCtx), prep: !!wellPrep, buf: !!(wellPrep && wellPrep.buf), drone: !!wellDroneNodes, air: +wellAirK.toFixed(3) }), wellLookStart, wellLetUp, wellLeave, endDialog, WELL_X, WELL_Z, wellG, wellSetBucket, sharpenFrame, startCrabCut, hornItem, hornLie, startWakeCut, wakeS: () => ({ t: wakeCut ? +wakeCut.t.toFixed(2) : -1, built: !!wakeSet, seated: wakeSet ? wakeSet.seated : null, ended }), wakeG: () => ({ scene: wakeScene, cam: wakeCam, set: wakeSet }), WAKE_T, crabS: () => ({ t: crabCut ? +crabCut.t.toFixed(2) : -1, giant: !!crabGiant, y: crabGiant ? +crabGiant.position.y.toFixed(1) : null, horn: hornState, ended }), CRAB_T, thrHeadToCamera, isleMagicS: () => ({ k: isleMagicK, top: isleTopK, fog: scene.fog.density, keep: FOG_KEEP.w }), wellPartsS: () => wellParts, rockSurfS: () => rockSurfList, crabUnit, cellKeyS: () => ({ ...cellKey, world: !!cellKey.world, prop: !!cellKey.prop }), henryFreeS: () => ({ henryFree, phase: henry && henry.free ? henry.free.phase : null, ring: henryRingTaken, t: henry && henry.free ? +henry.free.t.toFixed(2) : -1 }), henryRingW: () => henryRingWorld, takeHenryRing, goldRingItem, hjS: () => ({ taken: hjTaken, loaded: !!hj, bird: !!hjBird, mode: hj ? hj.mode : null, cut: hjCut ? hjCut.phase : null, t: hjCut ? +hjCut.t.toFixed(2) : -1 }), hjG: () => ({ hj, bird: hjBird, cut: hjCut }), loadJettyHenry, hjTalk, startHenrySnatch, isleRestoreAt, bootLeft: () => ({ n: startLeft(), open: bwOpen, waiting: bwWaiting.map((j) => j.url.split('/').pop()), parsing: bwParsing, warm: warmSteps.map((w) => w[0]).slice(0, 12), nWarm: warmSteps.length, tex: (texUp.q.length + texUp.wait.length), drain: drainWarmed, mush: mushWarmed, bunker: bunkerWarmed, rooms: bootRoomsAsked }), henryMocap, henryPlay, henrySample, setHenryFree: (v) => { henryFree = v; }, HJ_SPOT, cellKeyItem, cellKeyLie, dealerDropsCellKey, SEWMON, sewMonS: () => sewMon && ({ st: sewMon.st, t: +sewMon.t.toFixed(2), h: +sewMon.h.toFixed(2), x: +sewMon.x.toFixed(2), z: +sewMon.z.toFixed(2), next: +(sewMon.nextIn || 0).toFixed(2), barred: sewMon.barred, scare: !!sewScare, vis: sewMon.g.visible }), sewMon: () => sewMon, sewMonPick, sewMonSeen, sewMonLeap, sfxSewScream, sewS: () => ({ ready: sewReady, inSewer, levers: sewLevers, gen: sewGenOn, offT: +sewGenOffT.toFixed(2), gate: sewGateOpen, chest: sewChestOpen, loot: sewLootTaken, glow: sewGlowTaken, bridge: sewOnBridge(), lx: +(camera.position.x - SEW_X).toFixed(2), lz: +(camera.position.z - SEW_Z).toFixed(2) }), sewG: () => ({ world: sewWorld, P: sewP, SEW, SEW_X, SEW_Y, SEW_Z }), loadSewer, placeInSewer, placeOutOfSewer, sewGroan, sewThuds, sewRats, sfxSewZap, sewPullLever, sewPullLeverNow, sewPullS: () => sewPull && { i: sewPull.i, t: +sewPull.t.toFixed(2) }, sewPressButton, sewRestore, sewZap, sewKickLamp, sewLampPhysS: (dt) => sewLampPhys(dt), sewElectrocute, sewLampS: () => ({ ll: sewLL, dead: sewMonDead, at: sewMonDeadAt, gen: sewGenOn, fall: !!(sewP.body && sewP.body.falling), kick: !!(sewP.body && !sewP.body.sleep && !sewP.body.falling), body: sewP.body ? { x: +sewP.body.P.x.toFixed(3), y: +sewP.body.P.y.toFixed(3), z: +sewP.body.P.z.toFixed(3), v: +sewP.body.V.length().toFixed(3), sleep: sewP.body.sleep } : null, kt: sewKeyTaken, d2: sewDoor2Open, swing: +sewDoor2Swing.toFixed(2), mt: sewMaceTaken }), sewKeyItem, maceItem, openKeyChain, closeKeyChain, kcState: () => kc && { sel: kc.sel, n: kc.items.length, open: kcOpen }, kcG: () => kc, kcFrame, kcStep, shockRingItem, wearRing, shockGemsS: () => shockGems, shockArcsS: () => shockArcs, shockRingProc, openInspect, vmSceneS: () => vmScene, sewSet: (lx, lz, yaw = 0, pitch = 0) => { camera.position.set(SEW_X + lx, SEW_Y + SEW.WALK + playerEye(), SEW_Z + lz); camBaseY = camera.position.y; lookEuler.set(pitch, yaw, 0, lookEuler.order); camera.quaternion.setFromEuler(lookEuler); _preMove.set(camera.position.x, 0, camera.position.z); }, dunS: () => ({ ready: dunReady, inDun, busy: dunBusy, door: !!dunDoorMesh, doorR: dunDoorMesh ? dunDoorMesh.userData.r : null, henry: !!henry, walls: !!dunWalls }), dunG: () => ({ world: dunWorld, door: dunDoorMesh, henry, HENRY_POSE }), startDungeon, loadDungeon, henryPose, DUN_X, DUN_Y, DUN_Z, rockCrabS: () => ({ taken: rockCrabTaken, at: rockCrabW ? rockCrabW.position.toArray().map((v) => +v.toFixed(2)) : null, fill: window.__bwRockFill }), WELL_RIM_Y, wellClinch, wellGrab, wellMindS, wellPhotoItem, wellPhotoS: () => ({ taken: wellPhotoTaken, onTable: !!wellPhotoOnTable }), traderSell, setWellPhase: (v) => { wellPhase = v; }, sampleBanks, lhWallMaps, lhAshlarMaps, hlRockMaps, hlGrassMaps, headlandAt, headlandSlope, lhBeamFind, lhSearchS: () => lhSearch, lhDress, lhGround, openBeachMap, drawBeachMap, beachMapItemS: () => beachMapItem, giveFishingRod, tavStoreS: () => tavStore, openTavStore, tavChestS: () => ({ open: tavChestOpen, taken: tavChestTaken }), tavPlankMaps, catHear, catSoundField, catAboveStep, catDustAt, catDustS: () => catDust, thrSceneS: () => thrScene, thrChainS: () => thrChain, thrCutS: () => thrCut, startThrCutChain, startThrCutRise, thrStandY, THR_X, THR_Y, THR_Z, DANTE_SPOT, DANTE_RING, C13_ARCH, C13_THR_DOOR,
+  c13Dbg: () => ({ arch: c13Arch, archOpen: c13ArchOpen, inThrone, thrBusy, thrReady: !!thrWalk }), openC13Arch, ISLE_HOUSE, startThrone, placeInThrone, thrFurn, smashThrFurn, danteU: () => danteUnit, mutClipTimeS: (t, d, A) => mutClipTime(t, d, A), mutArcInvS: (arc, x) => mutArcInv(arc, x), beachGroundAtS: (x, z) => beachGroundAt(x, z), wellU: () => wellUnit, wellLook, placeOnIsle, loadIsle, isleStartCut, ISLE_SITE, ISLE_AXIS, ISLE_SPAWN, ISLE_SPAWN_LOOK, ISLE_FLOOR, ISLE_GALLERY, ISLE_DOOR_A, ISLE_TOP, isleW, isleFloorAt, isleS: () => ({ ready: isleReady, onIsle, insideTower, gallery: isleOnGallery, walls: !!ISLE_SITE.walls, door: isleDoorOpen, swing: +isleDoorSwing.toFixed(2), turns: +stairTurns.toFixed(3), groundY: +groundY.toFixed(2) }), isleWorldG: () => isleWorld, ISLE_RAMPS, isleTrunks: () => isleTrunks, isleBarkS: () => isleBark, isleBarkPush, isleRampAt, C13_SITE, c13CourtAt, C13_X, C13_Z, setIsleDoor: (v) => { isleDoorOpen = v; }, isleReset: () => { onIsle = false; insideTower = false; isleOnGallery = false; isleLastFloor = null; }, isleLast: () => ({ x: isleLastSpot.x, z: isleLastSpot.z, f: isleLastFloor }), isleSetLast: (x, z, f) => { onIsle = true; insideTower = false; isleOnGallery = false; isleLastFloor = f; isleLastSpot.x = x; isleLastSpot.z = z; isleGood.ok = false; }, wellS: () => ({ phase: wellPhase, dread: wellDread, mist: wellMistK }), placeInC13, devRoom: () => saveRoom() || 'beach', devLeaveRooms, placeInDungeon, wellReveal, wellStalkS: () => ({ stare: +wellStalk.stare.toFixed(2), awake: !!(wellUnit && wellUnit.st.awake), hold: !!(wellUnit && wellUnit.holdAnim), cine: cineHold }), wellAudS: () => ({ aud: !!(wellAud && wellAud.ctx === audioCtx), prep: !!wellPrep, buf: !!(wellPrep && wellPrep.buf), drone: !!wellDroneNodes, air: +wellAirK.toFixed(3) }), wellLookStart, wellLetUp, wellLeave, endDialog, WELL_X, WELL_Z, wellG, wellSetBucket, sharpenFrame, startCrabCut, hornItem, hornLie, startWakeCut, wakeS: () => ({ t: wakeCut ? +wakeCut.t.toFixed(2) : -1, built: !!wakeSet, seated: wakeSet ? wakeSet.seated : null, ended }), wakeG: () => ({ scene: wakeScene, cam: wakeCam, set: wakeSet }), WAKE_T, crabS: () => ({ t: crabCut ? +crabCut.t.toFixed(2) : -1, giant: !!crabGiant, y: crabGiant ? +crabGiant.position.y.toFixed(1) : null, horn: hornState, ended }), CRAB_T, thrHeadToCamera, isleMagicS: () => ({ k: isleMagicK, top: isleTopK, fog: scene.fog.density, keep: FOG_KEEP.w }), wellPartsS: () => wellParts, rockSurfS: () => rockSurfList, crabUnit, cellKeyS: () => ({ ...cellKey, world: !!cellKey.world, prop: !!cellKey.prop }), henryFreeS: () => ({ henryFree, phase: henry && henry.free ? henry.free.phase : null, ring: henryRingTaken, t: henry && henry.free ? +henry.free.t.toFixed(2) : -1 }), henryRingW: () => henryRingWorld, takeHenryRing, goldRingItem, hjS: () => ({ taken: hjTaken, loaded: !!hj, bird: !!hjBird, mode: hj ? hj.mode : null, cut: hjCut ? hjCut.phase : null, t: hjCut ? +hjCut.t.toFixed(2) : -1 }), hjG: () => ({ hj, bird: hjBird, cut: hjCut }), loadJettyHenry, hjTalk, startHenrySnatch, isleRestoreAt, bootLeft: () => ({ n: startLeft(), open: bwOpen, waiting: bwWaiting.map((j) => j.url.split('/').pop()), parsing: bwParsing, warm: warmSteps.map((w) => w[0]).slice(0, 12), nWarm: warmSteps.length, tex: (texUp.q.length + texUp.wait.length), drain: drainWarmed, mush: mushWarmed, bunker: bunkerWarmed, rooms: bootRoomsAsked }), henryMocap, henryPlay, henrySample, setHenryFree: (v) => { henryFree = v; }, HJ_SPOT, cellKeyItem, cellKeyLie, dealerDropsCellKey, SEWMON, sewMonS: () => sewMon && ({ st: sewMon.st, t: +sewMon.t.toFixed(2), h: +sewMon.h.toFixed(2), x: +sewMon.x.toFixed(2), z: +sewMon.z.toFixed(2), next: +(sewMon.nextIn || 0).toFixed(2), barred: sewMon.barred, scare: !!sewScare, vis: sewMon.g.visible }), sewMon: () => sewMon, sewMonPick, sewMonSeen, sewMonLeap, sfxSewScream, sewS: () => ({ ready: sewReady, inSewer, levers: sewLevers, gen: sewGenOn, offT: +sewGenOffT.toFixed(2), gate: sewGateOpen, chest: sewChestOpen, loot: sewLootTaken, glow: sewGlowTaken, bridge: sewOnBridge(), lx: +(camera.position.x - SEW_X).toFixed(2), lz: +(camera.position.z - SEW_Z).toFixed(2) }), sewG: () => ({ world: sewWorld, P: sewP, SEW, SEW_X, SEW_Y, SEW_Z }), loadSewer, placeInSewer, placeOutOfSewer, sewGroan, sewThuds, sewRats, sfxSewZap, sewPullLever, sewPullLeverNow, sewPullS: () => sewPull && { i: sewPull.i, t: +sewPull.t.toFixed(2) }, sewPressButton, sewRestore, sewZap, sewKickLamp, sewLampPhysS: (dt) => sewLampPhys(dt), sewElectrocute, sewLampS: () => ({ ll: sewLL, dead: sewMonDead, at: sewMonDeadAt, gen: sewGenOn, fall: !!(sewP.body && sewP.body.falling), kick: !!(sewP.body && !sewP.body.sleep && !sewP.body.falling), body: sewP.body ? { x: +sewP.body.P.x.toFixed(3), y: +sewP.body.P.y.toFixed(3), z: +sewP.body.P.z.toFixed(3), v: +sewP.body.V.length().toFixed(3), sleep: sewP.body.sleep } : null, kt: sewKeyTaken, d2: sewDoor2Open, swing: +sewDoor2Swing.toFixed(2), mt: sewMaceTaken }), sewKeyItem, maceItem, openKeyChain, closeKeyChain, kcState: () => kc && { sel: kc.sel, n: kc.items.length, open: kcOpen }, kcG: () => kc, kcFrame, kcStep, shockRingItem, wearRing, shockGemsS: () => shockGems, shockArcsS: () => shockArcs, shockRingProc, openInspect, vmSceneS: () => vmScene, sewSet: (lx, lz, yaw = 0, pitch = 0) => { camera.position.set(SEW_X + lx, SEW_Y + SEW.WALK + playerEye(), SEW_Z + lz); camBaseY = camera.position.y; lookEuler.set(pitch, yaw, 0, lookEuler.order); camera.quaternion.setFromEuler(lookEuler); _preMove.set(camera.position.x, 0, camera.position.z); }, dunS: () => ({ ready: dunReady, inDun, busy: dunBusy, door: !!dunDoorMesh, doorR: dunDoorMesh ? dunDoorMesh.userData.r : null, henry: !!henry, walls: !!dunWalls }), dunG: () => ({ world: dunWorld, door: dunDoorMesh, henry, HENRY_POSE }), startDungeon, loadDungeon, henryPose, DUN_X, DUN_Y, DUN_Z, rockCrabS: () => ({ taken: rockCrabTaken, at: rockCrabW ? rockCrabW.position.toArray().map((v) => +v.toFixed(2)) : null, fill: window.__bwRockFill }), WELL_RIM_Y, wellClinch, wellGrab, wellMindS, wellPhotoItem, wellPhotoS: () => ({ taken: wellPhotoTaken, onTable: !!wellPhotoOnTable }), traderSell, setWellPhase: (v) => { wellPhase = v; }, sampleBanks, lhWallMaps, lhAshlarMaps, hlRockMaps, hlGrassMaps, headlandAt, headlandSlope, lhBeamFind, lhSearchS: () => lhSearch, lhDress, lhGround, openBeachMap, drawBeachMap, beachMapItemS: () => beachMapItem, giveFishingRod, tavStoreS: () => tavStore, openTavStore, tavChestS: () => ({ open: tavChestOpen, taken: tavChestTaken }), tavPlankMaps, catHear, catSoundField, catAboveStep, catDustAt, catDustS: () => catDust, thrSceneS: () => thrScene, thrChainS: () => thrChain, thrCutS: () => thrCut, startThrCutChain, startThrCutRise, thrStandY, THR_X, THR_Y, THR_Z, DANTE_SPOT, DANTE_RING, C13_ARCH, C13_THR_DOOR,
   c13State: () => ({ inC13, ready: c13Ready, walls: !!c13Walls, life: !!c13Life, torches: !!(c13Life && c13Life.torches), mask: !!C13_M.data,
     thrive: c13Thrive && { done: c13Thrive.done, jobs: c13Jobs.length, torches: (c13Thrive.torchAt || []).length, banners: c13Thrive.banners.length, lanterns: c13Thrive.lanterns.length, stalls: c13Thrive.stalls.length, towers: (c13Thrive.towers || []).length, lines: (c13Thrive.lines || []).length, windows: (c13Thrive.windows || []).length, fountain: c13Thrive.fountain && [c13Thrive.fountain.x, c13Thrive.fountain.z], door: c13Thrive.door, solids: c13Solids.length, flowers: c13Thrive.flowers, snd: c13Snd && { fountain: !!c13Snd.fsrc, fg: c13Snd.fg && +c13Snd.fg.gain.value.toFixed(3), lute: c13Snd.playing, lg: +c13Snd.lute.gain.value.toFixed(3) } } }),
   c13Thrive: () => c13Thrive, c13Solids, c13Open, c13RunJobs, placeInC13, C13_SITE, C13_X, C13_Y, C13_Z,
@@ -157711,7 +159752,8 @@ const KING_JOINTS = {
   foreL: 'Character1_LeftForeArm', foreR: 'Character1_RightForeArm', thighL: 'Character1_LeftUpLeg', thighR: 'Character1_RightUpLeg',
   calfL: 'Character1_LeftLeg', calfR: 'Character1_RightLeg', footL: 'Character1_LeftFoot', footR: 'Character1_RightFoot',
 };
-const KING_KEEP = ['kSprint', 'wallRun', 'kShock'];   // (of the king's moves, the owner's: the run to the pillar, the climb, the death; the slam off it is his own plunge now, `kingOwnClips`)
+const KING_KEEP = ['kSprint', 'wallRun', 'kShock', 'flip'];   // (+ the Front Flip over your head, back for the Scourger — 2026-12-13, the owner: "use that move for scourger too")
+//   // (of the king's moves, the owner's: the run to the pillar, the climb, the death; the slam off it is his own plunge now, `kingOwnClips`)
 const SCOURGE_MOVES_URL = 'assets/scourge-moves.json';
 let scourgeMoves = null, scourgeMovesAsked = false;
 // his moves are fetched with his room, not at boot (`ROOM_FILES.tmp` names the file); he is made once they are in
@@ -158034,8 +160076,8 @@ MUT_KINDS.king = Object.assign({}, KN_BASE, {
    * feet, nearly every opening taken, strings four deep and six once he is angry, a poise that breaks late and mends fast, a
    * parry window under the pack's. What keeps him fair is the same as ever: every blow is the animator's own take at its own
    * speed, the tell is the wind-up you can see, and each contact can be guarded or parried on its beat. */
-  h: 3.4, hp: 320, dmg: 1, hitR: 1.1,   // (320: "GIVE FINAL BOSS MORE HEALTH TOO", 2026-11-26; 230 before)   // (230: 180 until 2026-11-21, the owner: "make the final boss harder and more aggressive")
-  /* (the rest of this line was inside the comment above from 2026-11-21 to 11-22: no body, reach or lunge stop of his own) */ body: 0.65, lungeStop: 1.2, landSlop: 0.45, limbR: 0.45, foeLimbR: 0.75, closeBody: true, stopPick: 0.6, stopFloor: 0.02,   /* (stopFloor — 2026-11-26: his polearm's blows reach 1.8-4.5 m, and the plunge drawn from 3.1 m with its stand-off at 4.8 put the blade behind your head: a blow far from its own stand-off is all but never drawn) */
+  h: 3.4, hp: 520, dmg: 1, hitR: 1.1,   /* (520: 2026-12-14, "make scourger some more health too") */   /* (440: 2026-12-13, the owner: "i want this fight to last longer" — and the gun now reaches him in his own moves, `kingMoveHurt`) */   // (320: "GIVE FINAL BOSS MORE HEALTH TOO", 2026-11-26; 230 before)   // (230: 180 until 2026-11-21, the owner: "make the final boss harder and more aggressive")
+  /* (the rest of this line was inside the comment above from 2026-11-21 to 11-22: no body, reach or lunge stop of his own) */ body: 0.65, lungeStop: 1.2, landSlop: 0.45, limbR: 0.45, foeLimbR: 0.75, closeBody: true, stopPick: 1.0, stopFloor: 0.02,   /* (stopFloor — 2026-11-26: his polearm's blows reach 1.8-4.5 m, and the plunge drawn from 3.1 m with its stand-off at 4.8 put the blade behind your head: a blow far from its own stand-off is all but never drawn) */
   /* (2026-11-20, round 3, the owner: "MAKE ALL HIS HITS ACTUALLY CONNECT". Studied frame by frame, `tools/kingstudy.js`: from
    * his stand-off every blow went through your face — kick 0.10 m, bicycle 0.06-0.14, uppercut 0.14-0.28 — and every miss was
    * thrown from 1.8-2.1 m with the closing starting 0.18 s before the contact at 2.6 m/s, so he arrived half a metre short.
@@ -158135,7 +160177,7 @@ const SCOURGE_HIT = { plunge: [0.612], rear: [0.52], sAtk: [0.319], sDash: [0.20
   MUT_ATTACKS.kgCutC = P('sCutC', { natHold: 0.56, cockF: 0.7, holdT: 0.22, drawArc: true, fadeIn: 0.5, rate: 0.85, limbs: [0], guardK: 1.2, chain: 'kgAtk', chainP: 0.3 });
   MUT_ATTACKS.kgCombo = P('sCombo', { natHold: 0.6, cockF: 0.7, holdT: 0.24, drawArc: true, fadeIn: 0.8, rate: 0.85, limbs: [0], guardK: 1.0, chain: 'kgPlunge', chainP: 0.25 });
   // (out of his run at you — `kingHuntStep` — the dash's cut, the gap crossed in it)
-  MUT_ATTACKS.kgDash = P('sDash', { hold: true, lunge: 4.5, minDist: 2.0, reach: 3.8, limbs: [0], guardK: 1.2, chain: 'kgCutC', chainP: 0.3 });   // (no held wind-up: it comes out of his flight at you, the flight is its tell)
+  MUT_ATTACKS.kgDash = P('sDash', { hold: true, natHold: 0.5, cockF: 0.55, holdT: 0.3, drawArc: true, fadeIn: 0.4, rate: 0.9, lunge: 4.5, minDist: 2.0, reach: 3.8, limbs: [0], guardK: 1.2, chain: 'kgPlunge', chainP: 0.2 });   /* (COCKED NOW — 2026-12-13, the owner: "his backhand swing is so fast let him cock it longer and have good glints": it struck 0.20 s into its clip with no held wind-up, the one blow of his without one; drawn back and held half a second, the glint on it) */   // (no held wind-up: it comes out of his flight at you, the flight is its tell)
   const STOP = { kgPlunge: 2.0, kgRear: 2.0, kgAtk: 2.0, kgCutB: 1.9, kgCutC: 2.0, kgCombo: 1.9, kgDash: 2.0 };
   for (const k in STOP) { const A = MUT_ATTACKS[k]; A.stop = STOP[k]; A.reach = Math.max(A.hold ? A.reach : 0, STOP[k] + 0.6); MUT_KINDS.king.alias[k] = A.clip; }
   // (the stand-offs are first guesses: `kingMeasureBlows` sets each from where the blow's own striking end reaches, once his clips are in)
@@ -158144,6 +160186,15 @@ const SCOURGE_HIT = { plunge: [0.612], rear: [0.52], sAtk: [0.319], sDash: [0.20
    * string), the low cut 5, the overhead 3, the tail and the dash all but never. The string and the low cut down, the overhead, the tail
    * and the dash (out of his run, as a blow in the fight too) up; every chain goes somewhere else, never into a cut; each cut's wind-up
    * held longer at its top and the swing itself a little slower — "impossible to read … he swings so fast".) */
+  /* (EVERY WAY, NOT ONE — 2026-12-12, the owner: "scourger just spams that backhand swing make him have variety in his moves". Measured
+   * (`kingstudy.js`, 90 s standing, the new `picks` line; `kingsweep.js`, each blow's axe head through its contact in his frame): 22 of 37
+   * blows came from his left to his right — the dash's cut, the low cut, the flat cut, the tail — often two and three running (dash, then
+   * its chained low cut, then the low cut drawn again). Every hunt ends in the dash, which chained into the low cut; inside the hunt's
+   * 4.4 m the stand-off weighting (`stopPick` 0.6) left the low cut almost alone in the draw (the plunge's and the overhead's stand-offs
+   * are 4.8-4.9 — and from 3.2-4.3 they landed 14 of 15); and a chained blow was never remembered as his last. Now: each blow's way
+   * (`sweep`: B his left to right, F right to left, D down, T the tail behind him), a blow the same way as the last weighted ×0.3; the chained blow remembered;
+   * `stopPick` 1.0; the dash chains into the plunge.) */
+  MUT_KINDS.king.sweep = { kgDash: 'B', kgCutC: 'B', kgCutB: 'B', kgRear: 'T', kgAtk: 'F', kgCombo: 'F', kgPlunge: 'D' };
   MUT_KINDS.king.use = { kgPlunge: 0.24, kgRear: 0.08, kgAtk: 0.26, kgCutB: 0.16, kgCutC: 0.12, kgCombo: 0.04, kgDash: 0 };   // (the dash only out of his run: drawn in the fight it was thrown from 4 m and missed every time; the string rare — from its stand-off its blade passes a metre off you)
 }
 /* HIS AXE'S HEAD, the right arm's striking end (`mutLimbs` reads `u.bones.tip`): the point of his axe's mesh farthest from his
@@ -158392,6 +160443,7 @@ function kingFightOn(u) {
   u.st.puppet = false; u.st.awake = true; u.st.mine = true; u.st.cool = 0.5; u.st.atk = -1;
   u.g.visible = true;
   KING.cd = 6 + Math.random() * 3;
+  KING.sizedUp = false; KING.stalkCd = 0; KING.walkInT = 0; KING.lastAtk = -1; KING.backCd = 0;   // (`kingStalkStart`: he sizes you up first)
 }
 
 // ---- THE COMING DOWN
@@ -158403,8 +160455,8 @@ function kingBeginDescent(u) {
   cineHold = true; dialogHead = null; dialogTarget = KFX.mistAt.clone(); dialogFov = 50;
   if (held) dropHeld();
   u.g.position.set(KING.spot.x, top, KING.spot.z); u.g.visible = false;
-  kingPlay(u, 'hover', true, 0.85); if (u.cur) { u.cur.stopFading(); u.cur.setEffectiveWeight(1); }   // (his wings beating, slower than his leap's: `sFly`, about a beat a second)
-  KING.yaw = kingToYou(u) + 0.9; u.g.rotation.set(0, KING.yaw, 0);
+  kingPlay(u, 'hover', true, 0.62); if (u.cur) { u.cur.stopFading(); u.cur.setEffectiveWeight(1); }   /* (0.85 → 0.62, 2026-12-14: "make his flight down in the start moves less exaggerated hes moving around all weird") */   // (his wings beating, slower than his leap's: `sFly`, about a beat a second)
+  KING.yaw = kingToYou(u); u.g.rotation.set(0, KING.yaw, 0);   /* (on you from the first: "make him be looking right at you too" — he came out of the cloud 0.9 rad off and turned at 0.42) */
   kingSkipArm();
 }
 // ENTER: down at once, on his feet, the fight on ("make the start cutscene skippable with enter as well")
@@ -158453,7 +160505,7 @@ function kingDescendStep(u, dt) {
    * cloud; over 14 m now, three seconds and more of him coming through, the cloud tearing off him the while — `kingWisp`) */
   KFX.fade = kingSmooth((cy + 0.6 - (y + 1.3)) / 14);
   u.g.visible = KFX.fade > 0.002;
-  kingFace(u, kingToYou(u), dt, 0.42);
+  kingFace(u, kingToYou(u), dt, 6);
   // THE SKY OVER THE RING: the room goes down, the cloud gathers in the ring and lights from behind; it opens, the light comes down
   KFX.dark = Math.min(1, t / 1.6); KFX.sun = sm(t, 0.2, 2.4);
   KFX.mistK = Math.min(1, t / 1.6);
@@ -158878,12 +160930,12 @@ function farmLands(u, A) {
 /* THE TELL (2026-11-29, the owner: "make it more readable … his wind ups should be better"). At the top of every axe wind-up,
  * `KING_TELL_LEAD` before the blow comes down, a glint swells on the axe's head and the steel rings — the moment to raise your guard,
  * the same for every cut, so it can be learned. Once a swing. */
-const KING_TELL_LEAD = 0.28, KING_BREATH = 1.0;
+const KING_TELL_LEAD = 0.42, KING_BREATH = 1.0, KING_TELL_LIFE = 0.52;   // (0.28 / 0.34 s until 2026-12-13: "have good glints" — earlier, longer, bigger)
 let kingTellS = null;
 function kingTell(u, dt) {
   const st = u.st;
-  if (kingTellS && kingTellS.userData.t >= 0) { const T = kingTellS.userData; T.t += dt; const k = T.t / 0.34;
-    if (k >= 1) { kingTellS.visible = false; T.t = -1; } else { if (u.kAxeTip) u.kAxeTip.getWorldPosition(kingTellS.position); kingTellS.scale.setScalar(0.25 + 1.15 * Math.sin(Math.min(1, k) * Math.PI)); kingTellS.material.opacity = Math.sin(Math.min(1, k) * Math.PI); } }
+  if (kingTellS && kingTellS.userData.t >= 0) { const T = kingTellS.userData; T.t += dt; const k = T.t / KING_TELL_LIFE;
+    if (k >= 1) { kingTellS.visible = false; T.t = -1; } else { if (u.kAxeTip) u.kAxeTip.getWorldPosition(kingTellS.position); kingTellS.scale.setScalar(0.35 + 1.75 * Math.sin(Math.min(1, k) * Math.PI) * (1 + 0.25 * Math.sin(T.t * 40))); kingTellS.material.opacity = Math.sin(Math.min(1, k) * Math.PI); } }
   /* (AND A BREATH EVERY THIRD BLOW — 2026-11-29, "0 flow": he was mid-swing 87 % of the fight, an opening 6-9 %. After every third blow
    * ends he stands off a second (`KING_BREATH`), axe low: the beat to answer him in.) */
   /* (counted by the blows themselves — a chain starts the next blow without the swing ever ending — and given as the swing next ends) */
@@ -158976,6 +161028,9 @@ function kingDrive(u, dt) {
   if (!(inTemple && tmpReady)) { u.g.visible = false; return true; }
   const M = KING.mode;
   KING.mt += dt;
+  /* (the flip's clock runs through his hunts and blows too — 2026-12-13: counted only in 'fight', which the Scourger is in for a few
+   * frames between a run and a blow, it hardly moved — 60 s of the fight, 0 flips, `tools/kingflip.js`) */
+  if (M !== 'fight' && M !== 'flip' && M !== 'turn') KING.cd -= dt;
   // how fast you are getting away from him (m/s along the line from him to you, eased): his leap leads you by it
   { const c = camera.position, p = u.g.position, dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
     if (KING.lastC && dt > 0) { const v = ((c.x - KING.lastC.x) * dx + (c.z - KING.lastC.z) * dz) / d / dt; u.st.recede = (u.st.recede || 0) + (Math.max(0, Math.min(9, v)) - (u.st.recede || 0)) * Math.min(1, dt * 8); }
@@ -158987,7 +161042,7 @@ function kingDrive(u, dt) {
     { const A = u.st.atk >= 0 && u.atk ? u.atk[u.st.swing] : null; u.faceOff = A && A.faceOff ? A.faceOff : 0;
       /* (a blow you have run out of before it comes is let go, and he comes after you again: measured, sprinting away, his
        * uppercut came down 6.7 m behind you — `kingstudy.js &flee=5.71`) */
-      if (A && u.st.atk < A.wind - 0.12) { const d = Math.hypot(camera.position.x - u.g.position.x, camera.position.z - u.g.position.z); if (d > A.reach + 1.6 && kingHuntStart(u)) return true; } }
+      if (A && u.st.atk < A.wind - 0.12) { const d = Math.hypot(camera.position.x - u.g.position.x, camera.position.z - u.g.position.z); if (d > A.reach + 1.6) { if (!window.__kingOldAI && d < KING_FAR && kingStalkStart(u, 0.8 + Math.random() * 0.8)) return true; if (kingHuntStart(u)) return true; } } }   /* (2026-12-13: stepped out of a blow at middle range he sizes you up again rather than flying at you — the fly-and-backhand loop) */
     kingAirBike(u, dt);
 
     KING.yaw = u.g.rotation.y;
@@ -159001,6 +161056,8 @@ function kingDrive(u, dt) {
   else if (M === 'flip') kingFlipStep(u, dt);
   else if (M === 'hunt') kingHuntStep(u, dt);
   else if (M === 'turn') kingTurnStep(u, dt);
+  else if (M === 'stalk') kingStalkStep(u, dt);
+  else if (M === 'back') kingBackStep(u, dt);
   else if (M === 'run') kingRunStep(u, dt);
   else if (M === 'climb') kingClimbStep(u, dt);
   else if (M === 'perch') kingPerchStep(u, dt);
@@ -159015,19 +161072,44 @@ function kingDrive(u, dt) {
 function kingChoose(u, dt) {
   const st = u.st;
   KING.cd -= dt; KING.climbCd -= dt;
+  const atkWas = KING.lastAtk ?? -1; KING.lastAtk = st.atk;   // (a blow of his that ended this frame: `kingBackStart`)
+  KING.stalkCd = (KING.stalkCd || 0) - dt; KING.walkInT = (KING.walkInT || 0) - dt; KING.backCd = (KING.backCd || 0) - dt;   // (his clocks run through his blows too)
+  if (atkWas >= 0 && st.atk < 0 && (!st.alive || st.stun > 0 || st.recoil > 0 || (st.down || 0) > 0 || st.roar > 0 || st.struck || frozen())) KING.endsBlk = (KING.endsBlk || 0) + 1;
   if (!st.alive || st.atk >= 0 || st.stun > 0 || st.recoil > 0 || (st.down || 0) > 0 || st.roar > 0 || st.struck || frozen()) return false;
   const p = u.g.position, c = camera.position, dist = Math.hypot(c.x - p.x, c.z - p.z), frac = st.hp / MUT_KINDS.king.hp;
   // UP A PILLAR AT HALF OF HIM, once, and down on you from it (the owner, 2026-11-20: "he should do this half health")
   if (KING.climbs === 0 && frac <= 0.5) return kingRunStart(u);
-  // OVER YOUR HEAD, from three and a half to eight metres, now and then
-  // (no flip: the Scourger keeps only the king's pillar and his death of the king's own moves — the owner, 2026-11-25)
+  // OVER YOUR HEAD, from three and a half to eight metres, now and then: down 4.5 m behind you and round (`kingFlipStart`)
+  /* (gone from the Scourger 2026-11-25 with the rest of the king's moves; back 2026-12-13, the owner: "the old final boss had one move
+   * when he front flipped over you … use that move for scourger too". The king's own odds and spacing: 3.5-8 m, 0.4 a chance, 13-19 s
+   * apart (`KING.cd`); the clip is the king's Front Flip retargeted onto him with the kept moves, `KING_KEEP`. `__kingNoFlip` off.) */
+  if (KING.cd <= 0 && u.clips && u.clips.flip && !window.__kingNoFlip) {
+    if (dist > 3.5 && dist < 8 && Math.random() < 0.4 && kingFlipStart(u)) return true;
+    KING.cd = 2.5;
+  }
   // YOU BEHIND HIM, CLOSE: the tail, at once (his "rear attack"), not the turn round first
   if (u.atk.kgRear && dist < 3.0 && (KING.rearCd = (KING.rearCd || 0) - dt) <= 0) {
     const fy = u.g.rotation.y, ty = Math.atan2(c.x - p.x, c.z - p.z); let dy = ty - fy; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     if (Math.abs(dy) > 2.0) { KING.rearCd = 3; st.forceSwing = 'kgRear'; st.openT = 0; mutToken = u; return false; }
   }
-  // RUN YOU DOWN: anywhere in the desert, faster than you can sprint (the owner: "he should get you anywhere in the desert")
-  if ((dist > KING_HUNT.from || (dist > 2.2 && kingLineBlocked(u))) && kingHuntStart(u)) return true;   // (and round a pillar that stands between)
+  /* HE SIZES YOU UP, MAKES SPACE, AND COMES WHEN HE CHOOSES (2026-12-13, the owner: "the scourger gets stuck in a loop of the same move
+   * he flies to you then the backhand swing make him smarter and make space for attacks and block and be dynamic … make him size you up
+   * and have speed and lunge"). Out of his reach he flew at you from 4.4 m and the flight ended in the dash — every time you stepped
+   * back. Now the flight is for a man who is AWAY (past `KING_FAR`, running from him, or behind stone); in between he circles you,
+   * guard up (`kingStalkStep`), and comes out of it as he decides — the lunge, a walk in, over your head; and after a blow, now and
+   * then, he steps back out of your reach (`kingBackStart`) and sizes you up again. `__kingOldAI` the hunt from 4.4 m as before. */
+  const blocked = dist > 2.2 && kingLineBlocked(u);
+  if (window.__kingOldAI) { if ((dist > KING_HUNT.from || blocked) && kingHuntStart(u)) return true; return false; }
+  // a blow of his just ended, you close: back out of your reach (not in his breath — that beat is yours)
+  const justEnded = atkWas >= 0;
+  if (justEnded) { KING.ends = (KING.ends || 0) + 1; if (!(dist < 5.2)) KING.endsFar = (KING.endsFar || 0) + 1; else if (KING.backCd > 0) KING.endsCd = (KING.endsCd || 0) + 1; }
+  /* (his polearm fights from 4.2 m: "close" is inside his reach. And his breath after three blows, `KING_BREATH`, is taken stepping back
+   * out of your reach and round you, eyes on you, rather than stood: the beat is still yours — he is hittable all through it, guard
+   * half up — but he is not a post to be cut at) */
+  if (justEnded && dist < 5.2 && KING.backCd <= 0 && (st.openT > 0 ? Math.random() < 0.7 : Math.random() < KING_BACK_P) && kingBackStart(u)) return true;
+  if (dist > KING_FAR || (dist > 5 && (st.recede || 0) > 3.2) || blocked) { if (kingHuntStart(u)) return true; }
+  // the first look at you, and then whenever you are out of his reach and he is not already coming in
+  if (dist > 3.6 && dist < KING_FAR && (!KING.sizedUp || (KING.stalkCd <= 0 && KING.walkInT <= 0))) { const first = !KING.sizedUp; KING.sizedUp = true; return kingStalkStart(u, first ? 1.8 : 0.7 + Math.random() * 1.2); }
   return false;
 }
 function kingTakeOver(u) {
@@ -159035,6 +161117,74 @@ function kingTakeOver(u) {
   if (u.model) u.model.position.y = 0;          // (down out of the bicycle's lift, if a move of his own cuts it short)
   const st = u.st; st.atk = -1; st.chainAt = -1; st.chained = false; st.chainN = 0; st.side = 0; st.back = 0; st.feint = 0; st.flinchPush = null;
   st.puppet = true;
+}
+
+// ---- SIZING YOU UP (2026-12-13): round you on his walk, body turned two-thirds across, eyes and guard on you; then his call
+const KING_FAR = 9.0, KING_BACK_P = 0.5, KING_STALK = { r0: 4.2, turn: 1.13, sp: 1.7, yawR: 7.5, backK: 1.35 };   /* (sp 1.25 → 1.7, his turn 4.5 → 7.5 rad/s, the step back ×1.35 — 2026-12-14, the owner: "scourger needs to move around faster and better he needs to be more menacing … more calculated and quick in the fight keep the swings timing how they are": his blows untouched) */
+function kingStalkStart(u, dur) {
+  const p = u.g.position, c = camera.position;
+  kingTakeOver(u);
+  KING.mode = 'stalk'; KING.mt = 0; KING.stDur = dur;
+  KING.stSide = KING.stSide ? -KING.stSide * (Math.random() < 0.7 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);   // (mostly the other way round from last time)
+  KING.stHits = u.kgMoveHits || 0; KING.stalks = (KING.stalks || 0) + 1;
+  const a = kingPlay(u, 'walk', true); const cs = (u.clipSpeed && u.clipSpeed.walk) || 1.14;
+  KING.stSp = cs * KING_STALK.sp; if (a) a.timeScale = KING_STALK.sp;
+  KING.yaw = u.g.rotation.y;
+  return true;
+}
+function kingStalkStep(u, dt) {
+  const p = u.g.position, c = camera.position, dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
+  // the way he walks: from the line to you, two-thirds round toward his side (the circle, closing a little as he goes)
+  const toYou = Math.atan2(dx, dz), want = toYou + KING.stSide * (d < KING_STALK.r0 ? 1.45 : KING_STALK.turn);
+  let dy = want - KING.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); KING.yaw += Math.sign(dy) * Math.min(Math.abs(dy), KING_STALK.yawR * dt); u.g.rotation.set(0, KING.yaw, 0);
+  const vx = Math.sin(KING.yaw), vz = Math.cos(KING.yaw), s = KING.stSp * dt;
+  const nx = p.x + vx * s, nz = p.z + vz * s;
+  if (!kingSolidAt(nx, nz, p.y)) { p.x = nx; p.z = nz; } else KING.stSide = -KING.stSide;   // (stone ahead: the other way round)
+  kingClampUnit(u, p); p.y = kFloor(p.x, p.z);
+  if ((u.st.stepT = (u.st.stepT || 0) - dt) <= 0) { u.st.stepT = 0.55; sfxMutStep(d, u.kind.voice); }
+  const hurt = (u.kgMoveHits || 0) > KING.stHits;
+  // you came in on him: he meets you (a blow at once, or his guard and the fight)
+  if (d < 3.1) { kingBackToFight(u, Math.random() < 0.55); return; }
+  // you ran: after you
+  if (d > KING_FAR + 1 || (u.st.recede || 0) > 4) { kingHuntStart(u); return; }
+  // struck while he circled: he answers it, half the time at once
+  if (hurt && Math.random() < 0.5) { kingStalkOut(u, d, true); return; }
+  if (KING.mt >= KING.stDur) kingStalkOut(u, d, false);
+}
+// out of the circle, his choice: the lunge (his dash, from where it lands), walk in and fight, or over your head
+function kingStalkOut(u, d, stung) {
+  const dash = u.atk.kgDash && u.clips.kgDash, dTo = (u.atk.kgDash && u.atk.kgDash.stop) || 4.3;
+  const r = Math.random();
+  KING.stalkCd = 1.6 + Math.random() * 1.6;
+  if (!stung && KING.cd <= 0 && u.clips.flip && !window.__kingNoFlip && d > 3.5 && d < 8 && r < 0.18 && kingFlipStart(u)) { KING.outs = (KING.outs || 0) + 1; return; }
+  if (dash && d > 3.2 && d < dTo + 1.4 && (stung ? r < 0.6 : r < 0.42)) {
+    kingBackToFight(u, false);
+    const st = u.st, K = 'kgDash'; st.swing = K; st.atk = 0; st.chained = false; st.chainN = 0; st.wait = 0; st.lastSwing = K; st.side = 0; st.sideT = 0; st.sizing = false; st.landed = false; st.cool = 0;
+    mutToken = u; sfxMutTell(d, u.atk[K].wind, u.kind.voice); KING.lunges = (KING.lunges || 0) + 1;
+    return;
+  }
+  // walk in on you: the fight's own chase and its blows; no circling again for a while
+  KING.walkInT = 2.4 + Math.random() * 1.4; KING.walkIns = (KING.walkIns || 0) + 1;
+  kingBackToFight(u, false);
+}
+// ---- MAKING SPACE: a step back out of your reach (his own dodge back), facing you, then he sizes you up again
+function kingBackStart(u) {
+  if (!u.clips.sDodgeB) return false;
+  const p = u.g.position, c = camera.position, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1;
+  const bx = p.x + dx / d * 2.6, bz = p.z + dz / d * 2.6;
+  if (kingSolidAt(bx, bz, p.y) || Math.hypot(bx - TMP_X, bz - TMP_Z) > KING_PILLARS.face - 4) { KING.backNo = (KING.backNo || 0) + 1; return false; }   // (nowhere to step back to)
+  kingTakeOver(u);
+  KING.mode = 'back'; KING.mt = 0; KING.b0 = p.clone(); KING.b1 = new THREE.Vector3(bx, p.y, bz);
+  KING.yaw = Math.atan2(-dx, -dz); u.g.rotation.set(0, KING.yaw, 0);
+  const a = kingPlay(u, 'sDodgeB', false); if (a) a.timeScale = KING_STALK.backK; KING.bDur = Math.max(0.36, a ? a.getClip().duration / (a.timeScale || 1) : 0.5);
+  KING.backCd = 2.5 + Math.random() * 2; KING.backs = (KING.backs || 0) + 1;
+  return true;
+}
+function kingBackStep(u, dt) {
+  const k = kingSmooth(Math.min(1, KING.mt / KING.bDur)), p = u.g.position;
+  p.lerpVectors(KING.b0, KING.b1, k); kingClampUnit(u, p); p.y = kFloor(p.x, p.z);
+  { const c = camera.position, ty = Math.atan2(c.x - p.x, c.z - p.z); let dy = ty - KING.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); KING.yaw += dy * Math.min(1, dt * 8); u.g.rotation.set(0, KING.yaw, 0); }
+  if (KING.mt >= KING.bDur) { KING.sizedUp = true; kingStalkStart(u, 0.6 + Math.random() * 0.9); }
 }
 
 // ---- THE HUNT: flat out at you (Fast Run) from wherever you have got to, and out of the run straight into a blow
@@ -159147,8 +161297,11 @@ function kingHuntStep(u, dt) {
 // ---- OVER YOUR HEAD (the Front Flip): from where he stands, over you, down 4.5 m behind you, facing away; then round
 function kingFlipStart(u) {
   const c = camera.position, p = u.g.position, dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
-  const bx = c.x + dx / d * 4.5, bz = c.z + dz / d * 4.5;
-  if (Math.hypot(bx - TMP_X, bz - TMP_Z) > KING_PILLARS.face - 4) return false;
+  KING.flipAsk = (KING.flipAsk || 0) + 1;
+  // (4.5 m behind you; near the podium's edge 3 m, or not at all — `KING.flipOut` counts those)
+  let bx = c.x + dx / d * 4.5, bz = c.z + dz / d * 4.5;
+  if (Math.hypot(bx - TMP_X, bz - TMP_Z) > KING_PILLARS.face - 4) { bx = c.x + dx / d * 3.0; bz = c.z + dz / d * 3.0; }
+  if (Math.hypot(bx - TMP_X, bz - TMP_Z) > KING_PILLARS.face - 4) { KING.flipOut = (KING.flipOut || 0) + 1; return false; }
   kingTakeOver(u);
   KING.mode = 'flip'; KING.mt = 0; KING.f0 = p.clone(); KING.f1 = new THREE.Vector3(bx, kFloor(bx, bz), bz); KING.fLand = false;
   KING.yaw = Math.atan2(dx, dz); u.g.rotation.set(0, KING.yaw, 0);
@@ -159197,23 +161350,25 @@ function kingRunStart(u) {
   KING.pa = best; KING.mode = 'run'; KING.mt = 0; KING.vS = undefined;
   const R = KING_PILLARS.face - 1.6;
   KING.rB = new THREE.Vector3(TMP_X + Math.sin(best) * R, 0, TMP_Z + Math.cos(best) * R);
-  kingPlay(u, u.clips.sSwoop ? 'sSwoop' : kingRunClip(u), true);   // (to the pillar's foot on his wings: his walk would take him the whole fight)
+  { const a = kingPlay(u, u.clips.sSwoop ? 'sSwoop' : kingRunClip(u), true); if (a) a.timeScale = 1.35; }   // (to the pillar's foot on his wings: his walk would take him the whole fight; the beat quickened with the flight)
   KING.climbs++; KING.climbCd = 28 + Math.random() * 10; KING.cd = 4;
   sfxAt(p.x, p.z, () => sfxMutRoar(0.4, u.kind.voice), { ref: 10, far: 80 });
   return true;
 }
 function kingRunStep(u, dt) {
   const p = u.g.position, dx = KING.rB.x - p.x, dz = KING.rB.z - p.z, d = Math.hypot(dx, dz);
-  const sp = (u.clipSpeed && u.clipSpeed.kSprint) || 8.5;
-  kingFace(u, Math.atan2(dx, dz), dt, 8);
+  /* (AWAY LIKE HE IS FLEEING — 2026-12-14, the owner: "when scourger flies to the pillars to run up he should be fast like hes fleeing": the
+   * sprint's own 8.5 m/s → 15, eased in over a quarter second, and up the face at 0.8 of the run's pace, not 0.55) */
+  const sp = Math.max(15, (u.clipSpeed && u.clipSpeed.kSprint) || 8.5) * Math.min(1, 0.35 + KING.mt * 2.6);
+  kingFace(u, Math.atan2(dx, dz), dt, 12);
   const hx = p.x, hz = p.z;
   if (d > 0.05) { const s = Math.min(d, sp * dt); p.x += dx / d * s; p.z += dz / d * s; }
   p.y = kFloor(p.x, p.z);
   if (d < 0.45 || KING.mt > 6) {
     // at the foot: up the face as fast as the run goes (slowed: a man running up a wall forty metres is a long run)
     KING.mode = 'climb'; KING.mt = 0; KING.yaw = KING.pa; u.g.rotation.set(0, KING.yaw, 0);
-    const a = kingPlay(u, 'wallRun', false, 0.55); if (a) { a.stopFading(); a.setEffectiveWeight(1); for (const k in u.clips) if (u.clips[k] !== a) u.clips[k].stop(); }
-    KING.cDur = a ? a.getClip().duration / 0.55 : 3;
+    const a = kingPlay(u, 'wallRun', false, 0.8); if (a) { a.stopFading(); a.setEffectiveWeight(1); for (const k in u.clips) if (u.clips[k] !== a) u.clips[k].stop(); }
+    KING.cDur = a ? a.getClip().duration / 0.8 : 2.1;
     KING.cEnd = a ? kingFeetAt(u, a, a.getClip().duration - 1e-3) : 0;      // where his feet are, under him, as the run ends
     KING.c0 = p.clone();
   }
@@ -159937,7 +162092,7 @@ queueMicrotask(() => window.__bw && Object.assign(window.__bw, {
   tmpS: () => ({ ready: tmpReady, inTemple, flown: tmpFlown, cut: tmpCut ? +tmpCut.t.toFixed(2) : -1, room: !!(tmpCut && tmpCut.room), solid: tmpG ? tmpG.solidN : 0, fz: frozen(), why: { bootHold, pack: packCut, mut: mutCut, wb: !!wbSw, hatch: hatchBusy, portal: portalCut, crab: !!crabCut, hj: !!hjCut, well: wellLook.on, key: !!keyCut, thr: !!thrCut, fare: !!wbFareCut } }),
   tmpG: () => ({ world: tmpWorld, G: tmpG, clouds: tmpClouds, rays: tmpRays, sky: tmpSky }),
   ERASE, TMP_BOLT, eraseTime, startEraseSong, eraseStop, tmpBoltStrike, ERASE_T0, ERASE_BAR, eraseGain, ERASE_R0, ERASE_R1, TMP_PASS, wbWaterTouch, WBT, WB_BODY, wbBent,
-  kingDied, KING, KFX, KA, TMP_ATM, tmpAirS: () => tmpAir, scarTexS: scarTex, makeSpaceIR, WHALE_VERB, CLIFF_BLOCK_X, CLIFF_X, kingRunStart, kingTornStart, kingDust, kingOnRay, KD, tmpStepOnStone, sfxStepTemple, packSlotsS: () => packSlots, UCS: () => UC, MUSH_XS: () => MUSH_X, dunDoorMeshS: () => dunDoorMesh, dunBusyS: () => dunBusy, hookZipAtS: (x, y, z) => { HK.p.set(x, y, z); HK.airThrow = true; return hookZipStart(); }, HKS: () => HK, setHgSink: (v) => { HG_SINK = v; }, DRAIN_XS: () => DRAIN_X, DRAIN_ZS: () => DRAIN_Z, insideDrainS: () => insideDrain, toolDmgBaseS: (heavy) => toolDmgBase(heavy), keepLiftS: () => keepLift ? { state: keepLift.state, proxies: keepLiftParts && keepLiftParts.proxies } : null, hookThrowS: (c) => hookThrow(c), c13ThriveS: () => c13Thrive, magTraceS: (d) => magTrace(d), hookDrawnHitS: (O, d, l) => hookDrawnHit(O, d, l), castleSiteHereS: () => castleSiteHere(), c13WallMeshesS: () => C13_SITE._wb && C13_SITE._wb.ms, tavInfoS: () => ({ walk: !!tavWalk, last: tavLastSpot ? [tavLastSpot.x, tavLastSpot.z] : null, floor: (x, z, f) => keepFloorAt(x, z, f, TAV_STEP, TAV_SITE) }), MGATES: () => MGATE, gateOpenS: () => gateOpen, wellGS: () => wellG, wellPartsS: () => wellParts, wellBucketDownS: () => wellBucketDown(), wellSetBucketS: (d) => wellSetBucket(d), sampleLogS: () => sampleLog.slice(), takeNowS: (it) => takeNow(it), handUsesS: (label, kind) => handUses({ label, kind: kind || "default", onActivate: () => {} }), MUSH_ZS: () => MUSH_Z, loadDungeonS: () => loadDungeon(), ucIdolS: () => ({ touched: ucTouched, tip: +ucTipT.toFixed(2), broke: ucBroke, at: ucIdolProxy ? ucIdolProxy.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)) : null }), ucIdolStrikeS: (P) => { camera.getWorldDirection(_aimD); return ucIdolStrike(P); }, ucIdolNearS: (x, y, z) => ucIdolNear(new THREE.Vector3(x, y, z), 0.1), inUndercroftS: () => inUndercroft, enterUndercroft, MOUNT_FRONT_X, MOUNT_MOUTH_Z, UC_X, UC_Y, UC_Z, bottleSloshS: () => bottleSloshN, smokeSpliffS: () => smokeSpliff(), lightAtS: (x, y, z) => lightAt(new THREE.Vector3(x, y, z), new THREE.Color()).toArray().map((v) => +v.toFixed(3)), HG, SNORK_X, SNORK_Z, snorkS: () => ({ met: snorkMet, want: snorkWant, up: +snorkUp.toFixed(2) }), waterPlaneOf, drinkWaterS: () => drinkWater(), farmVoxTrackedS: () => farmVoxTracked, kingS: () => ({ cut: kingCut ? +kingCut.t.toFixed(2) : -1, down: kingDown, mode: KING.mode, hp: KING.u ? KING.u.st.hp : -1, alive: KING.u ? KING.u.st.alive : null, atk: KING.u ? KING.u.st.atk : null, swing: KING.u ? KING.u.st.swing : null }), KING_TRIGGER, KING_PILLARS, setKingDown: (v) => { kingDown = !!v; KING.placed = false; }, devTeleportTemple, kingFlipStart, kingRunStart, kingExplode, kingBlowsS: () => KING.blows, kingLineBlockedS: (u) => kingLineBlocked(u), blowLandsS: (u) => blowLands(u), blowHeightOKS: (u) => blowHeightOK(u), camBaseS: () => camBaseY, kingFeetAtS: kingFeetAt, mutTokenS: () => mutToken,
+  kingDied, KING, KFX, KA, TMP_ATM, tmpAirS: () => tmpAir, scarTexS: scarTex, makeSpaceIR, WHALE_VERB, CLIFF_BLOCK_X, CLIFF_X, kingRunStart, kingTornStart, kingDust, kingOnRay, KD, tmpStepOnStone, sfxStepTemple, packSlotsS: () => packSlots, UCS: () => UC, MUSH_XS: () => MUSH_X, dunDoorMeshS: () => dunDoorMesh, dunBusyS: () => dunBusy, hookZipAtS: (x, y, z) => { HK.p.set(x, y, z); HK.airThrow = true; return hookZipStart(); }, HKS: () => HK, setHgSink: (v) => { HG_SINK = v; }, DRAIN_XS: () => DRAIN_X, DRAIN_ZS: () => DRAIN_Z, insideDrainS: () => insideDrain, toolDmgBaseS: (heavy) => toolDmgBase(heavy), keepLiftS: () => keepLift ? { state: keepLift.state, proxies: keepLiftParts && keepLiftParts.proxies } : null, hookThrowS: (c) => hookThrow(c), c13ThriveS: () => c13Thrive, magTraceS: (d) => magTrace(d), hookDrawnHitS: (O, d, l) => hookDrawnHit(O, d, l), castleSiteHereS: () => castleSiteHere(), c13WallMeshesS: () => C13_SITE._wb && C13_SITE._wb.ms, tavInfoS: () => ({ walk: !!tavWalk, last: tavLastSpot ? [tavLastSpot.x, tavLastSpot.z] : null, floor: (x, z, f) => keepFloorAt(x, z, f, TAV_STEP, TAV_SITE) }), MGATES: () => MGATE, gateOpenS: () => gateOpen, wellGS: () => wellG, wellPartsS: () => wellParts, wellBucketDownS: () => wellBucketDown(), wellSetBucketS: (d) => wellSetBucket(d), sampleLogS: () => sampleLog.slice(), takeNowS: (it) => takeNow(it), handUsesS: (label, kind) => handUses({ label, kind: kind || "default", onActivate: () => {} }), MUSH_ZS: () => MUSH_Z, loadDungeonS: () => loadDungeon(), dunS: () => ({ w: dunWorld, ready: dunReady, henry, DUN_HENRY }), crouchSetS: (on) => { crouching = !!on; crouchT = on ? 1 : 0; return playerEye(); }, dunLampsS: () => dunLamps, henryCamS: () => HCAM, ucIdolS: () => ({ touched: ucTouched, tip: +ucTipT.toFixed(2), broke: ucBroke, at: ucIdolProxy ? ucIdolProxy.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)) : null }), ucIdolStrikeS: (P) => { camera.getWorldDirection(_aimD); return ucIdolStrike(P); }, ucIdolNearS: (x, y, z) => ucIdolNear(new THREE.Vector3(x, y, z), 0.1), inUndercroftS: () => inUndercroft, enterUndercroft, MOUNT_FRONT_X, MOUNT_MOUTH_Z, UC_X, UC_Y, UC_Z, bottleSloshS: () => bottleSloshN, smokeSpliffS: () => smokeSpliff(), lightAtS: (x, y, z) => lightAt(new THREE.Vector3(x, y, z), new THREE.Color()).toArray().map((v) => +v.toFixed(3)), HG, SNORK_X, SNORK_Z, snorkS: () => ({ met: snorkMet, want: snorkWant, up: +snorkUp.toFixed(2) }), waterPlaneOf, drinkWaterS: () => drinkWater(), farmVoxTrackedS: () => farmVoxTracked, kingFlipStartS: (u) => kingFlipStart(u), kingS: () => ({ cut: kingCut ? +kingCut.t.toFixed(2) : -1, down: kingDown, mode: KING.mode, hp: KING.u ? KING.u.st.hp : -1, alive: KING.u ? KING.u.st.alive : null, atk: KING.u ? KING.u.st.atk : null, swing: KING.u ? KING.u.st.swing : null }), KING_TRIGGER, KING_PILLARS, setKingDown: (v) => { kingDown = !!v; KING.placed = false; }, devTeleportTemple, kingFlipStart, kingRunStart, kingExplode, kingBlowsS: () => KING.blows, kingLineBlockedS: (u) => kingLineBlocked(u), blowLandsS: (u) => blowLands(u), blowHeightOKS: (u) => blowHeightOK(u), camBaseS: () => camBaseY, kingFeetAtS: kingFeetAt, mutTokenS: () => mutToken,
 }));
 
 moduleDone = true;   // (the last line: see `bootRoomsAsked`)

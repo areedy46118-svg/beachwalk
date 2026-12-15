@@ -4435,3 +4435,90 @@ through six pushes). `tools/ragsit.js &n=20&secs=12` (men kicked dead at the fir
   kind killed by mace and kick on the open beach, the worst bone and the skin's span). A knocked-down man rises from the ragdoll's pose, so
   he stood stretched. Now only a bone whose parent is itself one of the ragdoll's (`jr.segs`) is held: spans 1.6-2.45 m (lying, arms out),
   Elvédor's arm still held (4.06x, `elvragdead`), suite blows/sand/pavilion/bodies-props pass.
+
+## The well man's new moves (2026-12-12, the owner: "do 1 2 4 5 for the well guy make it good. no roar")
+
+- **The pack.** `tools/well_moves.py` → `assets/well-moves.json` (gzipped, 15 clips, 147 KB): skrim's walkL/R/B → `strafeL`/`strafeR`/
+  `walkBack`; skrim's small hits → `wHitF/B/L/R` (made ADDITIVE at load, kept in `u.wFlinch`, outside `u.clips` — `mutPlay` fades
+  every action in `u.clips`, so a flinch stored there would kill the swing it lands on); skrim's big hits → `wBigF/B/L/R`; the demon's
+  zAtk/zAtkB → `wRake`/`wRakeB`; the demon's stumble (frames 9–60) → `wStumble`; the knight's kJump → `wPounce`. Laid one clip per
+  `bwTurn()` by `wellMovesClips(u, m)` (dress, after `mutInjClips`); `measureGaits` re-run for the three gaits; `u.wellMoved` gates
+  every new branch so the fight is the old one until the pack is on him. He is `natural`: reset `_nat` and `u.natDone` after
+  replacing clips or the old wind stays.
+- **Back clips must be named `…Back` / `…WalkB`** — `(WalkB|Back)$` is how a gait is known to be backwards; `back`/`backRun` were not.
+- **Contacts measured on HIS rig, not the pack's marks** (`tools/wellmoves.js`, hand furthest forward): wRake 0.60 (pack said 0.545),
+  wRakeB 0.74 (pack said 0.333 — the start of the raise; the clip is a two-handed overhead slam, so limbs [0,1]).
+- **The pounce.** kJump on his rig carried the hips 1.5 m up, over your head: the rise is scaled to 0.6 along `R.hipUp` (the hip
+  track's up is not its y in the parent's frame — scale along the measured axis). `A.air` is recomputed from the take-off fraction
+  (`WELL_POUNCE_UP/HIT`) each time it is picked, since `naturalSwings` rewrites the wind. `wellPounceTick`: the landing thuds
+  (`sfxKillThud`, trauma, `spawnPuffs` — there is no `puffSand`); a whiff past wind+strike stumbles him for `WELL_STUMBLE` 1.45 s
+  with the token released — that is the punish window.
+- **Hit reactions.** `mutBlowSide(u, from, mine)`: behind is by position; in front it is the cut's lateral `u.blow.d` (his left is
+  (cos ry, 0, −sin ry)). Light blows absorbed by poise play the side's additive flinch (`wellFlinch`, ticked in `mutAnim` before
+  the mixer). `heavyBreak` makes any heavy blow break poise → `wBig<side>` at `rk` ×5.7 heavy / ×4.0 (≈1.0 s / 0.7 s; at ×3.2 the
+  1.4 s clip ran at 2.5× and read as a twitch).
+- **He never strafed**: the fight's circle is drawn only when he does NOT want to swing, and with his aggression that is never —
+  measured, 0 strafe frames in 30 s. Now, off the end of a string within 3.2 m: half the time a step back (`walkBack`, then
+  `backSwing` 'wA3'), most of the rest a 0.75–1.3 s circle to one side with `cool` held over it. After: 300 strafe frames, 65 back,
+  in 30 s.
+- **Stills of a creature at the well**: shoot from the sea side (−X). From +X the camera is inside the dune; up close the well's
+  posts hide him — move him 10 m down the sand for the sheet and put him back.
+
+### The well man "jumped through the floor and disappeared" (2026-12-12) — not reproduced; one real gap closed
+- Probed headless (`tools/wellmoves.js`, parts `pounce`, `hunt`, `hold`): six forced pounces from every side, a 150 s live fight
+  (dev off, 107 blows light and heavy, forced pounces, steps round the well and up the bank), his hold thrown and torn loose, the
+  old hop `wLeap`. His group never went under the sand (old hop dips 8 cm: the beach-ground ease in `updateMutant` fights
+  `wellManAir`'s hop, so it rises 0.19 m not 0.68), his hips never under 0.55 m, his body never more than 0.21 m off his origin.
+- `hunt`'s first run logged 13 s of `model.visible` false with the group visible: that was `cullUnitModels` — the probe's camera was
+  not looking at him. Keep the camera on him (`b.lookAt` on his hips each frame) or every frame off-screen reads as a vanish.
+- The real gap: `cullUnitModels`' second sphere (round the drawn hips, for a body drawn off its origin) looked for a bone named
+  `…Hips`; his is `hip_016_12`, so he only ever had the origin's sphere. It now also takes the kind's `rag.Character1_Hips` name.
+- `tools/wellcrank.js` stills: a probe that freezes the loop must set the well's ancestors `visible` itself (far-culled), or the
+  shot from under the roof is all sky.
+- **Probe-queue trap:** a waiter `while pgrep -f "x.sh"` run through the Bash tool matches ITS OWN zsh command line (the loop text
+  contains "x.sh"), so two waiters naming each other deadlock for hours. Chain probes in one script instead.
+
+## 2026-12-12 — the Scourger's variety: one way of blow, not one blow
+The owner: "scourger just spams that backhand swing make him have variety in his moves".
+- **Which is "the backhand"? Measure the way, not the name.** `tools/kingsweep.js` poses each blow's clip (every layer) and follows
+  the axe's head in HIS frame through the contact: the dash's cut, the low cut (`kgCutC`, a diagonal from his left to his right,
+  classed "down" over the whole window but left-to-right at the contact itself — read the frames around the contact, not the
+  ends), the flat cut and the tail all come the same way; the overhead and the string the other; the plunge down.
+- **`kingstudy.js` now logs `picks`**: the count of each blow and the order (`*` chained). 90 s standing before: 22 of 37 blows
+  from his left to his right, two and three running (dash → its chained low cut → the low cut drawn again).
+- Three causes: every hunt ends in the dash (a backhand), chained into the low cut (another); inside the hunt's 4.4 m the stand-off
+  weighting (`stopPick` 0.6) left the low cut nearly alone in the draw — the plunge's and overhead's stand-offs are 4.8–4.9, yet
+  thrown from 3.2–4.3 they land (14 of 15); and the chain branch never set `u.st.lastSwing`, so the draw after a chain had forgotten
+  the chained blow.
+- Fix (his only): `kind.sweep` (each blow's way: B / F / D, and T for the tail, a whip behind him and no axe backhand — counted with
+  the backhands, it was never thrown at all) — a blow the same way as the last ×0.3 in the smart pick; with `kind.sweep` the chained
+  blow becomes `lastSwing`; his `stopPick` 1.0; `kgDash` chains into the plunge.
+- 90 s, before → after. Standing: 37 blows, backhands 59 % (low cut 8–10, overhead 8–9, dash 6), 29–31 took health → 31 blows,
+  plunge 10, dash 7, overhead 6, low cut 4, string 4 (backhands 35 %), 22–25 took health. Walking: 38, backhands 66 % (tail 8 —
+  three running, twice — low cut 7, dash 6, flat cut 4), 28 took health → 33, plunge 10, overhead 7, dash 5, low cut 3, tail 3, flat
+  cut 3, string 2 (backhands 33 %, all seven blows), 27 took health. Blows still 2–4 s apart by the tells, a breath every third;
+  fewer blows a minute (the plunge and overhead are longer takes). The standing drop in health is mostly the dash, which misses a
+  player standing still — 1 of 6 before as after — making up more of fewer blows. `kingfight.js` end to end: 0 errors.
+- Baseline for a change like this without stashing: a scratch tree of symlinks with `git show HEAD:main.js` in it, served by its
+  own `tools/probe.sh` on another port.
+
+**THE CRAB REPAINTED (2026-12-13, the owner, with artofmickey's store render of CRAB 001 beside it: "can we texture that first crab
+model so it looks better and have it like that in the log").** The scan's albedo in `crab.glb` is a washed-out grey-beige (the
+store renders are a red-brown shell, darker creases, pale speckles), so the crab read as bone-white in the log and pale on the
+sand. `tools/crab_retex.py --src <the original> --out assets/crab.glb` repaints it with PIL alone: the albedo's broad light
+squeezed into a narrow band (so the legs, the scan's palest, stay brown with the shell), its fine detail laid back on at ×1.9
+(the speckles), through a brown ramp (34,20,13 → 116,74,52 → 208,172,136; the game's emissive tint adds its own rust, so it is
+muted), 18 % of the scan's own hue multiplied in, creases from the normal map's tilt darkened; and the roughness map lifted to
+150 + 0.41 v (it shone like wet plastic). Maps written at 2048 (`TEX_CAP` capped them anyway). The original is kept in the
+session scratchpad (`crab/crab.glb.orig`); git has it too. 4.67 → 3.73 MB. The pack's `PACK_LOOK` tones multiply over it as
+before. Log still: `tools/elognames.js&only=crab`.
+
+## 2026-12-13 — the crab, repainted again ("it looks cheap")
+`tools/crab_retex.py` round two: the first was one flat brown ramp. Now: an orange-brown ramp (40,16,8)/(150,74,40)/(212,150,98); a slow
+darker, redder MOTTLE over half of it (the scan's broad light at S/40, ×(170,120,105)); the scan's own hue multiplied in at 15 %; the
+fine detail split: bright specks painted CREAM (230,204,160), dark pits near-black brown; creases from the normal map's blue (<238)
+darkened. Final ramp (36,20,12)/(132,84,56)/(214,172,128), mottle ×(172,138,122): the first try at (150,74,40) read red-orange.
+- **TRAP — don't undo the game's lift in the map**: `dressCrab` draws it through `reexpose(mm, 0.52)` (pow on the diffuse), so
+  pre-darkening the map by the inverse (`--lift 0.52`) looked right on paper — and came out near black, because the map is ALSO its
+  `emissiveMap` (×0.68, tint 0x3a1a0e) and the lift never touches the emissive. `--lift` stays at 1. 3.77 MB. The scan's original is in
+git and at the scratchpad's `crab/crab.glb.orig`.

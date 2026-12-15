@@ -4439,3 +4439,111 @@ go when he has full armor on make his armor a little harder to knock off too".
   from the restore of a stomped Myles, `minoApplyRestore`) lets it fall from his hand `F4R`, swaying and turning over, 0.35 m out from
   the hand, face up, `MYLES_SK_SCALE` 1.7; then the drop glow and "Take the sketch of Myles Jr." (`sfxPaperRustle`). Stepped by
   `minoSketchFall` from `minoSwordsStep`. Not saved: on a load it is laid again unless `mylesItem` is in the pack.
+
+## 2026-12-12 — "add the castle props where are they": they are there in a test game; more singles in the first castle
+The owner's still (a long street with lanterns strung over it, farmers coming) had no props, after a checkpoint load. Not reproduced
+headless, every way tried: `tools/cpcheckload.js&cp=fortIn|c13In` (a save made as the save point makes it, the page reloaded into it as
+a checkpoint, dev off) — the first castle 24-27 props built and shown ~16 s in, 17 of them within 40 m ahead of its spawn (`&shot=1`
+lists them; its still came out black — read the list, not the still); Castle XIII 70-73, shown. `tools/cpfight.js` (the first castle's
+fight, 90 s): 3 of 24 broken. Saves carry no broken props (`P.dead` is never saved). The Jolt props wait for the whole castle mesh
+(`JPH.site` is set only once every slab is in), so the paced slabs (dee964a) cannot drop them through the floor.
+- **The first castle is sparse by its own rules** (`tools/cpavoid.js`, `cpMap&site=fort`): 630 wall-strip spots, ~430-490 refused by
+  `avoid`; of the open court's cells the gate takes 495, the farmers' doors 334, the back door 105, the rest (the door wood within
+  1.5 m at 0.3-2.3 m, `cpFeatNear`, and the braziers) 426. `tools/cpdoorwood.js`: the "door" materials (acmat_14/16) are also every
+  window frame and shutter — 133k of 160k vertices at 1.5-2.5 m over the cobbles. Narrowing that test to the wood at the cobbles
+  (FORT_FLOOR + 0.05..0.85) was tried and REFUSED MORE (avoid 489, 19 props): put back.
+- **Singles** `singles` 36 (was 12), `singleGap` 2.2 (was 3.0, new on the def, `cpBuildSteps`): on a checkpoint load 24 → 27 props.
+- `[cprops] features of fort` is 636 walked in, 1283-1330 by `loadFort` + `placeInFort`: the same door mats, more of the castle in
+  the world when the set is built. Neither changes the count much.
+
+## 2026-12-13 — the guns on the strong knight's plate
+
+The owner: "the gun shouldnt hurt the strong knight as much when his armors on", "both guns". Both guns come through `stkArmorTake`
+like a blade (`gunRound` set around their `hurtMutant`), and the plate let the same third (`STK_PLATE_K`) of every hit through and
+wore at x0.6 for a gun. A .44 round is `MAG_DMG` 16 and a close sawn-off charge ~38 against a katana heavy's 3, so a plated .44 took
+5.3 of him and one close charge took ANY piece off (wear ~23 against pieces of 8-21), after which the next charge went into flesh at
+x1.6 — 61. Now `STK_PLATE_GUN_K` 0.12 through a standing piece for a gun and `STK_PLATE_GUN_WEAR` 0.3 off it. Bare flesh unchanged.
+`probes.js stkGun` (through `__bw.gunHitS`, the game's own gun door):
+
+| | before | now |
+|---|---|---|
+| .44 on plate, health lost | 5.3 | 1.92 |
+| close charge on plate | 12.5 | 4.56 |
+| .44s to take the cuirass (21) / helm (12) | 3 / 2 | 5 / 3 |
+| close charges to take the cuirass / a 10-hp piece | 1 / 1 | 2 / 1 |
+| .44 / charge on bare flesh | 25.6 / 60.8 | 25.6 / 60.8 |
+
+(A katana heavy on plate: 0.99, unchanged. The probe's first .44 after the katana read 0 — a hit straight after another in the same
+frame is refused; not the gun.)
+
+## 2026-12-13 — the gargoyles run away less
+- The owner: "make the gargoyles run away less when fighting". The wheel between strikes (`ring`) is a spot R from YOU, so
+  walking at one moved its spot away as fast as you came. Now: the wheel 3.4 m / 2.6 up (was 4.6 / 3.1, `GARG_RING_R/H`), the
+  climb-off after a strike 3.8 m / 2.8 up for 0.35 s (was 5.6 / 3.4 / 0.55, `GARG_BACK_*`), and within `GARG_HOLD_D` 3 m of one
+  on you it stops wheeling and hangs where it is, down to `GARG_HOLD_H` 2 m over the floor, until its turn or you step back.
+  Strikes, turns, damage unchanged.
+- Measured (`gargFightChase`: `gargFight` with a player who walks at the nearest one hanging back, 4.5 m/s): within 2.6 m of it
+  2 % → 17 % of frames; your blows 14 → 26; the fight 104 s → 59 s; their hurts on you 3 → 3. The standing `gargFight` barely
+  moves (mean range 3.45 → 3.47 m): a player who stands still never saw them run.
+
+## 2026-12-13 — the farmers' fingers round the handle (`fistSetup` / `fistApply`)
+The owner: "make sure the farmers (knights 1-5) hold their weapons actually in their hands better in the pose and in game too".
+- **What was wrong**: the handle was seated at the palm (`farmArm`, 1.6-2.2 cm off the palm-to-handle line) but every clip left the
+  right hand's fingers as the take had them — flat and open, the handle lying along the side of the hand (`tools/elogfist.js`).
+- **The fix**: `fistSetup(model, farmTool)` once at arming (`u.fist`); `fistApply(F)` first thing in `farmCarry` each frame, and on the
+  Enemy Log's copy in `elogDress` (`S.fist`). Each finger's three joints (and the thumb's, less: `FIST_THUMB`) are turned about the
+  handle's long axis (the tool's longest bbox axis, read in the world each frame), toward the handle. WHICH WAY and HOW FAR are found
+  on the live pose, every third frame: the curl laid on each way at 0.15 steps to 1.4× `FIST_CURL` and the tip read where it lands;
+  the nearest to the handle's line that is not inside it (`hR`: half the handle + 1.2 cm skin) wins; eased 0.25 a frame; never
+  flipped mid-curl. Undo-before-apply (`rec`: if nothing wrote the bone since our turn, our turn is taken off) so it never winds on
+  when no clip writes a finger.
+- **TRAP — the sign by the second joint lies**: the first try took the way round from the middle joint's side of the handle — the
+  middle joint sits BESIDE the handle, so it could not tell; fingers bent back. And a fixed bigger curl made it worse (6.1 → 6.9 cm):
+  the finger swings round its own knuckle, not round the handle, so past the nearest point more curl carries the tip away again.
+  Measure the tip, choose the curl.
+- Measured: log close-ups (farm_ka/ol/kw/hd/kn), middle tip to the handle's line 8.4 → 3.4, 8.0 → 4.2, 7.9 → 2.9 cm, hd 4.3, kn 4.9
+  (thin sword grips: the fingers meet each other first). In game (`tools/farmhold.js&where=fort`, which now logs FIST; `&fistoff=1`
+  for the clips' own): 5.7 → 3.3 cm mean over ~14,000 frames each; the haft's hold (elevation, sideways) unchanged.
+
+## 2026-12-13 — the farmers stand flat-footed in the game (`farmFeet`)
+- "add new knights feet in game and log": `tools/farmfeet.js` measured every clip on a farmer: the standing ones lift the toes
+  15-30° off the rest stance (heel-to-ball `mSwIdle` -24..-29°, `mIdle`/`mHIdle`/`mIdleK` -40°, the bind -46..-62° — the Foot bone
+  is the ankle, high over the ball); walks, runs and swings flex -88..0 and are right. So `farmFeet` (first in each of
+  `farmCarryAll`'s loops) acts only while a man STANDS (alive, up, not swinging, < 0.35 m/s), eased (`u.ffW`, in at 4/s, out at
+  12/s): each foot turned about the ankle to its rest pitch, and his hips set so the lower ankle is at its rest height
+  (`feetRest`: bind ankle over the lowest bound vertex, scaled by foot length) + `FARM_FEET_UP` 2 cm. A clip that does not write
+  the hips is not wound on (`ffWrote`). `__farmFeetOff`.
+- `tools/farmfeetgame.js` (the street, calm 15 s + fight 25 s): standing, pitch off rest 18.8/21.7° → 0.2°; body's lowest point
+  over his floor median -1.7 → -0.4..-0.8 cm (without the 2 cm, -2.1..-2.5).
+- TRAP: a `Vector2` holding (x, z) has no `.z` — the speed read NaN, every man counted as moving and nothing happened.
+
+## 2026-12-13 — weapons fall out of dead hands, on Jolt
+"weapons can fall out of enemies hands when they die", then (a still of a sword stood on its point in the court) "the weapons should
+fall flat like the heavy objects they are use jolt". A man who carries his tool as a mesh in his fist (`farmArm`: farmers, the
+garrison, the gate's watch, the tavern's lookout — every unit with `u.farmTool`, all in `mutants`) lets go 0.12–0.42 s after he dies
+(`wpnDropTick`, beside `gunWoundTick`): `scene.attach` keeps it where it is, `u.farmTool = null` (his carry, IK and trail leave it be;
+`bones.tip` becomes his hand). Where there is Jolt — the first castle's site, a room's world (`jroomHere`: XIII, the throne room, the
+tavern …), the beach's dry sand patch (`jbsHere`/`jbsEnsure`) — it is a Jolt box of its mesh's own bounds at his scale (~2 kg whatever
+the box, friction 0.85, restitution 0.06, angular damping 0.6, swept), started clear of the floor, with the hand's speed, a little
+sideways and hardly any toss; the bodies, boards and props are in the same world. Counted in `JBS.boards` off the castle so the world
+steps. Asleep (or 8 s, or its world gone: out of the castle/room, the patch moved) the body is removed and the mesh stays as it lies.
+Elsewhere (the surf) a stick of three contact points with a tip toward flat — a stick stood on its end has no torque to topple it.
+Only for a man seen alive with it (a body laid by a load keeps his), removed with him, hidden when he is. Not takeable.
+`tools/cliffsink.js` (four at the sand wall): Jolt beach, resting, lying at 0–18°, within ~8 cm of the slope; `tools/wpndrop.js` (the
+street). `__wpnDropOff`, `__wpnJoltOff`.
+
+## 2026-12-14 — the strong knight's toss, the stomp's foot, his laugh, harder
+- **THE TOSS** (the owner: "you should see the impact like he really threw a ragdoll it skips and the body isnt seen in air or impact"):
+  painted red in the probe (`stkcine.js &red=1`), he was in frame the whole flight but went in among the heap's own men — same model,
+  same dark — for 0.2 s of scene time; then on the strike he was put on the slope, draped and broken in ONE frame and the lens jumped
+  44° -> 30°. Now: a high lob (9.5 m/s, `T` ≥ 0.72 s, aimed at 0.84 of the heap's height) that clears the heap's skin and goes over its
+  shoulder against the wall; the hit where its outer men are (`stkPileR` × 1.1, not 0.98); the throw's lens side-on and low (1.15 m,
+  side candidates first); a warm pooled lamp riding him (`stkVic.lamp`, `lpAlways`), fading out after he lies; on the strike the pose
+  he hit in is kept and crumpled into the drape over 0.24 s with a 0.16 m rebound off the men (`stkVicLand`) after the held frame;
+  the fov in with the lens's own ease (`V.punch`, 4.5/s). Flight 11.09 -> 11.87 (was 11.10 -> 11.31).
+- **THE STOMP'S FOOT** ("the strong knights foot was spinning"): `stkLegIK` aims thigh and calf by the shortest arc, leaving the calf's
+  roll free; the foot rode it. The foot's world turn from before the IK is put back after it (`_lgQ0`, slerped by `k`).
+- **HIS LAUGH AFTER "SQUISHY"**: `c_laugh2` (bank `stkCutLaugh`), said by `stkCutVoxTick` once the stomp's line has run out (its sample's
+  duration + 0.15 s).
+- **HARDER** (the owner): `knStrong` hp 150 -> 190; every `STK_PIECES` hp ×1.35 (cuirass 21 -> 28); `STK_BARE_K` 1.6 -> 1.3.
+  Also Umbra 115 -> 150 and Dante 92 -> 120 ("make umbra and dante more health too").

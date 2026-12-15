@@ -1506,3 +1506,15 @@ and the E proxy are gone. Now:
 - **Restores** (`sewLampPose`) put it in the old poses and let the body settle 3 s silently, then the ropes 3 s, all asleep.
 - Probe: `tools/sewlampfall.js` (`&falls=N` rest spots, `&shots=0`): the fall, Q kicks from your eyes and from across, along the
   walk, both restores, the cost. `playDrain` kicks with Q from beside it now.
+
+## 2026-12-14 — the bone mace door without a hitch
+- The owner: "make sure it doesnt lag when you open the bone mace door". Measured (`tools/lairlag.js`: in the sewer, door2 shut, the key,
+  dev off — the frames standing at it, the unlock, the swing, the walk down the passage, the threshold's scare): three costs.
+  - `lair dress` was ONE warm step of 230 ms, run just after the black lifts on a sewer checkpoint. A generator now (`lairDress`), a
+    section a warm step (`yield` between heap, nest, bones, dead, grime, walls, gouges, poster, flies, bake): worst 10–16 ms.
+    `__bw.runWarm(pre)` loops until no step of that name is left (a generator queues its next slice as it runs).
+  - THE RAT was the threshold's 33–74 ms: `makeLairRat()` built it, and its fur (vertex colours + flat + map) and whiskers (LineSegments)
+    compiled, on the very frame it jumped. Built now while the door swings (`sewP.ratReady`, hidden on `LAIR_RAT_PATH[0]`), with the
+    room's programs sent to the driver (`warmCompileOwn([sewWorld], …)` at `sewDoor2Swing` > 0.15): the scare frame 5 ms.
+  - `lairlag.js` lists the programs a stage compiled and the meshes that use them (`new programs used by`) — a hidden mesh's first draw
+    is what to look for; a `who.push` inside a hand-patched traverse is easy to put outside its `if`.

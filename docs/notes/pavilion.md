@@ -677,3 +677,20 @@ clamp — test with the gate kinds, `gateFarmer0`.) PROBE TRAP: near the gate th
 - After: gate open, 4 of 4 starts in at the door and up the stair; gate shut, stopped at the gate as before. In the suite as `pav-in`.
 - LESSON: a room's Jolt mesh made for bodies is ALSO a wall for any Jolt character walking near it. When a new place goes on Jolt, ask
   which character steps run there (`jcharBeachOn`, `jcharMoveCore`) and switch them off where the place has its own walk.
+
+## Henry on the bunker's monitor (2026-12-13)
+
+The owner, a still of the bunker console: "show henry sitting in his cell on camera right here then add a little camera in the
+cell. make it top corner of the cell like a surveillance cam". `HCAM` / `updateHenryCam` (called after `updateBunkers`):
+- The handled armoured set is `TvArmored2..10_TvScreens_0` (ten frames of the room's loop). All ten hidden, one clone of the
+  largest frame's geometry (`henryCamScreen`) in its place with a ShaderMaterial that remaps the screen's UV rect (the uv
+  attribute's bounds) to 0-1 and draws a 192×144 nearest render target as a night camera: luma lifted `1 - exp(-L*22)` (the cell
+  is lit to stand in — the raw frame is 0-0.04), grain, scan lines, a dark edge, a rolling bar, REC blinking.
+- The camera: `henryCamModel()` (procedural box body, hood, lens, red LED, arm, wall plate) at room-local (0.48, 1.47, -3.07) —
+  the cell's corner by the bars, ceiling 1.67, side wall z -3.25 (`tools/dunbox.js`) — turned onto Henry; the feed camera a
+  PerspectiveCamera fov 34 just in front of its lens.
+- Ten frames a second, only in the bunker within 9 m of the set. The dungeon is loaded when you go down (`loadDungeon()`),
+  `dunWorld.visible` flipped on for the render and back. The cell's two lamps borrow lightPool slots 0-1 for the render (every
+  slot's position/colour/intensity/distance/decay saved and restored; the rest zeroed): no light enters or leaves, nothing
+  recompiles. The fog is thinned for it and put back. Henry's sat breath is driven from here (`updateHenry` runs only `inDun`).
+- `__hcamOff` hides it; `__bw.henryCamS()`; `tools/henrycam.js&stage=cam` (`&clean=1&dd=2.2&dy=-0.25&w=1280` for a clean still).

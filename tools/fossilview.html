@@ -16,7 +16,10 @@ const shot = (name) => { R.render(S, C); const d = R.domElement.toDataURL('image
   for (let i = 0; i < n; i++) console.log('[PBIMG]', name, i + '/' + n, d.slice(i * 8000, (i + 1) * 8000)); };
 try {
   const t0 = performance.now();
-  const g = await new GLTFLoader().loadAsync('../assets/fossil-shell.glb');
+  // (the file is stored gzipped, as the game reads it: `bwGunzip` — inflated here the same way, 2026-12-13)
+  let fb = await (await fetch('../assets/fossil-shell.glb')).arrayBuffer();
+  if (new Uint8Array(fb)[0] === 0x1f) fb = await new Response(new Blob([fb]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const g = await new GLTFLoader().parseAsync(fb, '');
   log('loaded ms', Math.round(performance.now() - t0));
   const root = g.scene; S.add(root); root.updateMatrixWorld(true);
   // every vertex in world space: the box, the centroid, and the principal axes

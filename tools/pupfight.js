@@ -75,8 +75,16 @@ log('alive, distances to you:', ds.join(' '), '| bearings round you (deg):', U.f
   for (let i = 0; i < 150; i++) { w.__adv(1); for (const u of live) if (u.cpAir) { n++; const c = u.cpAir.C; if (!b.celFloorAtS(c.x, c.z, Y + 0.35)) out++; } if (i === 20) snap('walls_thrown', -2.0, 1.7, -1.4, 0.8, 0.8, 0.8, 80, 1.7); }
   log('thrown at the walls: body-frames', n, '| off the floor', out); for (const u of live) u.st.hp = 5; }
 // all of them
-for (let k = 0; k < 9; k++) { for (const u of U) if (u.st.alive) b.hurtMutant(u, 1, 0.9); for (let i = 0; i < 6; i++) w.__adv(1); }
-for (let i = 0; i < 60 * 5; i++) { stand(-0.8, -0.2, 1, 1); w.__adv(1); }
+if (new URLSearchParams(location.search).get('old') === '1') w.__cpGibJoltOff = true;
+/* (2026-12-14: every piece's move each frame against the cellar's walls — `cpWallHit` at the piece's own height, not strict — a crossing
+ * is a piece through a wall; and how far out past the walls' line any piece ever got) */
+const WS = b.cpWallS(), prevG = new Map(); let cross = 0, gframes = 0;
+const watchG = () => { for (const G of b.cpPiecesS()) { const p = G.m.position, q = prevG.get(G); if (q) { gframes++; if ((Math.abs(p.x - q.x) + Math.abs(p.z - q.z)) > 1e-4 && WS.cpWallHit(q.x, q.z, p.x, p.z, p.y, 0.0, Math.max(Y + 0.05, p.y - 0.05), false)) cross++; } prevG.set(G, p.clone()); } };
+for (let k = 0; k < 9; k++) { for (const u of U) if (u.st.alive) b.hurtMutant(u, 1, 0.9); for (let i = 0; i < 6; i++) { w.__adv(1); watchG(); } }
+for (let i = 0; i < 60 * 5; i++) { stand(-0.8, -0.2, 1, 1); w.__adv(1); watchG(); }
+// and every piece kicked hard at the walls, every way
+{ const P = b.cpPiecesS(); P.forEach((G, i) => { const a = i * 2.1; b.cpKickS ? b.cpKickS(G, Math.cos(a) * 7, Math.sin(a) * 7, 2.5) : 0; }); for (let i = 0; i < 60 * 4; i++) { w.__adv(1); watchG(); } }
+log('pieces moving: frames', gframes, '| through a wall', cross, '| jolt', JSON.stringify(b.cpGibJoltS ? b.cpGibJoltS() : null));
 snap('after', -2.0, 1.7, -1.4, 0.8, 0.3, 0.8, 75, 1.7);
 { const P = b.cpPiecesS(); let off = 0, far = []; for (const G of P) { const p = G.m.position; if (b.celFloorAtS(p.x, p.z, p.y + 0.2)) continue; off++;
     let best = 9; for (let r = 0.05; r <= 0.6 && best > 8; r += 0.05) for (let a = 0; a < 6.28; a += 0.4) if (b.celFloorAtS(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 0.2)) { best = r; break; }

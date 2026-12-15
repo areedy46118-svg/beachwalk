@@ -214,9 +214,148 @@
   #overlay.starting .start { opacity: 0; pointer-events: none; }
   #overlay .start.loading { opacity: 0.8; cursor: default; pointer-events: none; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 18px rgba(0, 0, 0, 0.9); }   /* (START GAME's own size and spacing — 2026-11-21, the owner: "make the loading text the same size as start game"; it had been made bigger, clamp(3.4rem, 7vw, 6.2rem) at 0.22em) */
   #overlay .start { transition: opacity 1.2s ease; }
+  /* SANDBOX MODE under START GAME, a little smaller (2026-12-13, the owner) — the two stacked */
+  #overlay { flex-direction: column; }
+  /* (and smaller, in the bottom right corner — 2026-12-13, the owner: "put sandbox mode smaller and at the bottom right") */
+  #overlay .sandbox { position: absolute; right: 2.4vw; bottom: 3vh; z-index: 1; font: inherit; font-size: clamp(0.95rem, 1.35vw, 1.3rem); font-weight: 500; letter-spacing: 0.3em; text-indent: 0.3em;
+    text-transform: uppercase; color: #e8e8e8; background: none; border: none; padding: 0.4rem 0.6rem; cursor: pointer; opacity: 0.8;
+    transition: opacity 1.2s ease, text-shadow 0.2s ease; }
+  #overlay.room .sandbox { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 18px rgba(0, 0, 0, 0.9); }
+  #overlay .sandbox:hover, #overlay .sandbox:focus-visible { opacity: 1; text-shadow: 0 0 12px rgba(255,255,255,0.45); outline: none; }
+  #overlay .sandbox[hidden] { display: none; }
+  #overlay.starting .sandbox { opacity: 0; pointer-events: none; }
+  /* ---- SANDBOX MODE'S MENU, DRAWN (2026-12-13, the owner: "GIVE SANDBOX MODE ITS OWN DRAWN STYLE LIKE WE HAVE FOR IN GAME MENUS") --
+     The pack's and the shop's own hand: every frame, rule, loop and button is one of the owner's marker strokes (`assets/hud/pk-*`,
+     white alpha masks inked here in `--c`), on the night's dark — a cool wash from the moon's corner, the edges falling to black,
+     the film grain jumping over it. Each thing in its own drawn box (the six boxes in turn, as the pack's grid); one you start
+     with is CIRCLED, as the pack circles its selection, and its name inked white; the one you are reading is lit from inside.
+     The pane: the picture in the big drawn box, the name underlined by hand, the words ruled above and below. */
+  #sandbox {
+    --moon: rgba(214, 224, 240, 0.62);
+    position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    color: #eef2f8; user-select: none;
+    background:
+      radial-gradient(ellipse 70% 60% at 24% 12%, rgba(70, 92, 130, 0.30), rgba(70, 92, 130, 0) 70%),
+      radial-gradient(ellipse 120% 95% at 50% 46%, rgba(2, 3, 6, 0.80) 38%, rgba(0, 0, 0, 0.96) 100%);
+  }
+  #sandbox::after {
+    content: ''; position: absolute; inset: -60px; pointer-events: none; z-index: 0; opacity: 0.075;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.6 -0.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: pkgrain 0.9s steps(1) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) { #sandbox::after { animation: none; } }
+  #sandbox[hidden] { display: none; }
+  body:has(#sandbox:not([hidden])) #overlay .start, body:has(#sandbox:not([hidden])) #overlay .sandbox { opacity: 0 !important; pointer-events: none; }   /* (the title's words showed through the menu)
+  /* (TO ANY SCREEN — 2026-12-13, the owner's Safari: the card ran off the top and the bottom, its title and buttons gone. A column
+     flex box with only a max-height does not shrink its middle in Safari: the card has a HEIGHT now, the list scrolls inside it,
+     and every size is the screen's — `--sbx`, the tile's box, from the smaller of the width and the height.) */
+  #sandbox { --sbx: clamp(52px, min(6.6vw, 9.5vh), 92px); }
+  #sandbox .sb-card { position: relative; z-index: 1; box-sizing: border-box; width: min(94vw, 1180px); height: min(94vh, 940px); display: flex; flex-direction: column;
+    padding: clamp(0.7rem, 2.2vh, 1.5rem) clamp(0.8rem, 2vw, 1.6rem) clamp(0.6rem, 1.8vh, 1.3rem); }
+  /* the drawn strokes: one rule over the menu, one under it, the line beside the pane, the headings' and the name's underlines */
+  #sandbox .sb-card::before, #sandbox .sb-card::after, #sandbox .sb-body::after, #sandbox .sb-group h3::after,
+  #sandbox .sb-desc h4::after, #sandbox .sb-desc p::before, #sandbox .sb-desc p::after, #sandbox h2::after {
+    content: ''; position: absolute; pointer-events: none; background: var(--moon);
+    -webkit-mask: url(assets/hud/pk-rule1.png) center / 100% 100% no-repeat; mask: url(assets/hud/pk-rule1.png) center / 100% 100% no-repeat;
+  }
+  #sandbox .sb-card::before { left: -4px; right: -4px; top: 0; height: 10px; }
+  #sandbox .sb-card::after { left: -4px; right: -4px; bottom: 0; height: 10px; -webkit-mask-image: url(assets/hud/pk-rule2.png); mask-image: url(assets/hud/pk-rule2.png); }
+  #sandbox h2 { position: relative; flex: none; align-self: center; margin: 0.2rem 0 clamp(0.5rem, 1.8vh, 1.1rem); padding-bottom: 0.25rem; font-size: clamp(1rem, min(2.2vw, 3.6vh), 1.85rem); font-weight: 400;
+    letter-spacing: 0.32em; text-indent: 0.32em; text-transform: uppercase; text-align: center; color: #f2f5fa; text-shadow: 0 0 14px rgba(160, 185, 230, 0.35); }
+  #sandbox h2::after { left: 6%; right: 6%; bottom: -4px; height: 8px; -webkit-mask-image: url(assets/hud/pk-short1.png); mask-image: url(assets/hud/pk-short1.png); }
+  #sandbox .sb-body { position: relative; display: flex; gap: clamp(1rem, 2.6vw, 2.2rem); min-height: 0; flex: 1 1 0; overflow: hidden; }
+  #sandbox .sb-body::after { right: var(--sbpane); top: 0; bottom: 0; width: 10px; margin-right: 1.1rem; transform: translateX(50%); opacity: 0.75;
+    -webkit-mask-image: url(assets/hud/pk-vrule.png); mask-image: url(assets/hud/pk-vrule.png); }
+  #sandbox .sb-groups { overflow-y: auto; flex: 1 1 0; min-height: 0; height: 100%; box-sizing: border-box; padding: 12px 12px 0.6rem; margin: 0 -12px; scrollbar-width: thin; scrollbar-color: rgba(214, 224, 240, 0.5) transparent; }
+  #sandbox .sb-group { margin-bottom: 1.2rem; }
+  #sandbox .sb-group h3 { position: relative; display: inline-block; margin: 0 0 0.75rem; padding-bottom: 0.15rem; font-size: clamp(0.85rem, min(1.4vw, 2.3vh), 1.2rem); font-weight: 400;
+    letter-spacing: 0.34em; text-transform: uppercase; color: #f2f5fa; text-shadow: 0 0 12px rgba(160, 185, 230, 0.3); }
+  #sandbox .sb-group h3::after { left: -2px; right: -10px; bottom: -3px; height: 7px; opacity: 0.85; -webkit-mask-image: url(assets/hud/pk-short2.png); mask-image: url(assets/hud/pk-short2.png); }
+  #sandbox .sb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sbx) + 18px), 1fr)); gap: calc(var(--sbx) * 0.18) calc(var(--sbx) * 0.16); }
+  #sandbox .sb-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 0; cursor: pointer; text-align: center;
+    font-size: clamp(0.62rem, calc(var(--sbx) * 0.15), 0.86rem); line-height: 1.1; letter-spacing: 0.04em; color: rgba(226, 234, 248, 0.74); }
+  /* the picture in its drawn box */
+  #sandbox .sb-tile .sb-box { --c: var(--moon); --ink: url(assets/hud/pk-slot1.png); position: relative; width: var(--sbx); height: var(--sbx); flex: none;
+    background: radial-gradient(circle at 50% 40%, rgba(30, 40, 60, 0.55), rgba(4, 6, 10, 0.86) 76%) center / calc(100% - 10px) calc(100% - 10px) no-repeat; }
+  #sandbox .sb-tile .sb-box::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; background: var(--c); transition: background 0.12s ease;
+    -webkit-mask: var(--ink) center / 100% 100% no-repeat; mask: var(--ink) center / 100% 100% no-repeat; }
+  #sandbox .sb-tile:nth-child(6n+2) .sb-box { --ink: url(assets/hud/pk-slot2.png); }
+  #sandbox .sb-tile:nth-child(6n+3) .sb-box { --ink: url(assets/hud/pk-slot3.png); }
+  #sandbox .sb-tile:nth-child(6n+4) .sb-box { --ink: url(assets/hud/pk-slot4.png); }
+  #sandbox .sb-tile:nth-child(6n+5) .sb-box { --ink: url(assets/hud/pk-slot5.png); }
+  #sandbox .sb-tile:nth-child(6n)   .sb-box { --ink: url(assets/hud/pk-slot6.png); }
+  #sandbox .sb-tile img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; image-rendering: pixelated; filter: brightness(0.82) saturate(0.85); transition: filter 0.12s ease; }
+  #sandbox .sb-tile:hover { color: #ffffff; }
+  #sandbox .sb-tile:hover .sb-box { --c: rgba(240, 245, 255, 0.88); }
+  #sandbox .sb-tile:hover img { filter: brightness(1); }
+  /* the one being read: lit from inside, as the pack's held torch */
+  #sandbox .sb-tile.look .sb-box { --c: #ffffff;
+    background: radial-gradient(circle at 50% 38%, rgba(120, 142, 186, 0.38), rgba(30, 38, 58, 0.5) 46%, rgba(4, 6, 10, 0.88) 78%) center / calc(100% - 10px) calc(100% - 10px) no-repeat; }
+  #sandbox .sb-tile.look img { filter: brightness(1.08); }
+  /* one you start with: CIRCLED, the loop run round its box with the ends overlapping, and its name inked white */
+  #sandbox .sb-tile.sel { color: #ffffff; text-shadow: 0 0 10px rgba(190, 210, 255, 0.55); }
+  #sandbox .sb-tile.sel .sb-box { --c: #ffffff; }
+  #sandbox .sb-tile.sel img { filter: brightness(1.1); }
+  #sandbox .sb-tile.sel .sb-box::before { content: ''; position: absolute; inset: -11px; pointer-events: none; z-index: 3; background: #ffffff; opacity: 0.92;
+    -webkit-mask: url(assets/hud/pk-sel.png) center / 100% 100% no-repeat; mask: url(assets/hud/pk-sel.png) center / 100% 100% no-repeat; animation: pkcircle 0.22s ease-out; }
+  #sandbox .sb-tile .tick { display: none; }
+  /* the pane */
+  #sandbox { --sbpane: clamp(180px, 26vw, 300px); }
+  #sandbox .sb-desc { position: relative; width: var(--sbpane); flex: none; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 0.2rem; }
+  #sandbox .sb-desc .sb-dimg { position: relative; flex: none; width: clamp(90px, min(16vw, 24vh), 190px); aspect-ratio: 1; height: auto; background: radial-gradient(circle at 50% 40%, rgba(26, 34, 52, 0.7), #000 78%); }
+  #sandbox .sb-desc .sb-dimg::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--moon);
+    -webkit-mask: url(assets/hud/pk-big.png) center / 100% 100% no-repeat; mask: url(assets/hud/pk-big.png) center / 100% 100% no-repeat; }
+  #sandbox .sb-desc .sb-dimg img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; image-rendering: pixelated; }
+  #sandbox .sb-desc h4 { position: relative; margin: clamp(0.5rem, 1.6vh, 1rem) 0 clamp(0.5rem, 1.4vh, 0.9rem); padding-bottom: 0.15rem; font-size: clamp(1rem, min(1.9vw, 3vh), 1.45rem); font-weight: 400; letter-spacing: 0.12em; color: #f4f6fa; text-shadow: 0 0 12px rgba(160, 185, 230, 0.3); }
+  #sandbox .sb-desc h4::after { left: -2px; right: 12%; bottom: -3px; height: 7px; -webkit-mask-image: url(assets/hud/pk-short1.png); mask-image: url(assets/hud/pk-short1.png); }
+  #sandbox .sb-desc p { position: relative; margin: 0; padding: 0.6rem 0.2rem; font-size: clamp(0.8rem, min(1.35vw, 2.2vh), 1.06rem); line-height: 1.38; color: rgba(226, 234, 248, 0.86); }
+  #sandbox .sb-desc p::before { left: 0; right: 0; top: -3px; height: 7px; opacity: 0.8; -webkit-mask-image: url(assets/hud/pk-short2.png); mask-image: url(assets/hud/pk-short2.png); }
+  #sandbox .sb-desc p::after { left: 0; right: 0; bottom: -3px; height: 7px; opacity: 0.8; -webkit-mask-image: url(assets/hud/pk-short1.png); mask-image: url(assets/hud/pk-short1.png); }
+  #sandbox .sb-desc p:empty { display: none; }
+  @media (max-width: 700px) {
+    #sandbox .sb-body { flex-direction: column; }
+    #sandbox .sb-body::after { display: none; }
+    #sandbox .sb-desc { width: 100%; flex: 0 0 auto; max-height: 34%; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 1rem; text-align: left; }
+    #sandbox .sb-desc .sb-dimg { width: clamp(70px, 14vh, 120px); }
+  }
+  #sandbox .sb-desc .sb-dstate { margin-top: auto; padding-top: 0.9rem; font-size: 0.98rem; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(214, 224, 240, 0.6); font-style: italic; }
+  #sandbox .sb-note { color: rgba(214, 224, 240, 0.72); letter-spacing: 0.08em; }
+  /* the buttons: each in a drawn box (the pack's verbs), white ink and lit inside on a hover */
+  #sandbox .sb-opts { flex: none; display: flex; justify-content: center; gap: clamp(0.5rem, 1.6vw, 1.3rem); margin-top: clamp(0.4rem, 1.4vh, 1rem); padding-bottom: 0.5rem; flex-wrap: wrap; }
+  #sandbox .sb-note { flex: none; }
+  /* a picked gun's ammo under its words (2026-12-13): "Spare rounds 6", a slider 0-30 in the menu's moonlight */
+  #sandbox .sb-ammo { flex: none; width: 100%; margin-top: clamp(0.5rem, 1.6vh, 1rem); display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+  #sandbox .sb-ammo[hidden] { display: none; }
+  #sandbox .sb-ammo label { display: flex; gap: 0.6rem; align-items: baseline; font-size: clamp(0.85rem, min(1.4vw, 2.3vh), 1.1rem); letter-spacing: 0.14em; color: rgba(226, 234, 248, 0.86); }
+  #sandbox .sb-ammo b { min-width: 2ch; font-weight: 400; color: #ffffff; font-size: 1.25em; text-shadow: 0 0 10px rgba(190, 210, 255, 0.6); }
+  #sandbox .sb-ammo input { width: 82%; accent-color: rgba(214, 224, 240, 0.9); cursor: pointer; }
+  /* the question before the list (2026-12-13): the menu's own drawn card, small, the list hidden behind it until Yes */
+  #sandbox .sb-ask { display: none; width: min(90vw, 640px); height: auto; padding: clamp(1.4rem, 4vh, 2.4rem) clamp(1rem, 3vw, 2.2rem) clamp(1rem, 3vh, 1.8rem); }
+  #sandbox.asking .sb-ask { display: flex; }
+  #sandbox.asking .sb-main { display: none; }
+  #sandbox .sb-askq { margin: 0 0 clamp(0.8rem, 2.6vh, 1.6rem); text-align: center; font-size: clamp(1rem, min(1.7vw, 2.8vh), 1.35rem); line-height: 1.6; letter-spacing: 0.08em; color: #eef2f8; text-shadow: 0 0 12px rgba(160, 185, 230, 0.3); }
+  #sandbox .sb-opts button { --c: rgba(214, 224, 240, 0.72); --ink: url(assets/hud/pk-btn1.png); position: relative; font: inherit; font-size: 1.12rem; letter-spacing: 0.26em; text-indent: 0.26em;
+    text-transform: uppercase; color: #eef2f8; background: transparent; border: 0; padding: clamp(0.4rem, 1.2vh, 0.6rem) clamp(0.8rem, 2vw, 1.5rem); font-size: clamp(0.8rem, min(1.4vw, 2.2vh), 1.12rem); cursor: pointer; transition: color 0.1s ease, text-shadow 0.1s ease; }
+  #sandbox .sb-opts button:nth-child(2) { --ink: url(assets/hud/pk-btn2.png); }
+  #sandbox .sb-opts button:nth-child(3) { --ink: url(assets/hud/pk-leave.png); --c: #ffffff; }
+  #sandbox .sb-opts button:nth-child(4) { --ink: url(assets/hud/pk-btn3.png); }
+  #sandbox .sb-opts button::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--c); transition: background 0.1s ease;
+    -webkit-mask: var(--ink) center / 100% 100% no-repeat; mask: var(--ink) center / 100% 100% no-repeat; }
+  #sandbox .sb-opts button::before { content: ''; position: absolute; inset: 5px; pointer-events: none; opacity: 0; transition: opacity 0.12s ease;
+    background: radial-gradient(ellipse at 50% 50%, rgba(170, 195, 240, 0.22), rgba(170, 195, 240, 0) 75%); }
+  #sandbox .sb-opts button:hover { --c: #ffffff; color: #ffffff; text-shadow: 0 0 10px rgba(190, 210, 255, 0.7); }
+  #sandbox .sb-opts button:hover::before { opacity: 1; }
+  #sandbox .sb-opts button:disabled { opacity: 0.4; cursor: default; }
+  #sandbox .sb-opts button:disabled:hover { --c: rgba(214, 224, 240, 0.72); text-shadow: none; }
+  #sandbox .sb-opts button:disabled:hover::before { opacity: 0; }
 
   /* black intro card — the opening line fades in over it, then it lifts */
   /* the hatch's cut: driven per frame from main.js, no transition of its own */
+  /* "ENTER TO SKIP", small, bottom right, fading in a little way into a cutscene that Enter skips (2026-12-13, the owner) */
+  #skiphint { position: fixed; right: 2vw; bottom: 2.2vh; z-index: 60; pointer-events: none; color: #f2efe8; font-size: clamp(10px, 0.8vw, 13px);
+    letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 1px 2px #000, 0 0 8px rgba(0,0,0,0.85); opacity: 0; transition: opacity 0.45s ease; }
+  #skiphint.on { opacity: 0.6; transition: opacity 2.2s ease-in; }   /* (slower and smaller — 2026-12-13, the owner: "SHOULD FADE IN … MAKE IT SMALLER") */
+  #skiphint.cut { transition: none; }   /* (a new scene: gone at once, to fade in again) */
   #blackout { position: fixed; inset: 0; z-index: 11; background: #000; opacity: 0; pointer-events: none; }
   /* the sketchbook (`skStart`, 2026-11-23): the bedroom again over the game, then the owner's photograph of his book, a pen, a name */
   #sk-room { position: fixed; inset: 0; z-index: 9;   /* (UNDER the book's layer, #sk at 10: built after it, at the same 10 it covered the page, the words and the pen — 2026-11-23, "its stuck like this") */ background: #000; display: none; pointer-events: none; }
@@ -697,6 +836,21 @@
   body.dialog-on #crosshair { opacity: 0 !important; }
   #crosshair.active { background: rgba(235, 244, 255, 0.9); transform: scale(1.5); }
   #crosshair.holding { background: rgba(150, 200, 255, 0.8); transform: scale(0.7); }
+  /* A GUN'S CROSSHAIR (2026-12-13, the owner, a still of a shooter's pistol mark: "make the weapons crosshair more like this
+   * look"): with the .44 or the shotgun in hand, four short ticks round an open middle and a small dot in it, thin and white
+   * with a dark edge so they read on the moonlit sand and the white wall alike. The gap (`--xg`) opens with each shot and
+   * closes again (`updateGun`), wider for the shotgun. It still fades as the sights come up (the dot's own opacity). */
+  #crosshair .xt { display: none; position: absolute; background: rgba(240, 244, 250, 0.92); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.38); }
+  body.xh-gun #crosshair { --xg: 5px; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; background: rgba(240, 244, 250, 0.95);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.38); transform: none; transition: none; }
+  body.xh-gun #crosshair .xt { display: block; }
+  body.xh-gun #crosshair.active { transform: scale(1.2); background: #fff; }   /* (something to take or use under it, as the plain dot swells) */
+  body.xh-gun #crosshair .xt-u, body.xh-gun #crosshair .xt-d { width: 2px; height: 7px; left: 0.5px; }
+  body.xh-gun #crosshair .xt-l, body.xh-gun #crosshair .xt-r { width: 7px; height: 2px; top: 0.5px; }
+  body.xh-gun #crosshair .xt-u { bottom: calc(100% + var(--xg) - 1px); }
+  body.xh-gun #crosshair .xt-d { top: calc(100% + var(--xg) - 1px); }
+  body.xh-gun #crosshair .xt-l { right: calc(100% + var(--xg) - 1px); }
+  body.xh-gun #crosshair .xt-r { left: calc(100% + var(--xg) - 1px); }
 
   /* THE TWO PROMPTS ARE ONE TYPEFACE, IN ONE BLOCK. There have always been
    * two of these — the strip one beside the stamina bar for picking a shell
@@ -953,7 +1107,7 @@
     text-transform: uppercase;
     cursor: pointer;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
-    transition: color 0.12s ease;
+    transition: color 0.12s ease, text-shadow 0.12s ease;
   }
   #dialog .choice::before {
     content: "\2014";
@@ -961,8 +1115,10 @@
     margin-left: -1.5em;
     opacity: 0.35;
   }
-  #dialog .choice:hover { color: #ffffff; }
-  #dialog .choice:hover::before { opacity: 1; }
+  /* ONE MARK (2026-12-13, the owner): no :hover of its own — the mouse moving over a choice and W/S both move `.sel` (`dialogMark`),
+     so only one line is ever lit; and the lit one GLOWS, a soft moonlit halo and its dash, so you can see which Enter will say */
+  #dialog .choice.sel { color: #ffffff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 8px rgba(200, 220, 255, 0.85), 0 0 18px rgba(170, 195, 255, 0.55); }
+  #dialog .choice.sel::before { opacity: 1; text-shadow: 0 0 8px rgba(200, 220, 255, 0.85); }
   /* the one spot of colour in the whole box: a line that has just become
      sayable because of something in your pack */
   #dialog .choice .star {
@@ -972,7 +1128,7 @@
     text-shadow: 0 0 8px rgba(255, 200, 60, 0.5);
   }
   #dialog .choice.used { color: rgba(255, 255, 255, 0.42); }
-  #dialog .choice.used:hover { color: rgba(255, 255, 255, 0.68); }
+  #dialog .choice.used.sel { color: rgba(255, 255, 255, 0.78); }
   #dialog .hint {
     margin-top: 0.7em;
     font-size: 0.62em;
@@ -2675,7 +2831,7 @@
   <div id="hurt"></div>
   <div id="hurt-blood"></div>
   <div id="death"></div>
-  <div id="crosshair"></div>
+  <div id="crosshair"><i class="xt xt-u"></i><i class="xt xt-d"></i><i class="xt xt-l"></i><i class="xt xt-r"></i></div>
   <!-- AND IT LIVES BESIDE THE CROSSHAIR, not in the HUD strip: an ancestor
        with a `transform` contains `position: fixed`, so inside the bottom
        strip the middle prompt rendered at the bottom of the screen. -->
@@ -2930,10 +3086,33 @@
   </div>
 
   <div id="blackout"></div>
+  <div id="skiphint">Enter to skip</div>   <!-- (2026-12-13, the owner: a small "enter to skip" on the cutscenes Enter skips: `skipHintTick`) -->
   <div id="intro"><video id="intro-video" src="assets/intro-waves.mp4" muted loop playsinline preload="auto" disablepictureinpicture></video><div id="intro-title"><div class="t-stack"><div class="t-glow" aria-hidden="true"><span>B</span><span>E</span><span>A</span><span>C</span><span>H</span><span>W</span><span>A</span><span>L</span><span>K</span></div><h1><span>B</span><span>E</span><span>A</span><span>C</span><span>H</span><span>W</span><span>A</span><span>L</span><span>K</span></h1></div></div><p id="intro-text"></p></div>
 
   <div id="overlay">
     <button type="button" class="start loading">Loading 1%</button>
+    <button type="button" class="sandbox" hidden>Sandbox Mode</button>
+  </div>
+  <!-- SANDBOX MODE (2026-12-13, the owner): the same game, started holding what you pick. `sbOpen` / `sbStart` in main.js. -->
+  <div id="sandbox" hidden>
+    <!-- (asked first — 2026-12-13, the owner: "when you click sandbox mode make it say …; would you like to proceed? then have yes or no") -->
+    <div class="sb-card sb-ask" role="dialog" aria-modal="true">
+      <p class="sb-askq">Sandbox mode will reveal all in game items and let you choose which to start with; would you like to proceed?</p>
+      <div class="sb-opts">
+        <button type="button" class="sb-yes">Yes</button>
+        <button type="button" class="sb-no">No</button>
+      </div>
+    </div>
+    <div class="sb-card sb-main">
+      <h2>Choose items to start game with</h2>
+      <div class="sb-body"><div class="sb-groups"></div><div class="sb-desc"><div class="sb-dimg"></div><h4></h4><p></p><div class="sb-dstate"></div></div></div>
+      <div class="sb-opts">
+        <button type="button" class="sb-all">Pick all</button>
+        <button type="button" class="sb-none">Clear</button>
+        <button type="button" class="sb-go">Start Game</button>
+        <button type="button" class="sb-back">Back</button>
+      </div>
+    </div>
   </div>
   <div id="deathcard">
     <h1>You Died</h1>

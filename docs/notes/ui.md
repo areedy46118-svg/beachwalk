@@ -1825,3 +1825,209 @@ carries the state. Probe `phoneVm` draws both through the game's own `iosScreen`
 "make shooting the merchant have the same reaction as hitting him": a round went through him as through air. `traderShot(o, d, far)`
 tests the line against the same column the blade's test uses (`traderStrike`, 0.36 m round him, his feet to his height), up to what the
 round met first; the .44's pass 0 and each pellet of the sawn-off ask it, and he is struck once (`traderStruck`): the line, then the gun.
+
+## 2026-12-12 — every merchant (the lighthouse's too)
+The owner: "make all merchant able to kill you with the dialog like i said if you attack them". The third of him, at the lighthouse's
+door (`trader3World`, 2026-11-19), was in none of the tests: a blade (`traderStrike`), a round (`traderShot`) and a boot (the kick's
+own merchant test in `kickStrike`) each looped `[1, 2]`. Now `TRADER_PLACES` [1, 2, 3], `traderW(which)` (1 the beach's, 2 the
+castle's, 3 the lighthouse's), `traderHitOf(which)` (the lighthouse's hit group kept on `trader3World.userData.hit`), and
+`traderShown(W)` (placed and every ancestor visible — the lighthouse's man exists only once the island is in). The draw carries the
+live rig into a baked man's place for 2 and 3 alike (`traderArmAim`). Probe `tools/trader3.js` (dev off, on the island): first blow →
+his card ("Trader"), second → the gun from the rig in his place, the death card 1.62 s later.
+TRAP, mine: a blanket replace of `which === 2 ? trader2World : traderWorld` with `traderW(which)` also rewrote the inside of
+`traderW` itself — it called itself, and the first blow on any merchant threw "Maximum call stack size exceeded". Replace before
+defining the helper, or exclude its own line.
+
+## 2026-12-13 — the jar after a drain sat on the right
+
+The owner: "after i inspect then drain a horshoe it should show up center screen", his shot of the jar on the right with no pack
+beside it. An inspect from the pack sets the view off to the right of the sheet held aside (`inspectLayout` → `IV.cx`, 375 px at
+1280 wide), and `startExtraction` opens the inspect view WITHOUT `openInspect`, so the draw and the jar after it kept that offset —
+and the crab's name and description. Now `startExtraction` clears `.iname`/`.idesc` and lays out afresh (`IV` reset, `inspectLayout`),
+and `finishExtraction` lays out again once the jar's name is up. `tools/jarcentre.js` walks his steps (pack, inspect the crab, put it
+away, drain): the crab from the pack cx 375, the draw 0, the jar 0. `__bw.ivS()` reads the layout. Anything else that sets
+`inspecting = true` by hand must do the same.
+
+## 2026-12-13 — the conversation by the keys, and the Enemy Log's names
+- **Esc leaves a conversation.** The dialog keeps the pointer lock (`vcActive`), so with the lock on, Esc never reaches the page as
+  a keydown — the browser spends it on the lock. The `pointerlockchange` unlock branch ends it (`if (dialogOpen) endDialog()`,
+  then `regainLook`), beside the shop's and the pack's. Unlocked (drag-look) the `Escape` keydown already ended it.
+- **W/S and the arrows walk a mark down the answers; Enter/E says the marked one** (`dialogSel`, class `.choice.sel` drawn as
+  the hover is, in index.html). The mark wraps; a new node clears it (`showDialogNode`). With nothing marked, Enter/E do what
+  they did. Headless (`tools/dialogkeys.js`): S,S,W,↓,↓,↓ → 0,1,0,1,2,0; Enter said "Two"; Esc closed it.
+- **Probe trap:** an `evalFile` script runs in the PROBE page — `document`/`window` there are not the game's. Dispatch keys on
+  `w`, query `w.document` (both mistakes cost a run each here).
+- **The Enemy Log's names** — `tools/enemy_names.html`: every kind the log can hold (39: `tools/elog-pics/index.json`, made with
+  30 pictures by `tools/elognames.js`; the seven demons and the whale's two parasites do not build out of their rooms —
+  `elogEnsure` 'fail' — and show "no picture"), a box each, "Save to game" → POST `assets/enemy-names.json` (serve.py allows it
+  from this machine). The game reads it at boot over `ELOG_NAMES` (`elogNamesLoad`; blank/??? = unnamed, the three he named
+  before come back if blanked). A server started before serve.py allowed that file answers 403: the page then saves to
+  `tools/poses/enemy-names.json`, which the game also reads on localhost — copy it into assets/ to ship it. The page's save also
+  writes localStorage `beachwalk.elogNamesAt`, and an open game (same origin) reads the names again on that `storage` event.
+- **The names saved** (27 of 39, the owner, 2026-12-13) moved from tools/poses/ into `assets/enemy-names.json`; the poses copy
+  taken away so a stale one can never sit over the shipped file on his machine. Then "the unused models can be taken out of the
+  game too": `ELOG_GONE` (knMan, knIron — never placed since `KN_SIDES` false; the seven demons and two parasites — cut from the
+  whale long ago, their kinds still listed) are out of the log, out of the names file and the page (28 left); `knight-man.glb` and
+  `knight-iron.glb` deleted (3.9 MB, and out of the reach table that still fetched them by the castle) and their README credits
+  with them. `cry` (Skrim's crying heads) is in the game and stays.
+- **"MAKE SURE THE NAMES ARE STILL ??? UNTIL THE ENEMY IS KILLED"** — they are: the list (`elogRenderList`) and the viewer's title
+  both ask `elogFound(k)` first. Measured (`tools/elognamesread.js`, `elogS.list()`): nothing killed, 0 of 37 rows named; one
+  knStrong counted, only "Brutus". The page first listed 28 of the log's 37: `tools/elognames.js` took `MUT_KINDS` with their own
+  `glb`, which leaves out the beach's eight mutants (the shared mutant file) and the carried puppet (`epup`, made on first use). It
+  takes `elogS.roster()` now (`&only=` for a few); the page lists all 37, in the log's order (`tools/elogroster.js` compares).
+- Names (2026-12-13): the beach's eight mutants are "Mutant 1"–"Mutant 8" in roster order (pale red dark hulk spindle runt
+  crooked bloat); Skrim's crying head in the whale (`cry`) is "Mutated Tick". An older build's log row the owner pointed at
+  ("this guy isnt in the game anymore") was a cut kind — none of the 37 now in the roster has its outline. `tools/elogold.js`
+  lists the roster as it was before `ELOG_GONE` (hook `elogS.gone`), numbered, for matching a row number from an older build.
+- **Brutus in the log stands in the owner's `sIdle`** ("make brutus have his idle i made in the log", 2026-12-13). The likeness
+  was taken as soon as ANY idle-named clip existed, before `authorStkClips`' `finish` ran, so it stood in the sword pack's raw
+  `sIdle` (the maul up like a sword). Now `elogEnsure` waits (up to 25 s) for `elogStkIdle(u)` — `u.clips.sIdle`'s clip with
+  `_stkBaked`, laid on by `stkAnimsSwap` from `assets/strong-anims.json` — and `elogIdleClip` returns it for knStrong.
+  `tools/elogbrutus.js` (`&pics=1`: stills of the likeness in sIdle and in gIdle, his posed hold, which is the game's
+  `anim.idle`): snap clip sIdle, baked true, 3.80 s. Hooks `elogS.snap(k)`, `elogS.pend(k)`.
+- **The dark knight's log stand** ("give the dark knight a better pose in the log too", 2026-12-13): he stood in `sIdle`
+  (anim.idle), side-on to the box with the blade held out past his shoulder. `ELOG_IDLE` (a kind's own clip for the log) gives him
+  `sIdleD`, his guard, the blade up across him; `ELOG_FACE` turns his front to the box (+π/2 on the model's own turn — his model
+  faces −x where the others face +z). `tools/elogpose.js&k=<key>&clips=a,b&t=…` stills a likeness in the log's clip and in each
+  candidate. The silhouette sheet (`assets/elog-shadows.png`, `tools/elogshadows.sh`) was redrawn after: it had no knStrong and
+  still held knMan/knIron (originals in the session scratchpad).
+- (The owner's "this guy isnt in the game anymore" row, 2026-12-13, was the OLD sheet's `king` cell: a standing spiky humanoid
+  from a model the Demigod no longer uses. The redrawn sheet (37 kinds, none missing) shows his winged shape. Any model swap
+  needs `sh tools/elogshadows.sh` (PB_PORT of your own) or the "???" picture goes stale.)
+- **The beasts' log stands** (2026-12-13, the owner: "give the baby beast a pose of him eating in the log. then give a better
+  pose for the big catacombs beast too"): `ELOG_IDLE` crawlerBaby → `babyEat` (sat, the meat at his mouth), crawler →
+  `standIdle` (reared up, arms out, jaws open, a steady 6 s loop; `zRear` and `roar` are one-shots that would stutter on the
+  log's loop). Both were in `idle`, crouched side-on. `tools/elogpose.js` now frames by the posed (`precise`) box, as the box
+  does (`elogMount`), so upright takes are not cut off. Silhouettes redrawn (`tools/elogshadows.sh`, 37 kinds).
+
+## 2026-12-13 — the Enemy Log: the baby's leg, its startle, the Dealer's crowbar, the farmers' fists
+- **The baby holds what it eats** (`elogBabyLeg`): its log snap (`babyEat`) gets the same severed leg the game gives it (`limbsTpl.legL`),
+  held by `babyHoldLeg` through the clone's own grip bones, scaled by the clone's world scale (`legK`); `elogDress(S)` re-seats it after
+  every mixer update (viewer and snap).
+- **Startled is seen**: `babyProvoke` calls `elogKill(u)` once it screams — the log lists it from the startle; its later death does not
+  count again.
+- **The Dealer's crowbar** shows in his log pose: `ELOG_SHOW = { dealer: /crowbar/i }` sets the matching meshes visible on the clone
+  (`u.weapon` is hidden in game until he takes it up).
+- **The farmers' fists** in the log: `elogSnap` finds the clone's `farmTool` and sets `S.fist = fistSetup(root, tool)`; `elogDress`
+  applies it (castle.md, 2026-12-13).
+- (2026-12-13, later) `tools/elognames.js` drew each kind with its own mixer and never called `E.dress`, so the names page showed the
+  baby's leg lying at its feet (the owner: "hes not grabbing or biting the leg"). It now dresses after the mixer, at t 0.6 of the clip,
+  as the log's viewer does. ANY tool that poses a log snapshot itself must call `elogS.dress(S)` after its mixer update.
+
+## 2026-12-13 — the names page wrote blanks over names set in the asset
+- The names page and the game both read `tools/poses/enemy-names.json` AFTER `assets/enemy-names.json`, so the poses file wins. On a
+  server not restarted since `serve.py` learned to write the asset, the page's save lands in the poses file — and that file was
+  older than a hand edit of the asset (Mutant 1–8, Mutated Tick): the page showed them blank, and the owner's next save (adding
+  "Elvédor's Favorite") wrote the blanks back. Merged and written to BOTH files. Edit names in both, or restart the server.
+
+## 2026-12-13 — the knights' feet flat in the log
+- "make the knights feet flat on the ground then show it in the preview log": the farmers' log clip `mSwIdle` holds heel-to-ball at
+  -24/-29°, but their rest stance (the bind, `boneInverses`) has it at -46..-62° — the Foot bone is the ANKLE, high over the ball —
+  so in the clip the toes were lifted and they stood on a heel edge. `elogFeetSetup` (farm_* snapshots) reads each foot's bind
+  pitch; `elogFeetApply` (first in `elogDress`, every frame) turns the foot about the level line across it to that pitch, heading
+  kept; `elogMount` then stands the likeness on its lowest point (now 0.6–1.8 cm of sole under the box floor). The log only —
+  the game's farmers still play the clip's feet. `__elogFeetOff`; `tools/elogfeet.js` (pitch, heel/ball heights, side/front stills).
+- Do NOT assume "flat" is pitch 0 between two foot bones: measure the bind's own pitch. The first guess would have pointed the toes
+  further into the floor.
+
+## 2026-12-13 — SANDBOX MODE on the title
+- The owner: 'under "Start game" have "SANDBOX MODE" A LITTLE SMALLER … a menu that says "choose items to start game with" … all
+  rings artifacts and weapons and upgrades … make the game play exactly how it is normally you just can start with these items …
+  any changes i make to the game should be in sandbox mode as well'. So it is not a second game: the same `beginGame`, plus
+  `sbGrant` beside dev mode's grant, on a FRESH start only (`!(loadMode === 'checkpoint' && hasCheckpoint())`).
+- index.html: `#overlay` is a column now; `.sandbox` (hidden until START GAME stops loading, ~62 % of its size) and `#sandbox`
+  (the menu, z 12). main.js before `reloadInto`: `sbCatalog` (11 weapons, 7 rings, 3 artifacts, 3 upgrades — item getters, so
+  later-assigned items like the artifacts are read when the menu opens), `sbOpen`, `sbCount`, `sbNeeds`, `sbGrant`.
+- What the grant does, all the way the world would: upgrades as bought (`INV_MAX` 16 / `RING_SLOTS` 3 / `jumpUp` and
+  `TRADER_STOCK.*` 0 — a checkpoint rebuilds jumpUp FROM the stock); items by `addToInventory(it, true)` under `statHush` +
+  `sfxHush`; rings worn up to the slots (`wearRing`), the rest into the pack, `ringsFound = true` (or the ring strip stays hidden);
+  the Old Ring's `onWear` run by hand (the hush skips it); magnum 6 + 6, shotgun both barrels + 2, the trader's gun/shotgun/ring
+  sold; fighting weapons into the five-slot strip as dev mode does. Nothing in the world changes (the katana still on its stand —
+  taking it still wakes the samurai; artifacts still where they lie).
+- The pack: everything is 19 (the syringe a new game starts with, 11 weapons, 3 artifacts, 4 rings past three fingers) in 16, so
+  `sbNeeds` sets up to three artifacts IN weapons (quietly, as `flameRestoreTick` does; blades before guns) and says so; more than
+  fits otherwise refuses START. A checkpoint carries it all (pack, worn, invMax, ringSlots, artOn/flameOn/seaRelicOn, trader).
+- The picks ride in sessionStorage `beachwalk.sandbox` (a death's fresh restart hands them over again); START GAME (click or
+  Enter/Space on the title, not a skipIntro reload) clears them. Esc closes the menu; Enter does nothing while it is open.
+- `tools/sandbox.js` (`PB_Q='&title=1&nostart=1'` — `nostart` is new in probe.html: the probe page used to press START itself,
+  so `introStarted` was already true and the menu refused to open; the game is in an iframe: `w.document`, not `document`).
+- (same day, the owner: "put sandbox mode smaller and at the bottom right. HAVE THE SANDBOX MODE SHOW IMAGES OF THE ITEMS THEN WHEN
+  CLICKED IT GIVES YOU THE DESCRIPTION") The button is absolute in the overlay's bottom right, ~17 px. The menu is tiles now
+  (`.sb-tile`, `data-k` = the pick's key; `sbChosen` reads `.sel`): each the pack's own picture (`itemIcon`, falling back to the
+  item's drawn `icon` while its scan is coming; `heldFilesSoon` sends for the models and a 0.5 s timer swaps the scans in), and a
+  click picks or puts back AND shows it large in `.sb-desc` with its `desc` (the upgrades' from `UPGRADE_ROWS`). 24/24 pictured
+  at the title in 4 s headless. A still of the page's DOM (not the canvas): `sh tools/sbshot.sh <png> ['&step=title'|'&look=k']`
+  — headless Chrome + `Page.captureScreenshot` over the DevTools socket (stdlib python, no websocket package).
+
+## 2026-12-13 — "Enter to skip"
+- The owner: 'a small text in bottom right that says "enter to skip" on skippable cutscenes have it fade in a little bit into the
+  cutscene'. `#skiphint` (index.html), `skipHintTick` on its own 100 ms clock (the intro and the call hold the frame loop quiet):
+  on `SKIP_HINT_IN` 1.6 s after any of — the call at the desk (`IC.on && !IC.ended`), the intro (`introSkipOn`, new: set where its
+  Enter listener goes on, cleared on skip/finish), the boat crossing (`rowCut`, any key), the whale's farewell (`wbFareCut.cue.cut`),
+  the Demigod's descent (`KING.skipKey`) — fades in over 1.4 s to 0.72, out in 0.45 s. Not while the menu is open.
+  `tools/skiphint.js`: on at ~1.75 s into the call, stays across the call's skip (the intro is skippable too), gone on the intro's.
+  A new skippable cutscene must be added to `skipHintWant`.
+
+## 2026-12-13 — every knight body is "Knight N" in the log
+- The owner killed the pavilion gate's three watchmen and got three "???" rows (34–36) with ×1. `elogKindKey` folded only
+  `farmerN`/`gargRaidN`/`tavDrinkerN`/`tavDancerN` into `farm_<file>`; the gate's `gateFarmerN`, `tavLookout` and the Strong Knight's
+  `stkVictim` are the same five bodies under names of their own, so they were their own kinds — unnamed, listed apart, and with no
+  flat feet (the log's `elogFeetSetup` runs only for `farm_` keys). Now any kind whose `file` is one of ka/hd/ol/kn/kw is
+  `farm_<file>` (`ELOG_FARM_FILES`), and a SAVED line for one whose kind is not made yet (those three kinds are made lazily, when the
+  man is) is resolved through the farmer it is made from (`GATE_FARM.lines[i].from`, `TAV_LOOK_FROM`, farmer1), so `elogNorm` merges
+  an old save's lines. `tools/elogknights.js` (&at=gate | fort): kill with the log open, the row reads "Knight N ×1" the same tick,
+  and the likeness's feet sit at their rest pitch. A new man made of a farmer's file needs nothing more; one made of another file
+  is its own kind and needs a name in `assets/enemy-names.json`.
+- (same day, the owner: "ENTER TO SKIP SHOULD FADE IN NOT BE THERE INSTANTLY MAKE IT SMALLER TOO") The call runs straight into the
+  intro, both skippable, so the words stood on across the cut and the intro opened with them. `skipHintWant` now names the scene
+  ('call', 'intro', 'row', 'whale', 'king'); a change of name drops them at once (`.cut`, no transition) and they come up again
+  2 s into the new one over 2.2 s, to 0.6. 10–13 px (`0.8vw`). skiphint.js: the call 0 → 0.4 by 4 s, gone on Enter, the intro
+  0 → 0.6 from its start again.
+
+## 2026-12-13 — SANDBOX MODE's menu drawn
+- The owner: "GIVE SANDBOX MODE ITS OWN DRAWN STYLE LIKE WE HAVE FOR IN GAME MENUS". `#sandbox` is dressed in the shop's/pack's
+  marker set (`assets/hud/pk-*` masks inked with `--moon`/`--c`): the night wash + `pkgrain` grain, rules top and bottom, the
+  vertical rule before the pane, headings and the name underlined by hand, each picture in one of the six drawn boxes (`.sb-box`,
+  nth-child like the pack's grid), a pick CIRCLED with `pk-sel` (+`pkcircle`), the one being read lit inside, the big picture in
+  `pk-big`, the buttons in `pk-btn1/2/3` with Start Game in `pk-leave`. The title's START GAME showed through the menu: hidden
+  while it is open (`body:has(#sandbox:not([hidden]))`). Still: `sh tools/sbshot.sh <png> '&look=katana'`.
+- (same day) The log's "×N" is gone from the rows (the owner: "pointless"); the count is still kept — it is what "found" reads.
+- (same day, the owner in Safari: the sandbox card ran off the top and bottom of his screen.) A column flex box with only
+  `max-height` does not shrink its middle in Safari: `.sb-card` has `height: min(94vh, 940px)`, `.sb-body`/`.sb-groups` `flex: 1 1 0;
+  min-height: 0`, and every size is the screen's (`--sbx` the tile box from min(6.6vw, 9.5vh); `--sbpane`; fonts by min(vw, vh));
+  under 700 px wide the pane goes below the list. `SB_SIZE=1000,620 sh tools/sbshot.sh <png>` — checked 1000×620, 1600×1000,
+  760×480, 600×820.
+
+## 2026-12-13 — a gun's crosshair: four ticks round a dot
+"can you make the weapons crosshair more like this look" (a still of a shooter's pistol: four short white ticks round an open
+middle, a dot in it). The game had one crosshair, the faint 7 px dot (`#crosshair`), for everything; the guns fade it as the sights
+come up (`crossAimK`, `updateGun`). Now with the .44 or the shotgun in hand (`magHeld()`) `body.xh-gun` is set and the same element
+becomes a 3 px white dot with four 2×7 px ticks (9 at first; "make the crosshair a little smaller for guns", the same night) (`<i class="xt …">` children, hidden otherwise), a 1 px dark edge on each so they
+read on the moonlit sand and the white wall. The gap is a CSS variable (`--xg`): 5 px for the .44, 7 for the shotgun, kicked open
+by a shot (`xhKick = 1` in `magFire`/`sgFire`, eased back over ~0.2 s, +7 px at the shot). Children of the dot, so the aim fade
+(opacity) and every `display: none` the cutscenes put on it still cover the ticks; `#crosshair.active` with a gun swells it ×1.2
+(something to take under it). Melee weapons keep the plain dot. `tools/xhgun.js` reads the boxes off the page and draws a crop.
+
+## 2026-12-13 — sandbox: asked first, and the guns' ammo
+- "when you click sandbox mode make it say 'sandbox mode will reveal all in game items and let you choose which to start with; would
+  you like to proceed?' then have yes or no". `sbAsk()`: `#sandbox.asking` shows `.sb-ask` (a small `.sb-card`, the menu's own drawn
+  rules and buttons) and hides `.sb-main`; Yes → `sbOpen`, No/Escape → the title. Yes takes the focus.
+- "let you choose amount of ammo for the guns as well in sandbox up to 30 max for each". The SPARE rounds/shells in the pack, 0–30
+  (`SB_AMMO_MAX`), the gun still loaded as the trader sells it (.44 6 in, shotgun 2 in); six each by default and again each time the
+  menu opens. A slider labelled "Ammo" (the owner's word, not "spare rounds") under the words of a PICKED gun (`sbAmmoRow`, from `sbDescribe`); `sbAmmo` in sessionStorage
+  (`beachwalk.sandbox.ammo`) beside the picks, cleared with them (`sbClear`); `sbGrant` sets `magSpare`/`sgSpare` to it.
+- `tools/sandbox.js` (`PB_Q='&title=1&nostart=1'`, `&pick=some`): the question, No, Yes, the slider (shown only for a picked gun,
+  clamps at 30), started with magSpare 30 / sgSpare 17. `tools/sbshot.sh … '&step=ask'` stills the question; `'&look=magnum'` the slider.
+
+## 2026-12-13 — one mark in a conversation, and it glows
+"make clicking or using ws override eachother when choosing dialog you can have both on there and not know which is really
+selected when the mouse is hovering over it. make the dialog option picked glow a little too". The CSS `:hover` on `#dialog .choice`
+is gone; the mouse MOVING over a choice (`mousemove` on `#dialog-choices`) and W/S both set the one mark (`dialogMark`, `.sel`), the
+last touched wins, and Enter says it. A resting mouse never takes it back (no `mouseenter`: new choices built under a still cursor
+are not marked). `.sel` glows: a moonlit text-shadow halo (rgba(200,220,255,.85) 8px + rgba(170,195,255,.55) 18px) and its dash;
+a used (grey) one marked is 0.78 white. All conversations build their answers in `showDialogNode`, so this is every dialog.
+`tools/dialogkeys.js`: mouse on Three → W → W → mouse on Three again → S: 2,1,0,2,0, lit at once 1; the glow only on the marked.
+(`tools/sbshot.html &step=dialog` did not get past the intro inside the frame — the still is not there.)
+
+## 2026-12-14 — the sandbox's "Starting with it" is gone
+- `sbDescribe`: `.sb-dstate` shows nothing when a tile is picked (the owner: "take out that text"); "Click to start with it" still shows on an unpicked one.

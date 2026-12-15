@@ -1429,18 +1429,8 @@ by [YouniqueĪdeaStudio](https://sketchfab.com/sinnervoncrawsz) licensed under
 "Xbox Rare Achievement" (a clip by ArthurBR, the owner's file) — the chime under the Seagull Slayer toast
 (`assets/achievement-rare.m4a`, 1.0–7.4 s of it, AAC, 82 KB). **The console's sound: Microsoft's — confirm it before a release.**
 
-Castle XIII's west court is held by two swordsmen:
-
-This work is based on ["knight"](https://sketchfab.com/3d-models/knight-b05342642ee1475985c746a5b64332fc) by
-[sanyaork](https://sketchfab.com/sanyaork) licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) —
-the man-at-arms (`assets/knight-man.glb`, packed by `tools/swordknights_pack.py`: maps made smaller and darker).
-
-This work is based on ["KNIGHT"](https://sketchfab.com/3d-models/knight-eb3b4e9f796d495d9ce8cdfc1390ab40) by
-[PONCHIK](https://sketchfab.com/PONCHIK) licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) —
-the iron knight (`assets/knight-iron.glb`, the same packer: his colour map made from his normal map).
-
-Both play Mixamo's "Pro Sword and Shield Pack" (Adobe Mixamo terms), retargeted by `tools/ntar_moves.py -- sword`
-into `assets/sword-moves.json` — only the moves of a man with a sword and no shield.
+The dark knight and the throne room's men play Mixamo's "Pro Sword and Shield Pack" (Adobe Mixamo terms), retargeted by
+`tools/ntar_moves.py -- sword` into `assets/sword-moves.json` — only the moves of a man with a sword and no shield.
 
 This work is based on ["The Dark Knight - Infinity Blade"](https://sketchfab.com/3d-models/the-dark-knight-infinity-blade-d8e45261895747a3833e801ecda12bd6)
 by [Catholomew](https://sketchfab.com/Catholomew) licensed under
@@ -1995,7 +1985,8 @@ animation clips (`idle`, `walk`, `attack`, `stun`, `die`) are built here by
 timing.
 
 ["CRAB 001"](https://www.cgtrader.com/free-3d-models) by
-[artofmickey](https://www.cgtrader.com/artofmickey), CGTrader free model.
+[artofmickey](https://www.cgtrader.com/artofmickey), CGTrader free model. Its colour map is repainted brown after his own renders
+(`tools/crab_retex.py`), and its roughness lifted.
 
 
 **Screwdriver** — the one on the crate table by the drain's grate. "CC0 -

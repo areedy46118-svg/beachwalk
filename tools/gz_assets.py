@@ -15,7 +15,15 @@ NOT these: files the game fetches some other way (`fetch(...).json()` reads the 
 
 A tool that READS one of these back (`ntar_moves.py`'s merge, `king_bike_loop.py`) goes through `tools/bwio.py`."""
 import gzip, os, sys
-SKIP = {'assets/intro/cut.json', 'assets/hud/pipe-hand.json'}
+SKIP = {'assets/intro/cut.json', 'assets/hud/pipe-hand.json',
+        # (read with a plain fetch().json(): the log's likeness shadows, its names, the HUD hands — 2026-12-13)
+        'assets/elog-shadows.json', 'assets/enemy-names.json', 'assets/hud/kick-leg.json', 'assets/hud/taunt-hand.json',
+        # (the owner's posers read these RAW and write them back raw with "Save to the game" — gzipped, a poser loads nothing
+        # and can save its defaults over his moves; the game reads them either way)
+        'assets/strong-anims.json', 'assets/samurai-anims.json', 'assets/scourger-anims.json', 'assets/crawler-anims.json',
+        'assets/strong-hold.json',
+        # (loaded raw by `tools/stk_pose.html`)
+        'assets/strong-knight.glb'}
 WRITE = '--write' in sys.argv
 t0 = t1 = n = 0
 for dp, dn, fn in os.walk('assets'):

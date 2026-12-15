@@ -723,3 +723,10 @@ where it happened and how long it lasted, the spots where you are stuck, and the
   straight after the screws, got the pull prompt, never entered the pipe, and died at the levers on `P.levers[i]` undefined (no
   sewer). It pulls it now, puts it down (E), then crawls. Run to `&upto=key&dev=1`: drain → levers → the lamp falls as you walk
   down the branch → one Q kick from beside it → the thing dead in the water → the key, no issues, 105 s of game.
+
+## 2026-12-12 — two `__bw` hooks with one name: the later one wins, silently (`digS` / `digSwingS`)
+The harness hooks are laid by many `Object.assign(window.__bw, {...})` calls through `main.js`; a name used twice is overwritten by
+whichever runs last, with no warning. The wreck's swing probe (`swingWreck`, `swingStills` in `tools/probes.js`) added
+`digS: () => [digT, digImpacted, digPower]` and it replaced the dig-marks hook `digS()` (`recs`, `show`, `load`…), so the suite's
+`dig-keep` threw "Cannot set properties of undefined (setting 'length')". The swing's hook is now `digSwingS`. Before adding a hook,
+`grep -c 'nameS:' main.js` — it must be 0.

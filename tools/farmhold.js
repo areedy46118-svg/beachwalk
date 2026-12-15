@@ -8,7 +8,17 @@
 const Q = new URLSearchParams(location.search), WH = Q.get('where') || 'gate', TAG = Q.get('tag') || 'x';
 w.eval(await (await fetch('/tools/burntest.js?' + Date.now())).text());
 const V3 = b.camera.position.constructor, Qt = b.camera.quaternion.constructor, C = b.camera;
-const R = {};
+const R = {}, FT = { n: 0, sum: 0, far: 0 };
+if (Q.get('fistoff')) w.__fistOff = true;   // (2026-12-13: the fingers as the clips left them, for the before)
+// how far the middle fingertip sits from the handle's line (`fistApply`'s measure), every armed man out of a swing
+const tipRead = (u) => {
+  const F = u.fist; if (!F || !u.farmTool) return;
+  const f = F.fingers.find((x) => x.bones[0] && /Middle/.test(x.bones[0].name)); if (!f) return;
+  u.farmTool.updateWorldMatrix(true, false);
+  const aw = F.ax.clone().transformDirection(u.farmTool.matrixWorld), c = F.ctr.clone().applyMatrix4(u.farmTool.matrixWorld);
+  const L = f.tipB || f.bones[f.bones.length - 1]; const t = L.getWorldPosition(new V3()).sub(c), d = t.addScaledVector(aw, -t.dot(aw)).length();
+  FT.n++; FT.sum += d; if (d > F.hR + 0.03) FT.far++;
+};
 const clipOf = (u) => { let best = null, bw = 0; for (const a of u.mixer._actions) { const wt = a.getEffectiveWeight(); if (wt > bw) { bw = wt; best = a.getClip().name; } } return best || '-'; };
 const read = (u, phase) => {
   if (!u.farmTool || !u.st.alive || u.rag || !u.g.visible || u.st.atk >= 0) return;
@@ -18,8 +28,9 @@ const read = (u, phase) => {
   const el = Math.asin(Math.max(-1, Math.min(1, ax.y))) * 57.3, across = Math.abs(ax.dot(right));
   const k = phase + ' ' + (u.kindName || '').replace(/\d+$/, '') + ' ' + clipOf(u), r = R[k] || (R[k] = { n: 0, side: 0, el: [] });
   r.n++; r.el.push(el); if (Math.abs(el) < 35 && across > 0.6) r.side++;
+  tipRead(u);
 };
-const report = () => { for (const k of Object.keys(R).sort()) { const r = R[k]; if (r.n < 20) continue; const e = r.el.slice().sort((x, y) => x - y);
+const report = () => { if (FT.n) log(TAG, 'FIST middle fingertip to handle line, mean', (FT.sum / FT.n * 100).toFixed(1), 'cm over', FT.n, 'frames; more than 3 cm off the handle', (100 * FT.far / FT.n).toFixed(0) + '%'); for (const k of Object.keys(R).sort()) { const r = R[k]; if (r.n < 20) continue; const e = r.el.slice().sort((x, y) => x - y);
   log(TAG, 'HOLD', k.padEnd(34), 'frames', String(r.n).padStart(5), '| haft elevation median', e[e.length >> 1].toFixed(0) + '°', '| SIDEWAYS', (100 * r.side / r.n).toFixed(0) + '%'); } };
 if (WH === 'gate') {
   for (let i = 0; i < 400 && b.bootLeft().parsing > 0; i++) { b.frame(1); await sleep(30); }

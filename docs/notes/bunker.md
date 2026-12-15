@@ -684,3 +684,11 @@ material names the surface (`BUNKER_SURF`): ACUnitNSafe, DoorsVents (the wall pa
 PultNPeripherals, ComputerNCam, TrashCanMat, TVsNshit, TvScreens, the lights → metal; WoodNPaper, Correspondence → wood;
 Wall, Roof → concrete. `Shadows` and `LightReflectd` (painted over what they shade) are passed through. The box is the
 fallback. Measured from the room's middle (`bunkerHit`): most of the walls in reach are DoorsVents — steel panels.
+
+## 2026-12-13 — the Dealer's left thumb down (`dealerThumbDown`)
+The owner: "make his left thumb not stick out like that as well as in the fight his thumb should be down". His left thumb stood 40.9°
+off his index in every clip (the take's). `dealerThumbDown(u, m)` (at the mutant setup, after the alias block; `__dlrThumbOff`):
+measures thumb (Thumb1→Thumb3/4) and index (Index1→Index3/4) in the LeftHand frame on idleSrc frame 0, takes the turn that carries
+the thumb 75 % of the way to the index (`DLR_THUMB_K`), and premultiplies it onto every key of `LeftHandThumb1`'s quaternion track in
+every clip (once per clip: `_dlrThumb`). 40.9° → 9.9° in idleSrc, attackSide, walk, attackDown (`tools/dlrthumb.js`). Baked into the
+clips, so the log's clone has it too.
