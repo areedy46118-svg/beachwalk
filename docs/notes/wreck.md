@@ -2009,6 +2009,15 @@ or bench keeps its walk box, moved with it (`shipFurnBox`: her local [x0, z0, x1
 is spilt once it leans (`shipFurnSpill`). `shipFurnKnock` → `furnKnock`; `shipFurnKick` from `kickStrike` outside the rooms. Measured:
 a click 30 → 18 with a mark and an 8 cm shove; a kicked chair flies ~1 m onto its side; a heavy breaks a table.
 
+## 2026-12-14 — no spray inside her hold ("water splashes should not clip into the boat that makes no sense")
+- The spray's dry test (`wfxDry` in the waterFx shader) hid a drop inside her WATERLINE outline (`uShipHW` ×1.12 + 0.35, below 6.8 m).
+  She flares: 3.8 m half-width at the water, 4.65 by her deck, so the upper hold within ~0.9 m of her sides was wet — `tools/wreckdry.js`
+  (a JS twin of the test over a grid inside `SN.halfAtY`): 10.5 % of her inside, all of it 2–3 m up.
+- Now `uShipHY` (vec4 × 17: her half-width at 4 heights from 0.4 m to `DECK_Y`, each section the widest of it and the half-way points to
+  its neighbours) and `uShipHYy` (first height, step), set beside `uShipHalf` where her sea hole is cut. Over y 0 the test is also her width
+  at the drop's own height + 0.15. Measured: the hold 0 % wet, the deckhouse 0; 20 % of a band 0.25–1 m OUTSIDE her planking is hidden too
+  (most of it hugging the planks). Keep `wreckdry.js`'s twin in step with the shader.
+
 ## 2026-12-14 — the frame standing out through her bilge
 The owner, a still from the sand by her stern (feet −1.28, −150.68, looking 0.49 rad): "get rid of these random pieces of wood/geometry
 that is sticking out of the boat". Found by casting the screen pixel (`tools/wreckstray.js`: rays a grid over the view, then floods

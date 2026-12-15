@@ -80,8 +80,15 @@ if (new URLSearchParams(location.search).get('old') === '1') w.__cpGibJoltOff = 
  * is a piece through a wall; and how far out past the walls' line any piece ever got) */
 const WS = b.cpWallS(), prevG = new Map(); let cross = 0, gframes = 0;
 const watchG = () => { for (const G of b.cpPiecesS()) { const p = G.m.position, q = prevG.get(G); if (q) { gframes++; if ((Math.abs(p.x - q.x) + Math.abs(p.z - q.z)) > 1e-4 && WS.cpWallHit(q.x, q.z, p.x, p.z, p.y, 0.0, Math.max(Y + 0.05, p.y - 0.05), false)) cross++; } prevG.set(G, p.clone()); } };
-for (let k = 0; k < 9; k++) { for (const u of U) if (u.st.alive) b.hurtMutant(u, 1, 0.9); for (let i = 0; i < 6; i++) { w.__adv(1); watchG(); } }
-for (let i = 0; i < 60 * 5; i++) { stand(-0.8, -0.2, 1, 1); w.__adv(1); watchG(); }
+const _gl = b.renderer.getContext(), _px = new Uint8Array(4), TA = (arr) => { const t0 = performance.now(); w.__adv(1); _gl.readPixels(0, 0, 1, 1, _gl.RGBA, _gl.UNSIGNED_BYTE, _px); arr.push(performance.now() - t0); };
+const TQ = (a) => { const v = a.slice().sort((x, y) => x - y); return 'median ' + v[v.length >> 1].toFixed(1) + ' p95 ' + v[Math.floor(v.length * 0.95)].toFixed(1) + ' worst ' + v[v.length - 1].toFixed(1); };
+const TK = [], TS = []; w.__jperf = {};
+for (let k = 0; k < 9; k++) { for (const u of U) if (u.st.alive) b.hurtMutant(u, 1, 0.9); for (let i = 0; i < 6; i++) { TA(TK); watchG(); } }
+for (let i = 0; i < 60 * 5; i++) { stand(-0.8, -0.2, 1, 1); TA(TS); watchG(); }
+{ const WSx = b.cpWallS(); let out = 0; const where = []; for (const G of b.cpPiecesS()) { const p = G.m.position; if (!WSx.cpInRoom(p.x, p.z)) { out++; where.push((p.x - X).toFixed(1) + ',' + (p.z - Z).toFixed(1)); } } log('PIECES LYING OUTSIDE THE ROOM', out, where.slice(0, 8).join(' ')); }
+log('room copy', JSON.stringify(b.jroomS().cel && { n: b.jroomS().cel.n, cl: b.jroomS().cel.clustered }));
+log('JPERF during the break:', Object.entries(w.__jperf).sort((a, c) => c[1].ms - a[1].ms).slice(0, 8).map(([k, v]) => k + ' n' + v.n + ' ' + v.ms.toFixed(0) + 'ms max ' + v.max.toFixed(1)).join(' | ')); w.__jperf = {};
+log('FRAME MS breaking them all:', TQ(TK), '| the 5 s after:', TQ(TS), '| jolt bodies', (() => { try { return b.JPH.ps.GetNumBodies() + ' active ' + b.JPH.ps.GetNumActiveBodies(b.JPH.J.EBodyType_RigidBody); } catch (e) { return '?'; } })(), '| pieces', b.cpPiecesS().length);
 // and every piece kicked hard at the walls, every way
 { const P = b.cpPiecesS(); P.forEach((G, i) => { const a = i * 2.1; b.cpKickS ? b.cpKickS(G, Math.cos(a) * 7, Math.sin(a) * 7, 2.5) : 0; }); for (let i = 0; i < 60 * 4; i++) { w.__adv(1); watchG(); } }
 log('pieces moving: frames', gframes, '| through a wall', cross, '| jolt', JSON.stringify(b.cpGibJoltS ? b.cpGibJoltS() : null));
@@ -90,4 +97,16 @@ snap('after', -2.0, 1.7, -1.4, 0.8, 0.3, 0.8, 75, 1.7);
     let best = 9; for (let r = 0.05; r <= 0.6 && best > 8; r += 0.05) for (let a = 0; a < 6.28; a += 0.4) if (b.celFloorAtS(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 0.2)) { best = r; break; }
     far.push(best.toFixed(2) + '@' + (p.x - X).toFixed(2) + ',' + (p.y - Y).toFixed(2) + ',' + (p.z - Z).toFixed(2)); }
   log('pieces', P.length, '| off the floor', off, '| how far from a floor:', far.join(' ')); }
+{ const TL = []; for (let i = 0; i < 60 * 5; i++) TA(TL); log('FRAME MS 10 s on, all lying:', TL.length ? TQ(TL) : '-', '| jolt', (() => { try { return b.JPH.ps.GetNumBodies() + ' active ' + b.JPH.ps.GetNumActiveBodies(b.JPH.J.EBodyType_RigidBody); } catch (e) { return '?'; } })()); }
 log('all dead:', JSON.stringify(b.cpS()), '| washer', JSON.stringify(b.celWashS()));
+{ const J = b.JPH, G = (b.gibsS ? b.gibsS() : null) || [];
+  let wj = 0, act = 0, sl = 0, vmax = 0, amax = 0; const vs = [];
+  for (const g of G) if (g.jb) { wj++; const id = g.jb.GetID(); if (J.bi.IsActive(id)) { act++; const v = g.jb.GetLinearVelocity(), a = g.jb.GetAngularVelocity(); const lv = Math.hypot(v.GetX(), v.GetY(), v.GetZ()), av = Math.hypot(a.GetX(), a.GetY(), a.GetZ()); vs.push(lv.toFixed(2) + '/' + av.toFixed(2) + (g.slowT ? 's' + g.slowT.toFixed(2) : '')); } }
+  const st0 = b.JPH.steps, pp = G.filter((g) => g.jb).slice(0, 4).map((g) => { const q = g.jb.GetPosition(); return [q.GetX(), q.GetY(), q.GetZ()]; });
+  for (let i = 0; i < 30; i++) w.__adv(1); const st1 = b.JPH.steps; const pp2 = G.filter((g) => g.jb).slice(0, 4).map((g) => { const q = g.jb.GetPosition(); return [q.GetX(), q.GetY(), q.GetZ()]; });
+  log('JOLT STEPS in 0.5 s', st1 - st0, '| first pieces moved', pp.map((p, i) => Math.hypot(p[0] - pp2[i][0], p[1] - pp2[i][1], p[2] - pp2[i][2]).toFixed(3) + '@y' + pp2[i][1].toFixed(2)).join(' '), '| JPH.o', JSON.stringify(b.JPH.o), 'cam', b.camera.position.toArray().map((v) => v.toFixed(1)).join(','));
+  log('GIBS on jolt', wj, 'active', act, '| gibs list', G.length, '| v/av of the active:', vs.slice(0, 16).join(' '));
+  let other = 0; try { const ids = new Set(G.filter((g) => g.jb).map((g) => g.jb.GetID().GetIndexAndSequenceNumber())); other = J.ps.GetNumActiveBodies(J.J.EBodyType_RigidBody) - act; } catch (e) {}
+  log('active bodies that are not gibs:', other, '| jrag', (b.jragS ? JSON.stringify(b.jragS()) : '?'));
+}
+{ const WSx = b.cpWallS(); let out = 0; const where = []; for (const G of b.cpPiecesS()) { const p = G.m.position; if (!WSx.cpInRoom(p.x, p.z)) { out++; where.push((p.x - X).toFixed(1) + ',' + (p.y - Y).toFixed(1) + ',' + (p.z - Z).toFixed(1)); } } log('AT THE END, PIECES LYING OUTSIDE THE ROOM', out, 'of', b.cpPiecesS().length, where.slice(0, 8).join(' ')); }

@@ -2051,3 +2051,35 @@ Not reproduced as a hang; measured as a stall: the undercroft's Jolt copy (`JROO
 straight after the crawl (789 ms, frames to 318 ms) and the crawl's black is 0.7 s. `paced: true` gives it `JROOM_SEEN`'s small
 slabs (2,500, one a frame): 242 slabs, worst 19.9 ms, nothing slow after the black. `tools/roomcut.js&room=uc&jperf=1`. Not done: a
 first entry before `ucWarm` has run still compiles the church on the cut frame (hidden by the black).
+
+## The tunnel's air, the altar's light on the water, the church's stone (2026-12-14)
+
+The owner: "IN THIS TUNNEL FIX THE LIGHTING THE REFLECTION SHOULD LOOK BETTER MAKE THIS MORE ATMOSPHERIC ADD A LIL FOG WHISPS ON THE
+GROUND TOO", and of the church "FIX THESE TEXTURES TOO EVEN IF YOU HAVE TO REPLACE THEM FROM THE INTERNET … THERES GAPS IN WALLS TOO".
+Stills: `tools/uctunnel.js` (`&nodet=1` the church without its detail, `&exp=4` the church views at four times the exposure so the
+stone can be judged; each view is shot with the new air on and off).
+
+- **Ground mist in the undercroft** — `ucAtmo()` in main.js (`UC_ATMO`), run each frame after the sewer's fog line. It turns on the
+  beach's own `bwGroundMist` (`FOG_GROUND`) at the water's level (`UC_Y + water.y`), `FOG_TINT` warm, and points `FOG_MOON.xyz` at the
+  altar's light so the mist is lit from the church end; leaving puts `FOG_MOON` back on `MOON_DIR`. mist 0.85 was invisible in the
+  stills; 2.4 at 0.55 m reads as a warm band on the floor ahead.
+- **The lamp-lit air (`FOG_SCAT`) is OFF here (`scat: 0`)**: fed the church's lamps it drew the nave lamps as a white glare across the
+  vault and the glowstick as a cyan wall of fog down the bore. The lamps are still collected into `FOG_LAMPS` if it is ever wanted.
+- **Two warm lamps where the bore meets the church** (`ucLamps` 10 and 11, `ucBoreEnd`): the furthest point on the entry→altar line
+  that `S.inPassage` still says is passage, and 82 % of that. The cave's LOOK went 0.19 / 0.055 → 0.24 / 0.075.
+- **The beacon's reflection (`S.beaconRefl`) lies FLAT on the water**, a plane in the surface long toward you. A sprite facing the eye,
+  as it was first, stood behind the nearer water and was cut off below its middle.
+- **The church's stone detail** — Poly Haven "Plastered Stone Wall" (CC0), its diffuse at 512² as `assets/church-wall-detail.jpg`,
+  sampled triplanar in world metres (1.1 m a tile) and used as a luminance multiplier (`1 + (g/0.252 − 1)·4`, clamped 0.45–1.6, 90 %),
+  on every church material but glass, cloth, pews, altar, chains and lights (`DET_NOT`). Three traps, each measured:
+  1. **Its URL is resolved from the module** (`new URL('../assets/…', import.meta.url)`): a bare `'assets/…'` resolves against the
+     PAGE, which under `tools/probe.html` is `/tools/assets/` — a 404 and no texture in every probe.
+  2. **Sampled from world position it did nothing**: the church stands at x 3000, and a texture coordinate in the thousands has no
+     fine bits left — every sample came back the same. It is sampled from the room's origin (`DET.org`, set in `S.update`).
+  3. **As a per-material uniform on the program every church material shares, the walls drew it with its scale and map unset** — a
+     debug colour of `fract(dp)` and the sample came back black while a constant red showed. It is compiled in instead (`#define
+     UC_DET`, literals for its numbers) and its materials get a program key of their own (`bwDet`, `customProgramCacheKey … '|det'`,
+     and the no-discard key carries it too). Before the fix the overlay changed 0.3 grey levels on average; after, the plinths show
+     the plaster's blotches and cracks.
+- **The gaps in the walls**: the black backstop box behind the whole room (`S.shell`) showed through every hole in the scan, and pure
+  black beside candlelit stone reads as a hole cut in the wall. It is now 0x120e0a, the stone in shadow.

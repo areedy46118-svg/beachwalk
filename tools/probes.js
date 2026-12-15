@@ -14557,3 +14557,159 @@ export async function markShots({ w, b, log, sleep, shot }) {
 }
 
 export async function catCeilTrace(ctx) { ctx.w.__ccTrace = true; const src = await (await fetch('/tools/catceil.js?' + Date.now())).text(); await new (Object.getPrototypeOf(async function () {}).constructor)('w', 'b', 'log', 'sleep', 'shot', src)(ctx.w, ctx.b, ctx.log, ctx.sleep, ctx.shot); }
+// After you kill him: what is off the floor (2026-12-14, the owner's screenshot: "make sure nothing is floating after killing him").
+// stkFight to his death, 8 s on, then every visible mesh within 8 m: its lowest point over the paving under it; his bones; stills.
+export async function stkDeadFloat({ w, b, log, sleep }) {
+  await stkFight({ w, b, log, sleep });
+  const S = b.stkS(), u = S.u; if (!u || u.st.alive) { log('he is not dead'); log('DONE'); return; }
+  const T = b.THREE, P = u.g.position.clone(), cam = b.camera.position;
+  const survey = (lab) => {
+    b.scene.updateMatrixWorld(true);
+    const out = [], bx = new T.Box3(), c = new T.Vector3();
+    b.scene.traverse((o) => {
+      if (!o.isMesh || o.name === 'hitProxy' || (o.material && o.material.opacity === 0)) return;
+      for (let q = o; q; q = q.parent) if (!q.visible) return;
+      if (o.isInstancedMesh || o.isPoints) return;
+      try { if (o.isSkinnedMesh) { o.computeBoundingBox(); bx.copy(o.boundingBox).applyMatrix4(o.matrixWorld); } else bx.setFromObject(o); } catch (e) { return; }
+      if (!(bx.max.y > -1e6)) return;
+      bx.getCenter(c); if (Math.hypot(c.x - P.x, c.z - P.z) > 8) return;
+      const sz = bx.getSize(new T.Vector3()); if (Math.max(sz.x, sz.y, sz.z) > 6) return;
+      const f = b.c13CourtAt(c.x, c.z); if (f === null) return;
+      const gap = bx.min.y - f;
+      if (gap > 0.1) { const path = []; for (let q = o; q && q !== b.scene && path.length < 4; q = q.parent) path.push(q.name || q.type); out.push(gap.toFixed(2) + ' m ' + path.join('<') + ' @' + (c.x - P.x).toFixed(1) + ',' + (c.z - P.z).toFixed(1) + (o.isSkinnedMesh ? ' skinned' : '') + ' size ' + sz.toArray().map((v) => v.toFixed(2)).join('x')); }
+    });
+    log(lab, '| off the floor:', out.length ? '\n    ' + out.join('\n    ') : 'nothing');
+    // his bones over the floor
+    const lows = []; u.model.updateMatrixWorld(true); const v = new T.Vector3();
+    u.model.traverse((o) => { if (!o.isBone || !/hand|fore|arm|weapon|head|foot|hips/i.test(o.name)) return; o.getWorldPosition(v); const f = b.c13CourtAt(v.x, v.z); if (f !== null) lows.push(o.name.replace(/^.*:/, '') + ' ' + (v.y - f).toFixed(2)); });
+    log('   his bones over the floor:', lows.join(', '));
+  };
+  for (let i = 0; i < 60 * 3; i++) { w.__c13Step(1); if (i % 30 === 0) await sleep(5); }
+  survey('3 s dead');
+  for (let i = 0; i < 60 * 5; i++) { w.__c13Step(1); if (i % 30 === 0) await sleep(5); }
+  survey('8 s dead');
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2 + 0.4; cam.set(P.x + Math.sin(a) * 3.2, P.y + 1.7, P.z + Math.cos(a) * 3.2); b.camBaseY = cam.y;
+    b.lookAt(P.x, P.y + 0.2, P.z); w.__c13Step(1); stkGrab(w, b, 'dead_' + k);
+  }
+  cam.set(P.x + 5, P.y + 6, P.z + 5); b.lookAt(P.x, P.y, P.z); w.__c13Step(1); stkGrab(w, b, 'dead_high');
+  log('DONE');
+}
+// HIS BLOWS AS YOU SEE THEM LAND (2026-12-14, the owner: "make his hammer swings seem more accurate and connect better visually"):
+// stood 2.6 m off, facing him, healed each frame; at every blow that costs you health: the swing, where the hit was judged (the
+// maul's head, the haft, his hand or forearm), the head's distance from that point and from your eye, and whether the head is in
+// the picture. Stills at the first landed blow of each kind. `&dist=` moves where you stand.
+export async function stkHitLook({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  b.stkSeenSet(true);
+  b.jphLoadS(); for (let i = 0; i < 600 && !b.stkJoltS().c13; i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(30); }
+  const qs = new URLSearchParams(location.search + '&' + w.location.search.slice(1)), D0 = +(qs.get('dist') || 2.6), secs = +(qs.get('secs') || 70);
+  const T = b.THREE, cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y;
+  cam.set(P.x + Math.sin(yaw) * D0, P.y + 1.7, P.z + Math.cos(yaw) * D0); b.camBaseY = P.y + 1.7;
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  u.st.awake = true; u.st.roar = 0.3;
+  if (qs.get('old')) { u.atk.stkSwing.stop = 1.85; u.atk.stkSlam.stop = 2.1; u.kind = Object.assign({}, u.kind, { aimFront: 0, hitOnScreen: false }); log('OLD stand-offs and aim'); }
+  if (qs.get('sw')) { u.atk.stkSwing.stop = +qs.get('sw'); u.atk.stkSlam.stop = +qs.get('sl'); }
+  const tip = u.bones.tip, hand = u.bones.hand, fore = u.bones.fore, V = () => new T.Vector3();
+  let hp0 = b.state().hp, seenHit = 0; const rows = [], shot = {}, by = {}, thrown = {}, wins = {};
+  for (let f = 0; f < 60 * secs; f++) {
+    // you keep him in front of you at D0 (a player who stands and watches)
+    const d = Math.hypot(P.x - cam.x, P.z - cam.z);
+    if (Math.abs(d - D0) > 0.15) { const k = (d - D0) / d * Math.min(1, 3.0 / 60 / Math.abs(d - D0)); const nx = cam.x + (P.x - cam.x) * k, nz = cam.z + (P.z - cam.z) * k; if (b.c13CourtAt(nx, nz) !== null) { cam.x = nx; cam.z = nz; } }
+    b.lookAt(P.x, P.y + 1.9, P.z);
+    { const a = u.st.atk; if (a >= 0 && !(u._hlPrev >= 0) || (a >= 0 && a < u._hlPrev)) { thrown[u.st.swing] = (thrown[u.st.swing] || 0) + 1; } u._hlPrev = a; }
+    { const a = u.st.atk, A = a >= 0 ? u.atk[u.st.swing] : null;
+      if (A && a >= A.wind - 0.06 && a <= A.wind + A.strike + 0.06) {
+        u.model.updateMatrixWorld(true); const tp = tip.getWorldPosition(V()), hd = hand.getWorldPosition(V()), fw = new T.Vector3(); b.camera.getWorldDirection(fw);
+        const F = cam.clone().addScaledVector(fw.setY(0).normalize(), 0.3), sp = tp.clone().project(b.camera);
+        let best = 9; for (let k = 0; k <= 6; k++) { const q = hd.clone().lerp(tp, k / 6), y = Math.max(cam.y - 1.0, Math.min(cam.y + 0.1, q.y)); best = Math.min(best, Math.hypot(q.x - F.x, q.y - y, q.z - F.z)); }
+        const W = u._hlW || (u._hlW = {}); if (!W.on || W.k !== u.st.swing + u._hlN) { W.on = true; W.k = u.st.swing + u._hlN; W.best = 9; W.nm = u.st.swing; W.d = 0; W.scr = null; W.y = 0; }
+        if (best < W.best) { W.best = best; W.d = Math.hypot(P.x - cam.x, P.z - cam.z); W.scr = [sp.x.toFixed(2), sp.y.toFixed(2)]; W.y = (tp.y - cam.y).toFixed(2); W.on2 = true; }
+      } else if (u._hlW && u._hlW.on) { const W = u._hlW; W.on = false; (wins[W.nm] = wins[W.nm] || []).push(W.best.toFixed(2) + '@' + W.d.toFixed(2) + ' scr ' + W.scr + ' y ' + W.y + (u.st.landed ? ' HIT' : '')); }
+      if (a >= 0 && !(u._hlPrev2 >= 0) || (a >= 0 && a < u._hlPrev2)) u._hlN = (u._hlN || 0) + 1; u._hlPrev2 = a; }
+    w.__c13Step(1);
+    const hpNow = b.state().hp;
+    if (hpNow < hp0 && u.hitAt && u.hitAt !== seenHit) {
+      seenHit = u.hitAt; u.model.updateMatrixWorld(true);
+      const nm = u.st.swing || '?', hp = u.hitPt ? u.hitPt.clone() : null, tp = tip.getWorldPosition(V()), hd = hand.getWorldPosition(V()), fo = fore.getWorldPosition(V());
+      const part = !hp ? '?' : [['head', tp], ['hand', hd], ['forearm', fo]].reduce((a, c) => (!a || hp.distanceTo(c[1]) < hp.distanceTo(a[1]) ? c : a), null)[0];
+      const sp = tp.clone().project(b.camera), onScr = sp.z < 1 && Math.abs(sp.x) < 1 && Math.abs(sp.y) < 1;
+      const eye = cam.clone(), body = new T.Vector3(cam.x, THREE_clamp(tp.y, cam.y - 1.6, cam.y + 0.1), cam.z);
+      const row = { nm, part, headToJudged: hp ? +tp.distanceTo(hp).toFixed(2) : null, headToEye: +tp.distanceTo(eye).toFixed(2), headToBody: +tp.distanceTo(body).toFixed(2), onScr, scr: [+sp.x.toFixed(2), +sp.y.toFixed(2)], dist: +Math.hypot(P.x - cam.x, P.z - cam.z).toFixed(2), clipF: u.cur ? +(u.cur.time / u.cur.getClip().duration).toFixed(2) : null };
+      rows.push(row); (by[nm] = by[nm] || []).push(row);
+      if (!shot[nm]) { shot[nm] = 1; stkGrab(w, b, 'hit_' + nm); }
+      else if (shot[nm] === 1 && row.headToBody > 0.6) { shot[nm] = 2; stkGrab(w, b, 'hitfar_' + nm); }
+    }
+    b.heal(); hp0 = b.state().hp;
+    if (f % 300 === 0) await sleep(5);
+  }
+  function THREE_clamp(x, a, c) { return Math.max(a, Math.min(c, x)); }
+  log('landed blows', rows.length, 'standing', D0, 'm off | thrown', JSON.stringify(thrown));
+  for (const [k, v] of Object.entries(wins)) log('  window', k, '| nearest haft-to-test-point @ his distance:', v.join(' ; '));
+  for (const [nm, R] of Object.entries(by)) {
+    const md = (k) => { const v = R.map((r) => r[k]).filter((x) => x !== null).sort((a, c) => a - c); return v.length ? v[Math.floor(v.length / 2)].toFixed(2) + ' (worst ' + v[v.length - 1].toFixed(2) + ')' : '-'; };
+    const parts = {}; R.forEach((r) => { parts[r.part] = (parts[r.part] || 0) + 1; });
+    log(' ', nm, R.length, 'landed | judged on', JSON.stringify(parts), '| head to your body', md('headToBody'), '| head to your eye', md('headToEye'), '| head in the picture', R.filter((r) => r.onScr).length + '/' + R.length);
+  }
+  rows.slice(0, 30).forEach((r) => log('   ', JSON.stringify(r)));
+  log('DONE');
+}
+// The same, quick: him nearly dead in the open court, killed by one of your blows, then looked at (2026-12-14).
+export async function stkDeadQuick({ w, b, log, sleep }) {
+  const u = await stkCourt(w, b, log, sleep);
+  if (!u) { log('no strong knight'); return; }
+  b.stkSeenSet(true);
+  b.jphLoadS(); for (let i = 0; i < 600 && !b.stkJoltS().c13; i++) { w.__c13Step(1); if (i % 5 === 0) await sleep(30); }
+  const T = b.THREE, cam = b.camera.position, P = u.g.position, yaw = u.g.rotation.y, qs = new URLSearchParams(w.location.search);
+  for (const k of b.knUnitsS()) if (k !== u) { k.st.alive = false; k.g.visible = false; }
+  cam.set(P.x + Math.sin(yaw) * 2.6, P.y + 1.7, P.z + Math.cos(yaw) * 2.6); b.camBaseY = P.y + 1.7;
+  u.st.awake = true; u.st.roar = 0.3;
+  for (let i = 0; i < 90; i++) { b.lookAt(P.x, P.y + 1.8, P.z); w.__c13Step(1); b.heal(); }
+  const A = b.stkS().arm;
+  // his arms' plate and the cuirass off first, as a fight takes them (blows on the piece, as `stkFight` lands them)
+  const brk = (qs.get('brk') || '6,5,1').split(',').filter(Boolean).map(Number);
+  for (const i of brk) { let k = 0; while (!A.gone[i] && k < 80) { const at = b.stkMidS(i, new T.Vector3()); u.blow = u.blow || { off: new T.Vector3(), d: new T.Vector3(1, 0, 0), at: 0 }; u.blow.off.copy(at).sub(P); u.blow.at = performance.now(); u.blow.P = 0.3;
+    b.lookAt(at.x, at.y, at.z); u.st.atk = -1; const hp = u.st.hp; b.hurtMutantTest(u, 2, 0.3); u.st.hp = Math.max(hp, 60); k++; for (let j = 0; j < 4; j++) { w.__c13Step(1); b.heal(); } }
+    log('piece', i, A.gone[i] ? 'off in ' + k : 'still on after ' + k); for (let j = 0; j < 30; j++) { w.__c13Step(1); b.heal(); } }
+  u.st.hp = 2; let n = 0;
+  while (u.st.alive && n < 40) { b.lookAt(P.x, P.y + 1.8, P.z); u.st.atk = -1; b.hurtMutantTest(u, 4, 0.3); n++; for (let i = 0; i < 6; i++) { w.__c13Step(1); b.heal(); } }
+  log('killed in', n, 'blows; his pieces gone', A.gone.map((g) => (g ? 1 : 0)).join(''));
+  const P0 = P.clone(), floor = (x, z) => { const f = b.c13CourtAt(x, z); return f === null ? P0.y : f; };
+  const survey = (lab) => {
+    b.scene.updateMatrixWorld(true);
+    const out = [], bx = new T.Box3(), c = new T.Vector3();
+    b.scene.traverse((o) => {
+      if (!(o.isMesh || o.isSkinnedMesh) || o.isInstancedMesh || o.name === 'hitProxy') return;
+      for (let q = o; q; q = q.parent) if (!q.visible) return;
+      if (o.material && !Array.isArray(o.material) && o.material.transparent && o.material.opacity < 0.05) return;
+      try { if (o.isSkinnedMesh) { o.computeBoundingBox(); bx.copy(o.boundingBox).applyMatrix4(o.matrixWorld); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bx.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); } } catch (e) { return; }
+      bx.getCenter(c); if (!(Math.abs(c.x) < 1e7) || Math.hypot(c.x - P0.x, c.z - P0.z) > 7) return;
+      const sz = bx.getSize(new T.Vector3()); if (Math.max(sz.x, sz.z) > 5 || sz.y > 4) return;
+      const gap = bx.min.y - floor(c.x, c.z);
+      const path = []; for (let q = o; q && q !== b.scene && path.length < 5; q = q.parent) path.push(q.name || q.type);
+      out.push([gap, gap.toFixed(2) + ' m  ' + path.join(' < ') + '  @' + (c.x - P0.x).toFixed(1) + ',' + (c.z - P0.z).toFixed(1) + (o.isSkinnedMesh ? ' SKINNED' : '') + ' ' + sz.toArray().map((v) => v.toFixed(2)).join('x')]);
+    });
+    out.sort((a, c2) => c2[0] - a[0]);
+    log(lab, '| meshes within 7 m, highest lowest-point first:\n    ' + out.slice(0, 18).map((r) => r[1]).join('\n    '));
+    const lows = []; u.model.updateMatrixWorld(true); const v = new T.Vector3();
+    u.model.traverse((o) => { if (!o.isBone || !/hand|fore|upperarm|weapon|head|foot|pelvis|spine_03/i.test(o.name)) return; o.getWorldPosition(v); lows.push(o.name.replace(/^b_MF_/, '') + ' ' + (v.y - floor(v.x, v.z)).toFixed(2)); });
+    log('   his bones over the floor:', lows.join(', '), '| group y', (u.g.position.y - floor(u.g.position.x, u.g.position.z)).toFixed(2), '| clip', u.cur && u.cur.getClip().name, '| rag', !!u.rag, !!u.kickRag, '| the maul in his hand shown', (() => { let s = null; u.model.traverse((o) => { if (o.isMesh && /maul|hammer|weapon/i.test(o.name)) s = (s || '') + o.name + ':' + o.visible + ' '; }); return s; })(), '| hammer state', JSON.stringify({ st: b.STK_HAMMER && b.STK_HAMMER.state, at: b.STK_HAMMER && b.STK_HAMMER.at && b.STK_HAMMER.at.map((x) => +(+x).toFixed(2)) }));
+  };
+  const drops = () => A.drops.map((pr, k) => { pr.mesh.updateMatrixWorld(true); const bb = new T.Box3().setFromObject(pr.mesh), c = bb.getCenter(new T.Vector3());
+    return 'p' + k + (pr.mesh.userData.stkI !== undefined ? '' : '') + ' low ' + (bb.min.y - floor(c.x, c.z)).toFixed(2) + ' h ' + (bb.max.y - bb.min.y).toFixed(2) + (pr.jb ? ' JOLT' : ' game') + (pr.asleep ? ' asleep' : '') + (pr.floorAt ? ' perched' : ''); }).join(' | ');
+  const odd = []; b.scene.children.forEach((o) => { if (o.isMesh && !o.name && o.visible && o.geometry) { o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld), c = bb.getCenter(new T.Vector3()); if (Math.hypot(c.x - P0.x, c.z - P0.z) < 7) odd.push({ o, size: bb.getSize(new T.Vector3()).toArray().map((v) => +v.toFixed(2)), at: [+(c.x - P0.x).toFixed(2), +(bb.min.y - P0.y).toFixed(2), +(c.z - P0.z).toFixed(2)], mat: o.material && o.material.type, col: o.material && o.material.color && o.material.color.getHexString(), op: o.material && o.material.opacity, verts: o.geometry.attributes.position.count, ud: Object.keys(o.userData).join(',') }); } });
+  log('unnamed meshes near him:', JSON.stringify(odd.map(({ o, ...r }) => r)));
+  for (let s2 = 0; s2 <= 20; s2 += 2) { log('  ', s2 + ' s dead | plate:', drops()); for (let i = 0; i < 120; i++) { w.__c13Step(1); b.heal(); } await sleep(5); }
+  survey('1 s dead');
+  for (let i = 0; i < 60 * 6; i++) { w.__c13Step(1); b.heal(); if (i % 60 === 0) await sleep(5); }
+  survey('7 s dead');
+  const G = u.g.position;
+  for (let k = 0; k < 3; k++) {
+    const a = yaw + k * 2.1; cam.set(G.x + Math.sin(a) * 3.4, G.y + 1.7, G.z + Math.cos(a) * 3.4); b.camBaseY = cam.y;
+    b.lookAt(G.x, G.y + 0.3, G.z); w.__c13Step(1); stkGrab(w, b, 'dq_' + k);
+  }
+  cam.set(G.x + 2.5, G.y + 5.5, G.z + 2.5); b.lookAt(G.x, G.y, G.z); w.__c13Step(1); stkGrab(w, b, 'dq_high');
+  A.drops.forEach((pr, k) => { const p = pr.mesh.position; cam.set(p.x + 1.6, floor(p.x, p.z) + 1.3, p.z + 1.6); b.lookAt(p.x, p.y, p.z); w.__c13Step(1); stkGrab(w, b, 'dq_plate' + k, 480); });
+  log('DONE');
+}

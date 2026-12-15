@@ -2058,6 +2058,10 @@ redistribute and are credited as such.
 
 [Tiles 130](https://ambientcg.com/view?id=Tiles130) by ambientCG, CC0.
 
+**Plastered Stone Wall** — the stone grain laid over the undercroft church's walls, piers and floor (`assets/church-wall-detail.jpg`, its diffuse at 512², 35 KB).
+
+[Plastered Stone Wall](https://polyhaven.com/a/plastered_stone_wall) by Poly Haven, CC0.
+
 **Low Poly Night City Building Skyline** — the city over the sand wall (`assets/skyline.glb`).
 
 This work is based on "[Low Poly Night City Building Skyline](https://sketchfab.com/3d-models/low-poly-night-city-building-skyline-b0035b8713b048bb8ddf311ee67c28c8)" by [99.Miles](https://sketchfab.com/99.Miles), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).

@@ -692,3 +692,11 @@ measures thumb (Thumb1→Thumb3/4) and index (Index1→Index3/4) in the LeftHand
 the thumb 75 % of the way to the index (`DLR_THUMB_K`), and premultiplies it onto every key of `LeftHandThumb1`'s quaternion track in
 every clip (once per clip: `_dlrThumb`). 40.9° → 9.9° in idleSrc, attackSide, walk, attackDown (`tools/dlrthumb.js`). Baked into the
 clips, so the log's clone has it too.
+
+## 2026-12-14 — the Dealer on Jolt ("check the dealers ragdoll he fell all weird" … "put him onjolt")
+
+- The old ragdoll left him folded upright on his knees (trunk tilt 8°, hips 0.26 m up; `tools/dealerrag.js` stills). His kind
+  now has `joltRag: true` (and `jroomBodyOK` lets any such kind on Jolt first thing) with `jragR: 1.3`: `jragMake` thickens
+  every part by it (`r0`, the cap, the head and hand balls) — his parts were thin for his coat, and he sank. On Jolt he lies
+  prone and flat, tilt 6–16°, hips 0.08–0.11 m, sliding 3.4–4.0 m from a shot. Skin under the bunker floor 4–7 cm (one run
+  0.22): soft coat over the bodies, accepted. His finger leaf bones have world scale 0, so their positions mean nothing.

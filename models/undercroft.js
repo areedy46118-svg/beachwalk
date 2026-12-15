@@ -1721,7 +1721,7 @@ export function makeUndercroft(opts = {}) {
      * ground and it should read as one. (3.6 was tried once and is too far
      * — you cannot see the timber, and a tunnel you cannot read is annoying
      * rather than frightening.) */
-    cave:   { dust: 0.55, damp: 0.50, level: 0.19, emis: 0.055, tint: 0xa9a69c, knee: 0.0 },
+    cave:   { dust: 0.55, damp: 0.50, level: 0.24, emis: 0.075, tint: 0xa9a69c, knee: 0.0 },
     /* THE SCAN CARRIES THE DAYLIGHT IT WAS BAKED IN, AND AN EMISSIVE LIFT
      * TURNS EVERY BAKED HIGHLIGHT INTO A LAMP. This church's albedo was lit
      * from outside before anybody photographed it, so the sunlit edge of
@@ -1742,10 +1742,28 @@ export function makeUndercroft(opts = {}) {
     altar:  { dust: 0.08, damp: 0.05, level: 0.98, emis: 0.38, tint: 0xc7a97c, knee: 0.7 },
   };
   S.look = LOOK;
+  /* THE CHURCH'S STONE, SHARPENED (2026-12-14, the owner: "FIX THESE TEXTURES TOO EVEN IF YOU HAVE TO REPLACE THEM FROM THE
+   * INTERNET THE CHURCH IS BAD"). The scan's walls, piers and arches are photographs stretched thin — a texel a hand wide, soft
+   * as fog up close. Over them now a real stone wall's grain (Poly Haven's CC0 "Plastered Stone Wall", 512 px,
+   * `assets/church-wall-detail.jpg`, README), laid by world position on all three axes a tile every `DET_M` metres, and taken
+   * as BRIGHTNESS only — its own mean divided out, its contrast raised — so the scan's colour, its stains and its shading are
+   * all still the scan's, with the joints, pits and chips of stone in them. On the lift too (`emissiveMap` is the map here). */
+  const DET_RE = /./, DET_NOT = /ext|vitrail|verre|banc|autel|drap|chain|ampoule|bougie|candle|cire|wax|flame/i;   // (every surface of the church but its glass, cloth, pews, altar, chains and lights — the floor most of all)
+  /* (`org` is the room's own origin, live: the church stands thousands of metres out, and a texture coordinate in the
+   * thousands has no fine bits left on the GPU — every sample came back the same grey and the overlay did nothing at
+   * all, measured. Sampled from the room's origin it is a coordinate of tens.) */
+  const DET = { tex: null, m: 1.1, k: 0.9, mean: 0.252, gain: 4.0, org: { value: new THREE.Vector3() } };
+  const detTex = () => { if (!DET.tex) { const t = new THREE.TextureLoader().load(opts.detailUrl || new URL('../assets/church-wall-detail.jpg', import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; DET.tex = t; } return DET.tex; };
+  S.detail = DET;
   function grime(mat, kind) {
     if (!mat || mat.userData.bwGrime) return;
     mat.userData.bwGrime = true;
     mat.userData.bwKind = (kind === 'church' || kind === 'altar') ? kind : 'cave';
+    /* (THE DETAIL IS COMPILED IN, NOT SWITCHED BY A UNIFORM, and its materials get a program of their own: as a per-material
+     * uniform on the program every church material shares, the walls drew it with its scale and its map unset — measured,
+     * a debug colour came back black — and the overlay did nothing at all) */
+    mat.userData.bwDet = mat.userData.bwKind === 'church' && DET_RE.test(mat.name || '') && !DET_NOT.test(mat.name || '') && !window.__ucDetOff;
+    if (mat.userData.bwDet) mat.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + '|det'; };
     const L = LOOK[kind] || LOOK.cave;
     mat.metalness = 0; mat.roughness = Math.max(0.82, mat.roughness || 1);
     if (mat.map) {
@@ -1783,6 +1801,8 @@ export function makeUndercroft(opts = {}) {
        * `bwNoDisc` set, and it carries this same function. */
       const self = (this && this.userData) ? this : mat;
       const noDisc = !!self.userData.bwNoDisc;
+      const det = !!self.userData.bwDet;
+      if (det) { sh.uniforms.uUcDet = { value: detTex() }; sh.uniforms.uUcDetO = DET.org; }
       sh.uniforms.uUcDust = { value: L.dust };
       sh.uniforms.uUcDamp = { value: L.damp };
       sh.uniforms.uUcLevel = { value: L.level };
@@ -1837,7 +1857,7 @@ export function makeUndercroft(opts = {}) {
       self.userData.bwSh = sh;
       sh.vertexShader = 'varying vec3 vGrimeN; varying vec3 vGrimeP;\n' + sh.vertexShader
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vGrimeN = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz);\n  vGrimeP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vGrimeN; varying vec3 vGrimeP;\nuniform float uUcDust, uUcDamp, uUcLevel, uUcEmisK; uniform vec4 uUcCut; uniform float uUcCutX; uniform float uUcClipX; uniform float uUcClipHi; uniform float uUcClipRag; uniform float uUcCutOn; uniform vec2 uUcFade; uniform vec2 uUcFade2; uniform vec4 uUcRad1; uniform vec4 uUcRad2; uniform vec3 uUcFadeTo; uniform vec3 uUcOcc; float ucLevel; float ucKnee; float ucEmisMul;\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vGrimeN; varying vec3 vGrimeP;\n' + (det ? '#define UC_DET 1\nuniform sampler2D uUcDet; uniform vec3 uUcDetO;\n' : '') + 'vec3 ucDetF = vec3(1.0);\nuniform float uUcDust, uUcDamp, uUcLevel, uUcEmisK; uniform vec4 uUcCut; uniform float uUcCutX; uniform float uUcClipX; uniform float uUcClipHi; uniform float uUcClipRag; uniform float uUcCutOn; uniform vec2 uUcFade; uniform vec2 uUcFade2; uniform vec4 uUcRad1; uniform vec4 uUcRad2; uniform vec3 uUcFadeTo; uniform vec3 uUcOcc; float ucLevel; float ucKnee; float ucEmisMul;\n' + sh.fragmentShader
         /* THE WAY OUT IS CUT THROUGH THE APSE. A cylinder along x through the
          * back wall, WALLS ONLY — a floor or a vault inside the radius is
          * left alone, or the arch stands over a black disc — and the stone
@@ -1886,7 +1906,7 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
          * pier. Compressed at the top, the lift still carries the dark stone
          * out of the black and no longer carries the sun. */
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance *= ucEmisMul;
+  totalEmissiveRadiance *= ucEmisMul * ucDetF;
   if (ucKnee > 0.0) totalEmissiveRadiance /= (1.0 + totalEmissiveRadiance * ucKnee);`)
         .replace('#include <map_fragment>', `#include <map_fragment>
   {
@@ -1898,6 +1918,16 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
     // and damp in patches, which is a level change and nothing else
     diffuseColor.rgb *= 1.0 - uUcDamp * (0.35 + 0.65 * g2);
     diffuseColor.rgb *= ucLevel;
+#ifdef UC_DET
+    {
+      vec3 dn = abs(normalize(vGrimeN)); dn = dn / max(1e-4, dn.x + dn.y + dn.z);
+      vec3 dp = (vGrimeP - uUcDetO) * ${(1 / DET.m).toFixed(4)};
+      float dl = texture2D(uUcDet, dp.yz).g * dn.x + texture2D(uUcDet, dp.xz + 0.37).g * dn.y + texture2D(uUcDet, dp.xy + 0.71).g * dn.z;
+      ucDetF = vec3(clamp(1.0 + (dl / ${DET.mean.toFixed(4)} - 1.0) * ${DET.gain.toFixed(3)}, 0.45, 1.6));
+      ucDetF = mix(vec3(1.0), ucDetF, ${DET.k.toFixed(3)});
+      diffuseColor.rgb *= ucDetF;
+    }
+#endif
   }`);
       /* AND WHERE THE SCAN'S UVs ARE STRETCHED, THE MAP GOES ON BY WORLD POSITION (2026-10-15). The tunnel's own
        * mapping runs an even 0.087 of the map per metre (measured over 70,000 of its triangles, 0.053-0.128 for the
@@ -2522,7 +2552,7 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
       const lo = U.bwClipX ?? -1e9, hi = U.bwClipHi ?? 1e9;
       const mCut = cutOn && U.bwKind === 'church' && !U.bwNoCut;
       if (lo < -1e8 && hi > 1e8 && !mCut) {
-        if (!U.bwNoDisc) { U.bwNoDisc = true; m.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + '|nodisc'; }; m.needsUpdate = true; flagged++; }
+        if (!U.bwNoDisc) { U.bwNoDisc = true; m.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + '|nodisc' + (this.userData.bwDet ? '|det' : ''); }; m.needsUpdate = true; flagged++; }
         continue;
       }
       const g = o.geometry;
@@ -3523,8 +3553,11 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
       const bb = S._shellBox;
       const size = bb.getSize(new THREE.Vector3()).addScalar(6), c = bb.getCenter(new THREE.Vector3());
       const shell = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z),
-        new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, depthWrite: false }));
-      shell.position.copy(c); shell.renderOrder = -5; shell.frustumCulled = false;
+        /* (NOT BLACK: the colour of the scan's stone in shadow — 2026-12-14, the owner: "THE CHURCH IS BAD THERES GAPS IN WALLS TOO".
+         * Every hole in the scan — slivers where an arch meets its wall, the vault's seams — showed this box, and pure black beside
+         * candlelit stone reads as a hole cut in the wall; this dark brown reads as the stone behind it in shadow. `S.shell`) */
+        new THREE.MeshBasicMaterial({ color: 0x120e0a, side: THREE.BackSide, fog: false, depthWrite: false }));
+      shell.position.copy(c); shell.renderOrder = -5; S.shell = shell; shell.frustumCulled = false;
       group.add(shell);
     }
     // where things are: you arrive a metre in from the high end facing down the tunnel (+x);
@@ -4113,6 +4146,7 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
   }
   const _bcam = new THREE.Vector3();
   S.update = (dt, camWorld) => {
+    DET.org.value.setFromMatrixPosition(group.matrixWorld);
     /* the beacon: big and warm down the bore, gone by the time you are at
      * the rail. NEAR is where the candles themselves start to read. */
     if (S.beacon && camWorld) {
@@ -4125,6 +4159,41 @@ ${noDisc ? '' : `  float ucRag = uUcClipRag * (0.5 + 0.30 * sin(vGrimeP.z * 3.7 
       const w = 1.1 + 5.4 * e;
       S.beacon.scale.set(w, w * 0.92, 1);
       S.beacon.visible = e > 0.01;
+    }
+    /* AND ITS LIGHT ON THE WATER (2026-12-14, the owner: "THE REFLECTION SHOULD LOOK BETTER"). The water is a near-mirror with nothing
+     * to mirror — no picture of the place behind it — so all it showed was the lamps' hard specular streak. The beacon is the one
+     * bright thing down the bore: its image in the water is where your eye's ray to the beacon mirrored under the surface crosses
+     * it, and there a long, broken, rippling column of its glow is laid, as a light on black water is seen. */
+    if (S.beacon && S.water && camWorld) {
+      let R = S.beaconRefl;
+      if (!R) {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'), im = x.createImageData(64, 256);
+        let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        const bands = []; for (let y = 0; y < 256; y++) bands.push(0.35 + 0.65 * Math.pow(rnd(), 0.6));
+        for (let y = 0; y < 256; y++) { const v = y / 255, ay = Math.exp(-Math.pow((v - 0.22) / 0.3, 2)) * (v < 0.22 ? Math.exp(-Math.pow((v - 0.22) / 0.09, 2)) / Math.exp(-Math.pow((v - 0.22) / 0.3, 2)) : 1);
+          const wob = Math.sin(y * 0.9) * 3 + Math.sin(y * 0.31) * 2;
+          for (let xx = 0; xx < 64; xx++) { const u = (xx - 32 - wob) / 32, ax = Math.exp(-u * u * (5 + 9 * v)); const a = ax * ay * bands[y] * (0.6 + 0.4 * Math.abs(Math.sin(y * 0.55 + xx * 0.08)));
+            const o = (y * 64 + xx) * 4; im.data[o] = 255; im.data[o + 1] = 200; im.data[o + 2] = 130; im.data[o + 3] = Math.round(255 * Math.min(1, a)); } }
+        x.putImageData(im, 0, 0);
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+        /* (flat ON the water, long toward you — a sprite facing the eye stood behind the nearer water and was hidden below its
+         * middle; lying in the surface, perspective draws it as the column a light makes on black water) */
+        const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
+        R = S.beaconRefl = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, color: 0xffa860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide }));
+        R.renderOrder = 4; R.frustumCulled = false; R.userData.t = 0; group.add(R);
+      }
+      const W = S.water, B = S.beacon.position, my = 2 * W.y - B.y, cy = _bcam.y;
+      const t = (cy - W.y) / Math.max(1e-4, cy - my), px = _bcam.x + (B.x - _bcam.x) * t, pz = _bcam.z + (B.z - _bcam.z) * t;
+      const on = S.beacon.visible && cy > W.y + 0.05 && t > 0 && t < 1 && px > W.x0 - 0.5 && px < W.x1 + 0.5 && pz > W.z0 - 0.5 && pz < W.z1 + 0.5;
+      R.visible = on;
+      if (on) { R.userData.t += dt; const T = R.userData.t;
+        const dx = _bcam.x - px, dz = _bcam.z - pz, dd = Math.hypot(dx, dz) || 1, ux = dx / dd, uz = dz / dd;
+        const len = Math.min(26, 2.5 + dd * 0.55), wid = S.beacon.scale.x * (0.36 + 0.03 * Math.sin(T * 2.3));
+        R.position.set(px + ux * len * 0.28, W.y + 0.012, pz + uz * len * 0.28);
+        R.rotation.set(0, Math.atan2(ux, uz), 0);
+        R.scale.set(wid, 1, len);
+        R.material.opacity = S.beacon.material.opacity * (0.7 + 0.12 * Math.sin(T * 3.1) + 0.07 * Math.sin(T * 7.7));
+        R.material.map.offset.x = 0.012 * Math.sin(T * 1.9); }
     }
     if (S.motes) {
       const M = S.motes; M.t += dt;

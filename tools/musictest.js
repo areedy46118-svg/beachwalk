@@ -316,13 +316,19 @@
         C.position.set(X - b.KING_TRIGGER * 0.9, Y + F + 1.7, Z); b.camBaseY = C.position.y; b.lookAt(X, Y + F + 2, Z);
         for (let i = 0; i < 400 && b.KING.mode === 'wait'; i++) { b.frame(1); if (!(i % 10)) await sleep(2); }
         for (let i = 0; i < 40; i++) { b.frame(1); await sleep(5); }
-        const before = await listen(want[sc], 1500);
-        note = 'he comes down: mode ' + b.KING.mode + ', the song while he descends ' + before;
+        /* (2026-12-14, the owner: "have the music for him play as soon as you see him coming out the sky": silent while the sky is
+         * empty, his song from the first of him through the cloud — `KING.seen` — and on through Enter into the fight) */
+        const before = await listen(want[sc], 1200);
+        note = 'he comes down: mode ' + b.KING.mode + ', seen ' + !!b.KING.seen + ', the song before he shows ' + before.toFixed(4);
+        for (let i = 0; i < 900 && !b.KING.seen; i++) { b.frame(1); if (!(i % 6)) await sleep(8); }
+        const seenAt = await listen(want[sc], 6000);
+        note += ', seen ' + !!b.KING.seen + ' (mode ' + b.KING.mode + '): the song ' + seenAt.toFixed(4);
         w.dispatchEvent(new w.KeyboardEvent('keydown', { code: 'Enter', key: 'Enter' }));
         for (let i = 0; i < 30; i++) { b.frame(1); await sleep(5); }
         note += ', Enter: mode ' + b.KING.mode;
-        peak = await listen(want[sc], 8000);
-        if (before > (W.__mtFloor || 0.004)) { note += ' — PLAYED BEFORE THE FIGHT'; peak = 0; }
+        peak = await listen(want[sc], 6000);
+        if (!b.KING.seen && before > (W.__mtFloor || 0.004)) { note += ' — PLAYED BEFORE HE SHOWED'; peak = 0; }
+        if (!(seenAt > (W.__mtFloor || 0.004))) { note += ' — SILENT WHILE HE CAME DOWN IN SIGHT'; peak = 0; }
       } else if (sc === 'scourgerFull') {
         // (2026-11-29, the owner: the final boss's music failed in "Fresh fight") — a first visit: walked into the ring, his whole descent
         // watched to his landing (no Enter), then his song must come with the fight
