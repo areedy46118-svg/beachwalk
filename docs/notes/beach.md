@@ -4657,3 +4657,10 @@ position and visibility. Before: 9 teleports and one 1060-frame vanish; after: n
 - The render alone in the cellar is ~3 ms at the probe's canvas; the frame without drawing 1.7 ms (`tools/celmats.js`), no
   transmission pass, no shadow map. `tools/celentry.js` times the real way down the stairs; `tools/celjolt.js` what the
   cellar's Jolt copy is made of.
+
+## 2026-12-14 — the CD's mound before the wreck's song
+The owner: "move the digsite with the cd in it a little back before the music trigger for seeing the boat". `mounds[1]` (the CD) was
+placed half way between Bradley and the wreck: z −96.5 (`tools/wreckstray.js` lists the mounds: −28, −96.5, −253.7, −379.1). The
+wreck's reveal (`updateWreckApproach`: `WK.REVEAL` 72 m off her, coming down the beach) fires at about z −83, so you dug the CD 13 m
+into her song. Now `max(SHIP_Z + 81, half way)` = −74, ~9 m before the cue. `WK` is declared ~47,000 lines below the mounds' placing:
+the number is written out, not read (a dead zone).

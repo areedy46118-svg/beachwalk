@@ -2172,6 +2172,65 @@ for (const k in THREE.ShaderLib) {
 }
 /* the keep's mist, shared by the fog chunk and the keep's own sky: optical
  * depth of the layer along a ray from `o` in direction `d` for `L` metres */
+/* WISPS OF SEA FOG (2026-12-14, the owner: "make the fog around the island more wispy and real looking … It needs to look wispy like a
+ * cloud … refined and to blend with the higher fog on the island"). One density for every fog card on the island's water (the sea fog
+ * out to the horizon, the mist banks round the rock), so the two read as one fog piling up toward the island. Photographs of sea fog
+ * at night: it lies on the water in long layers, its top is torn into plumes and drawn out into thin threads, you see the water through
+ * holes in it, rocks loom out of it. So: fBm stretched four to one along the water, warped twice by itself (the curl), a top whose
+ * height wanders (plumes), threads above it, and the body eroded where the fine noise is low (holes, not cotton). p is metres across
+ * the card and up from its foot, H its height. */
+const KEEP_WISP_GLSL = `
+  float kwH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float kwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(kwH(i), kwH(i + vec2(1.0, 0.0)), f.x), mix(kwH(i + vec2(0.0, 1.0)), kwH(i + vec2(1.0, 1.0)), f.x), f.y); }
+  float kwF(vec2 p) { float s = 0.0, a = 0.5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+    for (int i = 0; i < 4; i++) { s += a * kwN(p); p = m * p; a *= 0.5; } return s / 0.9375; }
+  // x: density, y: how near its top (0 at the foot, 1 at the top: the light lies there)
+  vec2 kwWisp(vec2 p, float H, float seed, float t) {
+    vec2 q = vec2(p.x * 0.075, p.y * 0.30 / max(H * 0.25, 1.0)) + seed * 11.0;
+    vec2 w1 = vec2(kwF(q * 0.55 + vec2(t * 0.012, 0.0)), kwF(q * 0.55 + vec2(5.2, -t * 0.009)));
+    vec2 w2 = vec2(kwF(q + w1 * 1.8 + vec2(1.7 + t * 0.007, 0.0)), kwF(q + w1 * 1.8 + 9.2));
+    float n = kwF(q + w2 * 1.5 + vec2(t * 0.016, 0.0));
+    float hy = p.y / H;
+    float top = 0.34 + 0.66 * smoothstep(0.25, 0.85, kwF(vec2(p.x * 0.022 + seed * 3.1, seed) + w1 * 0.8 + t * 0.005));
+    float body = smoothstep(top + 0.04, top - 0.32, hy) * smoothstep(0.20, 0.62, n);
+    // in clumps along the water, clear sea between them, not one bank end to end
+    float clump = smoothstep(0.30, 0.62, kwF(vec2(p.x * 0.012 + seed * 7.7, seed * 1.3) + vec2(t * 0.003, 0.0)));
+    body *= clump; top *= mix(0.55, 1.0, clump);
+    float thr = kwN(vec2(p.x * 0.045 + w2.x * 2.4 + t * 0.025, hy * 9.0 + w2.y * 2.6));
+    float streak = smoothstep(0.58, 0.92, thr) * smoothstep(top + 0.42, top - 0.02, hy) * smoothstep(0.32, 0.70, n) * 0.6;
+    float d = max(body, streak);
+    float fine = kwN(p * vec2(0.35, 1.1) + w2 * 3.0 - t * 0.03);
+    d = clamp((d - (1.0 - n) * 0.16 - (1.0 - fine) * 0.10) * 1.6, 0.0, 1.0);
+    return vec2(d * smoothstep(0.0, 0.05, hy), clamp(hy / max(top, 0.2), 0.0, 1.0));
+  }
+  // its colour: moonlit grey, dark under and silver on its crown, glowing toward the moon (the low fog's own, which the owner liked)
+  vec3 kwCol(vec3 vd, vec3 moon, float up, float n) {
+    vec3 c = mix(vec3(0.15, 0.18, 0.22), vec3(0.37, 0.41, 0.49), clamp(up * 0.85 + n * 0.25, 0.0, 1.0));
+    return c + vec3(0.20, 0.22, 0.27) * pow(max(dot(vd, moon), 0.0), 5.0) * (0.4 + 0.6 * up);
+  }`;
+/* THE CURTAIN (2026-12-14): how far a fog card standing at island-local c (xz; hiK how high it stands 0-1, half_ its dense half-width) is
+ * drawn aside off the line from the eye to the island, with the crossing's parting at part (0 shut, 1 open). The crossing's banks
+ * (`buildRowFx`) and the island's own fog on the water (the sea fog, the mist banks round the rock) all draw back together, so the
+ * window onto the tower is a window and not a thinning. KEEP_CURTAIN.uPart is the crossing's own while she is rowed, 0 otherwise. */
+const KEEP_CURTAIN = { uPart: { value: 0 }, uRef: { value: new THREE.Vector2(0, 60) } };   // uRef: where she is half way through the parting (island-local xz), which side of it a bank goes
+const KEEP_CURTAIN_GLSL = `
+  uniform vec2 uRef;
+  vec2 kwCurtain(vec2 c, float hiK, float half_, float part, vec2 cam) {
+    if (part <= 0.0) return vec2(0.0);
+    // its SIDE is fixed for the crossing, off the line from one point of her way (uRef): taken off the line from the moving eye, a bank on
+    // that line flipped from one side to the other as she passed it — forty metres in a frame ("that fog keeps clipping in and out", 2026-12-14)
+    vec2 rd = normalize(-uRef + vec2(1e-4)); float sideK = dot(c - uRef, vec2(rd.y, -rd.x)) >= 0.0 ? 1.0 : -1.0;
+    float Di = max(length(cam), 1.0);
+    vec2 dir = -cam / Di, perp = vec2(dir.y, -dir.x), rel = c - cam;
+    float along = dot(rel, dir), lat = dot(rel, perp);
+    float inWay = smoothstep(3.0, 12.0, along) * (1.0 - smoothstep(Di + 2.0, Di + 14.0, along));
+    float pHi = smoothstep(0.0, 0.62, part), pLo = smoothstep(0.38, 1.0, part);
+    float Wg = (hiK * pHi * 21.0 + (1.0 - hiK) * pLo * 13.0) * clamp(along / Di, 0.25, 1.15);
+    float open = hiK * pHi + (1.0 - hiK) * pLo;
+    float push = max(0.0, Wg + half_ * open - sideK * lat) * inWay;           // (continuous: one a little on the far side of the eye's line goes a little further)
+    return perp * sideK * push;
+  }`;
 const KEEP_MIST_GLSL = `
 	float bwMistH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 	float bwMistN( vec2 p ) {
@@ -3228,7 +3287,7 @@ function boltStrike(dir, dist, thunderIn) {
   // which ear it arrives in: the strike's bearing against the camera's right
   camera.getWorldDirection(_crP);
   bolt.pan = THREE.MathUtils.clamp(bolt.dir.x * -_crP.z + bolt.dir.z * _crP.x, -1, 1);
-  bolt.thunder = thunderIn; bolt.loud = 0; bolt.onThunder = null;
+  bolt.thunder = thunderIn; bolt.loud = 0; bolt.onThunder = null; bolt.noLine = false;
   bolt.next = 38 + Math.random() * 55;
 }
 function updateLightning() {
@@ -3237,10 +3296,15 @@ function updateLightning() {
   const on = (!inRoom() || inDojo || inKeep) && introDone;   // the courtyard gets the storm too: a sword fight under lightning; and the tavern's island its storm (2026-11-30)
   if (on) bolt.next -= dt;
   if (on && inKeep && bolt.next <= 0 && bolt.t < 0) {
-    // ROUND THE TAVERN'S ISLAND: anywhere round it, nearer and far, and every 12–32 s — the storm is over it, not out at sea
-    const a = Math.random() * Math.PI * 2, d = 0.15 + Math.random() * 0.8;
-    boltStrike(_boltD.set(Math.sin(a), 0.10 + Math.random() * 0.08, Math.cos(a)), d, 1.2 + d * 5.0);
-    bolt.next = 12 + Math.random() * 20;
+    /* ROUND THE TAVERN'S ISLAND: the storm is over it, not out at sea. Every 7-18 s (12-32 until 2026-12-14, "make sure you can see
+     * lightning … cinematic"): more than half of them in front of you (within 55° of where you look), so a bolt is SEEN going down to the
+     * sea, not only felt; one in four is in the cloud alone (high, no stroke: the decks lit from inside, `bolt.noLine`) */
+    camera.getWorldDirection(_crP);
+    const front = Math.random() < 0.6, cloud = Math.random() < 0.25;
+    const a = front ? Math.atan2(_crP.x, _crP.z) + (Math.random() - 0.5) * 1.9 : Math.random() * Math.PI * 2, d = 0.15 + Math.random() * 0.8;
+    boltStrike(_boltD.set(Math.sin(a), cloud ? 0.32 + Math.random() * 0.2 : 0.10 + Math.random() * 0.08, Math.cos(a)), d, 1.2 + d * 5.0);
+    bolt.noLine = cloud;
+    bolt.next = 7 + Math.random() * 11;
   }
   if (on && stkStormOn && bolt.next <= 0 && bolt.t < 0) {
     // OVER THE STRONG KNIGHT'S COURT while he lives: anywhere round it, near, every 9-23 s (`stkCourtTick`)
@@ -3263,6 +3327,7 @@ function updateLightning() {
       const k = q.a * Math.exp(-u * 16) * (0.8 + 0.2 * Math.random());
       s += k;
       if (i === 0) line = Math.exp(-u * 9);
+      else if (inKeep) line = Math.max(line, q.a * Math.exp(-u * 7));   // (on the island the channel re-lights at each restrike: it hangs and flickers, as it does)
     }
     if (bolt.thunder > 0) {
       bolt.thunder -= dt;
@@ -3277,7 +3342,7 @@ function updateLightning() {
   if (!on) { s = 0; line = 0; }
   bolt.s = s;
   skyUniforms.uBolt.value.w = s;
-  skyUniforms.uBoltLine.value = line * (1 - bolt.dist * 0.5);
+  skyUniforms.uBoltLine.value = bolt.noLine ? 0 : line * (1 - bolt.dist * 0.5);
   FOG_BOLT.w = s;
   boltLight.intensity = s * (inKeep ? 4.2 : 2.6);     // (the tavern's island: the storm is over it — the flash washes the rock and the tower white for a breath)
   boltAmb.intensity = s * (inKeep ? 2.0 : 1.25);
@@ -17222,8 +17287,8 @@ let blowHeavy = false;   // (true only inside a blade's `onImpact` call from `gl
 let blowHit = null;      // (and the ray's hit on the thing, inside that call)
 /* ---- THE FURNITURE'S ONE RULE (2026-12-11, the owner: "one furniture system for all three, so every chair everywhere can be picked up and
  * thrown, and tables everywhere tip, slide and break the same way … light hits leave marks … use jolt physic for all of them"). Every
- * table, chair, bench and stool — the tavern's, the wreck's, the throne room's, the castles' — takes a blade the same way: `FURN_HP` 30, a
- * click its 12 (three to break it), a heavy all of it (`blowHeavy`). A click that does not finish it leaves its mark where it landed —
+ * table, chair, bench and stool — the tavern's, the wreck's, the throne room's, the castles' — takes a blade the same way: ONE blow of
+ * a weapon breaks it (2026-12-14; it was a click's 12 of `FURN_HP` 30, three to break, a heavy all of it). A click that does not finish it leaves its mark where it landed —
  * a split in the wood with pale torn fibres along it (`furnMark`, a decal on the thing, carried with it wherever Jolt takes it) and a
  * spit of splinters — and shoves it along the blow on its Jolt body (each place's own knock). */
 const FURN_HP = 30, FURN_MARKS_EACH = 4, FURN_MARKS_ALL = 64;
@@ -17234,8 +17299,10 @@ const furnMarks = [], FURN_DBG = { calls: 0, miss: 0 };
 function furnBlade(F, speed) {
   const now = performance.now(); if (now - (F.bladeT || 0) < 120) return null;   // (null: the same swing again — nothing)
   F.bladeT = now;
-  F.hp = (F.hp ?? FURN_HP) - (blowHeavy ? FURN_HP : speed);
-  return F.hp <= 0;
+  /* (2026-12-14, the owner: "make all props like tables chair etc all one hit for the player when they have a weapon": any blow of a
+   * weapon takes the whole `FURN_HP` — the click's 12 and the third-click rule are gone; marks are left only by what does not break) */
+  F.hp = 0;
+  return true;
 }
 /* THE MARK: a split, from noise and broken lines — never a round thing (the owner's rule) — dark down its middle, pale torn fibres either
  * side along the grain, gone to nothing at its ends; on a square card cut by alpha, one material for every mark (warmed: `FURN_WARM`). */
@@ -33083,7 +33150,11 @@ function maybeDropGrammy(u) {
  * top comes out of the walk grid, or the pier keeps an invisible box on it. */
 let keepCrate = null, keepCrateBroken = false, keepSpliffTaken = false;
 const KEEP_CRATE_AT = { x: -4.03, z: 32.70 };   // where the model stands it (found there)
-const KEEP_CRATE_TO = { x: -6.05, z: 25.90 };   // where it stands now (`moveKeepThing`) — (z 27.15 until 2026-12-14, the owner: "this carte should not be clipped through this post on the dock": the island's own post, x -6.2..-5.7 z 26.7..27.2, stood up through it to 0.87 over its 0.74 top; 1.25 m south is clear and flat, `tools/keepcratepost.js`)
+/* (2026-12-14, the owner, a still of it from the pier: "move this box so its not colliding with the dock model". At (−6.05, 27.15) a
+ * dock fitting of the pier's own model (30 cm square, top 0.87 over the crate's 0.74, at x −6.1..−5.8, z 26.8..27.1) came up through
+ * its middle, and the stand-in crate behind it (`c0`) began a hand off its back. `tools/keepcrate.js` maps what stands over the deck:
+ * 1.55 m south along the same west edge is clear of both, on whole deck.) */
+const KEEP_CRATE_TO = { x: -5.85, z: 25.6 };     // where it stands now (`moveKeepThing`)
 function extractKeepCrate() {
   if (keepCrate || !keepWorld) return;
   keepWorld.updateMatrixWorld(true);
@@ -37438,6 +37509,7 @@ function kickStrike() {
     traderStruck(which, _kkC.set(_trA.x, _trA.y + 0.9, _trA.z)); sfxKickHit(1); addTrauma(0.3); KICK.lastTrader = which; return;
   }
   if (inTavern && tavRailKick(c, _kkD)) { sfxKickHit(0.9); addTrauma(0.2); return; }   // (the tavern window's railing: `tavRailKick`)
+  if (inSewer && sewLampKick(c, _kkD, feet, (KICK.air ? 1.25 : 1) * (KICK.mom || 1))) { sfxKickHit(0.85); addTrauma(0.2); KICK.lastSewLamp = true; return; }   // (the fallen lamp in the sewer: `sewLampKick`)
   // (a brazier in front within reach: over, the way you kicked it — "they can be kicked in")
   for (const B of allBraziers()) { if (!B.up || !bzActive(B)) continue; const dx = B.o.X + B.x - c.x, dz = B.o.Z + B.z - c.z, d = Math.hypot(dx, dz);
     if (d > KICK_REACH + 0.3 || ((dx * _kkD.x + dz * _kkD.z) / (d || 1) < 0.55 && d > 0.5)) continue;
@@ -38906,7 +38978,10 @@ const SHIP_X = 6, SHIP_Z = -155;
 if (mounds.length > 1) {
   const bradleyZ = mounds[0].z - 10;
   const m = mounds[1];
-  m.z = (SHIP_Z + bradleyZ) / 2;
+  /* (2026-12-14, the owner: "move the digsite with the cd in it a little back before the music trigger for seeing the boat". Half way
+   * was z −96.5, and her reveal — `WK.REVEAL` 72 m off her, declared far below, so not read here — fires at about −83: you dug it
+   * 13 m into her song. Now 81 m short of her, ~9 m before the cue: dug, then the walk on, then her.) */
+  m.z = Math.max(SHIP_Z + 81, (SHIP_Z + bradleyZ) / 2);
   m.x = 9.8 + mulberry32(4411)() * (CLIFF_BLOCK_X - 11.4);
   m.root.position.set(m.x, 0, m.z);
 }
@@ -91299,19 +91374,37 @@ function makeKeepSky() {
           // the air round the strike, low over the sea
           c += vec3(0.30, 0.35, 0.50) * uBolt.w * pow(bk, 8.0) * 0.25 * (1.0 - smoothstep(0.0, 0.5, e));
         }
-        // the stroke: jagged, from the cloud base down to the sea
-        if (uBoltLine > 0.0 && e > -0.01 && e < 0.30 && bk > 0.85) {
-          float az = atan(d.z, d.x) - atan(bd.z, bd.x); az = mod(az + 3.14159265, 6.2831853) - 3.14159265;
-          float sd = (0.30 - e) / 0.30;
-          float x = ((skF(vec2(e * 38.0, uBoltSeed)) - 0.5) * 0.050 + (skF(vec2(e * 170.0, uBoltSeed + 3.0)) - 0.5) * 0.013) * sd;
-          float fork = (skF(vec2(e * 50.0, uBoltSeed + 9.0)) - 0.5) * 0.08 * smoothstep(0.35, 1.0, sd) + x * 0.6;
-          float wd = 0.0024;
-          float line = smoothstep(wd, 0.0, abs(az - x)) + 0.35 * smoothstep(wd * 5.0, 0.0, abs(az - x))
-                     + 0.55 * smoothstep(wd * 0.8, 0.0, abs(az - fork)) * step(0.45, sd) * step(sd, 0.85);
-          c += vec3(0.85, 0.90, 1.0) * line * uBoltLine * 2.2;
-        }
         // and the mist lying on the sea, to the horizon
         c = mix(c, bwMistCol(d, uMoon, uHor), 1.0 - exp(-bwMistDepth(cameraPosition, d, 700.0, uK2)));
+        /* THE STROKE, OVER THE MIST (2026-12-14, the owner: "make sure you can see lightning in the skybox around the island also make sure
+         * its cinematic"). It was drawn UNDER the mist that lies on the sea to the horizon — the whole of a bolt is in the lowest 17° — and
+         * 0.14° wide, under a pixel at the game's scale: a strike lit the clouds and the bolt itself was never seen. Now it is drawn after
+         * the mist (fading only in the last degree into the sea), a hot core a few pixels wide with a glow round it in the wet air, two
+         * forks off it, the haze round its foot lit, and it hangs through the strike's restrikes (uBoltLine, updateLightning). */
+        c += vec3(0.30, 0.34, 0.46) * uBolt.w * pow(bk, 5.0) * 0.30 * (1.0 - smoothstep(0.0, 0.32, e));
+        if (uBoltLine > 0.0 && bk > 0.78) {
+          float top = 0.24 + 0.08 * skF(vec2(uBoltSeed * 1.7, 2.0));
+          if (e > -0.004 && e < top) {
+            float az = atan(d.z, d.x) - atan(bd.z, bd.x); az = mod(az + 3.14159265, 6.2831853) - 3.14159265;
+            float sd = (top - e) / top;                                                          // 0 at the cloud, 1 at the sea
+            float x = ((skF(vec2(e * 34.0, uBoltSeed)) - 0.5) * 0.055 + (skF(vec2(e * 150.0, uBoltSeed + 3.0)) - 0.5) * 0.016) * (0.3 + 0.7 * sd);
+            float wd = 0.0062 * (1.15 - 0.35 * sd);
+            float dx = abs(az - x);
+            float line = smoothstep(wd, wd * 0.15, dx) + 0.34 * exp(-dx / (wd * 4.0)) + 0.13 * exp(-dx / 0.04);
+            // two forks: out of the channel a third and half way down, wandering off to one side and dying out
+            for (int k = 0; k < 2; k++) {
+              float s0 = 0.30 + 0.22 * float(k), len = 0.30 - 0.08 * float(k), sgn = (k == 0 ? 1.0 : -1.0) * sign(skF(vec2(uBoltSeed, 7.0 + float(k))) - 0.5);
+              float u = (sd - s0) / len;
+              if (u > 0.0 && u < 1.0) {
+                float fx = x + sgn * u * len * top * (0.45 + 0.4 * skF(vec2(uBoltSeed, 11.0 + float(k)))) + (skF(vec2(e * 90.0, uBoltSeed + 21.0 + float(k))) - 0.5) * 0.02 * u;
+                float fd = abs(az - fx), fw = wd * 0.6 * (1.0 - u);
+                line += (smoothstep(fw, fw * 0.1, fd) + 0.18 * exp(-fd / (wd * 3.0))) * (1.0 - u) * 0.8;
+              }
+            }
+            line *= smoothstep(-0.004, 0.012, e) * (0.75 + 0.25 * smoothstep(0.0, 0.25, sd));
+            c += vec3(0.82, 0.88, 1.0) * line * uBoltLine * 2.6;
+          }
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -91674,36 +91767,64 @@ const _bobQ = new THREE.Quaternion(), _bobE = new THREE.Euler();
 /* AND WHERE A FRONT BREAKS, NEAR YOU, IT THROWS WATER (the beach's \`updateBreakSpray\`, on the keep's shores): points along the
  * break line round the island, read once off the field (a texel in four, 4-7 m out from land where they break, each with its way in to the land);
  * as a front's crest reaches one at its breaking depth, a big enough wave throws a low curtain of spray shoreward from it */
-let keepSurfPts = null;
-const keepSurfSeen = new Map(), _kso = {};
-function keepSurfSpray() {
-  if (!keepField || typeof waterCrash !== 'function') return;
-  const N = KEEP_FIELD_N, H = KEEP_FIELD_H, dl = keepField.dl;
-  if (!keepSurfPts) {
-    keepSurfPts = [];
-    for (let z = 2; z < N - 2; z += 2) for (let x = 2; x < N - 2; x += 2) {
-      const k = z * N + x, d = dl[k]; if (d < 4.0 || d > 7.0) continue;
-      const gx = (dl[k + 1] - dl[k - 1]) / 2, gz = (dl[k + N] - dl[k - N]) / 2, L = Math.hypot(gx, gz); if (L < 0.2) continue;
-      keepSurfPts.push(x - H + 0.5, z - H + 0.5, -gx / L, -gz / L);
+/* SPRAY ONLY WHERE THE SEA MEETS SOMETHING (2026-12-14, the owner: "around the island there are random splashes happening like the
+ * waves are hitting something in the water which makes no sense. make sure the splashes only happen when objects are in the water …
+ * the water should be splashing on these rocks sometimes when the waves hit them"). The spray burst on a break line 4-7 m out in open
+ * water. Now it bursts only off the island's ROCK where it stands in the sea: the steep 'Environment' faces of the walls index that
+ * cross the sea's level (`keepRockPts`: a point every ~1.3 m along each face's waterline, its way out to sea off the face's own normal,
+ * kept where the sea outside it is open). A point fires when a surf front's crest reaches it (`keepSurfJS` a metre out: a new front
+ * `k`, its `e` past 0), the bigger fronts only, now and then; a burst budget (`KSPR`) keeps it to a couple a second near you. */
+let keepRockPts = null;
+const keepSurfSeen = new Map(), _kso = {}, KSPR = { tok: 2, rate: 1.6, cap: 4 };
+function keepRockFind() {
+  const W = keepWalls; if (!W || !W.v || !W.mat) return null;
+  const v = W.v, n = W.steep.length, sea = KEEP_Y + KEEP_SEA, out = [], seen = new Set();
+  for (let id = 0; id < n; id++) {
+    if (!W.steep[id] || W.mat[id] !== 'Environment' || W.ylo[id] > sea - 0.15 || W.yhi[id] < sea + 0.35) continue;
+    const o = id * 9, P = [[v[o], v[o + 1], v[o + 2]], [v[o + 3], v[o + 4], v[o + 5]], [v[o + 6], v[o + 7], v[o + 8]]];
+    // the face's waterline: where its edges cross the sea's level
+    const X = [];
+    for (let e = 0; e < 3; e++) { const A = P[e], B = P[(e + 1) % 3]; if ((A[1] - sea) * (B[1] - sea) < 0) { const t = (sea - A[1]) / (B[1] - A[1]); X.push([A[0] + (B[0] - A[0]) * t, A[2] + (B[2] - A[2]) * t]); } }
+    if (X.length < 2) continue;
+    const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2], vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
+    let nx = uy * vz - uz * vy, nz = ux * vy - uy * vx; const L = Math.hypot(nx, nz); if (L < 1e-6) continue; nx /= L; nz /= L;
+    const len = Math.hypot(X[1][0] - X[0][0], X[1][1] - X[0][1]), m = Math.max(1, Math.round(len / 1.3));
+    for (let j = 0; j < m; j++) {
+      const t = (j + 0.5) / m, x = X[0][0] + (X[1][0] - X[0][0]) * t, z = X[0][1] + (X[1][1] - X[0][1]) * t;
+      const key = Math.round(x / 1.3) * 100003 + Math.round(z / 1.3); if (seen.has(key)) continue;
+      // which way is the sea: the side of the face the land's distance grows on (the scan is wound both ways)
+      const lx = x - KEEP_X, lz = z - KEEP_Z, fa = keepFieldAt(lx + nx * 1.5, lz + nz * 1.5), fb = keepFieldAt(lx - nx * 1.5, lz - nz * 1.5);
+      const sg = fa >= fb ? 1 : -1, ox = nx * sg, oz = nz * sg;
+      if (Math.max(fa, fb) < 0.9) continue;                         // (a cleft inside the rock: no open sea in front of it)
+      seen.add(key); out.push(lx, lz, ox, oz);
     }
   }
-  const t = oceanUniforms.uTime.value, cx = camera.position.x - KEEP_X, cz = camera.position.z - KEEP_Z, P = keepSurfPts;
+  return out;
+}
+function keepSurfSpray(dt = 1 / 60) {
+  if (!keepField || typeof waterCrash !== 'function') return;
+  if (!keepRockPts) { keepRockPts = keepRockFind(); if (!keepRockPts) return; }
+  KSPR.tok = Math.min(KSPR.cap, KSPR.tok + KSPR.rate * dt);
+  const t = oceanUniforms.uTime.value, cx = camera.position.x - KEEP_X, cz = camera.position.z - KEEP_Z, P = keepRockPts;
   for (let i = 0; i < P.length; i += 4) {
-    const lx = P[i], lz = P[i + 1]; if (Math.abs(lx - cx) > 45 || Math.abs(lz - cz) > 45) continue;
-    keepSurfJS(lx, lz, t, keepFieldAt(lx, lz), _kso);
-    if (_kso.dc - _kso.db > 0.35 || _kso.dc - _kso.db < -0.5 || keepSurfSeen.get(i) === _kso.k) continue;
+    const lx = P[i], lz = P[i + 1]; if (Math.abs(lx - cx) > 60 || Math.abs(lz - cz) > 60) continue;
+    const sx = lx + P[i + 2] * 1.0, sz = lz + P[i + 3] * 1.0;       // a metre out from the face: the water coming at it
+    _kso.e = undefined; keepSurfJS(sx, sz, t, keepFieldAt(sx, sz), _kso);   // (out of the surf's reach it sets nothing: never read the last point's)
+    if (_kso.e === undefined || _kso.e < 0 || _kso.e > 0.9 || keepSurfSeen.get(i) === _kso.k) continue;
     keepSurfSeen.set(i, _kso.k);
-    if (_kso.s < 0.72 || Math.random() > 0.4) continue;
-    const wx = KEEP_X + lx, wz = KEEP_Z + lz, y = keepWaterAt(wx, wz) + 0.05, s2 = _kso.s;
-    waterCrash(wx, y, wz, P[i + 2], P[i + 3], 0.5 + 0.6 * s2, (0.03 + 0.07 * s2) * (0.7 + 0.6 * Math.random()), y - 0.2, 0.5);
+    if (_kso.s < 0.68 || Math.random() > 0.45 || KSPR.tok < 1) continue;
+    KSPR.tok -= 1;
+    const wx = KEEP_X + lx, wz = KEEP_Z + lz, y = keepWaterAt(wx + P[i + 2] * 0.4, wz + P[i + 3] * 0.4) + 0.02, s2 = (_kso.s - 0.68) / 0.32;
+    // (the way the water was going: into the face; `w` the width of rock it meets; thrown up the face and back)
+    waterCrash(wx + P[i + 2] * 0.25, y, wz + P[i + 3] * 0.25, -P[i + 2], -P[i + 3], 0.7 + 0.9 * s2, (0.05 + 0.09 * s2) * (0.75 + 0.5 * Math.random()), y - 0.25, 0.75 + 0.35 * s2);
     keepSurfSprays++;
   }
 }
 let keepSurfSprays = 0;
-queueMicrotask(() => window.__bw && Object.assign(window.__bw, { keepFieldAtS: (lx, lz) => keepFieldAt(lx, lz), keepSurfJS, KEEP_SURF, keepSurfPtsS: () => keepSurfPts, keepWaterG: () => keepWater, keepSurfSpraysS: () => keepSurfSprays }));   // (probes of the keep's surf)
+queueMicrotask(() => window.__bw && Object.assign(window.__bw, { keepFieldAtS: (lx, lz) => keepFieldAt(lx, lz), keepSurfJS, KEEP_SURF, keepSurfPtsS: () => keepRockPts, keepRockFindS: () => (keepRockPts = keepRockFind()), keepWaterG: () => keepWater, keepSurfSpraysS: () => keepSurfSprays }));   // (probes of the keep's surf)
 function updateKeepWater(dt) {
   if (keepWater) keepWater.material.uniforms.uCamPos.value.copy(rowCut && rowCam ? rowCam.position : camera.position);   // (the crossing's eye while it is rowed)
-  if (inKeep && !inTavern) keepSurfSpray();
+  if (inKeep && !inTavern) keepSurfSpray(dt);
   const B = keepBoat && keepBoat.userData.bob;
   if (!B) return;
   const t = oceanUniforms.uTime.value, lx = B.cx - KEEP_X, lz = B.cz - KEEP_Z;
@@ -93275,7 +93396,7 @@ function buildKeepLife() {
         float n = skF(q) * 0.62 + skF(q * 2.3 + 4.0) * 0.38;
         float r = length(p * vec2(1.0, 1.5) - vec2(0.0, 0.05));
         float body = smoothstep(0.60, 0.20, r + (0.5 - n) * 0.62);
-        body *= smoothstep(0.0, 0.22, vUv.y);                          // they sit on a flat base, like cloud
+        body *= smoothstep(0.0, 0.42, vUv.y + (n - 0.5) * 0.30);       // (2026-12-14: a torn base, thinning down into the fog on the water — a flat one hung over it as a shelf)
         if (body < 0.01) discard;
         vec3 toCam = normalize(cameraPosition - vWp);
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
@@ -93323,28 +93444,34 @@ function buildKeepLife() {
   mg.instanceCount = MB;
   const mm = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { uTime: skyUniforms.uTime, uMoon: { value: KEEP_MOON }, uHor: { value: KEEP_FOG.color } },
-    vertexShader: cm.vertexShader,
+    uniforms: { uTime: skyUniforms.uTime, uMoon: { value: KEEP_MOON }, uHor: { value: KEEP_FOG.color }, uPart: KEEP_CURTAIN.uPart, uRef: KEEP_CURTAIN.uRef, uKC: { value: new THREE.Vector3(KEEP_X, KEEP_Y + KEEP_SEA, KEEP_Z) }, uWT: oceanUniforms.uTime, uField: { value: keepFieldTex } },
+    vertexShader: cm.vertexShader.replace('varying vec3 vWp;', 'varying vec3 vWp; varying vec2 vSz; uniform float uPart; uniform vec3 uKC;' + KEEP_CURTAIN_GLSL)
+      .replace('void main(){', 'void main(){ vec3 aC2 = aC; aC2.xz += kwCurtain(aC.xz - uKC.xz, 0.4, aS.x * 0.40, uPart, cameraPosition.xz - uKC.xz);')
+      .replace(/aC \+ r \*/, 'aC2 + r *').replace('toC = cameraPosition - aC;', 'toC = cameraPosition - aC2;').replace('vWp = wp;', 'vWp = wp; vSz = aS.xy;'),
     fragmentShader: /* glsl */`
       uniform float uTime; uniform vec3 uMoon; uniform vec3 uHor;
-      varying vec2 vUv; varying float vSeed; varying vec3 vWp;
-      ${SKY_CLOUDS}
+      varying vec2 vUv; varying float vSeed; varying vec3 vWp; varying vec2 vSz; uniform vec3 uKC;
+      ${KEEP_WISP_GLSL}
       ${KEEP_MIST_GLSL}
+      ${keepWaveGLSL}
+      uniform sampler2D uField; uniform float uWT;
+      // the island's sea under a point (island-local xz): its swell and its surf, on the water's own clock and shore field (as the crossing's banks)
+      float kfWater(vec2 q) { float dl = texture2D(uField, (q + ${KEEP_FIELD_H}.0) / ${KEEP_FIELD_N}.0).r * 40.0, fo; return keepWave(q, uWT, dl) + keepSurf(q, uWT, dl, fo); }
       void main(){
-        vec2 p = vUv - 0.5;
-        vec2 q = vUv * vec2(2.6, 0.9) + vSeed * 7.3 + vec2(uTime * 0.018, uTime * 0.004);
-        float n = skF(q) * 0.6 + skF(q * 2.7 + 2.0) * 0.4;
-        float side = smoothstep(0.50, 0.10, abs(p.x) + (0.5 - n) * 0.35);
-        float top = smoothstep(1.0, 0.18, vUv.y + (0.55 - n) * 0.55);
-        float body = side * top;
-        if (body < 0.01) discard;
+        /* (2026-12-14) the sea fog's wisps (KEEP_WISP_GLSL), so the banks round the rock are that fog piled up, not cotton of
+         * another kind standing in it; their foot is in the sea (0.6 m under), so the first 0.6 m is not faded. */
+        float ex = abs(vUv.x - 0.5) * 2.0;
+        float edge = kwN(vec2(vUv.y * 3.0 + vSeed, vSeed * 2.0 + uTime * 0.01));
+        float side = smoothstep(1.0, 0.40 + 0.3 * edge, ex);
+        float wy = vWp.y - (uKC.y + kfWater(vWp.xz - uKC.xz));                        // (the sea under it, as the sea fog: it rides the swell)
+        vec2 w = kwWisp(vec2((vUv.x - 0.5) * vSz.x, wy), vSz.y - 1.6, vSeed + 3.0, uTime);
+        w.x *= smoothstep(0.0, 0.9, wy);
         vec3 vd = normalize(vWp - cameraPosition);
-        vec3 col = bwMistCol(vd, uMoon, uHor);
-        float c = max(dot(vd, uMoon), 0.0);
-        col += vec3(0.26, 0.28, 0.33) * pow(c, 6.0) * smoothstep(0.35, 0.9, vUv.y) * smoothstep(0.3, 0.7, n);   // the moon on its crown
+        vec3 col = kwCol(vd, normalize(uMoon), w.y, w.x) * 0.85;                    // (a shade darker than out on the open sea: it stands before the rock)
         float dist = length(vWp - cameraPosition);
-        float a = body * 0.78 * smoothstep(2.5, 11.0, dist) * (1.0 - smoothstep(170.0, 280.0, dist));
-        gl_FragColor = vec4(col * 1.4, a);
+        float a = w.x * side * 0.62 * smoothstep(2.5, 11.0, dist) * (1.0 - smoothstep(170.0, 280.0, dist));
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -93366,6 +93493,84 @@ function buildKeepLife() {
     mists.push({ a, d, w, h: front ? 4 + Math.random() * 5 : 3.5 + Math.random() * 5, seed: Math.random() * 50, sp: (0.006 + Math.random() * 0.008) * (Math.random() < 0.5 ? 1 : -1), lim: front ? 0.3 : 0.42 });
   }
   mg.instanceCount = mists.length;
+
+  /* THE FOG LYING ON THE SEA, TO THE HORIZON (2026-12-14, the owner: "make sure there is a low fog across all the water around the island
+   * … around the island as you look out over the ocean there is a cinematic low fog as well"). The banks above stand near the rock; the
+   * open sea out to the haze was clear black water. Three hundred low wide banks lie on it from 22 m to 340 m out, more of them near — flat (a
+   * fifth as tall as wide), standing up (turned to you about the vertical only, so they keep level however you look), on open water only
+   * (the island's distance field), thinned to nothing at their foot so the swell never cuts a line across one, faded in from 14 m and out
+   * into the haze. The noise is the crossing banks' (layers drawn out sideways and torn, not cotton), moonlit on top, and a strike lights
+   * the ones toward it. */
+  const SFN = 300, SFNEAR = 110, sg = new THREE.InstancedBufferGeometry(), sq = new THREE.PlaneGeometry(1, 1);
+  sg.index = sq.index; sg.setAttribute('position', sq.getAttribute('position')); sg.setAttribute('uv', sq.getAttribute('uv'));
+  const sC = new Float32Array((SFN + SFNEAR) * 3), sS = new Float32Array((SFN + SFNEAR) * 3), srnd = mulberry32(44017);
+  let sn = 0;
+  /* (2026-12-14, the wisps) AND ROUND THE ISLAND'S FOOT: the banks out at sea keep 14 m off land, so no rock ever stood in fog.
+   * Smaller, lower ones in the water between the rocks, each narrow enough for the gap it is in (half its width and a margin
+   * off any land: a card never cuts through stone), so the rocks round her rise out of fog in front of them and behind. */
+  for (let tries = 0; sn < SFNEAR && tries < 9000; tries++) {
+    const r = 12 + srnd() * 80, a = srnd() * Math.PI * 2, lx = Math.cos(a) * r, lz = Math.sin(a) * r;
+    const wd = 9 + srnd() * 13;
+    if (keepFieldAt(lx, lz) < 2.5 + wd * 0.45) continue;
+    const hh = wd * (0.18 + srnd() * 0.12);
+    sC[sn * 3] = lx; sC[sn * 3 + 1] = 0.15 + hh * 0.5; sC[sn * 3 + 2] = lz;
+    sS[sn * 3] = wd; sS[sn * 3 + 1] = hh; sS[sn * 3 + 2] = 100 + srnd() * 50; sn++;        // (a seed past 100 marks one near rock: it drifts a metre)
+  }
+  for (let tries = 0; sn < SFNEAR + SFN && tries < 6000; tries++) {
+    const r = 22 + Math.pow(srnd(), 1.5) * 320, a = srnd() * Math.PI * 2, lx = Math.cos(a) * r, lz = Math.sin(a) * r;
+    const wd = 20 + srnd() * 26 + r * 0.07;
+    if (keepFieldAt(lx, lz) < Math.min(14, 5 + wd * 0.2)) continue;
+    const hh = wd * (0.15 + srnd() * 0.09);
+    sC[sn * 3] = lx; sC[sn * 3 + 1] = 0.25 + hh * 0.5; sC[sn * 3 + 2] = lz;
+    sS[sn * 3] = wd; sS[sn * 3 + 1] = hh; sS[sn * 3 + 2] = srnd() * 50; sn++;
+  }
+  sg.setAttribute('aC', new THREE.InstancedBufferAttribute(sC, 3)); sg.setAttribute('aS', new THREE.InstancedBufferAttribute(sS, 3)); sg.instanceCount = sn;
+  const seaFog = new THREE.Mesh(sg, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uTime: skyUniforms.uTime, uC: { value: new THREE.Vector3(KEEP_X, KEEP_Y + KEEP_SEA, KEEP_Z) }, uMoon: { value: KEEP_MOON }, uBolt: skyUniforms.uBolt, uK: { value: 1 }, uHor: { value: KEEP_FOG.color }, uPart: KEEP_CURTAIN.uPart, uRef: KEEP_CURTAIN.uRef, uWT: oceanUniforms.uTime, uField: { value: keepFieldTex } },
+    vertexShader: `uniform float uTime, uK, uPart; uniform vec3 uC; attribute vec3 aC, aS; varying vec2 vUv, vSz; varying float vA, vSeed, vD; varying vec3 vP;
+      ${KEEP_CURTAIN_GLSL}
+      void main() {
+        vUv = uv; vSeed = aS.z; vSz = aS.xy;
+        float dr = aS.z >= 100.0 ? 1.0 : 5.0;                                              // (the small ones near rock drift a metre, the open sea's five)
+        vec3 c = uC + aC + vec3(sin(uTime * 0.011 + aS.z * 6.3) * dr, 0.0, cos(uTime * 0.009 + aS.z * 4.1) * dr);
+        c.xz += kwCurtain(c.xz - uC.xz, smoothstep(2.0, 14.0, aC.y), aS.x * 0.40, uPart, cameraPosition.xz - uC.xz);   // (drawn aside with the crossing's banks)
+        vec3 r = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]); r = normalize(r + vec3(1e-5, 0.0, 0.0));
+        c.y = uC.y + (aS.y - 1.9) * 0.5;                                                  // (2.2 m under the sea's mean to 0.3 over its fog: the swell runs ±2 m)
+        vec3 p = c + r * position.x * aS.x + vec3(0.0, 1.0, 0.0) * position.y * (aS.y + 2.5);
+        vD = distance(cameraPosition, c); vP = p;
+        vA = uK * smoothstep(0.3 * aS.x, 0.3 * aS.x + 14.0, vD) * (1.0 - smoothstep(330.0, 470.0, vD)) * mix(1.0, 0.42, smoothstep(130.0, 360.0, vD)) * (0.65 + 0.35 * fract(aS.z * 7.3));   // (thinned far off: overlapped there they laid one white stripe on the horizon)
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uMoon, uHor, uC; uniform vec4 uBolt; varying vec2 vUv, vSz; varying float vA, vSeed, vD; varying vec3 vP;
+      ${KEEP_WISP_GLSL}
+      ${keepWaveGLSL}
+      uniform sampler2D uField; uniform float uWT;
+      // the island's sea under a point (island-local xz): its swell and its surf, on the water's own clock and shore field (as the crossing's banks)
+      float kfWater(vec2 q) { float dl = texture2D(uField, (q + ${KEEP_FIELD_H}.0) / ${KEEP_FIELD_N}.0).r * 40.0, fo; return keepWave(q, uWT, dl) + keepSurf(q, uWT, dl, fo); }
+      ${KEEP_MIST_GLSL}
+      void main() {
+        float ex = abs(vUv.x - 0.5) * 2.0;
+        float edge = kwN(vec2(vUv.y * 3.0 + vSeed, vSeed * 2.0 + uTime * 0.01));
+        float side = smoothstep(1.0, 0.45 + 0.3 * edge, ex);                         // its ends torn off, not cut
+        /* ON THE WATER, NOT THROUGH IT (2026-12-14, the owner: "when it interacts with the water it is just clipping through the water
+         * reading bubble like. it needs to look natural"). Its height is read off the sea under each pixel, swell and surf, so the fog
+         * rides the swell and thins into it; the card reaches under the deepest trough, so no level edge ever shows over one either. */
+        float wy = vP.y - (uC.y + kfWater(vP.xz - uC.xz));
+        vec2 w = kwWisp(vec2((vUv.x - 0.5) * vSz.x, wy), vSz.y, vSeed, uTime);
+        float a = w.x * side * vA * 0.72 * smoothstep(0.0, 0.9, wy);
+        if (a < 0.004) discard;
+        vec3 vd = normalize(vP - cameraPosition);
+        vec3 col = kwCol(vd, normalize(uMoon), w.y, w.x);
+        col += vec3(0.55, 0.60, 0.78) * uBolt.w * (0.15 + 0.85 * pow(max(dot(vd, normalize(uBolt.xyz)), 0.0), 4.0)) * (0.5 + 0.5 * w.y) * 0.9;   // a strike lights it
+        col = mix(col, vec3(0.13, 0.16, 0.18), smoothstep(160.0, 420.0, vD) * 0.6);   // and far off it is the haze
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  seaFog.frustumCulled = false; seaFog.renderOrder = 3; seaFog.visible = false; seaFog.raycast = () => {}; seaFog.userData.hallKeep = true;
+  scene.add(seaFog);
 
   // the wisps
   const wg = new THREE.BufferGeometry();
@@ -93401,7 +93606,7 @@ function buildKeepLife() {
   wisps.frustumCulled = false; wisps.visible = false;
   scene.add(wisps);
   const w = Array.from({ length: KEEP_WISPS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), ph: Math.random() * 6.28, rate: 0.6 + Math.random() * 1.4, born: false, boost: 0 }));
-  keepLife = { banks, clouds, wisps, w, mist, mists, callT: 4 + Math.random() * 6, t: performance.now() };
+  keepLife = { banks, clouds, wisps, w, mist, mists, seaFog, callT: 4 + Math.random() * 6, t: performance.now() };
   return keepLife;
 }
 /* =====================================================================
@@ -93981,6 +94186,8 @@ function updateKeepLife() {
   const L = keepLife, now = performance.now(), dt = Math.min(0.1, (now - L.t) / 1000);
   L.t = now;
   L.banks.visible = L.wisps.visible = L.mist.visible = on;
+  if (L.seaFog) L.seaFog.visible = on && !inTavern;
+  KEEP_CURTAIN.uPart.value = rowCut && rowSet && rowSet.fx ? rowSet.fx.WU.uPart.value : 0;   // (the island's fog draws aside with the crossing's: `KEEP_CURTAIN`)
   if (!on) return;
   KEEP_GLOW_U.uTime.value += dt;
   KEEP_GLOW_U.uPx.value = renderer.getDrawingBufferSize(_airBuf).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov || 75) / 2));
@@ -94003,8 +94210,8 @@ function updateKeepLife() {
     const na = m.a + m.sp * dt * (1 + airGust * 1.2) / Math.max(1, m.d / 30);
     if (keepFieldAt(Math.cos(na) * m.d, Math.sin(na) * m.d) >= Math.max(3, Math.min(m.w * m.lim, 36))) m.a = na;
     else m.sp = -m.sp;
-    mC.setXYZ(i, KEEP_X + Math.cos(m.a) * m.d, KEEP_Y + KEEP_SEA - 0.6, KEEP_Z + Math.sin(m.a) * m.d);
-    mS.setXYZ(i, m.w, m.h, m.seed);
+    mC.setXYZ(i, KEEP_X + Math.cos(m.a) * m.d, KEEP_Y + KEEP_SEA - 2.2, KEEP_Z + Math.sin(m.a) * m.d);   // (from under the deepest trough: the fog's height is read off the water, `kfWater`)
+    mS.setXYZ(i, m.w, m.h + 1.6, m.seed);
   });
   mC.needsUpdate = mS.needsUpdate = true;
   // the wisps: a slow sinuous drift, pushed by the gust, gathered round you
@@ -95179,7 +95386,7 @@ function buildRowFx() {
    * they hide the island; as you turn over the shoulder the banks between you and it THIN AND DRAW APART (moved out from the island and
    * aside, the higher first), the island coming up out of them with the mist still lying on the water round its foot, as in the
    * photographs. Coming home they close in behind you. */
-  const WU = { uTime: oceanUniforms.uTime, uPart: { value: 0 }, uPartA: { value: 0 }, uK: { value: 0 }, uLow: { value: 0 }, uC: { value: new THREE.Vector3(KEEP_X, KEEP_Y + KEEP_SEA, KEEP_Z) }, ...KW };
+  const WU = { uTime: oceanUniforms.uTime, uPart: { value: 0 }, uPartA: { value: 0 }, uK: { value: 0 }, uLow: { value: 0 }, uLift: { value: 0 }, uRef: KEEP_CURTAIN.uRef, uC: { value: new THREE.Vector3(KEEP_X, KEEP_Y + KEEP_SEA, KEEP_Z) }, ...KW };
   const NP = 150, ib = new THREE.InstancedBufferGeometry(), q0 = new THREE.PlaneGeometry(1, 1);
   ib.index = q0.index; ib.setAttribute('position', q0.getAttribute('position')); ib.setAttribute('uv', q0.getAttribute('uv'));
   const aC = new Float32Array(NP * 3), aS = new Float32Array(NP * 2), rnd = mulberry32(90211);
@@ -95191,19 +95398,32 @@ function buildRowFx() {
   ib.setAttribute('aC', new THREE.InstancedBufferAttribute(aC, 3)); ib.setAttribute('aS', new THREE.InstancedBufferAttribute(aS, 2)); ib.instanceCount = NP;
   const wall = new THREE.Mesh(ib, new THREE.ShaderMaterial({
     uniforms: WU, transparent: true, depthWrite: false, fog: false,
-    vertexShader: `uniform float uTime, uPart, uPartA, uK; uniform vec3 uC; attribute vec3 aC; attribute vec2 aS;
+    vertexShader: `uniform float uTime, uPart, uPartA, uK, uLift; uniform vec3 uC; attribute vec3 aC; attribute vec2 aS;
+      ${KEEP_CURTAIN_GLSL}
       varying vec2 vUv; varying float vA; varying float vSeed; varying float vY; varying float vWy; varying vec3 vP;
       void main() {
         vUv = uv; vSeed = aS.y;
         vec3 c = aC + vec3(sin(uTime * 0.021 + aS.y * 6.3) * 3.0, sin(uTime * 0.05 + aS.y * 9.0) * 0.6, cos(uTime * 0.017 + aS.y * 4.1) * 3.0);
-        // the parting: banks between you and the island, near the bearing you look along, move out and aside and thin — the high ones first
-        float th = atan(c.x, c.z), da = atan(sin(th - uPartA), cos(th - uPartA));
-        float near = exp(-da * da / 0.30), hiK = smoothstep(2.0, 14.0, c.y);
-        // (the high banks first — the crown over the mist — then the low ones off the water and the pier; the low never wholly: mist keeps the island's foot)
-        float go = near * (hiK * smoothstep(0.0, 0.55, uPart) + (1.0 - hiK) * 0.8 * smoothstep(0.4, 1.0, uPart));
-        vec2 radial = normalize(c.xz), side = vec2(radial.y, -radial.x) * sign(da + 1e-4);
-        c.xz += radial * go * 16.0 + side * go * 18.0; c.y += go * 4.0 * hiK;
-        vA = (1.0 - go * 0.92) * uK * (0.55 + 0.45 * fract(aS.y * 7.3));
+        /* THE CURTAIN (2026-12-14, the owner: "the tower being revealed by the fog doesn't read as that but rather reads as it just turning
+         * white as you go away or come closer. make it like the tower is being revealed by the fog in a cinematic way like the fog wants you
+         * to see the island"). The banks before it used to THIN where they stood (to 8 %), so the tower came and went as a white veil fading.
+         * Now nothing in the way fades much: every bank on the line from you to the island is pushed ASIDE, off that line, as far as the
+         * window's edge plus its own dense half — so the fog visibly draws back both ways and stays thick at the window's edges, the tower
+         * standing in the gap. The window is a cone from your eye (as wide at the island as uPart says, narrower nearer you); the high banks
+         * open first and widest (the crown), the low ones later and less (the mist stays on the water round the foot until the pier shows).
+         * Coming home uPart runs back to 0 and the curtain slides shut over it. */
+        float hiK = smoothstep(2.0, 14.0, c.y), half_ = aS.x * 0.62;                // (its dense half: the quad is 1.6 x as wide, its rim soft)
+        vec2 off = kwCurtain(c.xz, hiK, half_, uPart, cameraPosition.xz - uC.xz);
+        float push = length(off);
+        c.xz += off;
+        c.y += push * 0.18 * hiK;                                                    // (the high ones climb a little as they go: drawn back, not slid)
+        float go = clamp(push / 25.0, 0.0, 1.0);
+        // (and the high fog LIFTS as she comes in — all round, not only where you look: up the nearer she is, the low banks left
+        // lying on the water — 2026-12-14, "make sure the higher fog somewhat lifts as the player gets closer to reveal the island".
+        // It thinned to 28 % as it rose: one more fade the eye read as whitening. 70 % now; the curtain does the revealing.)
+        float lift = uLift * smoothstep(1.5, 9.0, c.y);
+        c.y += lift * (6.0 + 8.0 * hiK);
+        vA = (1.0 - go * 0.25) * (1.0 - 0.30 * lift) * uK * (0.55 + 0.45 * fract(aS.y * 7.3));
         vY = c.y;
         vec3 w = uC + c;
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -95259,9 +95479,11 @@ function startRowCut(dir) {
   let L = 0; for (let i = 0; i < 64; i++) { const A = rowArc(P, i / 64), B2 = rowArc(P, (i + 1) / 64); L += Math.hypot(B2.x - A.x, B2.z - A.z); }
   rowCut = { dir, t: 0, d: 0, ph: 0.62, black: 1, skip: false, end: P.D, P, L, h: 0, p: 0, r: 0, last: 0.62 };
   const S = rowSet; S.boat.visible = true;
+  for (const O of S.oars) { O.lp = null; O.inW = undefined; O.dry = undefined; O.boil = 0; }   // (`oarWater`'s memory of the last crossing)
   S.fx.mist.visible = S.fx.refl.visible = S.fx.halo.visible = S.fx.wall.visible = true; document.body.classList.add('bw-cine');
   S.fx.mist.userData.KW.uField.value = keepFieldTex;   // (the shore field the fog's swell reads — made with the keep's sea, after the fog may have been)
-  S.fx.WU.uPartA.value = dir > 0 ? P.a1 : P.a0; S.fx.WU.uPart.value = dir > 0 ? 0 : 1;   // (where it parts: where she ends going out, where she sets off coming home)
+  S.fx.WU.uPartA.value = dir > 0 ? P.a1 : P.a0; S.fx.WU.uPart.value = dir > 0 ? 0 : 1;
+  { const fm = Math.min(1, (P.part[0] + P.part[1] * 0.5) / P.D), q = rowArc(P, fm); KEEP_CURTAIN.uRef.value.set(q.x, q.z); }   // (the banks' sides: off her place half way through the parting)   // (where it parts: where she ends going out, where she sets off coming home)
   rowCut.bolt = 3.6 + Math.random() * 2.2;                     // (one far flash, some time in the middle of it)
   // going out: the island's song from far enough in that its drums fall where the landing's black lifts
   // (its intro whole — begun from its first note when the time left to the drums is the intro's own length, a breath of fade so it does not click)
@@ -95389,26 +95611,69 @@ function updateRowCut(dt) {
       // (and the air itself closes over her: the island's own fog, 0.020 → 0.038 exp2 — at 70 m the island is gone, the boat and the water by
       // it are not. Read only in the keep, where `updateMood` steps aside; \`keepLeave\` puts the beach's back at the landing)
       // (and toward the banks' own grey: at the keep's near-black the fogged island was a black cut-out against the lit banks, not gone into them)
-      if (R.dir < 0 && inKeep && scene.fog) { const k = e5((R.t - 8) / 10); scene.fog.density = KEEP_FOG.density * (1 + 1.9 * k); scene.fog.color.copy(KEEP_FOG.color).lerp(_rowFogGrey, 0.5 * k); W.uLow.value = k; }
+      if (R.dir < 0 && inKeep) W.uLow.value = e5((R.t - 8) / 10);   // (2026-12-14: the island's own fog is LEFT ALONE going home. Thickened (×2.9, then ×1.8) it took the island past the fog's colour into a flat pale cut-out against the dark sky — the owner: "reads as it just turning white as you go away". The curtain closing over it hides it)
       else W.uLow.value = 0;
       W.uPart.value = R.dir > 0 ? e5((R.t - R.P.part[0]) / R.P.part[1]) : 1 - e5((R.t - R.P.part[0]) / R.P.part[1]);
+      W.uLift.value = R.dir > 0 ? e5((R.d / R.L - 0.25) / 0.65) : 1 - e5(R.d / R.L / 0.55);   // (out: lifting as she closes; home: coming down as she goes)
       W.uPartA.value = R.P.a0 + (R.P.a1 - R.P.a0) * Math.min(1, R.d / R.L); }   // (the gap where she is: the banks between her and the island)
     // the letterbox: in with the first light, a ninth of the height top and bottom
     if (rowLetter) { const lb = (11 * Math.min(1, R.t / 0.9)).toFixed(2) + 'vh'; rowLetter.top.style.height = rowLetter.bot.style.height = lb; }
     // a far flash, once: behind the island's tower or out to sea, its thunder late
     if (R.bolt && R.t >= R.bolt) { R.bolt = 0; try { boltStrike(new THREE.Vector3(-0.5 + Math.random(), 0.25, R.dir > 0 ? -1 : 1), 0.75, 2.2); } catch (e) { /* the storm is not up */ } }
   }
-  // the blades going in: a splash and a plunk at the catch, drips off them at the release
-  if (dt > 0 && prev > u) {                // (the phase wrapped: the catch)
-    for (const O of S.oars) { O.featG.updateMatrixWorld(true); const bp = O.featG.localToWorld(_rowW.set(O.side * (ROW.reach + 0.05), 0, 0)); const wy = keepWaterAt(bp.x, bp.z);
-      if (typeof waterChurn === 'function') waterChurn(bp.x, wy, bp.z, 0.22, 0, 0, false); }
-    sfxOarDip(0.9);
-  }
-  if (dt > 0 && prev < 0.5 && u >= 0.5) {   // (the release)
-    for (const O of S.oars) { const bp = O.featG.localToWorld(_rowW.set(O.side * (ROW.reach + 0.05), 0, 0)); if (typeof waterChurn === 'function') waterChurn(bp.x, keepWaterAt(bp.x, bp.z), bp.z, 0.1, 0, 0, false); }
-    sfxOarDip(0.4); if (Math.random() < 0.5) sfxKeepCreak();
+  // the blades in the water: each oar's own catch, boil, release, whirl and drips (`oarWater`); the plunk at the catch, the drip at the release
+  if (dt > 0) {
+    if (!R.bLp) R.bLp = S.boat.position.clone();
+    const bvx = (S.boat.position.x - R.bLp.x) / dt, bvz = (S.boat.position.z - R.bLp.z) / dt; R.bLp.copy(S.boat.position);
+    let caught = false, freed = false;
+    for (const O of S.oars) { const r = oarWater(O, dt, inW, bvx, bvz); caught = caught || r === 1; freed = freed || r === 2; }
+    if (caught) sfxOarDip(0.9);
+    if (freed) { sfxOarDip(0.4); if (Math.random() < 0.5) sfxKeepCreak(); }
   }
   return R.t >= R.end;
+}
+/* AN OAR IN THE WATER (2026-12-14, the owner: "make the splashes from the oars in the water better and more natural looking"). It was a
+ * ring of drops thrown every way at the catch and a smaller one at the release. A blade does four things, each its own here, all off the
+ * blade where it is (`featG`, the blade's middle and its tip) and the sea's height there:
+ *  - the CATCH: it goes in square and a little backward — a short chuck of drops up and toward her stern, a low lip of white;
+ *  - the DRIVE: it holds in the water while she runs past it, and the water it throws back boils up behind it — a few slow drops, low
+ *    white turning over and spreading (`grow`);
+ *  - the RELEASE: it comes out with water running off its face — a curtain of drops falling back along its way out, a sheet off it —
+ *    and leaves its PUDDLE, a whirl of white the size of the blade that spreads and goes;
+ *  - the RECOVERY: drips off its tip, fewer as it dries, each falling with the blade's own way on it to the sea.
+ * Returns 1 on the catch, 2 on the release (the plunk and the drip are the caller's: one for both oars). */
+const _oarP = new THREE.Vector3(), _oarT = new THREE.Vector3();
+function oarWater(O, dt, inW, bvx, bvz) {
+  O.featG.updateMatrixWorld(true);
+  const bp = O.featG.localToWorld(_oarP.set(O.side * (ROW.reach - 0.14), 0, 0));
+  const tp = O.featG.localToWorld(_oarT.set(O.side * (ROW.reach + 0.06), 0, 0));
+  const wy = keepWaterAt(bp.x, bp.z);
+  if (!O.lp) O.lp = tp.clone();
+  const vx = (tp.x - O.lp.x) / dt, vy = (tp.y - O.lp.y) / dt, vz = (tp.z - O.lp.z) / dt; O.lp.copy(tp);
+  const was = O.inW === undefined ? inW : O.inW; O.inW = inW;
+  const bl = Math.hypot(bvx, bvz) || 1, ax = -bvx / bl, az = -bvz / bl;   // her stern's way: where the blade throws the water
+  const R = () => Math.random(), Q = () => Math.random() - 0.5;
+  let ev = 0;
+  if (was < 0.5 && inW >= 0.5) {                                            // the catch
+    ev = 1; O.boil = 0;
+    for (let i = 0; i < 14; i++) wfxEmit(0, bp.x + Q() * 0.35, wy + 0.03, bp.z + Q() * 0.35, ax * (0.3 + R() * 0.6) + Q() * 0.5, 0.9 + R() * 1.3, az * (0.3 + R() * 0.6) + Q() * 0.5, 0.022 + R() * 0.026, 0.7 + R() * 0.4, wy - 0.02);
+    for (let i = 0; i < 2; i++) wfxEmit(1, bp.x + Q() * 0.3, wy + 0.02, bp.z + Q() * 0.3, ax * 0.3 + Q() * 0.3, 0.35 + R() * 0.35, az * 0.3 + Q() * 0.3, 0.12 + R() * 0.1, 0.45 + R() * 0.25, wy - 0.03, 1.4);
+  } else if (inW >= 0.5) {                                                  // the drive: the boil behind it
+    if (R() < 0.45) wfxEmit(0, bp.x + ax * 0.15 + Q() * 0.3, wy + 0.02, bp.z + az * 0.15 + Q() * 0.3, ax * (0.2 + R() * 0.5) + Q() * 0.25, 0.3 + R() * 0.6, az * (0.2 + R() * 0.5) + Q() * 0.25, 0.018 + R() * 0.02, 0.5 + R() * 0.3, wy - 0.02);
+    O.boil = (O.boil || 0) + dt;
+    if (O.boil > 0.09) { O.boil = 0; wfxEmit(1, bp.x + ax * 0.2 + Q() * 0.25, wy + 0.01, bp.z + az * 0.2 + Q() * 0.25, ax * 0.25 + Q() * 0.15, 0.08 + R() * 0.12, az * 0.25 + Q() * 0.15, 0.08 + R() * 0.08, 0.55 + R() * 0.3, wy - 0.04, 2.0); }
+  }
+  if (was >= 0.5 && inW < 0.5) {                                           // the release, and the puddle it leaves
+    ev = 2; O.dry = 0;
+    for (let i = 0; i < 12; i++) { const f = R(); wfxEmit(0, bp.x + (tp.x - bp.x) * f + Q() * 0.1, wy + 0.05 + R() * 0.12, bp.z + (tp.z - bp.z) * f + Q() * 0.1, vx * 0.35 + Q() * 0.3, 0.15 + R() * 0.6, vz * 0.35 + Q() * 0.3, 0.02 + R() * 0.024, 0.6 + R() * 0.3, wy - 0.02); }
+    wfxEmit(1, bp.x, wy + 0.06, bp.z, vx * 0.25, 0.25 + R() * 0.2, vz * 0.25, 0.13 + R() * 0.06, 0.4 + R() * 0.2, wy - 0.03, 1.2);
+    for (let i = 0; i < 3; i++) wfxEmit(1, bp.x + Q() * 0.35, wy + 0.005, bp.z + Q() * 0.35, Q() * 0.12, 0.03 + R() * 0.05, Q() * 0.12, 0.16 + R() * 0.12, 1.1 + R() * 0.6, wy - 0.06, 2.4, i * 0.05);
+  }
+  if (inW < 0.5 && O.dry !== undefined && O.dry < 0.9) {                   // the recovery: drips off the tip, fewer as it goes
+    O.dry += dt;
+    if (tp.y > wy + 0.04 && R() < 0.5 * (1 - O.dry / 0.9)) wfxEmit(0, tp.x + Q() * 0.06, tp.y - 0.02, tp.z + Q() * 0.06, vx * 0.9, Math.min(0, vy) * 0.5 - 0.1, vz * 0.9, 0.014 + R() * 0.014, 1.2, wy - 0.01);
+  }
+  return ev;
 }
 // an oar's blade into the water: a short low plunk and a hiss of water past it (through `sfxOut`, as every one-shot)
 function sfxOarDip(k = 1) {
@@ -116835,10 +117100,14 @@ float swN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0
     }
   }
   {   // (what the falling lamp needs once it is down: something to kick, its cable, the flash of its sparks)
-    const lp = sewP.fallLamp, hp = sewProxy(0.55, 0.45, 0.55); hp.position.set(0, 0.2, 0); lp.hold.add(hp);
-    addInteractable(hp, 'Kick the lamp into the water', 'default', { far: 2.3, when: () => inSewer && sewLL === 1 && !sewP.fall && !sewP.kick, onActivate: sewKickLamp });
+    /* (no "Kick the lamp" prompt on E any more — 2026-12-13, the owner: "make it so the player has to press Q and use the actual kick in
+     * the game": the boot's own strike finds it, `sewLampKick` from `kickStrike`) */
     sewP.lampCable = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x121211, roughness: 0.55, metalness: 0 }));
     sewP.lampCable.visible = false; sewP.lampCable.raycast = () => {}; W.add(sewP.lampCable);
+    // (its chain once it is off the rod: links along a rope, `sewChainDraw`)
+    const lg = new THREE.TorusGeometry(0.5, 0.16, 4, 8);
+    sewP.chainMesh = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ color: 0x2c2925, roughness: 0.6, metalness: 0, flatShading: true }), SLB.KN);
+    sewP.chainMesh.visible = false; sewP.chainMesh.frustumCulled = false; sewP.chainMesh.raycast = () => {}; W.add(sewP.chainMesh);
     sewP.lampSpark = sewGlow(0xa8d4ff, 0.55); sewP.lampSpark.renderOrder = 6; W.add(sewP.lampSpark);
   }
   /* REAL WOOD AND REAL STEEL (2026-11-22, the owner: "give these bridges realistic wood textures they look ai generated it should
@@ -117433,7 +117702,7 @@ function sewApplyState() {
   if (sewP.genLamp) sewP.genLamp.want = sewP.genLamp.lvl = sewGenOn ? 1 : 0;
   if (sewP.ladderLamp) sewP.ladderLamp.want = sewP.ladderLamp.lvl = sewGenOn ? 1 : 0;
   for (const lp of sewP.emerg || []) { lp.want = lp.lvl = sewLampOn(lp) ? 1 : 0; lp.wakeIn = null; }   // (by the levers down, `need`; a dead one never)
-  sewP.fall = null; sewP.fallIn = 0; sewP.kick = null; sewP.shockT = 0;
+  sewP.body = null; sewP.cord = null; sewP.chn = null; sewP.fallIn = 0; sewP.shockT = 0;
   if (sewP.scare) { sewP.scare.rat.removeFromParent(); sewP.scare = null; } sewP.flyBurst = 0; if (sewP.lairLight) sewP.lairLight.intensity = 1.35;   // (a scare cut short by a restore)
   sewDoor2Swing = sewDoor2Open ? 1 : 0; if (sewP.door2) sewP.door2.rotation.y = SEW_DOOR2_OPEN * sewDoor2Swing;
   if (sewP.maceWorld) sewP.maceWorld.visible = !sewMaceTaken;
@@ -118240,48 +118509,314 @@ function sewFlash(k) {
 }
 // (a flash dies like light, fast and then a tail — exponential, half gone in 0.13 s — not a straight ramp: the VFX pass, 2026-11-27)
 function sewFlashTick(dt) { if (sewFlashEl && +sewFlashEl.style.opacity > 0) { const o = +sewFlashEl.style.opacity * Math.exp(-dt * 5.2); sewFlashEl.style.opacity = o < 0.004 ? '0' : o.toFixed(4); } }
-function sewLampTop(out) {
-  const lp = sewP.fallLamp; lp.hold.updateMatrixWorld(true);
-  out.set(0, lp.lampH / lp.hold.scale.x, 0); lp.hold.localToWorld(out);
-  return out.set(out.x - SEW_X, out.y - SEW_Y, out.z - SEW_Z);
+// the lamp's top — its broken socket, where the cable goes in (not the top of its chain: that is a rope of its own once it is down)
+function sewLampTop(out) { return sewLampCapLocal(out); }
+/* THE LAMP AND ITS CORD UNDER GRAVITY (2026-12-13, the owner: "make the light falling in the sewer a better more smooth and natural
+ * animation. right now it just drops and bounces on the ground then sits with a stiff cord on the ground. then when you kick it it just
+ * lifts up and goes into the water like some imaginary force did it. make it all have weight and gravity and make sense"). The fall,
+ * the landing and the kick were three tweens to set poses, and the cord a fixed curve from the rod to the lamp's top. Now:
+ *   THE LAMP is a rigid body (`sewP.body`: its middle `P`, `V`, its spin `W`, `Q`) with a cylinder's inertia off its own box, touching
+ *   the branch through rings of points on its rim and its cap (`sewSolids`: the walks, the lip's face, the channel's bed, the walls, the
+ *   grates) by impulses with friction and a little bounce, rolling resistance on the ground, and in the water held up and dragged (it
+ *   sinks at a third of g onto the bed). It sleeps when it is still and wakes when it is kicked.
+ *   THE CORD is a rope of `SLB.CN` links (Verlet): fixed at the rod's end, its last link held to the lamp's cap, paid out of the
+ *   fitting as the lamp goes (never more than `SLB.CORD`), hanging under gravity, lying on the walk with friction, down over the lip
+ *   and trailing in the water. A cord pulled straight holds the lamp back.
+ *   THE KICK is the boot's (`kickStrike` -> `sewLampKick`): the lamp in front of you within reach takes the kick's push at the side of it
+ *   nearest you, low, so it skids and tumbles the way you kicked it — into the water if that is where you kicked it, along the walk if
+ *   not (kick it again). In the water it is `sewLL` 2 and the line is live (`sewElectrocute`). */
+const SLB = { G: 9.8, SUB: 4, ITER: 5, E: 0.12, MU: 0.65, BED: -1.47, SINK: 0.33, LDRAG: 3.4, ADRAG: 3.8, ROLL: 4.0, CORD: 6.5, CN: 36, CR: 0.011, KN: 9, KICK: 3.3, KUP: 1.35 };
+const _lpA = new THREE.Vector3(), _lpB = new THREE.Vector3(), _lpC = new THREE.Vector3(), _lpD = new THREE.Vector3(), _lpR = new THREE.Vector3(), _lpN = new THREE.Vector3();
+const _lpQ = new THREE.Quaternion(), _lpQi = new THREE.Quaternion(), _lpCon = [], _lpM = new THREE.Matrix4();
+// the branch's solids at a point: each one it is inside, with how far and the way out (the sewer's own frame)
+function sewSolids(x, y, z, r, out) {
+  out.length = 0;
+  const T = SEW.T_Z, az = Math.abs(z - T), sz = z < T ? -1 : 1;
+  if (az > SEW.WALL - r) out.push(az - (SEW.WALL - r), 0, 0, -sz);                                  // the wall
+  if (az < SEW.LIP + r && y < SLB.BED + r) out.push(SLB.BED + r - y, 0, 1, 0);                     // the channel's bed
+  if (az > SEW.LIP - r && y < SEW.WALK + r) {                                                      // a walk: its top, or the lip's face
+    const up = SEW.WALK + r - y, side = az - (SEW.LIP - r);
+    if (up <= side || y > SEW.WALK - 0.02) out.push(up, 0, 1, 0); else out.push(side, 0, 0, -sz);
+  }
+  if (x > SEW.BR2 - 0.07 - r) out.push(x - (SEW.BR2 - 0.07 - r), -1, 0, 0);                        // the grate across the branch's end
+  if (x < SEW.BR_END + 0.6 + r) out.push(SEW.BR_END + 0.6 + r - x, 1, 0, 0);
+  return out;
 }
+// the world's inverse inertia times a vector, for a body turned by Q (its own is a diagonal)
+function sewIw(B, v, out) { _lpQi.copy(B.Q).invert(); out.copy(v).applyQuaternion(_lpQi); out.x *= B.Ii.x; out.y *= B.Ii.y; out.z *= B.Ii.z; return out.applyQuaternion(B.Q); }
+function sewLampDims(lp) {
+  if (lp.dim) return lp.dim;
+  const H = lp.hold, q0 = H.quaternion.clone(), p0 = H.position.clone();
+  H.quaternion.identity(); H.position.set(0, 0, 0); H.updateMatrixWorld(true);
+  // (the model's own chain is not the lamp: it is let go of as a chain, `sewP.chn` — the body is the cage and its top)
+  let chain = null; H.traverse((o) => { if (o.isMesh && !chain && /chain/i.test(o.name)) chain = o; });
+  const box = new THREE.Box3(), cbox = new THREE.Box3(), wp = H.parent.getWorldPosition(new THREE.Vector3());
+  H.traverse((o) => { if (o.isMesh) (o === chain ? cbox : box).expandByObject(o, true); });
+  for (const b of [box, cbox]) if (!b.isEmpty()) { b.min.sub(wp); b.max.sub(wp); }
+  H.quaternion.copy(q0); H.position.copy(p0); H.updateMatrixWorld(true);
+  const h = Math.max(0.12, box.max.y - box.min.y), w = Math.max(0.06, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2);
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2, y0 = box.min.y;
+  /* (what touches is the lamp's own outline: of its vertices, the furthest out in each of 12 slices round it in each of 7 bands up it
+   * — the foot ring, the cage, the hood's brim and its dome — so it lies on the walk on what it is made of) */
+  const BN = 7, SN = 12, far = new Array(BN * SN).fill(null), rr = new Float32Array(BN * SN), v = new THREE.Vector3();
+  H.quaternion.identity(); H.position.set(0, 0, 0); H.updateMatrixWorld(true);
+  H.traverse((o) => { if (!o.isMesh || o === chain) return; const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).sub(wp);
+      const dx = v.x - cx, dz = v.z - cz, r = Math.hypot(dx, dz), bi = Math.min(BN - 1, Math.max(0, Math.floor((v.y - y0) / h * BN))), si = Math.floor(((Math.atan2(dz, dx) / (Math.PI * 2)) + 1) % 1 * SN) % SN, k = bi * SN + si;
+      const ends = v.y - y0 < h * 0.02 || y0 + h - v.y < h * 0.02;   // (the very foot and the very top count whatever their reach)
+      if (r > rr[k] || (!far[k] && ends)) { rr[k] = r; far[k] = v.clone(); }
+    } });
+  H.quaternion.copy(q0); H.position.copy(p0); H.updateMatrixWorld(true);
+  const pts = far.filter((q) => q);
+  pts.push(new THREE.Vector3(cx, y0 + h, cz));
+  const com = new THREE.Vector3(cx, y0 + h * 0.55, cz);   // (the iron hood is the weight of it)
+  const Ix = (3 * w * w + h * h) / 12, Iy = w * w / 2;
+  const cl = cbox.isEmpty() ? 0.3 : Math.max(0.1, cbox.max.y - box.max.y), cw = cbox.isEmpty() ? 0.03 : Math.max(0.012, (cbox.max.x - cbox.min.x) / 2);
+  lp.dim = { h, w, pts, com, Ii: new THREE.Vector3(1 / Ix, 1 / Iy, 1 / Ix), top: new THREE.Vector3(cx, y0 + h, cz), chain, cl, cw };
+  return lp.dim;
+}
+// a body for the lamp as it is now (asleep or not)
+function sewBodyFromHold(sleep) {
+  const lp = sewP.fallLamp, D = sewLampDims(lp), H = lp.hold;
+  const B = { P: new THREE.Vector3(), V: new THREE.Vector3(), W: new THREE.Vector3(), Q: H.quaternion.clone(), Ii: D.Ii, sleep, still: 0, falling: false, wet: sewLL === 2, hitAt: 0, landed: sewLL > 0 };
+  B.P.copy(D.com).applyQuaternion(B.Q).add(H.position);
+  sewP.body = B; return B;
+}
+function sewBodyPlace(B) {
+  const lp = sewP.fallLamp, D = lp.dim;
+  lp.hold.quaternion.copy(B.Q);
+  lp.hold.position.copy(D.com).applyQuaternion(B.Q).negate().add(B.P);
+}
+function sewBodyStep(B, dt) {
+  const D = sewP.fallLamp.dim;
+  const sub = THREE.MathUtils.clamp((SEW.WATER - (B.P.y - D.h * 0.3)) / (D.h * 0.6), 0, 1) * (Math.abs(B.P.z - SEW.T_Z) < SEW.LIP ? 1 : 0);
+  B.V.y -= SLB.G * dt * (1 - sub * (1 - SLB.SINK));
+  if (sub > 0) { B.V.multiplyScalar(Math.exp(-SLB.LDRAG * sub * dt)); B.W.multiplyScalar(Math.exp(-SLB.ADRAG * sub * dt)); }
+  B.P.addScaledVector(B.V, dt);
+  const wl = B.W.length();
+  if (wl > 1e-6) { _lpQ.setFromAxisAngle(_lpA.copy(B.W).multiplyScalar(1 / wl), wl * dt); B.Q.premultiply(_lpQ).normalize(); }
+  // the cord, pulled straight, holds it back by its cap
+  { const lp = sewP.fallLamp, A = _lpB.set(lp.home.x, lp.rodY - 0.02, lp.home.z), tp = _lpC.copy(D.top).sub(D.com).applyQuaternion(B.Q).add(B.P);
+    const dx = tp.x - A.x, dy = tp.y - A.y, dz = tp.z - A.z, L = Math.hypot(dx, dy, dz);
+    if (L > SLB.CORD) { _lpN.set(-dx / L, -dy / L, -dz / L); const r = _lpR.copy(tp).sub(B.P), vp = _lpD.copy(B.W).cross(r).add(B.V), vn = vp.dot(_lpN);
+      if (vn < 0) { const rn = _lpA.copy(r).cross(_lpN), k = 1 + sewIw(B, rn, _lpD).cross(r).dot(_lpN), j = -vn / k; B.V.addScaledVector(_lpN, j); B.W.add(sewIw(B, rn.multiplyScalar(j), _lpD)); }
+      B.P.addScaledVector(_lpN, (L - SLB.CORD) * 0.5); } }
+  let touched = false, hardest = 0;
+  for (let it = 0; it < SLB.ITER; it++) {
+    let push = 0; _lpD.set(0, 0, 0);
+    for (const o of D.pts) {
+      const r = _lpR.copy(o).sub(D.com).applyQuaternion(B.Q), x = B.P.x + r.x, y = B.P.y + r.y, z = B.P.z + r.z;
+      const C = sewSolids(x, y, z, 0.004, _lpCon);
+      for (let c = 0; c < C.length; c += 4) {
+        const d = C[c]; _lpN.set(C[c + 1], C[c + 2], C[c + 3]); touched = true;
+        const vp = _lpA.copy(B.W).cross(r).add(B.V), vn = vp.dot(_lpN);
+        if (vn < 0) {
+          const rn = _lpB.copy(r).cross(_lpN), k = 1 + sewIw(B, rn, _lpC).cross(r).dot(_lpN);
+          const e = vn < -0.6 && it === 0 ? SLB.E * (1 - sub) : 0, j = -(1 + e) * vn / k;
+          if (it === 0) hardest = Math.max(hardest, -vn);
+          B.V.addScaledVector(_lpN, j); B.W.add(sewIw(B, rn.multiplyScalar(j), _lpC));
+          // friction, against the slide at that point, no more than MU of the push
+          const vp2 = _lpA.copy(B.W).cross(r).add(B.V), vt = vp2.addScaledVector(_lpN, -vp2.dot(_lpN)), vtl = vt.length();
+          if (vtl > 1e-5) {
+            vt.multiplyScalar(1 / vtl); const rt = _lpB.copy(r).cross(vt), kt = 1 + sewIw(B, rt, _lpC).cross(r).dot(vt);
+            const jt = Math.min(vtl / kt, SLB.MU * j * (1 - sub * 0.4));
+            B.V.addScaledVector(vt, -jt); B.W.add(sewIw(B, rt.multiplyScalar(-jt), _lpC));
+          }
+        }
+        if (d > push) { push = d; _lpD.copy(_lpN); }
+      }
+    }
+    if (push > 0) B.P.addScaledVector(_lpD, push * 0.8);
+  }
+  if (touched) B.W.multiplyScalar(Math.exp(-SLB.ROLL * dt));
+  /* (until you kick it, the grimed edge of the walk catches what rolls to it: it fetches up short of the lip — measured, a fall left to
+   * itself went in 1 time in 24 without this, and the lamp in the water before the thing is in it spends the shock for nothing) */
+  if (touched && !B.kicked && B.landed && Math.abs(B.P.z - SEW.T_Z) < SEW.LIP + 0.4 && B.P.y > SEW.WALK) {
+    const k = Math.exp(-9 * dt); B.V.x *= k; B.V.z *= k; B.W.multiplyScalar(k); }
+  return { touched, hardest, sub };
+}
+// the cord: a rope from the rod's end to the lamp's cap
+function sewCordInit(straight) {
+  const lp = sewP.fallLamp, N = SLB.CN, A = _lpA.set(lp.home.x, lp.rodY - 0.02, lp.home.z), E = sewLampCapLocal(_lpB);
+  const C = sewP.cord = { X: new Float32Array((N + 1) * 3), Xp: new Float32Array((N + 1) * 3), len: 0, still: 0, sleep: false };
+  const d = A.distanceTo(E);
+  C.len = straight ? Math.min(SLB.CORD, d * 1.2 + 0.25) : Math.max(0.02, d);
+  for (let i = 0; i <= N; i++) { const t = i / N; C.X[i * 3] = A.x + (E.x - A.x) * t; C.X[i * 3 + 1] = A.y + (E.y - A.y) * t; C.X[i * 3 + 2] = A.z + (E.z - A.z) * t; }
+  C.Xp.set(C.X);
+  return C;
+}
+function sewLampCapLocal(out) { const lp = sewP.fallLamp, D = sewLampDims(lp); return out.copy(D.top).applyQuaternion(lp.hold.quaternion).add(lp.hold.position); }
+function sewRopeStep(X, Xp, N, seg, dt, A, E, r) {
+  const g = SLB.G * dt * dt; let moved = 0;
+  for (let i = 0; i <= N; i++) {
+    if ((i === 0 && A) || (i === N && E)) { const o = i * 3; Xp[o] = X[o]; Xp[o + 1] = X[o + 1]; Xp[o + 2] = X[o + 2]; continue; }
+    const o = i * 3, wet = X[o + 1] < SEW.WATER && Math.abs(X[o + 2] - SEW.T_Z) < SEW.LIP;
+    let vx = X[o] - Xp[o], vy = X[o + 1] - Xp[o + 1], vz = X[o + 2] - Xp[o + 2];
+    // (a heavy cable: falling it falls, but a slow sway is soon spent — the drag is strong when it is slow, and in the water)
+    const k = wet ? 0.9 : Math.abs(vx) + Math.abs(vy) + Math.abs(vz) < 0.0025 ? 0.975 : 0.995; vx *= k; vy *= k; vz *= k;
+    Xp[o] = X[o]; Xp[o + 1] = X[o + 1]; Xp[o + 2] = X[o + 2];
+    X[o] += vx; X[o + 1] += vy - g * (wet ? 0.35 : 1); X[o + 2] += vz;
+    moved = Math.max(moved, Math.abs(vx) + Math.abs(vy) + Math.abs(vz));
+  }
+  if (A) { X[0] = A.x; X[1] = A.y; X[2] = A.z; }
+  if (E) { X[N * 3] = E.x; X[N * 3 + 1] = E.y; X[N * 3 + 2] = E.z; }
+  for (let it = 0; it < 10; it++) {
+    for (let i = 0; i < N; i++) {
+      const a = i * 3, b = a + 3, ia = i === 0 && A ? 0 : 1, ib = i + 1 === N && E ? 0 : 1; if (!(ia + ib)) continue;
+      const dx = X[b] - X[a], dy = X[b + 1] - X[a + 1], dz = X[b + 2] - X[a + 2], L = Math.hypot(dx, dy, dz) || 1e-6;
+      const f = (L - seg) / L, wa = ia / (ia + ib), wb = ib / (ia + ib);
+      X[a] += dx * f * wa; X[a + 1] += dy * f * wa; X[a + 2] += dz * f * wa;
+      X[b] -= dx * f * wb; X[b + 1] -= dy * f * wb; X[b + 2] -= dz * f * wb;
+    }
+    for (let i = 0; i <= N; i++) {
+      if ((i === 0 && A) || (i === N && E)) continue;
+      const o = i * 3, Cn = sewSolids(X[o], X[o + 1], X[o + 2], r, _lpCon);
+      for (let c = 0; c < Cn.length; c += 4) {
+        X[o] += Cn[c + 1] * Cn[c]; X[o + 1] += Cn[c + 2] * Cn[c]; X[o + 2] += Cn[c + 3] * Cn[c];
+        if (Cn[c + 2] > 0.5) { Xp[o] += (X[o] - Xp[o]) * 0.3; Xp[o + 2] += (X[o + 2] - Xp[o + 2]) * 0.3; }   // (lying on it: it grips)
+      }
+    }
+  }
+  // (what it really moved this step: a link resting on the walk, put back each step where it was, has not)
+  moved = 0;
+  for (let i = 0; i <= N; i++) { const o = i * 3; moved = Math.max(moved, Math.abs(X[o] - Xp[o]) + Math.abs(X[o + 1] - Xp[o + 1]) + Math.abs(X[o + 2] - Xp[o + 2])); }
+  return moved;
+}
+function sewCordStep(C, dt, payout) {
+  const lp = sewP.fallLamp, A = _lpA.set(lp.home.x, lp.rodY - 0.02, lp.home.z), E = sewLampCapLocal(_lpB);
+  // paid out of the fitting as the lamp goes, a little slack to it, never more than it has
+  const want = Math.min(SLB.CORD, A.distanceTo(E) * (payout ? 1.04 : 1.22) + (payout ? 0 : 0.25));
+  if (want > C.len) C.len = Math.min(want, C.len + 6 * dt);
+  return sewRopeStep(C.X, C.Xp, SLB.CN, C.len / SLB.CN, dt, A, E, SLB.CR);
+}
+function sewCordDraw() {
+  const C = sewP.cord, M = sewP.lampCable; if (!M) return;
+  M.visible = !!C && (sewLL > 0 || !!(sewP.body && sewP.body.falling));
+  if (!M.visible) return;
+  const pts = []; for (let i = 0; i <= SLB.CN; i++) pts.push(new THREE.Vector3(C.X[i * 3], C.X[i * 3 + 1], C.X[i * 3 + 2]));
+  M.geometry.dispose(); M.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), SLB.CN * 2, SLB.CR, 5, false);
+}
+// the lamp's own chain, let go of with it: held at the top of the lamp, its other end loose
+function sewChainInit() {
+  const lp = sewP.fallLamp, D = sewLampDims(lp), N = SLB.KN, E = sewLampCapLocal(_lpA), up = _lpB.set(0, 1, 0).applyQuaternion(lp.hold.quaternion);
+  const K = sewP.chn = { X: new Float32Array((N + 1) * 3), Xp: new Float32Array((N + 1) * 3), seg: D.cl / N, still: 0, sleep: false };
+  for (let i = 0; i <= N; i++) { const t = D.cl * i / N; K.X[i * 3] = E.x + up.x * t; K.X[i * 3 + 1] = E.y + up.y * t; K.X[i * 3 + 2] = E.z + up.z * t; }
+  K.Xp.set(K.X);
+  if (D.chain) D.chain.visible = false;
+  return K;
+}
+function sewChainStep(K, dt) { return sewRopeStep(K.X, K.Xp, SLB.KN, K.seg, dt, sewLampCapLocal(_lpA), null, sewP.fallLamp.dim.cw); }
+function sewChainDraw() {
+  const K = sewP.chn, M = sewP.chainMesh; if (!M) return;
+  M.visible = !!K; if (!K) return;
+  const D = sewP.fallLamp.dim, X = K.X;
+  for (let i = 0; i < SLB.KN; i++) {
+    const a = i * 3, b = a + 3;
+    _lpC.set(X[a], X[a + 1], X[a + 2]); _lpD.set(X[b] - X[a], X[b + 1] - X[a + 1], X[b + 2] - X[a + 2]); const L = _lpD.length() || 1e-6;
+    _lpQ.setFromUnitVectors(_lpN.set(0, 1, 0), _lpD.multiplyScalar(1 / L));
+    if (i & 1) _lpQ.multiply(_lpQi.setFromAxisAngle(_lpN.set(0, 1, 0), Math.PI / 2));
+    _lpC.addScaledVector(_lpD, L * 0.5);
+    _lpM.compose(_lpC, _lpQ, _lpR.set(D.cw * 1.6, L * 0.75, D.cw * 1.6));
+    M.setMatrixAt(i, _lpM);
+  }
+  M.instanceMatrix.needsUpdate = true;
+}
+// laid down from a pose (a restore): the body asleep where the pose put it, the cord let fall into its lie at once
 function sewLampCable() {
-  const lp = sewP.fallLamp, C = sewP.lampCable; if (!lp || !C) return;
-  C.visible = sewLL > 0 || !!sewP.fall;
-  if (!C.visible) return;
-  // from the end of the rod it hung on, slack, to the top of the lamp wherever it lies
-  const a = _sewLA.set(lp.home.x, lp.rodY - 0.02, lp.home.z), e = sewLampTop(_sewLT), d = a.distanceTo(e);
-  const m1 = a.clone().lerp(e, 0.35), m2 = a.clone().lerp(e, 0.72); m1.y -= d * 0.1; m2.y -= d * 0.08;
-  C.geometry.dispose(); C.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a.clone(), m1, m2, e.clone()]), 24, 0.011, 5, false);
+  const lp = sewP.fallLamp; if (!lp || !sewP.lampCable) return;
+  const D = sewLampDims(lp);
+  if (!sewLL) { sewP.cord = null; sewP.chn = null; sewP.lampCable.visible = false; if (D.chain) D.chain.visible = true; sewChainDraw(); return; }
+  const C = sewCordInit(true), K = sewChainInit();
+  for (let k = 0; k < 360; k++) { sewCordStep(C, 1 / 120, false); sewChainStep(K, 1 / 120); }
+  C.sleep = true; K.sleep = true; sewCordDraw(); sewChainDraw();
 }
 function sewLampPose() {
   const lp = sewP.fallLamp; if (!lp || !lp.hold) return;
   const H = lp.hold, h = lp.home, D = SEW_LAMP_DOWN, Wt = SEW_LAMP_WET;
-  if (sewLL === 0) { H.position.copy(h); H.rotation.set(0, 0, 0, 'XYZ'); }
+  if (sewLL === 0) { H.position.copy(h); H.rotation.set(0, 0, 0, 'XYZ'); sewP.body = null; }
   else if (sewLL === 1) { H.position.set(h.x + D.dx, SEW.WALK + D.y, h.z + D.dz); H.rotation.set(D.rx, D.ry, 0, 'YXZ'); }
   else { H.position.set(h.x + Wt.dx, SEW.WATER + Wt.y, Wt.z); H.rotation.set(Wt.rx, Wt.ry, 0, 'YXZ'); }
-  if (sewLL) { lp.want = lp.lvl = 0; lp.dead = true; lp.bad = false; lp.flick = 0; for (const m of lp.mats) m.emissiveIntensity = 0; }
-  else { lp.dead = false; lp.bad = true; lp.want = lp.lvl = sewGenOn ? 1 : 0; }
+  if (sewLL) {
+    // (and let it lie as it would: the pose settled under gravity, silently, before the cord is laid to it)
+    const B = sewBodyFromHold(false); B.landed = true; B.wet = sewLL === 2;
+    for (let k = 0; k < 360; k++) sewBodyStep(B, 1 / 120);
+    B.V.set(0, 0, 0); B.W.set(0, 0, 0); B.sleep = true; sewBodyPlace(B); sewLampDead();
+  } else { lp.dead = false; lp.bad = true; lp.want = lp.lvl = sewLampOn(lp) ? 1 : 0; }
   sewLampCable();
 }
+function sewLampDead() { const lp = sewP.fallLamp; lp.want = lp.lvl = 0; lp.dead = true; lp.bad = false; lp.flick = 0; for (const m of lp.mats) m.emissiveIntensity = 0; }
 function sewLampSparks(n, big = false) {
   if (!sewMon) return;
-  const p = sewLampTop(_sewLT), wet = sewLL === 2 && !sewP.kick, y = wet ? SEW.WATER + 0.03 : p.y;
+  const p = sewLampTop(_sewLT), wet = sewLL === 2, y = wet ? SEW.WATER + 0.03 : p.y;
   for (let k = 0; k < n; k++) {
     const a = Math.random() * 6.283, v = (big ? 1.2 : 0.6) + Math.random() * 1.6;
     sewDrop(p.x, y + 0.02, p.z, Math.cos(a) * v, 0.5 + Math.random() * (big ? 2.2 : 1.4), Math.sin(a) * v, 0.004 + Math.random() * 0.005, 0.15 + Math.random() * 0.3, true);
   }
   if (sewP.lampSpark) { sewP.lampSpark.position.set(p.x, y + 0.04, p.z); sewP.lampSpark.material.opacity = big ? 1 : 0.85; sewP.lampSpark.scale.setScalar(0.3 + Math.random() * (big ? 0.7 : 0.35)); }
 }
-function sewKickLamp() {
-  if (sewLL !== 1 || sewP.kick || sewP.fall) return;
-  hovered = null; sewP.kick = { t: 0, hit: false, wet: false };     // (a beat, then the lamp goes: `SEW_KICK`)
+/* THE BOOT ON IT (`kickStrike`, the sole out): the lamp on the walk in front of you within reach. The push goes in at the side of it
+ * nearest you, a little under its middle — so it skids, turns and tips over the way you kicked it; a run or a jump kick behind it more. */
+function sewLampKick(c, Dk, feet, k = 1) {
+  const B = sewP.body; if (!inSewer || !B || sewLL !== 1 || B.falling) return false;
+  const lx = c.x - SEW_X, lz = c.z - SEW_Z, lf = feet - SEW_Y;
+  const dx = B.P.x - lx, dz = B.P.z - lz, d = Math.hypot(dx, dz);
+  if (d > KICK_REACH + 0.3 || B.P.y > lf + 1.0 || B.P.y < lf - 0.9) return false;
+  if ((dx * Dk.x + dz * Dk.z) / (d || 1) < 0.5 && d > 0.45) return false;
+  const lp = sewP.fallLamp, w = lp.dim.w;
+  const r = _lpR.set(-Dk.x * w * 0.9, -lp.dim.h * 0.12, -Dk.z * w * 0.9);
+  const J = _lpA.set(Dk.x * SLB.KICK * k, SLB.KUP * Math.min(1.3, k), Dk.z * SLB.KICK * k);
+  B.V.add(J); B.W.add(sewIw(B, _lpB.copy(r).cross(J), _lpC)); B.kicked = true;
+  B.sleep = false; B.still = 0; for (const R of [sewP.cord, sewP.chn]) if (R) { R.sleep = false; R.still = 0; R.late = 0; }
+  const x0 = B.P.x, z0 = B.P.z;
+  sfxAt(SEW_X + x0, SEW_Z + z0, () => { sfxPropHit('metal', 2.8); sfxPropHit('glass', 0.8); });
+  sewLampSparks(10, true);
+  if (sewGenOn) sewArc(_elA.set(x0, B.P.y + 0.08, z0), _elB.set(x0 + 0.15, SEW.WALK + 0.01, z0 + 0.1), { w: 0.006, life: 0.12, k: 0.8 });
+  return true;
 }
-/* THE KICK (2026-11-15, the owner: "more smooth and natural … not as stiff"; the boot and trouser leg that swung up into the
- * frame were taken out again the same day on his word). A beat (HIT, the view dips with it), then the lamp is thrown — a real arc under gravity solved to land in the water at FLY seconds,
- * scraping along the walk for its first hand's breadth, tumbling end over end and slewing round as it goes — splashes,
- * goes under past where it rests, and bobs back up to it on a spring, rocking, with its cable dragged after it. */
-const SEW_KICK = { HIT: 0.08, FLY: 0.52, SETTLE: 1.1 };
+// (the harness's kick: from where you stand, the way you look — `__bw.sewKickLamp`)
+function sewKickLamp() {
+  const D = camera.getWorldDirection(new THREE.Vector3()); D.y = 0; D.normalize();
+  return sewLampKick(camera.position, D, camera.position.y - playerEye());
+}
+// the lamp and its cord, a frame: stepped while either moves; the landing's crash, the water's splash
+function sewLampPhys(dt) {
+  const B = sewP.body, C = sewP.cord, K = sewP.chn, lp = sewP.fallLamp; if (!B || !lp) return;
+  if (B.sleep && (!C || C.sleep) && (!K || K.sleep)) return;
+  const t0 = performance.now();
+  const h = Math.min(dt, 1 / 20) / SLB.SUB;
+  let moved = 0, kmoved = 0;
+  for (let k = 0; k < SLB.SUB; k++) {
+    if (!B.sleep) {
+      const R = sewBodyStep(B, h);
+      if (R.hardest > 0.9 && performance.now() - B.hitAt > 110) {
+        B.hitAt = performance.now(); const x = B.P.x, z = B.P.z, v = Math.min(1, R.hardest / 5);
+        if (!B.landed) { B.landed = true; B.falling = false; sewLL = 1; sewLampDead(); addTrauma(0.1); sewLampSparks(14, true);
+          sfxAt(SEW_X + x, SEW_Z + z, () => { sfxPropHit('glass', 4); sfxPropHit('metal', 3); }, { ref: 3, far: 60 }); }
+        else if (R.sub < 0.3) sfxAt(SEW_X + x, SEW_Z + z, () => sfxPropHit('metal', 0.6 + 2.2 * v), { ref: 3, far: 40 });
+      }
+      // into the water: the splash where it goes in, and the line is in it
+      if (!B.wet && sewLL <= 1 && B.P.y < SEW.WATER + 0.02 && Math.abs(B.P.z - SEW.T_Z) < SEW.LIP) {
+        if (!B.landed) { B.landed = true; B.falling = false; sewLampDead(); }   // (straight in off its rod: not seen in 31 falls, but never stuck at `sewLL` 0)
+        B.wet = true; sewLL = 2; const x = B.P.x, z = B.P.z;
+        sewMonPlay('sewSplash', x, SEW.WATER, z, 0.55, 1.1); sewMonRing(x, z, 1.0); sewMonSpray(x, z, 0.55);
+        if (sewGenOn) sewElectrocute(); else sfxAt(SEW_X + x, SEW_Z + z, () => sfxPropHit('metal', 0.7));
+      }
+      if (B.falling) lp.want = 0;
+      const still = R.touched && B.V.length() < 0.05 && B.W.length() < 0.15;
+      B.still = still ? B.still + h : 0;
+      if (B.still > 0.5) { B.sleep = true; B.V.set(0, 0, 0); B.W.set(0, 0, 0); }
+      sewBodyPlace(B);
+    }
+    if (C && !C.sleep) moved = Math.max(moved, sewCordStep(C, h, B.falling));
+    if (K && !K.sleep) kmoved = Math.max(kmoved, sewChainStep(K, h));
+  }
+  // (a rope still for a while, and the lamp still, sleeps: nothing is stepped or rebuilt until it is kicked)
+  if (C && !C.sleep) { C.mv = moved; C.still = moved < 0.00012 && B.sleep ? C.still + dt : 0; C.late = B.sleep ? (C.late || 0) + dt : 0; if (C.still > 0.5 || C.late > 6) C.sleep = true; sewCordDraw(); }
+  if (K && !K.sleep) { K.mv = kmoved; K.still = kmoved < 0.00012 && B.sleep ? K.still + dt : 0; K.late = B.sleep ? (K.late || 0) + dt : 0; if (K.still > 0.5 || K.late > 6) K.sleep = true; sewChainDraw(); }
+  if (!B.sleep && Math.random() < 0.3 && sewGenOn) sewLampSparks(1);
+  sewP.physMs = Math.max((sewP.physMs || 0) * 0.98, performance.now() - t0);   // (a probe's: the worst frame of it lately)
+}
 /* THE LINE IN THE WATER, LIVE: the channel lit blue and crackling from end to end for a couple of seconds, sparks over all of
  * it, and the thing in it — wherever it was, stalking you, under the water — dies screaming and comes up afterward, face
  * down, where it was. (Dead already: just the water and the sparks.) */
@@ -118398,64 +118933,27 @@ function sewMonDeadTick(dt) {
 }
 function sewLampTick(dt) {
   const lp = sewP.fallLamp; if (!lp || !lp.hold) return;
-  const D = SEW_LAMP_DOWN, Wt = SEW_LAMP_WET, h = lp.home;
+  const h = lp.home;
   // you come along the walk to it: it flickers hard, cracks, and drops off its rod in front of you
-  if (!sewLL && !sewP.fall && !(sewP.fallIn > 0)) {
+  if (!sewLL && !(sewP.body && sewP.body.falling) && !(sewP.fallIn > 0)) {
     const cx = camera.position.x - SEW_X, cz = camera.position.z - SEW_Z;
     if (cx > SEW.BR_END + 0.8 && Math.abs(cz - SEW.T_Z) < SEW.BR_HW && Math.hypot(cx - h.x, cz - h.z) < SEW_FALL_NEAR) { sewP.fallIn = 0.45; lp.flick = 0.45; }
   }
   if (sewP.fallIn > 0 && (sewP.fallIn -= dt) <= 0) {
-    sewP.fall = { t: 0 }; lp.flick = 0.25;
+    lp.flick = 0.25;
     sfxAt(SEW_X + h.x, SEW_Z + h.z, () => { sfxSewZap(0.45); sfxPropHit('metal', 1.4); }, { ref: 3, far: 60 });
+    // (it lets go of its rod: a body from where it hung, a twist and a lean off the snap, and the cord coming out of the fitting)
+    const B = sewBodyFromHold(false); B.falling = true; B.landed = false;
+    /* (the fitting gives on its water side first, so it swings its top to the wall as it goes and lies across the walk, its foot to the
+     * water, and comes to rest rolling along the walk, not off it: measured, 16 falls of 16 on the walk, `tools/sewlampfall.js &falls=`;
+     * tipped the other way, 6 of 16 rolled off the lip into the water by themselves. The twist and the lean are the snap's own.) */
+    B.W.set(-(1.5 + Math.random() * 1.1), (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.8);
+    B.V.set((Math.random() - 0.5) * 0.3, -0.2, (Math.random() - 0.5) * 0.3);
+    sewCordInit(false); sewChainInit();
   }
-  if (sewP.fall) {
-    const F = sewP.fall; F.t += dt;
-    const u = Math.min(1, F.t / 0.5), g = u * u;
-    lp.hold.position.set(h.x + D.dx * u, h.y + (SEW.WALK + D.y - h.y) * g, h.z + D.dz * u);
-    lp.hold.rotation.set(D.rx * Math.min(1, g * 1.25), D.ry * u, 0, 'YXZ');
-    lp.want = 0;
-    if (u >= 1) {
-      sewP.fall = null; sewLL = 1; sewLampPose(); addTrauma(0.1); sewLampSparks(14, true);
-      sfxAt(SEW_X + h.x, SEW_Z + h.z, () => { sfxPropHit('glass', 4); sfxPropHit('metal', 3); }, { ref: 3, far: 60 });
-    } else sewLampCable();
-  }
-  // kicked: the boot, the throw, the water
-  if (sewP.kick) {
-    const K = sewP.kick; K.t += dt;
-    const x0 = h.x + D.dx, y0 = SEW.WALK + D.y, z0 = h.z + D.dz, x1 = h.x + Wt.dx, y1 = SEW.WATER + Wt.y, z1 = Wt.z;
-    const tf = K.t - SEW_KICK.HIT, T = SEW_KICK.FLY, G = 9.8;
-    if (tf >= 0 && !K.hit) {
-      K.hit = true; slamDip = Math.max(slamDip, 0.035); addTrauma(0.08);
-      sfxAt(SEW_X + x0, SEW_Z + z0, () => { sfxPropHit('metal', 2.8); sfxPropHit('glass', 0.8); });
-      sewLampSparks(10, true);
-      if (sewGenOn) sewArc(_elA.set(x0, y0 + 0.08, z0), _elB.set(x0 + 0.15, SEW.WALK + 0.01, z0 + 0.1), { w: 0.006, life: 0.12, k: 0.8 });
-    }
-    if (tf < 0) { slamDip = Math.max(slamDip, 0.02 * (K.t / SEW_KICK.HIT)); }   // (you shift your weight into it)
-    else if (tf < T) {
-      const t = tf, vy = ((y1 - y0) + 0.5 * G * T * T) / T;
-      const sk = Math.min(1, t / 0.07);                 // (its first hand's breadth is dragged along the walk, not flown)
-      lp.hold.position.set(x0 + (x1 - x0) * t / T, Math.max(y0 + (vy * t - 0.5 * G * t * t) * sk, y1 - 0.02), z0 + (z1 - z0) * (t / T) * (0.85 + 0.15 * (t / T)));
-      const u = t / T, tumble = Math.sin(u * Math.PI) * 1.1;   // end over end past where it will lie, slewing as it goes
-      lp.hold.rotation.set(D.rx + (Wt.rx - D.rx) * u + tumble, D.ry + (Wt.ry - D.ry) * (u * u * (3 - 2 * u)) + Math.sin(u * Math.PI) * 0.35, Math.sin(u * Math.PI * 2) * 0.2, 'YXZ');
-      if (Math.random() < 0.5) sewLampSparks(1);
-      sewLampCable();
-    } else {
-      if (!K.wet) {
-        K.wet = true;
-        sewMonPlay('sewSplash', x1, SEW.WATER, z1, 0.55, 1.1); sewMonRing(x1, z1, 1.0); sewMonSpray(x1, z1, 0.55);
-        if (sewGenOn) sewElectrocute();
-        else sfxAt(SEW_X + x1, SEW_Z + z1, () => sfxPropHit('metal', 0.7));
-      }
-      // under, past its rest, and back up on a spring, rocking
-      const s = tf - T, damp = Math.exp(-s * 5.5);
-      lp.hold.position.set(x1, y1 - 0.09 * Math.cos(s * 11) * damp, z1);
-      lp.hold.rotation.set(Wt.rx + 0.25 * Math.sin(s * 9) * damp, Wt.ry + 0.12 * Math.sin(s * 6.3) * damp, 0.1 * Math.sin(s * 8) * damp, 'YXZ');
-      sewLampCable();
-      if (s >= SEW_KICK.SETTLE) { sewP.kick = null; sewLL = 2; sewLampPose(); }
-    }
-  }
+  sewLampPhys(dt);
   // while the line is live it spits sparks — on the walk, or fizzing at the water where it went in
-  if (sewLL > 0 && sewGenOn && !sewP.fall && !sewP.kick) {
+  if (sewLL > 0 && sewGenOn && !(sewP.body && !sewP.body.sleep)) {
     sewP.lsIn = (sewP.lsIn || 0) - dt;
     if (sewP.lsIn <= 0) {
       sewP.lsIn = 0.08 + Math.random() * (sewLL === 2 ? 0.45 : 0.9);
@@ -118500,7 +118998,7 @@ function sewLampTick(dt) {
    * and the generator runs, the web keeps crawling over the water from where it went in, the whole channel keeps its
    * current (`uLive`, below) and bolts keep running over it — weaker than the burst, never gone. The generator's button is
    * what ends it (`sewGenOn`). Read off the state every frame, so a restore with the lamp in and the power on is live too. */
-  const sewLive = sewLL === 2 && sewGenOn && !sewP.kick && !sewP.fall;
+  const sewLive = sewLL === 2 && sewGenOn;
   if (sewLive && !(sewP.shockT > 0)) {
     const lt = sewLampTop(_sewLT), f = (Math.random() < 0.6 ? 1 : 0.45) * (0.30 + 0.06 * Math.sin(performance.now() * 0.0037));
     sewP.waterMat.emissive.setRGB(0.012 * f, 0.03 * f, 0.08 * f);
@@ -158202,7 +158700,7 @@ Object.assign(window.__bw, { farmCobble, farmUnits, farmFight, farmDoors, farmSe
   recBufs: () => Object.fromEntries(Object.entries(lazyBufs).map(([k, v]) => [k, v.buf ? +v.buf.duration.toFixed(2) : v.busy ? 'loading' : 'failed'])),
   startWreckTheme,
   audioDbg: () => ({ forest: forestBed && +forestBed.g.gain.value.toFixed(4), ben: benBr && benBr.g && +benBr.g.gain.value.toFixed(4), sand: (sampleBanks.sandStep || []).filter(Boolean).length, benBuf: (sampleBanks.benBreath || []).filter(Boolean).length, bedK: beachBedK() }),
-  c13Dbg: () => ({ arch: c13Arch, archOpen: c13ArchOpen, inThrone, thrBusy, thrReady: !!thrWalk }), openC13Arch, ISLE_HOUSE, startThrone, placeInThrone, thrFurn, smashThrFurn, danteU: () => danteUnit, mutClipTimeS: (t, d, A) => mutClipTime(t, d, A), mutArcInvS: (arc, x) => mutArcInv(arc, x), beachGroundAtS: (x, z) => beachGroundAt(x, z), wellU: () => wellUnit, wellLook, placeOnIsle, loadIsle, isleStartCut, ISLE_SITE, ISLE_AXIS, ISLE_SPAWN, ISLE_SPAWN_LOOK, ISLE_FLOOR, ISLE_GALLERY, ISLE_DOOR_A, ISLE_TOP, isleW, isleFloorAt, isleS: () => ({ ready: isleReady, onIsle, insideTower, gallery: isleOnGallery, walls: !!ISLE_SITE.walls, door: isleDoorOpen, swing: +isleDoorSwing.toFixed(2), turns: +stairTurns.toFixed(3), groundY: +groundY.toFixed(2) }), isleWorldG: () => isleWorld, ISLE_RAMPS, isleTrunks: () => isleTrunks, isleBarkS: () => isleBark, isleBarkPush, isleRampAt, C13_SITE, c13CourtAt, C13_X, C13_Z, setIsleDoor: (v) => { isleDoorOpen = v; }, isleReset: () => { onIsle = false; insideTower = false; isleOnGallery = false; isleLastFloor = null; }, isleLast: () => ({ x: isleLastSpot.x, z: isleLastSpot.z, f: isleLastFloor }), isleSetLast: (x, z, f) => { onIsle = true; insideTower = false; isleOnGallery = false; isleLastFloor = f; isleLastSpot.x = x; isleLastSpot.z = z; isleGood.ok = false; }, wellS: () => ({ phase: wellPhase, dread: wellDread, mist: wellMistK }), placeInC13, devRoom: () => saveRoom() || 'beach', devLeaveRooms, placeInDungeon, wellReveal, wellStalkS: () => ({ stare: +wellStalk.stare.toFixed(2), awake: !!(wellUnit && wellUnit.st.awake), hold: !!(wellUnit && wellUnit.holdAnim), cine: cineHold }), wellAudS: () => ({ aud: !!(wellAud && wellAud.ctx === audioCtx), prep: !!wellPrep, buf: !!(wellPrep && wellPrep.buf), drone: !!wellDroneNodes, air: +wellAirK.toFixed(3) }), wellLookStart, wellLetUp, wellLeave, endDialog, WELL_X, WELL_Z, wellG, wellSetBucket, sharpenFrame, startCrabCut, hornItem, hornLie, startWakeCut, wakeS: () => ({ t: wakeCut ? +wakeCut.t.toFixed(2) : -1, built: !!wakeSet, seated: wakeSet ? wakeSet.seated : null, ended }), wakeG: () => ({ scene: wakeScene, cam: wakeCam, set: wakeSet }), WAKE_T, crabS: () => ({ t: crabCut ? +crabCut.t.toFixed(2) : -1, giant: !!crabGiant, y: crabGiant ? +crabGiant.position.y.toFixed(1) : null, horn: hornState, ended }), CRAB_T, thrHeadToCamera, isleMagicS: () => ({ k: isleMagicK, top: isleTopK, fog: scene.fog.density, keep: FOG_KEEP.w }), wellPartsS: () => wellParts, rockSurfS: () => rockSurfList, crabUnit, cellKeyS: () => ({ ...cellKey, world: !!cellKey.world, prop: !!cellKey.prop }), henryFreeS: () => ({ henryFree, phase: henry && henry.free ? henry.free.phase : null, ring: henryRingTaken, t: henry && henry.free ? +henry.free.t.toFixed(2) : -1 }), henryRingW: () => henryRingWorld, takeHenryRing, goldRingItem, hjS: () => ({ taken: hjTaken, loaded: !!hj, bird: !!hjBird, mode: hj ? hj.mode : null, cut: hjCut ? hjCut.phase : null, t: hjCut ? +hjCut.t.toFixed(2) : -1 }), hjG: () => ({ hj, bird: hjBird, cut: hjCut }), loadJettyHenry, hjTalk, startHenrySnatch, isleRestoreAt, bootLeft: () => ({ n: startLeft(), open: bwOpen, waiting: bwWaiting.map((j) => j.url.split('/').pop()), parsing: bwParsing, warm: warmSteps.map((w) => w[0]).slice(0, 12), nWarm: warmSteps.length, tex: (texUp.q.length + texUp.wait.length), drain: drainWarmed, mush: mushWarmed, bunker: bunkerWarmed, rooms: bootRoomsAsked }), henryMocap, henryPlay, henrySample, setHenryFree: (v) => { henryFree = v; }, HJ_SPOT, cellKeyItem, cellKeyLie, dealerDropsCellKey, SEWMON, sewMonS: () => sewMon && ({ st: sewMon.st, t: +sewMon.t.toFixed(2), h: +sewMon.h.toFixed(2), x: +sewMon.x.toFixed(2), z: +sewMon.z.toFixed(2), next: +(sewMon.nextIn || 0).toFixed(2), barred: sewMon.barred, scare: !!sewScare, vis: sewMon.g.visible }), sewMon: () => sewMon, sewMonPick, sewMonSeen, sewMonLeap, sfxSewScream, sewS: () => ({ ready: sewReady, inSewer, levers: sewLevers, gen: sewGenOn, offT: +sewGenOffT.toFixed(2), gate: sewGateOpen, chest: sewChestOpen, loot: sewLootTaken, glow: sewGlowTaken, bridge: sewOnBridge(), lx: +(camera.position.x - SEW_X).toFixed(2), lz: +(camera.position.z - SEW_Z).toFixed(2) }), sewG: () => ({ world: sewWorld, P: sewP, SEW, SEW_X, SEW_Y, SEW_Z }), loadSewer, placeInSewer, placeOutOfSewer, sewGroan, sewThuds, sewRats, sfxSewZap, sewPullLever, sewPullLeverNow, sewPullS: () => sewPull && { i: sewPull.i, t: +sewPull.t.toFixed(2) }, sewPressButton, sewRestore, sewZap, sewKickLamp, sewElectrocute, sewLampS: () => ({ ll: sewLL, dead: sewMonDead, at: sewMonDeadAt, gen: sewGenOn, fall: !!sewP.fall, kick: !!sewP.kick, kt: sewKeyTaken, d2: sewDoor2Open, swing: +sewDoor2Swing.toFixed(2), mt: sewMaceTaken }), sewKeyItem, maceItem, openKeyChain, closeKeyChain, kcState: () => kc && { sel: kc.sel, n: kc.items.length, open: kcOpen }, kcG: () => kc, kcFrame, kcStep, shockRingItem, wearRing, shockGemsS: () => shockGems, shockArcsS: () => shockArcs, shockRingProc, openInspect, vmSceneS: () => vmScene, sewSet: (lx, lz, yaw = 0, pitch = 0) => { camera.position.set(SEW_X + lx, SEW_Y + SEW.WALK + playerEye(), SEW_Z + lz); camBaseY = camera.position.y; lookEuler.set(pitch, yaw, 0, lookEuler.order); camera.quaternion.setFromEuler(lookEuler); _preMove.set(camera.position.x, 0, camera.position.z); }, dunS: () => ({ ready: dunReady, inDun, busy: dunBusy, door: !!dunDoorMesh, doorR: dunDoorMesh ? dunDoorMesh.userData.r : null, henry: !!henry, walls: !!dunWalls }), dunG: () => ({ world: dunWorld, door: dunDoorMesh, henry, HENRY_POSE }), startDungeon, loadDungeon, henryPose, DUN_X, DUN_Y, DUN_Z, rockCrabS: () => ({ taken: rockCrabTaken, at: rockCrabW ? rockCrabW.position.toArray().map((v) => +v.toFixed(2)) : null, fill: window.__bwRockFill }), WELL_RIM_Y, wellClinch, wellGrab, wellMindS, wellPhotoItem, wellPhotoS: () => ({ taken: wellPhotoTaken, onTable: !!wellPhotoOnTable }), traderSell, setWellPhase: (v) => { wellPhase = v; }, sampleBanks, lhWallMaps, lhAshlarMaps, hlRockMaps, hlGrassMaps, headlandAt, headlandSlope, lhBeamFind, lhSearchS: () => lhSearch, lhDress, lhGround, openBeachMap, drawBeachMap, beachMapItemS: () => beachMapItem, giveFishingRod, tavStoreS: () => tavStore, openTavStore, tavChestS: () => ({ open: tavChestOpen, taken: tavChestTaken }), tavPlankMaps, catHear, catSoundField, catAboveStep, catDustAt, catDustS: () => catDust, thrSceneS: () => thrScene, thrChainS: () => thrChain, thrCutS: () => thrCut, startThrCutChain, startThrCutRise, thrStandY, THR_X, THR_Y, THR_Z, DANTE_SPOT, DANTE_RING, C13_ARCH, C13_THR_DOOR,
+  c13Dbg: () => ({ arch: c13Arch, archOpen: c13ArchOpen, inThrone, thrBusy, thrReady: !!thrWalk }), openC13Arch, ISLE_HOUSE, startThrone, placeInThrone, thrFurn, smashThrFurn, danteU: () => danteUnit, mutClipTimeS: (t, d, A) => mutClipTime(t, d, A), mutArcInvS: (arc, x) => mutArcInv(arc, x), beachGroundAtS: (x, z) => beachGroundAt(x, z), wellU: () => wellUnit, wellLook, placeOnIsle, loadIsle, isleStartCut, ISLE_SITE, ISLE_AXIS, ISLE_SPAWN, ISLE_SPAWN_LOOK, ISLE_FLOOR, ISLE_GALLERY, ISLE_DOOR_A, ISLE_TOP, isleW, isleFloorAt, isleS: () => ({ ready: isleReady, onIsle, insideTower, gallery: isleOnGallery, walls: !!ISLE_SITE.walls, door: isleDoorOpen, swing: +isleDoorSwing.toFixed(2), turns: +stairTurns.toFixed(3), groundY: +groundY.toFixed(2) }), isleWorldG: () => isleWorld, ISLE_RAMPS, isleTrunks: () => isleTrunks, isleBarkS: () => isleBark, isleBarkPush, isleRampAt, C13_SITE, c13CourtAt, C13_X, C13_Z, setIsleDoor: (v) => { isleDoorOpen = v; }, isleReset: () => { onIsle = false; insideTower = false; isleOnGallery = false; isleLastFloor = null; }, isleLast: () => ({ x: isleLastSpot.x, z: isleLastSpot.z, f: isleLastFloor }), isleSetLast: (x, z, f) => { onIsle = true; insideTower = false; isleOnGallery = false; isleLastFloor = f; isleLastSpot.x = x; isleLastSpot.z = z; isleGood.ok = false; }, wellS: () => ({ phase: wellPhase, dread: wellDread, mist: wellMistK }), placeInC13, devRoom: () => saveRoom() || 'beach', devLeaveRooms, placeInDungeon, wellReveal, wellStalkS: () => ({ stare: +wellStalk.stare.toFixed(2), awake: !!(wellUnit && wellUnit.st.awake), hold: !!(wellUnit && wellUnit.holdAnim), cine: cineHold }), wellAudS: () => ({ aud: !!(wellAud && wellAud.ctx === audioCtx), prep: !!wellPrep, buf: !!(wellPrep && wellPrep.buf), drone: !!wellDroneNodes, air: +wellAirK.toFixed(3) }), wellLookStart, wellLetUp, wellLeave, endDialog, WELL_X, WELL_Z, wellG, wellSetBucket, sharpenFrame, startCrabCut, hornItem, hornLie, startWakeCut, wakeS: () => ({ t: wakeCut ? +wakeCut.t.toFixed(2) : -1, built: !!wakeSet, seated: wakeSet ? wakeSet.seated : null, ended }), wakeG: () => ({ scene: wakeScene, cam: wakeCam, set: wakeSet }), WAKE_T, crabS: () => ({ t: crabCut ? +crabCut.t.toFixed(2) : -1, giant: !!crabGiant, y: crabGiant ? +crabGiant.position.y.toFixed(1) : null, horn: hornState, ended }), CRAB_T, thrHeadToCamera, isleMagicS: () => ({ k: isleMagicK, top: isleTopK, fog: scene.fog.density, keep: FOG_KEEP.w }), wellPartsS: () => wellParts, rockSurfS: () => rockSurfList, crabUnit, cellKeyS: () => ({ ...cellKey, world: !!cellKey.world, prop: !!cellKey.prop }), henryFreeS: () => ({ henryFree, phase: henry && henry.free ? henry.free.phase : null, ring: henryRingTaken, t: henry && henry.free ? +henry.free.t.toFixed(2) : -1 }), henryRingW: () => henryRingWorld, takeHenryRing, goldRingItem, hjS: () => ({ taken: hjTaken, loaded: !!hj, bird: !!hjBird, mode: hj ? hj.mode : null, cut: hjCut ? hjCut.phase : null, t: hjCut ? +hjCut.t.toFixed(2) : -1 }), hjG: () => ({ hj, bird: hjBird, cut: hjCut }), loadJettyHenry, hjTalk, startHenrySnatch, isleRestoreAt, bootLeft: () => ({ n: startLeft(), open: bwOpen, waiting: bwWaiting.map((j) => j.url.split('/').pop()), parsing: bwParsing, warm: warmSteps.map((w) => w[0]).slice(0, 12), nWarm: warmSteps.length, tex: (texUp.q.length + texUp.wait.length), drain: drainWarmed, mush: mushWarmed, bunker: bunkerWarmed, rooms: bootRoomsAsked }), henryMocap, henryPlay, henrySample, setHenryFree: (v) => { henryFree = v; }, HJ_SPOT, cellKeyItem, cellKeyLie, dealerDropsCellKey, SEWMON, sewMonS: () => sewMon && ({ st: sewMon.st, t: +sewMon.t.toFixed(2), h: +sewMon.h.toFixed(2), x: +sewMon.x.toFixed(2), z: +sewMon.z.toFixed(2), next: +(sewMon.nextIn || 0).toFixed(2), barred: sewMon.barred, scare: !!sewScare, vis: sewMon.g.visible }), sewMon: () => sewMon, sewMonPick, sewMonSeen, sewMonLeap, sfxSewScream, sewS: () => ({ ready: sewReady, inSewer, levers: sewLevers, gen: sewGenOn, offT: +sewGenOffT.toFixed(2), gate: sewGateOpen, chest: sewChestOpen, loot: sewLootTaken, glow: sewGlowTaken, bridge: sewOnBridge(), lx: +(camera.position.x - SEW_X).toFixed(2), lz: +(camera.position.z - SEW_Z).toFixed(2) }), sewG: () => ({ world: sewWorld, P: sewP, SEW, SEW_X, SEW_Y, SEW_Z }), loadSewer, placeInSewer, placeOutOfSewer, sewGroan, sewThuds, sewRats, sfxSewZap, sewPullLever, sewPullLeverNow, sewPullS: () => sewPull && { i: sewPull.i, t: +sewPull.t.toFixed(2) }, sewPressButton, sewRestore, sewZap, sewKickLamp, sewLampPhysS: (dt) => sewLampPhys(dt), sewElectrocute, sewLampS: () => ({ ll: sewLL, dead: sewMonDead, at: sewMonDeadAt, gen: sewGenOn, fall: !!(sewP.body && sewP.body.falling), kick: !!(sewP.body && !sewP.body.sleep && !sewP.body.falling), body: sewP.body ? { x: +sewP.body.P.x.toFixed(3), y: +sewP.body.P.y.toFixed(3), z: +sewP.body.P.z.toFixed(3), v: +sewP.body.V.length().toFixed(3), sleep: sewP.body.sleep } : null, kt: sewKeyTaken, d2: sewDoor2Open, swing: +sewDoor2Swing.toFixed(2), mt: sewMaceTaken }), sewKeyItem, maceItem, openKeyChain, closeKeyChain, kcState: () => kc && { sel: kc.sel, n: kc.items.length, open: kcOpen }, kcG: () => kc, kcFrame, kcStep, shockRingItem, wearRing, shockGemsS: () => shockGems, shockArcsS: () => shockArcs, shockRingProc, openInspect, vmSceneS: () => vmScene, sewSet: (lx, lz, yaw = 0, pitch = 0) => { camera.position.set(SEW_X + lx, SEW_Y + SEW.WALK + playerEye(), SEW_Z + lz); camBaseY = camera.position.y; lookEuler.set(pitch, yaw, 0, lookEuler.order); camera.quaternion.setFromEuler(lookEuler); _preMove.set(camera.position.x, 0, camera.position.z); }, dunS: () => ({ ready: dunReady, inDun, busy: dunBusy, door: !!dunDoorMesh, doorR: dunDoorMesh ? dunDoorMesh.userData.r : null, henry: !!henry, walls: !!dunWalls }), dunG: () => ({ world: dunWorld, door: dunDoorMesh, henry, HENRY_POSE }), startDungeon, loadDungeon, henryPose, DUN_X, DUN_Y, DUN_Z, rockCrabS: () => ({ taken: rockCrabTaken, at: rockCrabW ? rockCrabW.position.toArray().map((v) => +v.toFixed(2)) : null, fill: window.__bwRockFill }), WELL_RIM_Y, wellClinch, wellGrab, wellMindS, wellPhotoItem, wellPhotoS: () => ({ taken: wellPhotoTaken, onTable: !!wellPhotoOnTable }), traderSell, setWellPhase: (v) => { wellPhase = v; }, sampleBanks, lhWallMaps, lhAshlarMaps, hlRockMaps, hlGrassMaps, headlandAt, headlandSlope, lhBeamFind, lhSearchS: () => lhSearch, lhDress, lhGround, openBeachMap, drawBeachMap, beachMapItemS: () => beachMapItem, giveFishingRod, tavStoreS: () => tavStore, openTavStore, tavChestS: () => ({ open: tavChestOpen, taken: tavChestTaken }), tavPlankMaps, catHear, catSoundField, catAboveStep, catDustAt, catDustS: () => catDust, thrSceneS: () => thrScene, thrChainS: () => thrChain, thrCutS: () => thrCut, startThrCutChain, startThrCutRise, thrStandY, THR_X, THR_Y, THR_Z, DANTE_SPOT, DANTE_RING, C13_ARCH, C13_THR_DOOR,
   c13State: () => ({ inC13, ready: c13Ready, walls: !!c13Walls, life: !!c13Life, torches: !!(c13Life && c13Life.torches), mask: !!C13_M.data,
     thrive: c13Thrive && { done: c13Thrive.done, jobs: c13Jobs.length, torches: (c13Thrive.torchAt || []).length, banners: c13Thrive.banners.length, lanterns: c13Thrive.lanterns.length, stalls: c13Thrive.stalls.length, towers: (c13Thrive.towers || []).length, lines: (c13Thrive.lines || []).length, windows: (c13Thrive.windows || []).length, fountain: c13Thrive.fountain && [c13Thrive.fountain.x, c13Thrive.fountain.z], door: c13Thrive.door, solids: c13Solids.length, flowers: c13Thrive.flowers, snd: c13Snd && { fountain: !!c13Snd.fsrc, fg: c13Snd.fg && +c13Snd.fg.gain.value.toFixed(3), lute: c13Snd.playing, lg: +c13Snd.lute.gain.value.toFixed(3) } } }),
   c13Thrive: () => c13Thrive, c13Solids, c13Open, c13RunJobs, placeInC13, C13_SITE, C13_X, C13_Y, C13_Z,

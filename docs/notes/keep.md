@@ -1193,3 +1193,72 @@ proportion to the lag (lag / 0.6 s): smooth (p99 4.2-4.7), and keepSail 22.58 s,
   through the crate to 0.87 over its 0.74 top. `tools/keepcratepost.js`: the island's drawn vertices inside a footprint over the deck,
   then spots round it that are clear, on boards at all four corners within 0.12 of flat, and off the stores. Moved to (−6.05, 25.90),
   1.25 m south on the same west-edge line (0.13 m from the post).
+
+## 2026-12-14 — spray only off the rock, the oars in the water, the sea fog, the high fog lifting, the lightning seen
+- **Splashes in open water** ("random splashes happening like the waves are hitting something in the water which makes no sense … the
+  water should be splashing on these rocks sometimes when the waves hit them"). `keepSurfSpray` burst a `waterCrash` on a break line
+  4-7 m out from land, in open water. Now only off ROCK in the sea (`keepRockFind`, once, off the walls index): every steep
+  'Environment' face that crosses the sea's level (its `ylo` under sea − 0.15, `yhi` over sea + 0.35), its waterline sampled every
+  ~1.3 m (deduped on a 1.3 m grid), the way out to sea off the face's own normal (the side the land's distance grows on — the scan is
+  wound both ways), dropped where there is no open sea in front (a cleft). A point fires when a surf front's crest reaches the water a
+  metre out (`keepSurfJS`: a new `k`, `e` 0..0.9), the bigger fronts (`s` ≥ 0.68), nine in twenty, and a budget (`KSPR`: 1.6 a second,
+  4 banked) — the crash thrown INTO the face (`-out`), up it and back. `keepSurfJS` sets nothing past the surf's reach: clear `_kso.e`
+  before each ask or the last point's answer is read. `__bw.keepRockFindS()`.
+- **The oars** ("make the splashes from the oars in the water better and more natural looking"): a ring of drops at the catch and a
+  smaller one at the release is gone. `oarWater(O, dt, inW, bvx, bvz)` per oar per frame off `inW` (the stroke's own blade-in-water
+  curve): the CATCH a chuck of drops up and toward her stern and a low lip of white; the DRIVE a boil behind the blade (slow drops, low
+  white spreading every 0.09 s); the RELEASE a curtain of drops off the blade along its way out, a sheet, and the PUDDLE (three wide flat
+  whites spreading, 1.1-1.7 s); the RECOVERY drips off the tip for 0.9 s, fewer as it dries, with the blade's way on them. The plunk and
+  the drip sounds once for both oars. `startRowCut` clears each oar's memory (`lp`, `inW`, `dry`): the last crossing's blade position
+  read as a 60 m/s throw.
+- **The sea fog** ("a low fog across all the water around the island … as you look out over the ocean there is a cinematic low fog"):
+  `keepLife.seaFog`, 300 low wide banks (20-70 m wide, a fifth as tall) on open water only (`keepFieldAt`) from 22 to 340 m out (`r = 22 + rnd^1.5 · 320`: more near — uniform in r they lay as one pale band on the horizon), turned
+  to you about the vertical only (they keep level whatever the pitch), faded at their foot (no line where the swell cuts one), in from
+  14-34 m, out into the haze by 470 m, moonlit on top, lit toward a strike (`uBolt`). Shown with the island's life (`updateKeepLife`),
+  not in the tavern; `hallKeep`.
+- **The high fog lifts as you come in** ("make sure the higher fog somewhat lifts as the player gets closer to reveal the island"):
+  the crossing's banks take `uLift` (`buildRowFx` `WU`): every bank over 1.5-9 m rises 6-14 m and thins to 28 % as she closes — out,
+  over the last three quarters of her way; home, it comes back down over the first half. The low banks stay on the water.
+- **The lightning was never seen** ("make sure you can see lightning in the skybox around the island also make sure its cinematic"):
+  the island's strikes (every 12-32 s) drew their stroke in `makeKeepSky` BEFORE the sea mist laid over the horizon — and a stroke is
+  all in the lowest 17° — and 0.14° wide, under a pixel at `RETRO_SCALE`. Now the stroke is drawn over the mist (fading only into the
+  sea's last degree), a core ~0.5° wide with a glow and a wide halo, two forks off it, the haze round its foot lit; on the island it
+  re-lights at every restrike (`updateLightning`: `line` = the max of the pulses). Strikes every 7-18 s, 60 % within 55° of where you
+  look; one in four in the cloud alone (`bolt.noLine`, high, no stroke). The beach's own storm is as it was.
+- **The rope crate on the pier** ("move this box so its not colliding with the dock model", a still from (−5.65, 26.2)): the spliff
+  crate (`keepCrate`, moved to the west edge on 2026-12-11) stood over a fitting of the pier's own model — `Object_14`, 30 cm square,
+  top 0.87 over the crate's 0.74, at x −6.1..−5.8, z 26.8..27.1 — which came up through its middle, and the stand-in crate `c0` began
+  a hand off its back. `KEEP_CRATE_TO` (−6.05, 27.15) → (−5.85, 25.6), 1.55 m south on the same edge. `tools/keepcrate.js` maps what
+  stands over the deck round it (rays down through the drawn meshes) and takes stills from the owner's spot and the side.
+- **The fog made wispy** (later the same day: "make the fog around the island more wispy and real looking … wispy like a cloud … i
+  like how you did the lower fog just needs to be refined and to blend with the higher fog on the island"). Photographs of night sea
+  fog: long low layers, tops torn into plumes and drawn out in threads, water seen through holes, rocks looming out of it, banks
+  wrapped round the feet of stacks. `KEEP_WISP_GLSL` (top of the file, beside `KEEP_MIST_GLSL`): `kwWisp(p, H, seed, t)` — four-octave
+  fBm stretched along the water, warped twice by itself, a top that wanders (plumes up to the card's top), clumps along it with clear
+  sea between, threads above the body, eroded by the fine noise — and `kwCol` (the low fog's grey, dark under, silver on its crown,
+  toward the moon). Used by the sea fog AND the mist banks round the rock (they were cotton of another kind, `skF`, in
+  `bwMistCol`'s colour), so the two read as one fog piling toward the island; the high cloud banks' flat base is torn and thinned so
+  they melt down into it. A third set (`SFNEAR` 110): small low banks between the rocks round her foot, each only as wide as its gap
+  (`keepFieldAt` ≥ 2.5 + 0.45 × width, a seed past 100 so it drifts a metre, not five) — the open sea's keep 14 m off land, so no rock
+  stood IN fog before. Traps: `bwMistCol` at `KEEP_FOG.color` is near BLACK (0x121a1c is ~0.008 linear) — the fog vanished in it;
+  the far cards overlap at the horizon into one white stripe — thinned to 42 % past 130-360 m. `tools/keepviews.js &alone=1` draws
+  the fog cards alone over black and counts them by range (`&views=0`, `&bolts=0` skip the rest).
+- **The reveal as a curtain** ("the tower being revealed by the fog doesn't read as that but rather reads as it just turning white as
+  you go away or come closer … like the fog wants you to see the island"). Coming in, the crossing's banks before the island THINNED
+  where they stood (to 8 %, and the lift took the high ones to 28 %), so the tower came out of a fading white veil; going home the
+  island's own fog was thickened ×2.9 and half way to grey, so the island went to a flat pale cut-out on the dark sky. Now
+  `kwCurtain` (`KEEP_CURTAIN_GLSL`, top of the file): every bank on the line from the eye to the island is pushed ASIDE, out to the
+  window's edge plus its own dense half, so the fog draws back both ways and stays thick at the window's edges — the window a cone
+  from the eye, the high banks first and widest (the crown), the low ones later and less (mist round the foot till the pier shows).
+  Banks fade only 25 %, the lift 30 %. The island's OWN fog on the water (the sea fog, the mist banks round the rock) draws aside with
+  it (`KEEP_CURTAIN.uPart`, the crossing's while she is rowed, 0 otherwise — set in `updateKeepLife`): without that the tower stood
+  behind a grey veil they made even with the crossing's banks gone. Home: the island's air is left alone; the curtain closing hides
+  it. TRAP: a bank's side taken off the line from the MOVING eye flips as she passes it (40 m in a frame — "that fog keeps clipping in
+  and out"): its side is fixed per crossing off her place half way through the parting (`KEEP_CURTAIN.uRef`, `startRowCut`), and
+  the push stays continuous across the eye's line.
+- **The fog on the swell** ("when it interacts with the water it is just clipping through the water reading bubble like"): the sea fog
+  and the mist banks were cards from a level line (sea + 0.25, sea − 0.6) and the island's swell runs ±2 m: every crest cut a hard
+  moving line through them. Their height is now read off the sea under each pixel (`kfWater`: `keepWave` + `keepSurf` on the water's
+  clock `oceanUniforms.uTime` — NOT the sky's, which the fog's own drift runs on — and the shore field), the density is laid from
+  that, thinning to nothing over the last 0.9 m, and the cards reach 2.2 m under the mean so no level edge shows over a trough. As the
+  crossing's banks have done since 2026-12-12.

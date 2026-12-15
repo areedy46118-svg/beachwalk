@@ -718,9 +718,21 @@ where it happened and how long it lasted, the spots where you are stuck, and the
   `userData.hallKeep = true` for those.
 - A headless wall-clock frame of 300 ms with no game frame over 50 inside it is the scheduler, not the game: time `b.frame(1)` alone.
 
+## 2026-12-13 — `playDrain` through the grate again
+- Since 2026-11-23 the last screw leaves the outlet's grate loose ("Pull the grate off", `pullGrate`): the probe aimed for "Crawl"
+  straight after the screws, got the pull prompt, never entered the pipe, and died at the levers on `P.levers[i]` undefined (no
+  sewer). It pulls it now, puts it down (E), then crawls. Run to `&upto=key&dev=1`: drain → levers → the lamp falls as you walk
+  down the branch → one Q kick from beside it → the thing dead in the water → the key, no issues, 105 s of game.
+
 ## 2026-12-12 — two `__bw` hooks with one name: the later one wins, silently (`digS` / `digSwingS`)
 The harness hooks are laid by many `Object.assign(window.__bw, {...})` calls through `main.js`; a name used twice is overwritten by
 whichever runs last, with no warning. The wreck's swing probe (`swingWreck`, `swingStills` in `tools/probes.js`) added
 `digS: () => [digT, digImpacted, digPower]` and it replaced the dig-marks hook `digS()` (`recs`, `show`, `load`…), so the suite's
 `dig-keep` threw "Cannot set properties of undefined (setting 'length')". The swing's hook is now `digSwingS`. Before adding a hook,
 `grep -c 'nameS:' main.js` — it must be 0.
+
+## 2026-12-14 — a lifted piece's object box is the whole mesh's (`tavPiece`)
+A piece lifted out of a merged mesh (`tavPiece`: the keep crate, the tavern's tables, the stores) keeps the SOURCE geometry's vertices
+and takes only its own triangles in the index, so `Box3.setFromObject(piece)` is the bounds of the whole island (−21..20 × −24..30 for
+the spliff crate). Use the thing's own `box` (kept and moved by `moveKeepThing`). And a probe that rays down through the island's big
+meshes has no BVH: 2,500 rays took minutes — keep the grid small (0.1 m over a 5 × 5 m patch).

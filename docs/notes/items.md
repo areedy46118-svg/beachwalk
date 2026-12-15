@@ -1667,3 +1667,12 @@ from 15 m away is still on its way after 60 frames and reads as "held behind you
 "The Strong Knight's Hammer" renamed (the owner: call it "brutus's war hammer"); `ITEM_RENAMED` carries old saves over. Its sandbox
 tile showed a placeholder because its icon was built only when the knight's model first loaded; `sbOpen` now calls
 `stkHammerEnsure()` so the real model is scanned at the title (`tools/sandbox.js`: pictures 24/24).
+
+## 2026-12-14 — every prop one blow of a weapon
+The owner: "make all props like tables chair etc all one hit for the player when they have a weapon". `furnBlade` (the one door every
+table, chair, bench and stool takes a weapon's blow through — tavern, wreck, throne room, castles) now sets `hp` 0 and breaks it on any
+blow, light or heavy; the three-click rule (`FURN_HP` 30, a click 12) is gone, and with it the marks and shoves of a blow that did not
+break (they still come from kicks and bodies, which keep their own rules). Everything else already broke at one blow of `glassStrike`'s
+12: the beach crates (`CRATE_BREAK_V` 4.2), the pier's stores (`CP_MAT.wood.brk` × 0.6), the wreck's stores (`by === 'blade'`), the
+spliff crate, the castles' wood, clay, sack and veg (a click 5 over brk 1.6-3.0). Left as it was: the castles' STONE (the well, the
+fountain: `CP_MAT.stone.brk` 7.5) wants a charged blow.

@@ -2017,3 +2017,33 @@ a click 30 → 18 with a mark and an 8 cm shove; a kicked chair flies ~1 m onto 
   its neighbours) and `uShipHYy` (first height, step), set beside `uShipHalf` where her sea hole is cut. Over y 0 the test is also her width
   at the drop's own height + 0.15. Measured: the hold 0 % wet, the deckhouse 0; 20 % of a band 0.25–1 m OUTSIDE her planking is hidden too
   (most of it hugging the planks). Keep `wreckdry.js`'s twin in step with the shader.
+
+## 2026-12-14 — the frame standing out through her bilge
+The owner, a still from the sand by her stern (feet −1.28, −150.68, looking 0.49 rad): "get rid of these random pieces of wood/geometry
+that is sticking out of the boat". Found by casting the screen pixel (`tools/wreckstray.js`: rays a grid over the view, then floods
+the welded triangles round the hit face for the piece's own box): a 13 cm square timber, `wreck.wood`, local x −7.47..−7.34,
+y 0.25..3.18, z 3.54..3.66 — one of the hold's FRAMES (`shipwreck.js`, "Frames and deck beams", seventeen a side). Each is placed at
+`sg · hz` with `hz` off her half-width at the DECK, but she turns in lower down toward her ends: at x −7.4 her half is 3.96 at the
+deck and 3.13 at the hold's floor, so the frame's foot stood 1.2 m outside her planking from the sand up. Each frame now starts at
+the lowest height where her side is outboard of its outer face plus a hand (`halfAtY(x, y0) >= hz + 0.125`): it lands on the turn of
+the bilge. The rusted sheets nailed over her rot (`wreck.sheetDeck`, the other piece the rays met there) are meant and stay.
+
+## 2026-12-14 (later) — the bulkhead's end through her quarter
+The owner again, from (−1.72, −150.84) looking 0.45 rad, up: "you didnt even fix the messed up model … make this piece not stick out
+like this". Not the frame fixed above: the after BULKHEAD (`wreck.inner`, x −8.19..−8.01, ±3.54 wide, y 0..3.17) — a box as wide as
+her DECK, but at x −8.1 she is 2.9 a side at her sole, so its ends stood 0.6 m out through her planking from the sand up, a plank on
+edge down her side. Both bulkheads are now an extruded outline that follows her section (at each of 16 heights as wide as she is
+inside both its faces, less 10 cm). LESSON: anything built off `halfAtY(x, DECK_Y)` and run down to the sole stands outside her toward
+her ends; ask `halfAtY` at every height. `tools/wreckstray.js &sweep=1` rays her whole outside (both sides, both ends, three heights)
+and flags any first hit that is not her skin lying outboard of her planking at its station and height; what is left is meant: the
+rub rails (7 cm proud), the torn edge of the breach and the far tear, the broken floor ends run into the sand at their feet
+(2026-11-14), the stern's ironwork. Filter it: `|z| − skin > 0.25` and not rock or sand.
+And the rusted sheet on that quarter (`wreck.sheetDeck`, sheet 10 at x −8.75): the BENT sheets (ids 10 up, `rusted-sheet.glb`) keep
+their own bend when laid onto her curve (their thickness is read as the way out of her), so on her quarter its edge stood off her side
+as a red flap. On her OUTSIDE only flat sheets now (10, 14, 12, 18 → 0, 4, 2, 8, the same rust; curls halved); the bent ones inside
+her hold stay.
+And the sheets over her HOLES (the owner, from (12.04, −160): "a floating piece of sheet metal just floating over this hole in the side
+of the ship. just get rid of it"): a sheet laid on `hullPt` is put where her skin WOULD be, hole or not, so one over a hole floats in
+it. Three were: 12 at x 5.05 (−z, over the hole at 5.4), 3 at x 7.45 (+z, 50 % over the hole at 7.0 — "with its patch over it",
+2026-11-27, which is what that patch looked like), 2 at x 10.35 (−z, 60 % over the hole at 11.0). All removed. `tools/wreckstray.js
+&sheets=1` gives each outside sheet's share over `holed`/`breached`; every one left is at 0-2 %.
