@@ -116293,6 +116293,22 @@ float swN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0
   {   // (what the falling lamp needs once it is down: something to kick, its cable, the flash of its sparks)
     /* (no "Kick the lamp" prompt on E any more — 2026-12-13, the owner: "make it so the player has to press Q and use the actual kick in
      * the game": the boot's own strike finds it, `sewLampKick` from `kickStrike`) */
+    /* (2026-12-15, the owner: "make it so it says 'Q to kick' when you look at the lamp in the sewer". A prompt only — E does nothing, the
+     * kick is the boot's. Aimed by a ball over the lamp's middle (`hitProxy`), moved to the body each time the hover asks, so it is there
+     * wherever it skidded or rolled; shown while it lies on the walk to be kicked, as `sewLampKick` takes it, and in kick's reach.) */
+    if (sewP.fallLamp && sewP.fallLamp.hold && sewP.fallLamp.hold.parent) {
+      const kp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial());
+      kp.name = 'hitProxy'; kp.visible = false; sewP.fallLamp.hold.parent.add(kp);
+      addInteractable(kp, kbd('Q') + 'to kick', 'default', {
+        bare: true, far: KICK_REACH + 1.4,
+        when: () => {
+          const B = sewP.body;
+          if (!inSewer || !B || sewLL !== 1 || B.falling || sewPull) return false;
+          kp.position.copy(B.P); kp.updateMatrixWorld(true); return true;
+        },
+        onActivate: () => {},
+      });
+    }
     sewP.lampCable = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x121211, roughness: 0.55, metalness: 0 }));
     sewP.lampCable.visible = false; sewP.lampCable.raycast = () => {}; W.add(sewP.lampCable);
     // (its chain once it is off the rod: links along a rope, `sewChainDraw`)

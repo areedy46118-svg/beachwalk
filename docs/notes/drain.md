@@ -1518,3 +1518,10 @@ and the E proxy are gone. Now:
     room's programs sent to the driver (`warmCompileOwn([sewWorld], …)` at `sewDoor2Swing` > 0.15): the scare frame 5 ms.
   - `lairlag.js` lists the programs a stage compiled and the meshes that use them (`new programs used by`) — a hidden mesh's first draw
     is what to look for; a `who.push` inside a hand-patched traverse is easy to put outside its `if`.
+
+## 2026-12-15 — the lamp says "Q to kick"
+The owner: "make it so it says 'Q to kick' when you look at the lamp in the sewer". A prompt only (`bare`, E does nothing: the kick is
+the boot's, `kickStrike` -> `sewLampKick`), on an invisible ball (`hitProxy`, r 0.42) in the lamp's parent frame, moved to the body
+(`sewP.body.P`) inside the interactable's `when` each time the hover asks — so it follows the lamp wherever it skidded — and shown only
+while it lies on the walk (`sewLL` 1, not falling, not during a lever pull). `far` KICK_REACH + 1.4: seen from 3 m, the boot reaches 2.3.
+`tools/sewlampprompt.js` reads the prompt at 1.2/2.2/3/4 m, looking away, hanging and in the water.
