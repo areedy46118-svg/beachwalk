@@ -4605,3 +4605,97 @@ on the pic he dropped".
   bone chips.
 - **The picture**: in 'beat' the look drifts to `MINO.skDrop.w` from 0.7 s (80 %), fw 0.5 → 0.33; the beat holds 3 s when it exists.
 - Probes: `tools/stkcine.js` (logs `heap` and `viclog`: `__stkVicLog` per-frame centre), `tools/probes.js stkPile` for the heap stills.
+
+## 2026-12-14 (later) — the stall where the kick lands, harder, the neck, the laugh, Myles's picture, the checkpoint at the laugh
+The owner: "i still want to slam into the wood stand when kicked by strong knight just put it in the spot i am kicked now" · "make hm a
+little harder and less likely to be knocked down" · "make sure his neck is flush with the suit when his helmuts off" · "make sure myles
+weapon doesn't cover when you look at his picture after he dies" · "make the last laugh the strong knight does in the cutscene his
+[body] moves like hes laughing" · "make armor harder to hit off and give him a little more health" · "sometimes when he killls me his
+body folds backwards way too much" · "make the knight he throws not have a sword either" · "the checkpoint should start at his last
+laugh in the cutscene exactly how it is then you fight him again" · "when i respawn the checkpoint this blood stain is here floating".
+- **The stall on the kick's line** (`stkStallToKick`): as the kick lands (you facing him, it behind you) the stall is carried straight
+  back along his kick, 4.6 m first (5.2, 4.0, 5.8, 3.4), its whole footprint open (`c13Footprint`, pad 0.25), off the court's dead
+  (`STK_GORE.men`) and Myles, its front to you; its `c13Solids` entry moved with it. The straight-back flight then finds it inside the
+  0.55 rad cone and you go into it as before. A reload still places it at `stkStallPlace`'s spot and lays it broken there.
+- **Harder**: hp 190 → 225; every `STK_PIECES` hp ×1.25 (cuirass 28 → 35); `knockAfter` 7 → 10 heavies, `knockLapse` 9 → 7;
+  poise 60 → 80; aggr 3.9 → 4.2, press 1.2 → 1.3, opening 0.30 → 0.26, gapRate 1.45 → 1.55. Damage untouched. Your kicks already
+  count him a boss (`kickBoss`: 3 %, 8 % airborne).
+- **The thrown man empty-handed**: `stkVicKind` sets `tool: null, wkey: null`; `farmArm` hangs nothing (every `u.farmTool` reader
+  already checks for none).
+- **His laugh in his body** (`stkLaughBody`, from `look` and `beat` in `stkMylesStomp`): while `c_laugh2` plays (`stkLaughOver`), the
+  trunk thrown back in jolts (`|sin 8.2t|^0.6`, spine 0.10-0.17 rad split 0.4/0.6 over Spine_01/03), neck and head after it, a little
+  side to side; eased in over 0.3 s, out over 0.5 s in the beat. Twists about his right (`-cos yaw, 0, sin yaw`: positive is back).
+- **Myles's picture clear of his blades**: `minoDropSwords` keeps each blade's length and lying direction on its `q1` (`half`, `dir`);
+  `minoSwordRest` gives where each will lie (a falling one where its arc meets its floor). `minoSketchDrop` keeps 0.55 m from every
+  blade's segment: the outward spot first, then turned either way and further out (0.35/0.6/0.85 m from his hand).
+- **The neck into his plate** (`stkFaceFit` `flare`): the helm piece takes the Neck bone's plate with it, leaving his thin neck in a
+  wide black ring. `face.ring` (the helm's bottom rim in the head bone frame: height, reach along `sl`/`fl`) is brought into the face's
+  own frame; from half way down the neck to the rim the neck is widened (≤ 1.35×) and centred onto the rim, and the skin's fade to black
+  reaches black by the rim. Filled to the rim whole (2.6×) it was a broad brown plate over his shoulders: the rim spreads that far.
+- **The checkpoint at the laugh** (`stkLaughSnapTake` as the boot comes off → `stkLaughSnap`, saved as `stkLaugh`; `stkLaughTry` from
+  `stkTick` on a load): with him alive, `MINO.killed`, and you within 3.5 m of where the scene left you (a later save elsewhere in the court
+  does not replay), a `stkCut` is built at `ph 'myles'`, `my.ph2 'look'`, every earlier line marked said, `laugh2In` 0.45: he turns to
+  you and laughs, the beat on Myles and his picture, you stand, `stkCutEnd(true)` wakes the court and saves again. `stkLaughTry.why`
+  (and `__bw.stkLaughWantS()`) says what it is waiting for. Probe: `tools/stklaughload.js` (the scene played, the save, the reload).
+- **The floating streak on a checkpoint load** was Myles's blades: `minoDropSwords` skins each blade off his skeleton, and on a load
+  (`minoApplyRestore`) he is moved and posed with no frame drawn — his bones' world matrices were where he had stood, so a blade
+  weighted across two bones baked as a long red streak from the wall to the paving. `u.g.updateMatrixWorld(true)` first.
+- **The fold when he kills you**: dying stops every creature's update, so he held the frame of the killing blow for the 4.4 s of his
+  line. `tools/stkposes.js` (each blow alone through its clip): swing −5° at contact, thrust −3°, slam −9° at contact but 30° back in
+  its wind-up, kick 27° back at contact, 39° at its worst. `stkDeathEase` (set in `playerDied`'s strong-knight branch) fades the blow
+  into `gIdle` over 0.5 s, his mixer alone run on from the top of `update()` while `dying`.
+- Probes: `tools/stkkillme.js` (one run per page — after a death the page stays dying; `&moves=` does NOT pick his blow, `kind.use`
+  is not what he chooses from there), `tools/stkposes.js`, `tools/stklaughload.js`.
+
+### Strong knight: harder, and what floats after him (2026-12-14, later)
+
+- The owner: "make him harder to knock down and give the strong knight more health". `hp` 225 → 290, `poise` 80 → 100, `knockAfter`
+  10 → 15 heavies in a push, `knockLapse` 7 → 5 s (the tally resets after 5 idle seconds). His damage untouched.
+- "make sure nothing is floating after killing him" (his screenshot: a dark arm and a long haft off the floor by his body). Probed as a
+  game, `tools/stkkillfloat.js`: the menu's "with Myles" scene, dev off, then the fight landed piece by piece (`stkFight`'s way) and
+  him finished; a survey of every visible mesh within 10 m whose lowest point is ≥ 12 cm off the floor, his highest bones, every skinned
+  mesh's highest vertex, stills round the body. Traps: the player has to be healed through the 8 s before the fight too — a death reloads
+  the page (`reloadInto`) and the probe's `b` is then the dead window's (`window.__bw` undefined inside `lookAt`). `stkHead` (his own
+  bare head, a separate Sketchfab model shown once the helm is off) sits 2.6-3.1 m up while he stands: that is his height, not a float.
+- `jragFree` (any ragdoll's Jolt bodies taken away — a frozen one when the list is full, a room left, one fallen out of the world) now
+  wakes everything Jolt holds within 0.6 m of its bones' box first (`keepWakeNear`, which now wakes `JPROP.list` props too). His plate,
+  `stkDrop`, is a Jolt prop that can come to rest on his ragdoll and sleep; nothing woke it when the ragdoll's bodies went. Killed with
+  the helm on (`stkkillfloat.js`, 33 blows) nothing of his was off the floor at 3 s or 9 s; his body's highest vertex 0.9 m, the hammer
+  on the floor. The owner's exact case — many pieces off — is not reproduced; the wake is the fix for the one way it can happen.
+
+### His hammer where you see it (2026-12-14)
+
+- The owner: "make his hammer swings seem more accurate and connect better visually to do damage". `tools/probes.js stkHitLook` (you
+  hold 2.6 m off him for 60-90 s; per landed blow what part of the maul was judged, the head's distance to your eye and body, whether
+  the head was in the picture; per thrown blow, the nearest the haft came to the judged point in its window). Before: every slam that
+  landed came down 0.26 m from your eye OFF THE PICTURE (ndc 0.8-1.0, 0.7 — beside your head), and the sweep was scored on its haft with
+  the head 0.7 m past you. His stand-offs were 0.3 m inside where the head crosses (sweep 2.15 m ahead of him, slam 2.4).
+- Now: `aimFront: 0.32` (his aim a hand in front of your face, like the other knights), `hitOnScreen: true` (a blow counts only where
+  it is in the picture), stand-offs `stkSwing` 1.85 → 2.4, `stkSlam` 2.1 → 2.65 (the head lands 0.3-0.4 m in front of your eye, where
+  `hitFront` judges). After: slams landed 0.28-0.31 m from the eye, in the picture, lower left. In the same kiting test the old values
+  landed 2 of 24 thrown, the new 5-6 of 27 — most misses in both are the probe backing off as he closes.
+- Probe trap: probes.js scenarios that read `w.location.search` never see the probe URL's own flags (`&dist=`, `&old=`) — that is the
+  game frame's URL. Read `location.search` too.
+
+## 2026-12-14 (late) — more aggressive; nothing on Myles's picture
+
+- **"MAKE STRONG KNIGHT MORE AGGRESSIVE"**: aggr 4.2 → 5.2, press 1.3 → 1.55, speedK 0.98 → 1.08, chainMax 3 → 4 (rage 4 → 5),
+  opening 0.26 → 0.21, gapRate 1.55 → 1.9, circle 0.03 → 0.012, sizeUp 0.05 → 0.02, rage from 0.6 of his life (was 0.5) with
+  aggr 5.6, press 1.55, windK 0.72. Damage untouched.
+- **"MAKE SURE NO DEBRIS COVERS MYLES PICTURE IN THE CUTSCENE TOO"**: `minoSketchClear`, every frame the dropped sketch is shown
+  (from `minoSketchFall`): anything low over the sheet (a gib, a Jolt gib, a `JPROP` prop — his head's pieces, a plate off the
+  knight) is moved just past its edge (a loose one set there, a body slid off with a push). The sheet's size is measured once it
+  lies flat (`S.r`); falling it counts as 0.3 m. `tools/stkcine.js` logs what lies on it and takes `sketch_top`.
+
+## Myles's neck, and the strong knight's pace measured (2026-12-14)
+
+- "ALSO TAKE GREY MATTER ON HIS NECK OFF WHEN HE DIES IT LOOKS BAD": `stkNeckStump` drew its spine, disc and one chip in four in
+  `SKULL_MAT` (0xb4a894), which in the court's light read as grey matter. The spine is `GIB_MAT_DK`, the disc and a chip in three
+  `GIB_MAT_WET`, and the neck's skin flaps are tinted a deep red (0.48, 0.11, 0.09, emissive ×0.12; was a grey-pink). Stills:
+  `tools/stkcine.js&neck=1` (n_side, n_other, n_end).
+- `minoSketchClear`'s radius came from a Box3 of the whole sheet group, which takes in its glow and hit proxy: 4.86 m. Now only
+  the sheet's own non-additive faces, clamped 0.12–0.5 (measured 0.26).
+- `tools/stkpace.js`: Castle XIII as a game, you drifting side to side and back at 6 m, 40 s; his swings, the gaps, time near.
+  HEAD 14 swings (mean gap 2.68 s); the aggression numbers alone 15 (2.49); with speedK 1.2, windK 0.88, opening 0.12, gapRate 2.8:
+  17 (2.37). A baseline run of the committed code is a scratch folder of symlinks to the repo with `git show HEAD:main.js` as its
+  main.js, served on another port by its own `tools/probe.sh` (the script `cd`s to its own parent, and `serve.py` serves its own).

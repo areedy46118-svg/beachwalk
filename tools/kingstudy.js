@@ -80,6 +80,9 @@ for (let f = 0; f < 60 * SECS; f++) {
   if (GUARD) { const A0 = st.atk >= 0 && u.atk ? u.atk[st.swing] : null; const inW = A0 && [A0.wind, ...(A0.moreT || [])].some((t0) => st.atk >= t0 - 0.3 && st.atk <= t0 + A0.strike + 0.05); if (inW && !b.blockingS()) b.setGuardTest(true, 0.4); else if (!inW && b.blockingS()) b.setGuardTest(false); }
   const stam0 = b.state().stamina;
   w.__adv(1);
+  { // (2026-12-14, the owner: "have him stop clipping into the player": his trunk's nearest to your body line, each frame)
+    const cy = C.position.y; let dm = 9; for (const nm of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) { const o = bone(nm); if (!o) continue; o.getWorldPosition(_a); if (_a.y < cy - 1.9 || _a.y > cy + 0.4) continue; dm = Math.min(dm, Math.hypot(_a.x - C.position.x, _a.z - C.position.z)); }
+    w.__clipF = w.__clipF || []; w.__clipF.push(dm); if (dm < 0.55 && SHOTS && tiles.length < SHOTS && !(w.__clipShot > 0)) { grab('INSIDE him ' + dm.toFixed(2) + ' ' + (cur ? cur.k : '-')); w.__clipShot = 90; } w.__clipShot = (w.__clipShot || 0) - 1; }
   if (GUARD && b.state().stamina < stam0 - 0.05) blocks++;
   stamLow = Math.min(stamLow, b.state().stamina);
   const mode = b.kingS().mode;
@@ -93,6 +96,7 @@ for (let f = 0; f < 60 * SECS; f++) {
   if (A && (!cur || cur.k !== st.swing || st.atk < cur.lastT)) { closeSwing(); n++; cur = { k: st.swing, A, fr: [], wins: [A.wind, ...(A.moreT || [])], chained: !!st.chained, landed: false, took: false, lastT: 0 }; SEQ.push(st.swing.replace('kg', '') + (st.chained ? '*' : b.kingS().mode !== 'fight' ? '^' : '')); }
   if (!A && cur) { const c0 = cur.wins[0]; if (cur.lastT < c0) { const why = 'feint' + (st.feint > 0) + ' recoil' + (st.recoil > 0) + ' stun' + (st.stun > 0) + ' mode ' + mode + ' cool' + (st.cool||0).toFixed(2); ends[why] = (ends[why] || 0) + 1; } }
   if (!A) closeSwing();
+{ const c = (w.__clipF || []).slice().sort((x, y) => x - y); log('his trunk to your body line: nearest', (c[0] || 0).toFixed(2), 'm | p1', (c[Math.floor(c.length * 0.01)] || 0).toFixed(2), '| frames under 0.55 m (in you):', c.filter((x) => x < 0.55).length, 'of', c.length, '| under 0.8:', c.filter((x) => x < 0.8).length); }
   if (cur && A) {
     cur.lastT = st.atk;
     const t = st.atk, win = cur.wins.some((w0) => t >= w0 && t < w0 + A.strike + 0.04);

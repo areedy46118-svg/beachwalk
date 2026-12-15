@@ -2436,3 +2436,24 @@ bunker 8.25, uc 7.45, ucFar 6.58, sewer 5.76, dun 5.47, dojo 6.02, cat 6.67, wha
 fort 34.46 → 10.1–10.3 (above), c13 8.72, thr 7.29, deep 7.85, tmp 7.14, tmpKing 6.83, cel 6.78. No console error, no 404, no
 "did not load" in any (the slimmed WebP textures all decode). TRAP: `loadall` reads main.js fresh for every page — an edit that is
 briefly a syntax error mid-run kills the next checkpoint (`[LA] FAILED … reading 'devRoom'`): rerun the rest with `only=`.
+
+## 2026-12-15 — a room you have left gives the card back its copies (`roomFreeTick`, `roomFree`, `RFREE`)
+The owner, after the final fight once ran ten times slow with every room loaded (temple.md, `scgreal.js`): "do it make sure its
+good". `tools/memleave.js` (every room visited as a game, back on the beach, each room's own bytes; `&off=1` without the free):
+on the beach before any room, JS heap 858 MB, scene arrays 281 MB, textures ~1.08 GB; with every room visited, heap 1.43 GB, arrays
+496 MB, textures ~1.46 GB, 5,200 geometries, 1,412 textures, 873 programs. Each room's OWN (nothing shared): 233 MB of geometry
+and 405 MB of maps in all (tavern 31+97, Castle XIII 43+45, throne 4+73, church 13+59, first castle 39+11, sewer 26+22, catacombs
+14+28, keep 36+2, bunker 5+34, whale 15+8, dungeon 6+14, dojo 2+9, cellar 1+5). Most of the page is the beach and what is shared:
+freeing rooms is NOT the big lever on memory.
+- What it does: a room in `RFREE_IDS` (the cut-entered ones — never the castles walked into, the temple, the deep) that you have
+  been IN (`RFREE.been`), hidden and over 1 km away for 12 s, has its geometries and its WHOLE maps `dispose()`d — three keeps the
+  arrays and images and uploads them again on the next draw, which is its door's black (its `place` warms it). Never let go: a map
+  `imgRel` swapped or will swap for its half copy (`imgRel.seen` — a re-upload would come back at half), a render target, a video,
+  anything the rest of the scene also draws (one walk of the scene), `userData.shared` geometry, an attribute without its array.
+- It walks the scene (~9-17 ms), so it waits for `imgRelQuiet()` — a black, the pack, a menu, the title — never a frame of play
+  (`__roomFreeAny` lets it run anywhere, for probes; `__roomFreeOff` turns it off).
+- Measured (before the `been` and quiet rules, so on every hidden room): 15 frees, 146 MB of geometry and ~116 MB of maps given back;
+  back into the catacombs, whale and bunker afterwards: all drawn (29/335/408 meshes shown), gl error 0, the whale's first frames
+  back 138 ms (its re-upload — under its black), the others 17-26 ms.
+- Not shown: that this cures the owner's slow fight — it was never reproduced twice. What a whole session holds is ~1.5 GB of heap
+  whatever is freed on the card.

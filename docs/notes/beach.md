@@ -4622,3 +4622,38 @@ position and visibility. Before: 9 teleports and one 1060-frame vanish; after: n
   the room's two open ends or under the floor, back to the old way (`cpGibOff`). `__cpGibJoltOff` for an A/B.
   `tools/pupfight.js` (now counts every piece's move against the walls each frame, and kicks every piece at them): old way 8 through a
   wall in 50,105 piece-frames, Jolt 0 (208 bodies); the thrown puppets' own bodies 0 of 1,050 frames off the floor either way.
+
+## 2026-12-14 — the call: "I mean" cut ("take out the 'i mean' and just have 'have you even started?' … keep timing all the same")
+- Word times by `SpeechTranscriber` (the Swift above, rebuilt: `assetInstallationRequest` → `SpeechAnalyzer.analyzeSequence`
+  → `finalizeAndFinish`, printing each run's `audioTimeRange`) put the caller's "I mean," at 48.70–49.78 — the first word swallows
+  the silence before it. A 5 ms RMS print: the voice comes on at 49.53, and "mean" and "have" join with only a dip at 49.865–49.885
+  (−36 to −40 dB). Checked by transcribing each side alone: 49.45–49.84 → "I mean."; from 49.85 → "Have you even started?".
+- 49.50–49.88 of `assets/intro/call.m4a` replaced by the room tone at 49.10–49.48 (8 ms linear crossfades at each end), the same
+  length, AAC 128k 48 kHz stereo: 70.512 s as before, cross-correlation lag 0 at 1, 30 and 60 s, so every beat and glance
+  (`IC_GLANCE`'s bed/poster look still turns at 48.7) is where it was. The original is in git (192d35e).
+- The transcriber prints a second "started?" at about 51.0–52.6 on BOTH the old and the new file: its own echo, not in the audio.
+
+## 2026-12-14 — the cellar's lag ("THE CELLAR WAS LAGGING HORRIBLY FIX THIS IT USED TO BE FINE")
+
+- **What it was: the puppet pieces on Jolt (commit 5246348) against the cellar's whole scan.** `JROOM_MORE.cel` copied the cellar
+  to Jolt as drawn — 69,601 small triangles — and every broken puppet piece went on as a box with continuous collision
+  (`cpGibJolt`), splinters and pegs too: ~200 bodies. A box lying on the scan touches dozens of its triangles; stepped for real,
+  breaking the puppets cost **p95 777 ms, worst 810 ms a frame** (`tools/pupfight.js`, `JPERF … joltStep`).
+- **Why the probes first said 10 ms**: the cellar is not a room `jroomHere` names, so the world was stepped in it only while
+  something else was on Jolt (`JRAG.list`, `JPROP.list`, `JBS.boards`, the tavern's, `cpRoomJolt`). In a probe nothing was, so
+  the pieces HUNG where the last step left them (0 steps in 30 frames, 200 "awake" bodies with frozen velocities); in the
+  owner's game a prop on Jolt anywhere keeps the step on, and every frame stepped them. Now `(inCel && CGJ.live > 0)` steps the
+  world too (`jphTick`), and `CGJ.live` is counted down where a gib's life ends (it never was: `live` read 208 with 88 left).
+- **The fix, measured**: (1) only the pieces that are kept (`g.keep`: limbs, trunks, heads) go on Jolt; splinters and pegs fall
+  the old way. (2) `opt.cluster` in `jroomBuildRest` (`JROOM_MORE.cel.cluster = 0.06`): every corner on a 6 cm grid, collapsed
+  and repeated triangles dropped — 69,601 → 4,067. Walls within 3 cm of where they were. (3) A piece barely moving for a second
+  is put to sleep (`g.slowT`, the ragdolls' rule) — small boxes on the scan rocked on their corners and never reached Jolt's own
+  sleep. Result: Jolt's step 14.5 ms average / 114 max → 1.9 / 11; breaking every puppet **median 14 p95 25 worst 26 ms**; 10 s
+  on, median 10 ms with 23 of 88 still settling. At 12 cm: 2,495 triangles, 1.3 ms, but walls up to 6 cm out. `__jclusterOff`
+  builds the old copy. Pieces lying outside the walk's floor at the end: 2 of 88, both against the wall strip.
+- **And the puppets are culled again**: `cpPre` set `frustumCulled = false` on every part (2026-11-22, no note why) — 8 × ~99
+  rigid parts drawn wherever you looked, ~528 draw calls a frame. Rigid parts are culled now; skinned ones are not. No change
+  at the probe's canvas (the GPU was not the limit there) but it is free.
+- The render alone in the cellar is ~3 ms at the probe's canvas; the frame without drawing 1.7 ms (`tools/celmats.js`), no
+  transmission pass, no shadow map. `tools/celentry.js` times the real way down the stairs; `tools/celjolt.js` what the
+  cellar's Jolt copy is made of.

@@ -1125,3 +1125,113 @@ with the guard up (22 blocks).
   - The descent: out of the cloud facing you (was 0.9 rad off, turned at 0.42/s) and held on you (`kingFace` rate 6); the hover's wing beat
     0.85 -> 0.62. `tools/kingdesc.js`: 0° off you the whole way; stills.
   - `MUT_KINDS.king` hp 440 -> 520.
+
+## 2026-12-14 (later) — the final boss made frightening: health, the song from the sky, the knockdown, the ring of fire, his eyes, stone to the mace
+The owner: "the scourger needs way more health and be way harder he needs to be scary. have the music for him play as soon as you see him
+coming out the sky. his knock down is not right he keeps floating and lagging fix it so its perfect. when he jumps off the pillars and
+slams make a huge ring of fire ignite around the circle of the area and his weapons blade becomes inflamed also darken the sky when this
+happens. i need this to be crazy and exciting its the final boss. make this a good fight make his hits real responsive and the fight feel
+like a back and fourth. make his walk when hes sizing you up his head should always be looking at you i want him to be making eye contact
+as he walks sideways like a real fight he keeps turning like a robot mid fight. make him more fluid. also make the mace or hammer crush
+the gargoyles faster."
+- **Harder**: hp 520 → 950; poise 30 → 48 and recoil 0.4 → 0.7 (more before he gives, and it shows when he does); knockdown 9 heavies in
+  12 s → 12 in 10 s; aggr 8.6 → 9.2, press 1.8 → 1.9, opening 0.38 → 0.36 (still yours); rage aggr 10.4, speedK 2.35, windK 0.76.
+  `hitFeel` 1.45 (new, read in `damagePlayerAt`, capped 1.6): his blows on you shake, stop and throw harder. Damage untouched.
+- **The song from the sky**: `KING.seen` (set in `kingDescendStep` once `u.g.visible`, the first of him through the cloud) lets
+  `updateLoopSongs` start `scourger` in 'descend'. `tools/musictest.js` 'scourger' now wants silence before he shows and the song once he has.
+- **The knockdown**: the generic down branch held his height at `hitFrom.y` (the floor where he was struck) while the reel slid him, and
+  `downFloorKeep` lifted his whole body off his lowest BONE (a wing or the tail, which the man's fall leaves pointing into the stone) on
+  top of `kingDownFloor`, which already sets his SKIN on the floor — then `dfOutStart` eased that lift back out after he stood. For him now
+  (`inTemple && KING.u === u`): `p.y = kFloor(p.x, p.z)` every frame of it and `dfLift` 0; `kingDownFloor` alone. `window.__kingDownOld`
+  puts the old way back for a comparison (`tools/scgknock2.js`: the old, the new, the new on another spot).
+- **The ring of fire** (`KINF`, `kingInfernoLight` from `kingSlamImpact`, `kingInfernoTick` from `kingTick`): at `KINF.R` (the pillars'
+  face − 1.4), 128 flame sheets in two rows and 44 smoke sheets, each an instance (`kingFireMat`: the camp fire's sheet shader with its
+  centre, seed and life per instance, `iC`/`iK`) — one draw each. Lit from the point nearest his landing, both ways round in 1.3 s, each
+  sheet flaring tall as it catches; every later slam flares it all. Burns till he dies (2.5 s out after). Into it (within 1.35 m of the
+  wall): a point of health, thrown back the way you came, a second apart. Sparks and licks off the stretch nearest you. The sky:
+  `kingFxShow` drives `KFX.dark` to 0.97, the sun and the shaft out, as `KINF.glow` comes up; `kingLight` adds the fire's flicker to the
+  ambient. The desert's grey (`tmpFilter`) is left on: the fire reads white-hot.
+- **His axe alight** (`KAF`, `kingAxeFire` / `kingAxeFireTick`): the head's vertices (past 0.78 of the haft from the butt, `kAxeHold`),
+  its material's emissive to fire, 150 licks a second into `flameWorld` laid between last frame's place and this one's (a swing draws an
+  arc), sparks and smoke off it.
+- **His eyes** (`kingEyes`, a `kingPersona` layer before `kingAxeClear`): in 'stalk' and 'back' nothing looked at you — the life
+  layer's look lets go while his own moves hold him (`holdAnim` is busy) and `kingPersonaLayers` runs only in fight/hunt/ready. Now his
+  spine, chest, neck and head turn to you about world up (0.16/0.24/0.25/0.35 of up to 1.75 rad) and pitch to your eye, on a spring
+  (ω ≈ 6.5); `KING.eyeErr` is the gap. The stalk's heading turns on a spring too (`KING.yawV`, was a set rate that stopped dead), and in
+  the fight, out of his blows, `kind.turnSpring` [40, 12] gives his turn weight (`turn()` in `updateMutantUnit`; blows keep the old
+  tracking). Probe: `tools/scgfire.js`.
+- **Gargoyles to the mace**: `GARG_CRUSH_K` 2.5 for `boneMace` and `stkHammer` on a `stone` body in `bladeHitMutant`.
+
+### Measured, and fixed from the measurements (2026-12-14, `tools/scgfire.js`, `tools/scgknock2.js`)
+
+- **Probes must run on the fake clock** (`tools/burntest.js` `__clockOn()` / `__adv(n)`). With `b.frame(1)` alone a probe runs frames
+  far faster than `performance.now()` moves, so anything timed off the wall clock (the first `kingEyes` read its own dt from it) looked
+  frozen: "eyes off you median 42°" was the probe, not him. `kingEyes` now uses the game's frame dt (`KING.fdt`, set in `kingTick`).
+  On the fake clock: eyes off you median 0.4–0.7°, p90 5–8°; turn acceleration p99 15–56 rad/s² (was 364: the robot snap).
+- **The fire's first frame cost 240 ms** lit cold (its shaders compiling on the slam). It is now built and `compileAsync`-ed while
+  he descends (`kingTick`: `!KINF.built && mode === 'descend'`); the worst frame with the fire is 6–26 ms after that.
+- **The knockdown's two pops** were in his clips, not his floor: the fall clip's last key snaps his hips 30 cm back up (56 cm in one
+  frame at the lie), and the rise ends with his body a metre under the floor held up by the down layer — up, that let go and he
+  popped 63 cm. `fallEnd: 0.95` holds the fall short of its last key; `riseOut: [0.35, 'idle']` blends the last 0.35 s of the get-up
+  into his idle while he is still down (generic, in the `riseClip` branch of the knockdown). After: worst frame jump 21–24 cm, which
+  is the knockback slide (the whole group moving 12–13 cm a frame), skin within 6 cm of the floor. `KING.upGrace` (0.8 s) keeps
+  the flip from cutting straight out of the get-up.
+- **The burn's throw** was `+= 9` on a push that decays at 20/s: 4 cm. Now `knockback.set(..., 24)`: 1.2 m back out of the flames.
+- **The ring's fire stays white-hot** (the owner, 2026-12-14, asked colour or not: "Keep it white-hot"). The desert's
+  grayscale(1) filter applies to it like everything else there; don't exempt the fire.
+
+### The fire's sky (2026-12-14, later)
+
+- The owner: "dont make the sky darker actually just have the skybox change and be more intense and interesting". The ring no longer
+  takes `KFX.dark` to 0.97 (the room stays at the fight's 0.45, the sun where it was). The temple sky's shader has two new uniforms:
+  `uRage` (eased toward `KINF.glow` in the temple tick) and `uCT` (the decks' own clock, run at 1 + 9×rage). With rage on, the three
+  decks are sampled through a twist about the zenith (tighter toward the top: `0.55 / (0.22 + y)`, turning with `uCT`) so they race
+  round in a vortex; their bellies take the fire's light from under (flickering, by thickness, low sky only); an eye opens overhead
+  with a turning rim; and lightning flashes somewhere overhead every ~1.4 s (3 in 4), lighting the cloud round it. Probe stills:
+  `tools/scgfire.js` `sky_out`, `sky_up`. Harness `tmpSkyRageS()`.
+- GLSL comments in these shaders must not carry backticks: written in a JS template literal they are escaped (`\``), legal JS, but
+  the shader then holds a backtick. Kept out on purpose.
+
+### Swinging at nothing, clipping, the frame drops (2026-12-14, later)
+
+- The owner: "make the scourger swing more accurate he keeps swinging at nothing make his swing more readable too have him stop clipping
+  into the player too. also i dropped frames very bad in this fight".
+- AT NOTHING: `tools/kingstudy.js`, a minute standing and a minute strafing: 14 dashes, its axe 1.1-1.7 m off your face in the
+  contact window, 6 of 14 took health. The stand-off (`kingMeasureBlows`) is the axe head's farthest reach at the contact frame, and
+  the dash's cut is far out to his side there — square on it is short of you. `KING_STOP_TRIM.kgDash` 0.65 off its stand-off (4.29 →
+  3.64): 4 of 5 dashes took health after, and every blow 14 of 15 in each minute (were 14/18, 12/17).
+- READABLE: his tell's glint earlier and longer (`KING_TELL_LEAD` 0.42 → 0.52, `KING_TELL_LIFE` 0.52 → 0.66), and his axe's path
+  drawn — `kingAxeTrail`, the knights' `makeSwingTrail` from his fist to past the axe head, from 0.26 s before each contact to 0.12 s after.
+- CLIPPING: `tools/scgbody.js` — his trunk's skin (no wings, tail, axe, hands) reaches 1.2-1.5 m ahead of his root, 0.7-1.1 to the
+  sides; the shove kept you at `body` 0.65, inside him, and his own moves (`kind.drive`: stalk, hunt, step back) never shoved at all.
+  New `kind.shoveR` (1.3 for him) — the push radius alone, apart from `body`, which also sizes your blade's test on him and was left —
+  and the shove now runs after `kind.drive` takes the frame too. Walked into at a run, in the stalk and the fight: 1.30 m, both.
+- FRAMES: `tools/scghitch.js` (150 s of the fight, each frame timed, >20 ms frames listed with program/texture counts) — none over
+  15 ms in the probe; the steady cost is the thing. `scgbody.js` renders each view with the canvas at 1× and 2× (the probe's 793×446 is
+  far under his) with the sky, fire and smoke hidden in turn: at 2× facing the fire the fire alone was ~6 ms. 128 sheets ten deep, each
+  pixel three 5-octave noises (60 `sin`). Now 96 sheets a little wider (smoke 36), a 3-octave noise `fB3` local to the fire's shader,
+  and the quad's empty corners discarded before any noise: facing the fire at 2× 11.3 → 6.2 ms, facing him 7.7 → 5.4.
+- His axe trail is made in the descent (`u.kAxTrail`) and compiled with the fire (`KINF.warmMore`): made on his first blow it would cost
+  that frame a shader. `tools/scgfire.js` starts in the fight, past the descent — its fire is built cold on the slam, one 24-26 ms frame;
+  that is the probe, not the game. The sky's vortex (`uRage`): three log-spiral arms wheeling in to the zenith and a dark churning eye
+  ringed in light, seen through the rotunda's opening (`sky_up`).
+
+## 2026-12-14 (late) — smarter, less walking round; the frames in the last fight
+
+- **"MAKE THE SCOURGER MORE AGRESSIVE AND SMART HE WALKS AROUND LIKE A DUMB CHARACTER"**: the walking-round is the stalk
+  (`kingStalkStep`), not the fight AI (already aggr 9.2). Now: the circle is walked at where you are GOING — your own step since
+  his last frame, `KING_STALK.lead` 0.55 s ahead, clamped to 7 m/s — so he cuts you off rather than orbiting where you were;
+  tighter (`r0` 4.2 → 3.6, off the line 1.13 → 0.78 rad, 1.45 → 1.3 inside it) and quicker (sp 1.7 → 2.05); sized up for 0.9 s
+  at first (was 1.8) and 0.35–0.9 s after (was 0.7–1.9); out of it into the lunge 0.68 (stung 0.9; were 0.42/0.6) and from up
+  to `stop + 1.8` m; circling again only after 3.4–5.6 s (was 1.6–3.2) or a walk in of 3.6–5.4 s (was 2.4–3.8); a step back after
+  a blow 0.22 (0.35 in your opening; were 0.5/0.7), 4.2–6.7 s apart (was 2.5–4.5), and its size-up after 0.3–0.7 s.
+- **"THE FRAMES IN THE FINAL FIGHT WERE AWFUL"** — `tools/scgreal.js`: dev mode off, the page's own rAF, walked into the ring,
+  the descent, the fight, struck to half (the pillar, the slam, the fire), on, killed; every frame over 25 ms logged by move,
+  `&big=1` the canvas at 2×, `&warm=1` every room visited first (`ROOM_BACK`), `&long=1` the fire lit 70 s with a line a second
+  (programs, scene children, gibs, JS heap). Every run held 60 fps through every move (1–3 frames of 33–67 ms, all at a cut),
+  at 1× and 2×, fresh and with every room loaded. ONCE, with every room loaded, the fire's 15 s took 150 s of wall time and the
+  probe ran out; not again in two more runs (one of 70 s of fire). With every room in, 859 programs, 1,454 textures, 5,614
+  geometries; the JS heap ~900 MB even fresh. What a long session keeps resident is the suspect, not the fight.
+
+- (2026-12-14) The Scourger's new stalk measured against HEAD with `tools/kingstudy.js&secs=60&walk=1` (HEAD run from a symlink
+  copy, see castle.md): attacks told 12 → 17 in the same window, steps back 7 → 3, walk-ins 9 → 2, stalks 11 → 7.

@@ -100,6 +100,11 @@ while (b.stkS().cut && mi < 9000) {
 log('heap', w.__stkHeapInfo);
 log('viclog', JSON.stringify(w.__stkVicLog), JSON.stringify(w.__stkCamLog));
 log('sketch', JSON.stringify(b.MINO.skDrop ? { t: +b.MINO.skDrop.t.toFixed(2), inter: !!b.MINO.skDrop.inter, at: b.MINO.skDrop.w.position.toArray().map((v) => +v.toFixed(2)), vis: b.MINO.skDrop.w.visible, kids: b.MINO.skDrop.w.children.length } : null));
+{ const S = b.MINO.skDrop; if (S) { const P = S.w.position, TB = b.TB3; let on = 0; const what = [];
+    for (const g of (b.gibsS ? b.gibsS() : [])) if (g.m && g.m.visible && Math.hypot(g.m.position.x - P.x, g.m.position.z - P.z) < (S.r || 0.3) && g.m.position.y < P.y + 0.4) { on++; what.push('gib'); }
+    log('ON THE PICTURE: pieces', on, 'r', S.r && S.r.toFixed(2), what.join(','));
+    const cam = new TB.PerspectiveCamera(45, b.camera.aspect, 0.05, 400); cam.position.set(P.x + 0.3, P.y + 1.6, P.z + 0.9); cam.lookAt(P); cam.updateMatrixWorld(true); b.renderer.render(b.scene, cam); grab('sketch_top');
+    const mu = b.MINO.u || (b.minoUnitS && b.minoUnitS()); } }
 log('voice', JSON.stringify(w.__stkVox || null), 'banks', ['stkCutOpen','stkCutThrow','stkCutStomp','stkPhrase','stkAttack'].map((k) => k + ':' + ((b.sampleBanksS && b.sampleBanksS()[k]) || []).filter(Boolean).length).join(' '));
 log('pyre', JSON.stringify(b.stkPyreS ? b.stkPyreS() : null));
 log('scene over after', (mi / 60).toFixed(1), 's; Myles', M.stage, 'flat', M.flat, 'alive', M.u && M.u.st.alive, 'headGone', M.headGone, 'save', JSON.stringify(b.minoSaveS ? b.minoSaveS() : null), 'gibs', b.gibsS ? b.gibsS().length : '?');

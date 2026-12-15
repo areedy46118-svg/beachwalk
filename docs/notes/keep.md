@@ -1187,3 +1187,9 @@ proportion to the lag (lag / 0.6 s): smooth (p99 4.2-4.7), and keepSail 22.58 s,
 - **The sound cutting out mid-fight: not reproduced.** The brawl listened to (`audiowatch`, real time, null sink, 40-60 s, ×4): the
   context running in every sample, master never silent, no non-finite params, 129-143 nodes/s (the old cut-out was ~1,500 in 0.7 s),
   the tavern's tune playing to the end (`tools/tavaudio.js`). Next time ask for `__bw.audioDog()` from his own tab.
+
+## 2026-12-14 — the spliff crate off the post ("this carte should not be clipped through this post on the dock")
+- At `KEEP_CRATE_TO` (−6.05, 27.15) one of the island's own posts (in the merged `Fortress` mesh, x −6.2..−5.7, z 26.7..27.2) stood up
+  through the crate to 0.87 over its 0.74 top. `tools/keepcratepost.js`: the island's drawn vertices inside a footprint over the deck,
+  then spots round it that are clear, on boards at all four corners within 0.12 of flat, and off the stores. Moved to (−6.05, 25.90),
+  1.25 m south on the same west-edge line (0.13 m from the post).
