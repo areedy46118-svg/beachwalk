@@ -1276,3 +1276,12 @@ are the island's own. A piece never added to the scene has no parent, so give it
 A cast down each rail's band to find clashes was tried: it found the trunk, and also grass and the rock's foot at three rails of the
 fence to the hay. `tools/keeptree.js` names every piece in a view (`&x &z &yaw &pitch`); `&walk=1` reads drawn vs stand heights along
 where the trunk lay; `&cross=1` measured its height under the fence line (only while it still exists).
+
+## 2026-12-15 — the moored boat was invisible at the island
+The owner: "when you are on the island the boat is not near the dock it is invisible and the player cant see it". `ensureKeepBoat`
+clones the beach boat (`rowboatG`), which is a far prop (`farProps`, hidden past its draw distance) — so in any game that reaches the
+island other than by rowing from right beside her (a checkpoint, a load), the clone was made with the root's `visible` false and nothing
+ever showed it: in the right place (keep-local x -2..0.1, z 27.7..33.5), 0 of 4 meshes drawn. The clone's root is set visible. Lantern
+and glass stay as the beach boat has them (hidden; the crossing's boat shows its own). A clone copies `visible`: anything copied from a
+culled thing must set it. `tools/keepboatseen.js` reports her box, the visible chain, and how many meshes draw, and renders her from
+the deck (&trap=1 logs whatever flips the beach boat's `visible`).

@@ -93288,6 +93288,11 @@ function ensureKeepBoat() {
    * drops `onBeforeCompile`, which is exactly the lift; what is left is the
    * dock's own map. */
   c.traverse((o) => { if (!o.isMesh) return; o.material = o.material.clone(); if (o.name !== 'glass') o.material.emissiveIntensity = 0.5; });
+  /* SHE IS SHOWN WHATEVER THE BEACH'S ONE IS DOING (2026-12-15, the owner: "when you are on the island the boat is not near the dock it
+   * is invisible"). The beach boat is a far prop (`farProps`): hidden while you are more than its draw distance off it, which is the
+   * whole of a game that reaches the island any way but rowing from beside her (a checkpoint, a load, the far end of the beach). A
+   * clone copies `visible`, so she was tied up at the pier hidden, and nothing culls her to show her again. */
+  c.visible = true;
   c.matrixAutoUpdate = false;
   c.matrix.copy(beachBoat.matrixWorld)
     .premultiply(new THREE.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2));
